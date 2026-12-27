@@ -61,3 +61,26 @@ jobs:
           path: |
             rust/fixtures/
             rust/target/reference/
+
+  evaluation:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 699d06cb35eac5f1b1651f56493b8877d01a3273
+          path: frozen
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r frozen/requirements.txt
+      - run: python rust/evaluation_reference.py frozen
+      - run: cargo test --manifest-path rust/Cargo.toml --test evaluation_reference -- --ignored --nocapture
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: execution-reference
+          path: rust/target/reference/evaluation*

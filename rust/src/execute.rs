@@ -202,7 +202,23 @@ pub struct Diagnostic {
 pub struct Report {
     pub events: Vec<Event>,
     pub diagnostics: Vec<Diagnostic>,
+    pub trace: Vec<TraceStep>,
 }
+
+/// Optional differential trace; ordinary execution does not probe unused operands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TraceValue {
+    Condition(Option<bool>),
+    Assignment(Option<i128>),
+    Call(Vec<Option<i128>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TraceStep {
+    pub line: usize,
+    pub value: TraceValue,
+}
+
 
 impl Report {
     fn error(&mut self, line: &EquipmentInstruction, error: impl Into<String>) {
@@ -218,14 +234,19 @@ impl Report {
         expr: &Expr,
         context: &Context,
         scope: &Scope,
+        tracing: bool,
     ) -> bool {
-        match evaluate(expr, context, scope) {
-            Ok(value) => value.truth(),
+        let value = match evaluate(expr, context, scope) {
+            Ok(value) => Some(value.truth()),
             Err(error) => {
                 self.error(line, error);
-                false
+                None
             }
+        };
+        if tracing {
+            self.trace.push(TraceStep { line: line.line, value: TraceValue::Condition(value) });
         }
+        value.unwrap_or(false)
     }
 }
 
@@ -239,6 +260,14 @@ struct Branch<'a> {
 /// One OnStartEquip (or equivalent) program. Locals/temporary values reset at
 /// entry; shared enabled/used skill state is intentionally not reset.
 pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context) -> Report {
+    execute(program, context, false)
+}
+
+pub fn execute_equipment_traced(program: &[EquipmentInstruction], context: &mut Context) -> Report {
+    execute(program, context, true)
+}
+
+fn execute(program: &[EquipmentInstruction], context: &mut Context, tracing: bool) -> Report {
     let mut scope = Scope::new(context);
     let mut report = Report::default();
     let mut branches: Vec<Branch<'_>> = Vec::new();
@@ -246,7 +275,7 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
         let active = branches.iter().all(|branch| branch.active);
         match &line.instruction {
             Instruction::Control(Statement::If(expr)) => {
-                let condition = active && report.condition(line, expr, context, &scope);
+                let condition = active && report.condition(line, expr, context, &scope, tracing);
                 branches.push(Branch {
                     source: line,
                     active: condition,
@@ -265,7 +294,7 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
                 } else {
                     branch.active = !branch.taken
                         && branches.iter().all(|parent| parent.active)
-                        && report.condition(line, expr, context, &scope);
+                        && report.condition(line, expr, context, &scope, tracing);
                     branch.taken |= branch.active;
                 }
                 branches.push(branch);
@@ -292,7 +321,11 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
             }
             _ if !active => {}
             Instruction::Control(Statement::Assign { name, value }) => {
-                match amount(value, context, &scope) {
+                let result = amount(value, context, &scope);
+                if tracing {
+                    report.trace.push(TraceStep { line: line.line, value: TraceValue::Assignment(result.as_ref().ok().copied()) });
+                }
+                match result {
                     Ok(value) => {
                         scope.variables.insert(name.clone(), Value::Int(value));
                     }
@@ -300,6 +333,10 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
                 }
             }
             Instruction::Mapped(mapped) => {
+                if tracing {
+                    let args = mapped.call.args.iter().map(|expr| amount(expr, context, &scope).ok()).collect();
+                    report.trace.push(TraceStep { line: line.line, value: TraceValue::Call(args) });
+                }
                 for action in evaluate_call(mapped, context, &mut scope) {
                     match action {
                         Ok(action) => report.events.push(Event {
