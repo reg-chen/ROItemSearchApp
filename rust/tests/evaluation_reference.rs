@@ -1,4 +1,4 @@
-use ro_core::effects::{lower_equipment, Metric, Unit};
+use ro_core::effects::{lower_equipment, Instruction, Metric, Unit};
 use ro_core::equipment::{equip_script, twro_blocks};
 use ro_core::eval::{Context, GradeInput, Value};
 use ro_core::execute::{execute_equipment_traced, EvaluatedAction, ResolvedTarget, TraceValue};
@@ -31,7 +31,11 @@ impl Profile {
     fn context(&self) -> Context {
         Context {
             current_slot: Some(self.current_slot),
-            get_values: self.get_values.iter().map(|(&key, &value)| (key, Value::Int(value))).collect(),
+            get_values: self
+                .get_values
+                .iter()
+                .map(|(&key, &value)| (key, Value::Int(value)))
+                .collect(),
             refine: self.refine.clone(),
             grade: GradeInput::Slots(self.grade.clone()),
             slot_grades: self.slot_grades.clone(),
@@ -43,7 +47,11 @@ impl Profile {
             used_skills: self.used_skills.clone(),
             pure_jobs: self.pure_jobs.clone(),
             premium_pc_cafe: self.variables.get("premium_pc_cafe").copied().unwrap_or(0),
-            variables: self.variables.iter().map(|(key, &value)| (key.clone(), Value::Int(value))).collect(),
+            variables: self
+                .variables
+                .iter()
+                .map(|(key, &value)| (key.clone(), Value::Int(value)))
+                .collect(),
             ..Context::default()
         }
     }
@@ -66,8 +74,12 @@ struct Step {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Kind {
-    Condition { value: Option<bool> },
-    Assignment { value: Option<i64> },
+    Condition {
+        value: Option<bool>,
+    },
+    Assignment {
+        value: Option<i64>,
+    },
     Call {
         opcode: String,
         value: Vec<Option<i64>>,
@@ -82,7 +94,9 @@ impl Kind {
         match self {
             Self::Condition { value } => TraceValue::Condition(*value),
             Self::Assignment { value } => TraceValue::Assignment(value.map(i128::from)),
-            Self::Call { value, .. } => TraceValue::Call(value.iter().map(|v| v.map(i128::from)).collect()),
+            Self::Call { value, .. } => {
+                TraceValue::Call(value.iter().map(|v| v.map(i128::from)).collect())
+            }
         }
     }
 }
@@ -121,13 +135,20 @@ fn scalar(unit: Unit, numerator: i128, divisor: u32) -> (String, i128) {
 #[ignore = "requires the frozen Python execution trace export"]
 fn compare_frozen_execution() {
     let directory = std::path::Path::new("target/reference");
-    let profiles: Vec<Profile> = serde_json::from_reader(BufReader::new(File::open(directory.join("evaluation_profiles.json")).unwrap())).unwrap();
+    let profiles: Vec<Profile> = serde_json::from_reader(BufReader::new(
+        File::open(directory.join("evaluation_profiles.json")).unwrap(),
+    ))
+    .unwrap();
     assert_eq!(profiles.len(), 4);
-    let profiles: HashMap<_, _> = profiles.iter().map(|profile| (profile.name.as_str(), profile)).collect();
+    let profiles: HashMap<_, _> = profiles
+        .iter()
+        .map(|profile| (profile.name.as_str(), profile))
+        .collect();
     let blocks = twro_blocks(
         include_str!("../../data/EquipmentProperties.lua"),
         include_str!("../../data/USER_EquipmentProperties.lua"),
-    ).unwrap();
+    )
+    .unwrap();
     let mut differences = Differences {
         file: BufWriter::new(File::create(directory.join("evaluation_differences.jsonl")).unwrap()),
         counts: BTreeMap::new(),
@@ -143,22 +164,60 @@ fn compare_frozen_execution() {
     let mut state_checks = 0;
     let mut matching_errors = 0;
     let mut active_opcodes = BTreeMap::<String, usize>::new();
+    let mut all_opcodes = BTreeMap::<String, usize>::new();
+    let mut all_calls = BTreeMap::new();
+    let mut active_calls = HashSet::new();
+    let mut condition_checks = 0;
+    let mut condition_errors = 0;
+    let mut assignment_checks = 0;
     for row in stream.lines() {
         let row: Reference = serde_json::from_str(&row.unwrap()).unwrap();
-        assert!(seen.insert((row.item, row.profile.clone())), "duplicate trace");
+        assert!(
+            seen.insert((row.item, row.profile.clone())),
+            "duplicate trace"
+        );
         if last != row.item {
             last = row.item;
-            program = lower_equipment(NonZeroU64::new(last).unwrap(), equip_script(&blocks[&last]).unwrap());
+            program = lower_equipment(
+                NonZeroU64::new(last).unwrap(),
+                equip_script(&blocks[&last]).unwrap(),
+            );
             assert!(!program.is_empty(), "empty Rust script for item {last}");
+            for line in &program {
+                if let Instruction::Mapped(mapped) = &line.instruction {
+                    let opcode = &mapped.call.opcode;
+                    *all_opcodes.entry(opcode.clone()).or_default() += 1;
+                    all_calls.insert((last, line.line), (opcode.clone(), line.source.clone()));
+                }
+            }
         }
-        let source: HashMap<_, _> = program.iter().map(|line| (line.line, line.source.as_str())).collect();
-        let report = execute_equipment_traced(&program, &mut profiles[row.profile.as_str()].context());
-        let actual: HashMap<_, _> = report.trace.iter().map(|step| (step.line, &step.value)).collect();
-        assert_eq!(actual.len(), report.trace.len(), "duplicate Rust trace line");
+        let source: HashMap<_, _> = program
+            .iter()
+            .map(|line| (line.line, line.source.as_str()))
+            .collect();
+        let report =
+            execute_equipment_traced(&program, &mut profiles[row.profile.as_str()].context());
+        let actual: HashMap<_, _> = report
+            .trace
+            .iter()
+            .map(|step| (step.line, &step.value))
+            .collect();
+        assert_eq!(
+            actual.len(),
+            report.trace.len(),
+            "duplicate Rust trace line"
+        );
         assert!(row.steps.windows(2).all(|pair| pair[0].line < pair[1].line));
-        assert!(report.trace.windows(2).all(|pair| pair[0].line < pair[1].line));
+        assert!(report
+            .trace
+            .windows(2)
+            .all(|pair| pair[0].line < pair[1].line));
         let expected: HashSet<_> = row.steps.iter().map(|step| step.line).collect();
-        assert_eq!(expected.len(), row.steps.len(), "duplicate Python trace line");
+        assert_eq!(
+            expected.len(),
+            row.steps.len(),
+            "duplicate Python trace line"
+        );
         for step in &report.trace {
             if !expected.contains(&step.line) {
                 differences.add("extra-rust-step", json!({"item":row.item,"profile":row.profile,"line":step.line,"source":source.get(&step.line),"actual":format!("{:?}",step.value)}));
@@ -166,6 +225,18 @@ fn compare_frozen_execution() {
         }
         for step in &row.steps {
             traces += 1;
+            match &step.kind {
+                Kind::Condition { value } => {
+                    condition_checks += 1;
+                    if value.is_none() {
+                        condition_errors += 1;
+                    }
+                }
+                Kind::Assignment { .. } => assignment_checks += 1,
+                Kind::Call { .. } => {
+                    active_calls.insert((row.item, step.line));
+                }
+            }
             let reference = step.kind.trace();
             let mut check = |category: &str, expected: Json, actual: Json| {
                 if expected != actual {
@@ -174,16 +245,39 @@ fn compare_frozen_execution() {
             };
             let got = actual.get(&step.line).copied();
             if got != Some(&reference) {
-                check("trace", json!(format!("{reference:?}")), json!(format!("{got:?}")));
+                check(
+                    "trace",
+                    json!(format!("{reference:?}")),
+                    json!(format!("{got:?}")),
+                );
             }
-            let Kind::Call { opcode, value, output, state, scalars } = &step.kind else {
+            let Kind::Call {
+                opcode,
+                value,
+                output,
+                state,
+                scalars,
+            } = &step.kind
+            else {
                 continue;
             };
             operands += value.len();
             *active_opcodes.entry(opcode.clone()).or_default() += 1;
-            let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.source.line == step.line).collect();
-            let oracle_error = output.iter().any(|line| ["無法解析", "無法計算", "無法辨識", "已跳過"].iter().any(|word| line.contains(word)));
-            check("call-diagnostic", json!(oracle_error), json!(!errors.is_empty()));
+            let errors: Vec<_> = report
+                .diagnostics
+                .iter()
+                .filter(|d| d.source.line == step.line)
+                .collect();
+            let oracle_error = output.iter().any(|line| {
+                ["無法解析", "無法計算", "無法辨識", "已跳過"]
+                    .iter()
+                    .any(|word| line.contains(word))
+            });
+            check(
+                "call-diagnostic",
+                json!(oracle_error),
+                json!(!errors.is_empty()),
+            );
             if oracle_error || !errors.is_empty() {
                 if oracle_error && !errors.is_empty() {
                     matching_errors += 1;
@@ -206,16 +300,24 @@ fn compare_frozen_execution() {
                         display_count += 1;
                         actual_scalars.push(scalar(m.unit, m.numerator, m.divisor));
                     }
-                    EvaluatedAction::GrantSkill { skill, level } => actual_state.push(json!(["grant", skill, level])),
+                    EvaluatedAction::GrantSkill { skill, level } => {
+                        actual_state.push(json!(["grant", skill, level]))
+                    }
                     EvaluatedAction::UseSkill(skill) => {
                         display_count += 1;
                         actual_state.push(json!(["use", skill]));
                     }
-                    EvaluatedAction::SetTemporary { index, value } => actual_state.push(json!(["temporary", index, value])),
+                    EvaluatedAction::SetTemporary { index, value } => {
+                        actual_state.push(json!(["temporary", index, value]))
+                    }
                     EvaluatedAction::Drain { sign, chance, .. } => {
                         display_count += 1;
                         numeric = true;
-                        let value = if *sign == ro_core::effects::Sign::Add { *chance } else { -*chance };
+                        let value = if *sign == ro_core::effects::Sign::Add {
+                            *chance
+                        } else {
+                            -*chance
+                        };
                         actual_scalars.push(scalar(Unit::Percent, value, 1));
                     }
                     EvaluatedAction::Status { .. } | EvaluatedAction::Flag(_) => display_count += 1,
@@ -232,15 +334,46 @@ fn compare_frozen_execution() {
     }
     assert_eq!(seen.len(), 14_274 * 4);
     for name in profiles.keys() {
-        assert_eq!(seen.iter().filter(|(_, profile)| profile.as_str() == *name).count(), 14_274);
+        assert_eq!(
+            seen.iter()
+                .filter(|(_, profile)| profile.as_str() == *name)
+                .count(),
+            14_274
+        );
     }
     differences.file.flush().unwrap();
+    assert_eq!(all_calls.len(), 72_048);
+    assert_eq!(all_opcodes.len(), 89);
+    assert!(active_calls.iter().all(|key| all_calls.contains_key(key)));
+    let uncovered: Vec<_> = all_calls
+        .iter()
+        .filter(|(key, _)| !active_calls.contains(*key))
+        .map(|((item, line), (opcode, source))| {
+            json!({"item":item,"line":line,"opcode":opcode,"source":source})
+        })
+        .collect();
+    let uncovered_opcodes: Vec<_> = all_opcodes
+        .keys()
+        .filter(|opcode| !active_opcodes.contains_key(*opcode))
+        .collect();
+    std::fs::write(
+        directory.join("evaluation_uncovered.json"),
+        serde_json::to_vec(&uncovered).unwrap(),
+    )
+    .unwrap();
     let summary = json!({
         "program_contexts": seen.len(), "trace_steps": traces, "operand_checks": operands,
         "scalar_checks": scalar_checks, "state_checks": state_checks, "matching_call_errors": matching_errors,
-        "active_opcodes": active_opcodes, "differences": differences.counts, "total_differences": differences.total,
+        "condition_checks": condition_checks, "condition_errors": condition_errors, "assignment_checks": assignment_checks,
+        "active_calls": active_calls.len(), "all_calls": all_calls.len(), "uncovered_calls": uncovered.len(),
+        "uncovered_opcodes": uncovered_opcodes, "active_opcodes": active_opcodes,
+        "differences": differences.counts, "total_differences": differences.total,
     });
-    std::fs::write(directory.join("evaluation_summary.json"), serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
+    std::fs::write(
+        directory.join("evaluation_summary.json"),
+        serde_json::to_vec_pretty(&summary).unwrap(),
+    )
+    .unwrap();
     println!("Execution census: {summary}");
     assert_eq!(differences.total, 0, "see evaluation_differences.jsonl");
 }

@@ -219,7 +219,6 @@ pub struct TraceStep {
     pub value: TraceValue,
 }
 
-
 impl Report {
     fn error(&mut self, line: &EquipmentInstruction, error: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
@@ -244,7 +243,10 @@ impl Report {
             }
         };
         if tracing {
-            self.trace.push(TraceStep { line: line.line, value: TraceValue::Condition(value) });
+            self.trace.push(TraceStep {
+                line: line.line,
+                value: TraceValue::Condition(value),
+            });
         }
         value.unwrap_or(false)
     }
@@ -323,7 +325,10 @@ fn execute(program: &[EquipmentInstruction], context: &mut Context, tracing: boo
             Instruction::Control(Statement::Assign { name, value }) => {
                 let result = amount(value, context, &scope);
                 if tracing {
-                    report.trace.push(TraceStep { line: line.line, value: TraceValue::Assignment(result.as_ref().ok().copied()) });
+                    report.trace.push(TraceStep {
+                        line: line.line,
+                        value: TraceValue::Assignment(result.as_ref().ok().copied()),
+                    });
                 }
                 match result {
                     Ok(value) => {
@@ -334,8 +339,16 @@ fn execute(program: &[EquipmentInstruction], context: &mut Context, tracing: boo
             }
             Instruction::Mapped(mapped) => {
                 if tracing {
-                    let args = mapped.call.args.iter().map(|expr| amount(expr, context, &scope).ok()).collect();
-                    report.trace.push(TraceStep { line: line.line, value: TraceValue::Call(args) });
+                    let args = mapped
+                        .call
+                        .args
+                        .iter()
+                        .map(|expr| amount(expr, context, &scope).ok())
+                        .collect();
+                    report.trace.push(TraceStep {
+                        line: line.line,
+                        value: TraceValue::Call(args),
+                    });
                 }
                 for action in evaluate_call(mapped, context, &mut scope) {
                     match action {
