@@ -1,6 +1,5 @@
 // UI drafts are not the Core's public Build schema or the native v3 format.
 export const STAT_CODES = Object.freeze(['STR','AGI','VIT','INT','DEX','LUK','POW','STA','WIS','SPL','CON','CRT']);
-export const DEFAULT_COLUMNS = Object.freeze([27,38,35]);
 export function newDraft() {
   return {
     jobId: 0, baseLevel: 275, jobLevel: 60, includeJobBonus: true,

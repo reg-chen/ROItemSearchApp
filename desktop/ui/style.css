@@ -69,3 +69,12 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 #status {border-top:1px solid var(--border);padding:7px 13px;display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px}
 
 .attachment {display:grid;grid-template-columns:1fr;gap:4px;min-width:0;border:1px solid var(--border);border-radius:5px;padding:5px}
+
+.tabs {min-height:36px}
+.tabs button[draggable=true] {cursor:grab;position:relative}
+.tabs button.dragging {opacity:.45;cursor:grabbing}
+.tabs button.drop-before::before,.tabs button.drop-after::after {content:"";position:absolute;top:3px;bottom:3px;width:3px;background:var(--accent);border-radius:2px}
+.tabs button.drop-before::before {left:0}
+.tabs button.drop-after::after {right:0}
+.panel.drop-target {outline:2px solid var(--accent);outline-offset:-2px}
+.empty-tab-hint {color:var(--muted);padding:7px 8px}

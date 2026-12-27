@@ -1,15 +1,20 @@
 import {catalog} from './catalog.js';
 import {zhTW} from './strings.js';
-import {STAT_CODES,DEFAULT_COLUMNS,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './workspace.js';
+import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './workspace.js';
+import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './layout.js';
 
 const t=key=>zhTW[key]??key;
 const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
-const tabs={left:['character','equipment','buff'],center:['search','function','triggers'],right:['current_effect','set_effect','total_effect','damage','defense']};
-const active={left:'character',center:'search',right:'total_effect'};
+const LAYOUT_KEY='ro-desktop-layout-v1';
+let layout=defaultLayout();
+try{layout=restoreLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY)));}catch{/* Preview also works if storage is unavailable. */}
+const persistLayout=()=>{try{localStorage.setItem(LAYOUT_KEY,JSON.stringify({version:1,...layout}));}catch{/* Layout preferences only; no project data. */}};
+const resultTabs=new Set(['current_effect','set_effect','total_effect','damage','defense']);
+const scrollByTab=new Map();
+let draggedTab=null;
 let selectedSlot=10;
 let theme='system';
-let columns=[...DEFAULT_COLUMNS];
 const expanded=new Set([10]);
 
 function element(tag,props={},children=[]) {
@@ -67,7 +72,7 @@ function renderToolbar(){
     element('div',{class:'toolbar-end'},[
       element('span',{class:'badge',text:t('preview')}),
       button(t(theme),()=>{theme=theme==='system'?'light':theme==='light'?'dark':'system';document.documentElement.dataset.theme=theme;renderToolbar();}),
-      button(t('resetLayout'),()=>{columns=[...DEFAULT_COLUMNS];resize();})
+      button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();})
     ]));
 }
 function renderProjects(){
@@ -106,7 +111,7 @@ function equipment(){
       const detail=element('details',{class:'card'+(selectedSlot===id?' selected':''),open:expanded.has(id),ontoggle:e=>{
         if(e.target.open)expanded.add(id);else expanded.delete(id);
       }},[element('summary',{},[element('span',{text:t('slot.'+id)}),element('small',{text:piece.itemId?'#'+piece.itemId:t('empty')})])]);
-      detail.querySelector('summary').addEventListener('click',()=>{selectedSlot=id;active.center='search';renderPanel('center');});
+      detail.querySelector('summary').addEventListener('click',()=>{selectedSlot=id;const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);});
       const grade=element('select',{'aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));
       grade.value=String(piece.grade);
       detail.append(element('div',{class:'slot-grid'},[
@@ -142,41 +147,111 @@ function results(key){
   return [title(key),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
     element('div',{class:'empty',text:t('noResult')}),notice()];
 }
-function renderPanel(column){
-  const key=active[column];
-  const oldBody=$(column).querySelector('.panel-body');
-  const scroll=oldBody?.dataset.tab===key?oldBody.scrollTop:0;
-  const content=key==='character'?character():key==='equipment'?equipment():key==='search'?search():column==='right'?results(key):[title(key),notice()];
-  $(column).replaceChildren(element('div',{class:'tabs',role:'tablist'},tabs[column].map(x=>element('button',{type:'button',role:'tab','aria-selected':String(x===key),text:t(x),onclick:()=>{active[column]=x;renderPanel(column);}}))),
-    element('div',{class:'panel-body',role:'tabpanel','data-tab':key},content));
-  $(column).querySelector('.panel-body').scrollTop=scroll;
+function moveAndRender(id,column,before=null){
+  const selected=tabColumn(layout,id);
+  if(!moveTab(layout,id,column,before))return;
+  persistLayout();
+  renderPanel(selected);
+  if(column!==selected)renderPanel(column);
+  $(column).querySelector('[data-tab-id="'+id+'"]')?.focus();
 }
-function renderPanels(){for(const column of Object.keys(tabs))renderPanel(column);}
+function tabButton(id,column,key){
+  const node=element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
+    id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id),
+    title:t('moveTabHint'),onclick:()=>{layout.active[column]=id;persistLayout();renderPanel(column);$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
+  node.addEventListener('dragstart',e=>{
+    draggedTab=id;e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',id);
+    node.classList.add('dragging');
+  });
+  node.addEventListener('dragend',()=>{draggedTab=null;clearDropHints();node.classList.remove('dragging');});
+  // Keyboard users can move a focused tab to the preceding/following column,
+  // or reorder in-place (Ctrl+Shift+Up/Down).
+  node.addEventListener('keydown',e=>{
+    if(!e.ctrlKey||!e.shiftKey||!e.key.startsWith('Arrow'))return;
+    e.preventDefault();
+    const i=COLUMN_IDS.indexOf(column),ids=layout.tabs[column],j=ids.indexOf(id);
+    if(e.key==='ArrowLeft'&&i>0)moveAndRender(id,COLUMN_IDS[i-1]);
+    else if(e.key==='ArrowRight'&&i<COLUMN_IDS.length-1)moveAndRender(id,COLUMN_IDS[i+1]);
+    else if(e.key==='ArrowUp'&&j>0)moveAndRender(id,column,ids[j-1]);
+    else if(e.key==='ArrowDown'&&j<ids.length-1)moveAndRender(id,column,ids[j+2]??null);
+  });
+  return node;
+}
+function clearDropHints(){
+  for(const el of document.querySelectorAll('.drop-before,.drop-after,.drop-target'))el.classList.remove('drop-before','drop-after','drop-target');
+}
+function dropPosition(event,column){
+  const target=event.target.closest('[data-tab-id]');
+  if(!target)return {before:null,target:null,after:false};
+  const id=target.dataset.tabId;
+  const rect=target.getBoundingClientRect();
+  const after=event.clientX>rect.left+rect.width/2;
+  const ids=layout.tabs[column];
+  return {before:after?ids[ids.indexOf(id)+1]??null:id,target,after};
+}
+function renderPanel(column){
+  const key=layout.active[column];
+  const oldBody=$(column).querySelector('.panel-body');
+  if(oldBody?.dataset.tab)scrollByTab.set(oldBody.dataset.tab,oldBody.scrollTop);
+  const content=key==='character'?character():key==='equipment'?equipment():key==='search'?search():resultTabs.has(key)?results(key):key?[title(key),notice()]:[element('div',{class:'empty',text:t('emptyColumn')})];
+  const bar=element('div',{class:'tabs',role:'tablist','aria-label':t('workspaceTabs')},layout.tabs[column].map(id=>tabButton(id,column,key)));
+  if(!key)bar.append(element('span',{class:'empty-tab-hint',text:t('dropTabHere')}));
+  $(column).replaceChildren(bar,element('div',{class:'panel-body',role:'tabpanel','data-tab':key??'',id:key?'panel-'+key:'panel-empty-'+column,...(key?{'aria-labelledby':'tab-'+key}:{})},content));
+  $(column).querySelector('.panel-body').scrollTop=scrollByTab.get(key)??0;
+}
+function renderPanels(){for(const column of COLUMN_IDS)renderPanel(column);}
+for(const column of COLUMN_IDS){
+  const pane=$(column);
+  pane.addEventListener('dragover',e=>{
+    if(!draggedTab)return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';
+    clearDropHints();const {target,after}=dropPosition(e,column);
+    if(target)target.classList.add(after?'drop-after':'drop-before');
+    else pane.classList.add('drop-target');
+  });
+  pane.addEventListener('dragleave',e=>{if(!pane.contains(e.relatedTarget))clearDropHints();});
+  pane.addEventListener('drop',e=>{
+    if(!draggedTab)return;
+    e.preventDefault();
+    const id=draggedTab;draggedTab=null;clearDropHints();
+    moveAndRender(id,column,dropPosition(e,column).before);
+  });
+}
 function renderStatus(){
   const n=Object.values(current(workspace).draft.equipment).filter(x=>x.itemId!==null).length;
   $('status').replaceChildren(element('span',{text:t('draft')+' · '+t('count')+' '+n}),element('span',{text:t('pending')}));
 }
 function renderAll(){renderToolbar();renderProjects();renderPanels();renderStatus();}
 function resize(){
-  $('workspace').style.gridTemplateColumns=`minmax(230px,${columns[0]}fr) 8px minmax(260px,${columns[1]}fr) 8px minmax(230px,${columns[2]}fr)`;
+  const widths=layout.widths;
+  $('workspace').style.gridTemplateColumns=`minmax(230px,${widths[0]}fr) 8px minmax(260px,${widths[1]}fr) 8px minmax(230px,${widths[2]}fr)`;
+  for(const splitter of document.querySelectorAll('.splitter')){
+    const index=Number(splitter.dataset.divider);
+    const actual=COLUMN_IDS.map(column=>$(column).getBoundingClientRect().width);
+    splitter.setAttribute('aria-valuenow',String(Math.round(actual.slice(0,index+1).reduce((a,b)=>a+b,0)/actual.reduce((a,b)=>a+b,0)*100)));
+  }
 }
 function moveDivider(index,delta){
-  const size=$('workspace').clientWidth-36;
-  const minimum=[230,260,230];
-  const proposed=columns[index]+delta*100/size;
-  const value=Math.max(minimum[index]*100/size,Math.min(columns[index]+columns[index+1]-minimum[index+1]*100/size,proposed));
-  columns[index+1]+=columns[index]-value;columns[index]=value;resize();
+  const widths=COLUMN_IDS.map(column=>$(column).getBoundingClientRect().width);
+  const next=resizeDivider(widths,index,delta);
+  if(next){layout.widths=next;resize();}
 }
 for(const splitter of document.querySelectorAll('.splitter')){
   const index=Number(splitter.dataset.divider);
   let previous=null;
-  splitter.addEventListener('pointerdown',e=>{previous=e.clientX;splitter.setPointerCapture(e.pointerId);});
+  splitter.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    previous=e.clientX;splitter.setPointerCapture(e.pointerId);
+  });
   splitter.addEventListener('pointermove',e=>{if(previous!==null){moveDivider(index,e.clientX-previous);previous=e.clientX;}});
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter.addEventListener(event,()=>previous=null);
-  splitter.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();moveDivider(index,e.key==='ArrowLeft'?-16:16);}});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter.addEventListener(event,()=>{if(previous!==null){previous=null;persistLayout();}});
+  splitter.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();moveDivider(index,e.key==='ArrowLeft'?-16:16);persistLayout();}});
 }
+window.addEventListener('resize',resize);
 document.addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey)||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
   if(e.key.toLowerCase()==='z'){e.preventDefault();if((e.shiftKey?redo:undo)(current(workspace)))renderAll();}
 });
 renderAll();
+resize();
