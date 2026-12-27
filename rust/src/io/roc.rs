@@ -1,12 +1,17 @@
 //! Third-party ROCalculator export adapter. No combat formulas or UI state.
 //! Core callers project their already-calculated totals into these typed fields.
 
-use super::encode_roc;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 use std::collections::BTreeMap;
 
 type Object = Map<String, Value>;
+
+/// Encode a mapped ROC template without involving the project/Core model.
+pub fn encode_roc(mapped_template: &Map<String, Value>) -> Result<String, serde_json::Error> {
+    serde_json::to_vec(mapped_template).map(|bytes| STANDARD.encode(bytes))
+}
 
 macro_rules! numeric_projection {
     ($name:ident { $($field:ident => $key:literal,)* }) => {
@@ -430,5 +435,12 @@ mod tests {
         ] {
             assert!(map_template(template.as_object().unwrap(), &input, &codes).is_err());
         }
+    }
+    #[test]
+    fn roc_preserves_template_data_and_unicode() {
+        let data = serde_json::json!({"Equip":[{"name":"測試"}],"Status":{"STR":99},"extra":null});
+        let output = encode_roc(data.as_object().unwrap()).unwrap();
+        let bytes = STANDARD.decode(output).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), data);
     }
 }

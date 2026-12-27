@@ -7,11 +7,13 @@ pub mod effects;
 pub mod equipment;
 pub mod eval;
 pub mod execute;
+pub mod io;
 pub mod item_metadata;
-pub mod legacy;
 pub mod loadout;
 pub mod monster;
-pub mod script;
+pub mod replay;
+// Keep existing Core AST imports working until its final facade is integrated.
+pub use io::lua as script;
 pub mod skill_tree;
 pub mod skills;
 pub mod stats;

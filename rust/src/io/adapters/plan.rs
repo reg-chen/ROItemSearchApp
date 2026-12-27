@@ -3,7 +3,7 @@
 //! be addressed by the caller before constructing the native Core Build.
 use super::enchant_routes::EnchantRoutes;
 use super::names::{NameIndex, NameResult};
-use super::LegacyInput;
+use crate::io::legacy_json::LegacyInput;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const PARTS: &[(u16, &str)] = &[
@@ -206,7 +206,7 @@ pub fn job_names(json: &[u8]) -> Result<NameIndex, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::legacy::import_json;
+    use crate::io::legacy_json::import_json;
     use std::{fs, path::Path};
 
     #[test]
@@ -218,7 +218,11 @@ mod tests {
             &fs::read_to_string(data.join("USER_iteminfo_new.lua")).unwrap(),
         )
         .unwrap();
-        let jobs = job_names(include_bytes!("../../data/legacy_job_names.json")).unwrap();
+        let jobs = job_names(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/legacy_job_names.json"
+        )))
+        .unwrap();
         let skills = skill_names(&fs::read(data.join("skillneme.csv")).unwrap()).unwrap();
         let routes = EnchantRoutes::read(
             &fs::read_to_string(data.join("ItemDBNameTbl.lua")).unwrap(),

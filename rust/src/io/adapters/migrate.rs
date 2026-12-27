@@ -2,9 +2,9 @@
 //! A real legacy file may contain combat controls, rules or custom notes not
 //! yet defined by that draft. Those are blockers, not values to discard.
 use super::names::NameResult;
-use super::native::{Metadata, NativeProject, StoredEquipment, StoredId};
 use super::plan::{inspect_names_with_choices, Catalogs, Scope, PARTS};
-use super::LegacyInput;
+use crate::io::legacy_json::LegacyInput;
+use crate::io::project_json::{Metadata, NativeProject, StoredEquipment, StoredId};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -240,8 +240,8 @@ pub fn migrate_representable(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::legacy::names::NameIndex;
-    use crate::legacy::{import_json, read_project, ReadProject};
+    use crate::io::adapters::names::NameIndex;
+    use crate::io::{legacy_json::import_json, read_project, ReadProject};
     use serde_json::json;
 
     #[test]
