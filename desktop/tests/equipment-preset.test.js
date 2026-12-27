@@ -68,3 +68,19 @@ test('dialog requires explicit confirmation, blocks a stale target and downloads
     assert.deepEqual(saved,[{text:'{ "native": true }',slot:4}]);
   }finally{globalThis.document=savedDocument;}
 });
+
+test('native preset transport retains requested enhancement values independent of effective preview',async()=>{
+ const p=current(newWorkspace());
+ const raw={slot:6,itemId:'470129',refine:12,grade:4,cards:[null,null,null,null],enchants:[null,null,null,null],note:''};
+ const calls=[];
+ const adapter=createEquipmentTransport({
+   open:async()=>raw,
+   save:async(slot,piece,player)=>{calls.push({slot,piece,player});return true;}
+ });
+ const imported=await adapter.open(6,{jobId:4252,baseLevel:260});
+ assert.ok(applyEquipmentPreset(p,6,imported,equipmentBaseline(p,6)));
+ assert.equal(p.draft.equipment[6].refine,12);assert.equal(p.draft.equipment[6].grade,4);
+ assert.equal(await adapter.save(6,p.draft.equipment[6],{jobId:4252,baseLevel:260}),true);
+ assert.equal(calls[0].piece.refine,12);assert.equal(calls[0].piece.grade,4);
+ assert.equal(calls[0].piece.effectiveGrade,undefined);
+});

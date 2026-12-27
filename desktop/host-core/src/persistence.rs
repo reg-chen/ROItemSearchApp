@@ -5,13 +5,18 @@
 //! project fields not represented in the desktop draft are not discarded.
 use ro_core::core::io::{
     adapters::{
+        compatibility::{prepare_with_confirmations, PreparedLegacy},
         enchant_routes::EnchantRoutes,
+        legacy_attachment_evidence::LegacyAttachmentEvidence,
         migrate::migrate_representable,
         names::{NameIndex, NameResult},
         plan::{inspect_names_with_choices, job_names, skill_names, Catalogs, Scope},
     },
     equipment_json::{read_equipment, write_equipment, EquipmentPreset},
-    project_json::{Metadata, NativeProject, StoredEquipment, StoredId},
+    project_json::{
+        Metadata, MigrationCorrection, NativeProject, StoredDormantAttachment, StoredEquipment,
+        StoredId, StoredUnverifiedEquipment,
+    },
     read_project, ReadProject,
 };
 use ro_core::{
@@ -21,7 +26,7 @@ use ro_core::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -176,9 +181,7 @@ impl EquipmentDraft {
             }
         }
         let Some(item) = self.item_id.as_deref().map(parse_id).transpose()? else {
-            if ((self.refine != 0 || self.grade != 0) && self.note.is_empty())
-                || cards.iter().chain(&enchants).any(Option::is_some)
-            {
+            if cards.iter().chain(&enchants).any(Option::is_some) {
                 return Err(format!("slot {slot}: details without an equipment ID"));
             }
             return Ok(None);
@@ -232,6 +235,10 @@ pub struct Draft {
     pub attack_skill: Option<String>,
     #[serde(default)]
     pub attack_level: Option<u16>,
+    #[serde(default)]
+    pub target_id: Option<String>,
+    #[serde(default)]
+    pub slot_enchants: Vec<SlotEnchantView>,
     pub base_level: i64,
     pub job_level: i64,
     pub include_job_bonus: bool,
@@ -250,6 +257,8 @@ impl Default for Draft {
             skills: vec![],
             attack_skill: None,
             attack_level: None,
+            target_id: None,
+            slot_enchants: vec![],
             base_level: 275,
             job_level: 60,
             include_job_bonus: true,
@@ -298,6 +307,17 @@ fn projection(project: &NativeProject) -> Result<Draft, String> {
         .collect();
     draft.attack_skill = project.details.attack_skill.as_ref().map(id_string);
     draft.attack_level = project.details.attack_level;
+    draft.target_id = project.target.as_ref().map(id_string);
+    draft.slot_enchants = project
+        .details
+        .slot_enchants
+        .iter()
+        .map(|e| SlotEnchantView {
+            slot: e.slot,
+            socket: e.socket,
+            item_id: id_string(&e.item),
+        })
+        .collect();
     for piece in &project.equipment {
         // Unrepresented future slot IDs survive in the opaque snapshot.
         if !known_slot(piece.slot) {
@@ -307,6 +327,25 @@ fn projection(project: &NativeProject) -> Result<Draft, String> {
             piece.slot,
             EquipmentDraft::from_stored(piece, false, String::new())?,
         );
+    }
+    for pref in &project.details.enhancement_preferences {
+        if let Some(row) = draft.equipment.get_mut(&pref.slot) {
+            row.refine = pref.refine;
+            row.grade = pref.grade;
+        }
+    }
+    for meta in &project.details.empty_slot_metadata {
+        if known_slot(meta.slot) {
+            draft.equipment.entry(meta.slot).or_insert(EquipmentDraft {
+                slot: None,
+                item_id: None,
+                refine: meta.refine,
+                grade: meta.grade,
+                cards: vec![None; 4],
+                enchants: vec![None; 4],
+                note: String::new(),
+            });
+        }
     }
     for note in &project.details.slot_notes {
         if !known_slot(note.slot) {
@@ -351,6 +390,26 @@ fn validate_basic(draft: &Draft) -> Result<(), String> {
     if draft.equipment.len() > 24 {
         return Err("too many displayed equipment positions".into());
     }
+    let mut independent_positions = BTreeSet::new();
+    for entry in &draft.slot_enchants {
+        if !matches!(entry.slot,30..=35|41..=44)
+            || entry.socket >= 4
+            || !independent_positions.insert((entry.slot, entry.socket))
+        {
+            return Err("invalid or duplicate independent slot enchant position".into());
+        }
+        parse_id(&entry.item_id)?;
+        if draft.equipment.get(&entry.slot).is_some_and(|p| {
+            p.cards
+                .get(entry.socket as usize)
+                .is_some_and(Option::is_some)
+                || p.enchants
+                    .get(entry.socket as usize)
+                    .is_some_and(Option::is_some)
+        }) {
+            return Err("independent slot enchant overlaps equipment attachment".into());
+        }
+    }
     for (&slot, piece) in &draft.equipment {
         if !known_slot(slot) {
             return Err(format!("unsupported desktop equipment slot {slot}"));
@@ -367,8 +426,108 @@ pub struct ProjectSession {
     pub name: String,
     pub draft: Draft,
     /// Read-only data not yet projected into the editable renderer rows.
-    pub preserved_slot_enchants: Vec<ro_core::core::io::project_json::StoredSlotEnchant>,
+    pub preserved_slot_enchants: Vec<SlotEnchantView>,
+    pub dormant_attachments: Vec<DormantAttachmentView>,
+    pub confirmed_legacy_attachments: Vec<ConfirmedAttachmentView>,
+    pub unverified_equipment: Vec<UnverifiedEquipmentView>,
+    pub migration_corrections: Vec<MigrationCorrection>,
+    pub requires_review: bool,
+    pub player_configured: bool,
+    pub effective_enhancements: Vec<EffectiveEnhancementView>,
+    pub occupied_slots: Vec<SharedOccupancyView>,
     pub preserved_empty_slot_metadata: Vec<ro_core::core::io::project_json::StoredEmptySlot>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedOccupancyView {
+    pub host_slot: u16,
+    pub slot: u16,
+    pub host_id: String,
+    pub source_name: String,
+    pub requested_refine: u8,
+    pub requested_grade: u8,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectiveEnhancementView {
+    pub slot: u16,
+    pub item_id: String,
+    pub requested_refine: u8,
+    pub requested_grade: u8,
+    pub effective_refine: u8,
+    pub effective_grade: u8,
+    pub occupied_slots: Vec<u16>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotEnchantView {
+    pub slot: u16,
+    pub socket: u8,
+    pub item_id: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmedAttachmentView {
+    pub slot: u16,
+    pub socket: u8,
+    pub host_id: String,
+    pub item_id: String,
+    pub ledger_id: String,
+    pub program_status: String,
+    pub source: String,
+    pub requires_review: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DormantAttachmentView {
+    pub slot: u16,
+    pub socket: u8,
+    pub item_id: Option<String>,
+    pub candidates: Vec<String>,
+    pub source_name: String,
+    pub intended_host: Option<String>,
+    pub reason: String,
+    pub requires_review: bool,
+}
+impl From<&StoredDormantAttachment> for DormantAttachmentView {
+    fn from(x: &StoredDormantAttachment) -> Self {
+        Self {
+            slot: x.slot,
+            socket: x.socket,
+            item_id: x.item.as_ref().map(id_string),
+            candidates: x.candidates.iter().map(id_string).collect(),
+            source_name: x.source_name.clone(),
+            intended_host: x.intended_host.as_ref().map(id_string),
+            reason: x.reason.clone(),
+            requires_review: x.requires_review,
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnverifiedEquipmentView {
+    pub slot: u16,
+    pub item_id: Option<String>,
+    pub candidates: Vec<String>,
+    pub source_name: String,
+    pub refine: u8,
+    pub grade: u8,
+    pub note: String,
+    pub reason: String,
+}
+impl From<&StoredUnverifiedEquipment> for UnverifiedEquipmentView {
+    fn from(x: &StoredUnverifiedEquipment) -> Self {
+        Self {
+            slot: x.slot,
+            item_id: x.item.as_ref().map(id_string),
+            candidates: x.candidates.iter().map(id_string).collect(),
+            source_name: x.source_name.clone(),
+            refine: x.refine,
+            grade: x.grade,
+            note: x.note.clone(),
+            reason: x.reason.clone(),
+        }
+    }
 }
 #[derive(Clone)]
 struct Snapshot {
@@ -451,6 +610,55 @@ fn placement_candidate(runtime: &RuntimeCatalog, player: Player, scope: &Scope, 
         _ => false,
     }
 }
+fn prepare_legacy(
+    input: &ro_core::core::io::legacy_json::LegacyInput,
+    catalog: &PersistenceCatalogs,
+    runtime: &RuntimeCatalog,
+    player: Player,
+) -> Result<PreparedLegacy, String> {
+    let job_skills: BTreeSet<u64> = runtime
+        .trees
+        .for_job(player.job_id, &runtime.skills)
+        .map(|tree| {
+            tree.nodes
+                .into_iter()
+                .filter_map(|n| n.id?.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    let actual = |scope: &Scope, id| match scope {
+        Scope::Job => catalog.jobs.display_name(id).is_some(),
+        Scope::AttackSkill => catalog.skills.display_name(id).is_some(),
+        _ => placement_candidate(runtime, player, scope, id),
+    };
+    let profile = LegacyAttachmentEvidence::embedded()?;
+    let mut prepared = prepare_with_confirmations(
+        input,
+        catalog.refs(),
+        actual,
+        &job_skills,
+        Some(&profile),
+        |first, second, id| {
+            NonZeroU64::new(id).is_some_and(|id| {
+                runtime.placements.catalog.shared_costume_occupancy(
+                    player,
+                    first,
+                    second,
+                    &ItemId(Id::Official(id)),
+                )
+            })
+        },
+    )?;
+    for entry in &mut prepared.confirmed {
+        let StoredId::Official(id) = entry.item else {
+            continue;
+        };
+        if runtime.programs.item_metadata(id).is_err() {
+            entry.program_status = "missing".into();
+        }
+    }
+    Ok(prepared)
+}
 fn player_from_project(project: &NativeProject) -> Result<Player, String> {
     Ok(Player {
         job_id: project.job_id,
@@ -463,7 +671,78 @@ fn player_from_project(project: &NativeProject) -> Result<Player, String> {
             .map_err(|_| "invalid base level")?,
     })
 }
+/// The native persisted equipment is actual/effective, while a separate
+/// preference retains the editor request. Slot notes on an equipped row use
+/// effective enhancements for Core consistency; empty-row notes retain their
+/// explicit independent editor state.
+fn normalize_requested(
+    runtime: &RuntimeCatalog,
+    project: &mut NativeProject,
+) -> Result<(), String> {
+    if project.equipment.is_empty() {
+        return Ok(());
+    }
+    let player = player_from_project(project)?;
+    let requested = project
+        .details
+        .enhancement_preferences
+        .iter()
+        .map(|p| (p.slot, (p.refine, p.grade)))
+        .collect::<BTreeMap<_, _>>();
+    let mut preferences = vec![];
+    for piece in &mut project.equipment {
+        let (refine, grade) = requested
+            .get(&piece.slot)
+            .copied()
+            .unwrap_or((piece.refine, piece.grade));
+        let mut req = equipment_core(piece)?;
+        req.refine = refine;
+        req.grade = grade;
+        let effective = runtime
+            .placements
+            .catalog
+            .effective_piece(player, &req)
+            .map_err(|e| e.to_string())?;
+        piece.refine = effective.refine;
+        piece.grade = effective.grade;
+        if (refine, grade) != (effective.refine, effective.grade) {
+            preferences.push(
+                ro_core::core::io::project_json::StoredEnhancementPreference {
+                    slot: piece.slot,
+                    refine,
+                    grade,
+                },
+            );
+        }
+        for note in project
+            .details
+            .slot_notes
+            .iter_mut()
+            .filter(|n| n.slot == piece.slot)
+        {
+            note.refine = piece.refine;
+            note.grade = piece.grade;
+        }
+    }
+    project.details.enhancement_preferences = preferences;
+    Ok(())
+}
 fn validate_project_gear(runtime: &RuntimeCatalog, project: &NativeProject) -> Result<(), String> {
+    // A wholly unsupplied editor may be stored/reopened. No player/effects
+    // are manufactured and this does not create a validated loadout.
+    if project.job_id == 0
+        && !project.stats.contains_key("base_level")
+        && project.equipment.is_empty()
+        && project.details.slot_enchants.is_empty()
+        && project.details.rune.is_none()
+        && project.details.pet.is_none()
+        && project.skills.is_empty()
+        && project.details.slot_notes.is_empty()
+        && project.details.selected_buffs.is_empty()
+        && project.details.attack_skill.is_none()
+    {
+        return Ok(());
+    }
     let player = player_from_project(project)?;
     let gear = project
         .equipment
@@ -525,6 +804,7 @@ pub struct LegacyDiagnostic {
     pub read_only: bool,
     pub resolved_fields: usize,
     pub blockers: Vec<MigrationBlocker>,
+    pub migration_corrections: Vec<MigrationCorrection>,
 }
 fn blocker(
     field: impl Into<String>,
@@ -606,6 +886,14 @@ impl Persistence {
         }
     }
     pub fn replace_runtime(&mut self, runtime: Option<Arc<RuntimeCatalog>>) {
+        if let (Some(catalog), Some(runtime)) = (self.catalogs.as_mut(), runtime.as_ref()) {
+            for (id, name) in runtime.runes.display_names() {
+                // The runtime source parser already guarantees positive ID and nonempty name.
+                if !name.trim().is_empty() {
+                    let _ = catalog.items.add_alias(id.get(), name);
+                }
+            }
+        }
         self.runtime = runtime;
     }
     pub fn runtime(&self) -> Option<&RuntimeCatalog> {
@@ -626,7 +914,161 @@ impl Persistence {
             id: id.clone(),
             name: snapshot.name.clone(),
             draft: snapshot.draft.clone(),
-            preserved_slot_enchants: snapshot.original.details.slot_enchants.clone(),
+            preserved_slot_enchants: snapshot
+                .original
+                .details
+                .slot_enchants
+                .iter()
+                .map(|e| SlotEnchantView {
+                    slot: e.slot,
+                    socket: e.socket,
+                    item_id: id_string(&e.item),
+                })
+                .collect(),
+            confirmed_legacy_attachments: snapshot
+                .original
+                .details
+                .confirmed_legacy_attachments
+                .iter()
+                .map(|e| ConfirmedAttachmentView {
+                    slot: e.slot,
+                    socket: e.socket,
+                    host_id: id_string(&e.host),
+                    item_id: id_string(&e.item),
+                    ledger_id: e.ledger_id.clone(),
+                    program_status: e.program_status.clone(),
+                    source: e.source.clone(),
+                    requires_review: true,
+                })
+                .collect(),
+            dormant_attachments: snapshot
+                .original
+                .details
+                .dormant_attachments
+                .iter()
+                .map(Into::into)
+                .collect(),
+            unverified_equipment: snapshot
+                .original
+                .details
+                .unverified_equipment
+                .iter()
+                .map(Into::into)
+                .collect(),
+            migration_corrections: snapshot.original.details.migration_corrections.clone(),
+            occupied_slots: self
+                .runtime
+                .as_deref()
+                .zip(player_from_project(&snapshot.original).ok())
+                .map(|(runtime, player)| {
+                    let mut occupied = vec![];
+                    for piece in &snapshot.original.equipment {
+                        let Ok(actual) = equipment_core(piece) else {
+                            continue;
+                        };
+                        for slot in 41..=43 {
+                            if !runtime.placements.catalog.shared_costume_occupancy(
+                                player,
+                                piece.slot,
+                                slot,
+                                &actual.item,
+                            ) {
+                                continue;
+                            }
+                            let source =
+                                snapshot.original.details.shared_occupancy.iter().find(|e| {
+                                    e.anchor_slot == piece.slot
+                                        && e.occupied_slot == slot
+                                        && e.item == piece.item
+                                });
+                            let name = source
+                                .map(|e| e.source_name.clone())
+                                .or_else(|| match piece.item {
+                                    StoredId::Official(id) => {
+                                        runtime.items.get(id).map(|i| i.display_name())
+                                    }
+                                    _ => None,
+                                })
+                                .unwrap_or_default();
+                            let pref = snapshot
+                                .original
+                                .details
+                                .enhancement_preferences
+                                .iter()
+                                .find(|e| e.slot == piece.slot);
+                            occupied.push(SharedOccupancyView {
+                                host_slot: piece.slot,
+                                slot,
+                                host_id: id_string(&piece.item),
+                                source_name: name,
+                                requested_refine: pref.map_or(piece.refine, |p| p.refine),
+                                requested_grade: pref.map_or(piece.grade, |p| p.grade),
+                            });
+                        }
+                    }
+                    occupied
+                })
+                .unwrap_or_default(),
+            effective_enhancements: self
+                .runtime
+                .as_deref()
+                .zip(player_from_project(&snapshot.original).ok())
+                .map(|(runtime, player)| {
+                    snapshot
+                        .original
+                        .equipment
+                        .iter()
+                        .filter_map(|piece| {
+                            let actual = equipment_core(piece).ok()?;
+                            runtime
+                                .placements
+                                .catalog
+                                .validate_piece(&runtime.programs, player, &actual)
+                                .ok()?;
+                            let (requested_refine, requested_grade) = snapshot
+                                .original
+                                .details
+                                .enhancement_preferences
+                                .iter()
+                                .find(|p| p.slot == piece.slot)
+                                .map(|p| (p.refine, p.grade))
+                                .unwrap_or((piece.refine, piece.grade));
+                            Some(EffectiveEnhancementView {
+                                slot: piece.slot,
+                                item_id: id_string(&piece.item),
+                                requested_refine,
+                                requested_grade,
+                                effective_refine: piece.refine,
+                                effective_grade: piece.grade,
+                                occupied_slots: (41..=43)
+                                    .filter(|slot| {
+                                        runtime.placements.catalog.shared_costume_occupancy(
+                                            player,
+                                            piece.slot,
+                                            *slot,
+                                            &actual.item,
+                                        )
+                                    })
+                                    .collect(),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            player_configured: player_from_project(&snapshot.original).is_ok()
+                && snapshot.original.job_id != 0,
+            requires_review: !snapshot
+                .original
+                .details
+                .confirmed_legacy_attachments
+                .is_empty()
+                || !snapshot.original.details.unverified_equipment.is_empty()
+                || snapshot
+                    .original
+                    .details
+                    .dormant_attachments
+                    .iter()
+                    .any(|e| e.requires_review),
             preserved_empty_slot_metadata: snapshot.original.details.empty_slot_metadata.clone(),
         };
         self.sessions.insert(id, snapshot);
@@ -661,6 +1103,7 @@ impl Persistence {
             return Err("not a legacy project".into());
         };
         let mut blockers = Vec::new();
+        let mut corrections = Vec::new();
         let mut resolved_fields = 0;
         if let (Some(catalog), Some(runtime)) = (self.catalogs.as_ref(), self.runtime.as_deref()) {
             let player = input
@@ -687,8 +1130,15 @@ impl Persistence {
                 Scope::AttackSkill => catalog.skills.display_name(id).is_some(),
                 _ => player.is_some_and(|p| placement_candidate(runtime, p, scope, id)),
             };
-            let mut choices = BTreeMap::new();
-            if input
+            let prepared = player.and_then(|p| prepare_legacy(&input, catalog, runtime, p).ok());
+            let analyzed = prepared.as_ref().map_or(&input, |p| &p.input);
+            let mut choices = prepared
+                .as_ref()
+                .map_or_else(BTreeMap::new, |p| p.choices.clone());
+            if let Some(p) = &prepared {
+                corrections = p.corrections.clone();
+            }
+            if analyzed
                 .fields
                 .get("skill_name")
                 .and_then(serde_json::Value::as_str)
@@ -703,7 +1153,7 @@ impl Persistence {
                     choices.insert("skill_name".into(), id);
                 }
             }
-            match inspect_names_with_choices(&input, catalog.refs(), eligible, &choices) {
+            match inspect_names_with_choices(analyzed, catalog.refs(), eligible, &choices) {
                 Ok(decisions) => {
                     for d in decisions {
                         if matches!(d.result, NameResult::Unique(_)) {
@@ -762,7 +1212,7 @@ impl Persistence {
                     "explicit selection or source field is not representable",
                 )),
             }
-            match migrate_representable(&input, catalog.refs(), eligible, &BTreeMap::new()) {
+            match migrate_representable(analyzed, catalog.refs(), eligible, &choices) {
                 Err(errors) => {
                     for error in errors {
                         let field = error.split(':').next().unwrap_or("mapping");
@@ -786,7 +1236,15 @@ impl Persistence {
                         ));
                     }
                 }
-                Ok(project) => {
+                Ok(mut project) => {
+                    if let Err(error) = normalize_requested(runtime, &mut project) {
+                        blockers.push(blocker(
+                            "enhancement_projection",
+                            "source_gap",
+                            vec![],
+                            error,
+                        ));
+                    }
                     if let Ok(player) = player_from_project(&project) {
                         if let Ok(gear) = project
                             .equipment
@@ -794,15 +1252,41 @@ impl Persistence {
                             .map(equipment_core)
                             .collect::<Result<Vec<_>, _>>()
                         {
-                            if let Err(e) = runtime.placements.catalog.validate_loadout(
-                                &runtime.programs,
-                                player,
-                                &gear,
-                            ) {
+                            let mut violations = gear
+                                .iter()
+                                .filter_map(|piece| {
+                                    runtime
+                                        .placements
+                                        .catalog
+                                        .validate_piece(&runtime.programs, player, piece)
+                                        .err()
+                                })
+                                .collect::<Vec<_>>();
+                            if violations.is_empty() {
+                                if let Err(e) = runtime.placements.catalog.validate_loadout(
+                                    &runtime.programs,
+                                    player,
+                                    &gear,
+                                ) {
+                                    violations.push(e);
+                                }
+                            }
+                            for e in violations {
+                                let candidates = e
+                                    .item
+                                    .map(|item| match item.0 {
+                                        Id::Official(id) => id.to_string(),
+                                        Id::Custom(id) => format!("custom:{id:032x}"),
+                                    })
+                                    .into_iter()
+                                    .collect();
                                 blockers.push(blocker(
-                                    format!("slot:{}", e.slot),
+                                    match e.socket {
+                                        Some(socket) => format!("slot:{}:socket:{socket}", e.slot),
+                                        None => format!("slot:{}", e.slot),
+                                    },
                                     classify_violation(&e.violation),
-                                    vec![],
+                                    candidates,
                                     format!("{:?}", e.violation),
                                 ));
                             }
@@ -836,6 +1320,7 @@ impl Persistence {
             read_only: true,
             resolved_fields,
             blockers,
+            migration_corrections: corrections,
         })
     }
     pub fn open_project(
@@ -846,7 +1331,18 @@ impl Persistence {
         self.reserve_session()?;
         let bytes = read_selected(path, &["json", "png"], PROJECT_LIMIT)?;
         let original = match read_project(&bytes)? {
-            ReadProject::Native(project) => project,
+            ReadProject::Native(mut project) => {
+                if let Some(runtime) = self.runtime.as_deref().filter(|_| project.region == "TWRO")
+                {
+                    // Older V3 may have raw requested controls without the new preference field.
+                    // Preserve unknown out-of-catalog snapshots unchanged instead of guessing.
+                    let mut candidate = project.clone();
+                    if normalize_requested(runtime, &mut candidate).is_ok() {
+                        project = candidate;
+                    }
+                }
+                project
+            }
             ReadProject::Legacy(input) => {
                 let catalog = self
                     .catalogs
@@ -882,9 +1378,18 @@ impl Persistence {
                         |(runtime, player)| placement_candidate(runtime, player, scope, id),
                     ),
                 };
+                let prepared = self
+                    .runtime
+                    .as_deref()
+                    .zip(player)
+                    .map(|(runtime, p)| prepare_legacy(&input, catalog, runtime, p))
+                    .transpose()?;
+                let normalized = prepared.as_ref().map_or(&input, |p| &p.input);
+                let no_choices = BTreeMap::new();
+                let choices = prepared.as_ref().map_or(&no_choices, |p| &p.choices);
                 let mut migrated =
-                    migrate_representable(&input, catalog.refs(), actual, &BTreeMap::new())
-                        .map_err(|errors| {
+                    migrate_representable(normalized, catalog.refs(), actual, choices).map_err(
+                        |errors| {
                             format!(
                                 "legacy project migration blocked{}: {}",
                                 if eligibility.is_none() && self.runtime.is_none() {
@@ -894,11 +1399,21 @@ impl Persistence {
                                 },
                                 errors.join("; ")
                             )
-                        })?;
+                        },
+                    )?;
+                if let Some(prepared) = prepared {
+                    migrated.details.dormant_attachments = prepared.dormant;
+                    migrated.details.confirmed_legacy_attachments = prepared.confirmed;
+                    migrated.details.shared_occupancy = prepared.shared_occupancy;
+                    migrated.details.unverified_equipment = prepared.unverified;
+                    migrated.details.migration_corrections = prepared.corrections;
+                    migrated.validate()?;
+                }
                 if let Some(runtime) = self.runtime.as_deref() {
                     migrated.details.selected_buffs = runtime
                         .buffs
                         .restore_legacy_ids(&migrated.details.legacy_buff_ids);
+                    normalize_requested(runtime, &mut migrated)?;
                     validate_project_gear(runtime, &migrated)?;
                 }
                 migrated
@@ -990,9 +1505,32 @@ impl Persistence {
             project.details.attack_skill = id;
             project.details.attack_level = draft.attack_level;
         }
+        if draft.target_id != old.target_id {
+            let selected = draft.target_id.as_deref().map(parse_id).transpose()?;
+            if let Some(ref id) = selected {
+                let StoredId::Official(id) = id else {
+                    return Err("custom monster target is not verified".into());
+                };
+                let runtime = self
+                    .runtime
+                    .as_deref()
+                    .ok_or("monster target selection requires the runtime catalog")?;
+                if !runtime
+                    .monsters
+                    .iter()
+                    .any(|m| u64::from(m.id.get()) == *id)
+                {
+                    return Err("selected monster ID not verified in source catalog".into());
+                }
+            }
+            project.target = selected;
+        }
         let write_stat =
             |project: &mut NativeProject, key: &str, value: Option<i64>, old: Option<i64>| {
-                if previous.is_none() || value != old {
+                if previous.is_none()
+                    || value != old
+                    || (baseline.is_some_and(|prior| prior.job_id == 0) && draft.job_id != 0)
+                {
                     if let Some(v) = value {
                         project.stats.insert(key.into(), v);
                     } else {
@@ -1033,7 +1571,44 @@ impl Persistence {
             .collect::<Vec<_>>();
         slots.sort_unstable();
         slots.dedup();
-        let mut gear_changed = false;
+        let slot_enchants_changed = draft.slot_enchants != old.slot_enchants;
+        if slot_enchants_changed {
+            if project.region != "TWRO" {
+                return Err(
+                    "independent slot enchant policy for this region is unsupported".into(),
+                );
+            }
+            let runtime = self.runtime.as_deref().ok_or(PENDING)?;
+            let player = Player {
+                job_id: draft.job_id,
+                base_level: draft
+                    .base_level
+                    .try_into()
+                    .map_err(|_| "invalid base level")?,
+            };
+            let mut selected = vec![];
+            for e in &draft.slot_enchants {
+                let item = parse_id(&e.item_id)?;
+                runtime
+                    .placements
+                    .catalog
+                    .validate_slot_enchant(
+                        &runtime.programs,
+                        player,
+                        e.slot,
+                        e.socket,
+                        &stored_item(&item)?,
+                    )
+                    .map_err(|e| e.to_string())?;
+                selected.push(ro_core::core::io::project_json::StoredSlotEnchant {
+                    slot: e.slot,
+                    socket: e.socket,
+                    item,
+                });
+            }
+            project.details.slot_enchants = selected;
+        }
+        let mut gear_changed = slot_enchants_changed;
         for slot in slots {
             let before = old.equipment.get(&slot);
             let after = draft.equipment.get(&slot);
@@ -1055,15 +1630,35 @@ impl Persistence {
                     script: p.note.clone(),
                 });
             }
+            // Empty rows may retain range-valid editor preferences, without an
+            // equipment ID or active effect. A note owns its explicit controls.
+            project
+                .details
+                .empty_slot_metadata
+                .retain(|e| e.slot != slot);
+            if changed.is_none() {
+                if let Some(p) =
+                    after.filter(|p| p.note.is_empty() && (p.refine != 0 || p.grade != 0))
+                {
+                    project.details.empty_slot_metadata.push(
+                        ro_core::core::io::project_json::StoredEmptySlot {
+                            slot,
+                            refine: p.refine,
+                            grade: p.grade,
+                        },
+                    );
+                }
+            }
             let old_piece = before.map(|p| p.stored(slot)).transpose()?.flatten();
             if old_piece == changed {
                 continue;
             }
             gear_changed = true;
+            project
+                .details
+                .enhancement_preferences
+                .retain(|p| p.slot != slot);
             if let Some(piece) = changed {
-                if project.details.slot_enchants.iter().any(|e| e.slot == slot) {
-                    return Err("slot has preserved hostless attachments; resolve them before replacing host".into());
-                }
                 project
                     .details
                     .empty_slot_metadata
@@ -1116,9 +1711,18 @@ impl Persistence {
             let has_gear =
                 !project.equipment.is_empty() || !project.details.slot_enchants.is_empty();
             if has_gear && self.runtime.is_some() {
+                normalize_requested(self.runtime.as_deref().unwrap(), &mut project)?;
                 validate_project_gear(self.runtime.as_deref().unwrap(), &project)?;
             } else if has_gear && eligibility.is_none() {
                 return Err(PENDING.into());
+            }
+        }
+        if !gear_changed {
+            for note in &mut project.details.slot_notes {
+                if let Some(piece) = project.equipment.iter().find(|p| p.slot == note.slot) {
+                    note.refine = piece.refine;
+                    note.grade = piece.grade;
+                }
             }
         }
         let bytes = project.encode()?;
@@ -1132,6 +1736,55 @@ impl Persistence {
         }))
     }
 
+    /// Lightweight read-only enhancement preview, no file or profile mutation.
+    /// The UI retains requested values and displays actual capability for the selected item.
+    pub fn preview_enhancement(
+        &self,
+        slot: u16,
+        item_id: &str,
+        requested_refine: u8,
+        requested_grade: u8,
+        player: Player,
+    ) -> Result<EffectiveEnhancementView, String> {
+        let runtime = self.runtime.as_deref().ok_or(PENDING)?;
+        let item = parse_id(item_id)?;
+        let requested = Equipment {
+            slot,
+            item: stored_item(&item)?,
+            refine: requested_refine,
+            grade: requested_grade,
+            cards: vec![],
+            enchants: vec![],
+        };
+        let actual = runtime
+            .placements
+            .catalog
+            .effective_piece(player, &requested)
+            .map_err(|e| e.to_string())?;
+        runtime
+            .placements
+            .catalog
+            .validate_piece(&runtime.programs, player, &actual)
+            .map_err(|e| e.to_string())?;
+        Ok(EffectiveEnhancementView {
+            slot,
+            item_id: item_id.to_owned(),
+            requested_refine,
+            requested_grade,
+            effective_refine: actual.refine,
+            effective_grade: actual.grade,
+            occupied_slots: (41..=43)
+                .filter(|other| {
+                    runtime.placements.catalog.shared_costume_occupancy(
+                        player,
+                        slot,
+                        *other,
+                        &actual.item,
+                    )
+                })
+                .collect(),
+        })
+    }
     pub fn open_equipment_for_player(
         &self,
         path: &Path,
@@ -1145,7 +1798,15 @@ impl Persistence {
         runtime
             .placements
             .catalog
-            .validate_piece(&runtime.programs, player, &equipment_core(&equipment)?)
+            .validate_piece(
+                &runtime.programs,
+                player,
+                &runtime
+                    .placements
+                    .catalog
+                    .effective_piece(player, &equipment_core(&equipment)?)
+                    .map_err(|e| e.to_string())?,
+            )
             .map_err(|e| e.to_string())?;
         Ok(draft)
     }
@@ -1162,7 +1823,15 @@ impl Persistence {
         runtime
             .placements
             .catalog
-            .validate_piece(&runtime.programs, player, &equipment_core(&equipment)?)
+            .validate_piece(
+                &runtime.programs,
+                player,
+                &runtime
+                    .placements
+                    .catalog
+                    .effective_piece(player, &equipment_core(&equipment)?)
+                    .map_err(|e| e.to_string())?,
+            )
             .map_err(|e| e.to_string())?;
         self.save_equipment(path, slot, piece, Some(&gate))
     }

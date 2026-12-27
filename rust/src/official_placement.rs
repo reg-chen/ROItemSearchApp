@@ -39,6 +39,12 @@ struct Profile {
     slot_ids: HashMap<String, u16>,
     job_families: HashMap<String, HashSet<u32>>,
     disabled_jobs: HashSet<u32>,
+    #[serde(default)]
+    occupation_aliases: HashMap<String, HashSet<u32>>,
+    #[serde(default)]
+    refinable_accessories: HashSet<u64>,
+    #[serde(default)]
+    explicit_gradable_weapons: HashSet<u64>,
     two_handed_weapon_classes: HashSet<u32>,
     one_handed_weapon_classes: HashSet<u32>,
     dual_wield_classes: HashMap<u32, HashSet<u32>>,
@@ -94,12 +100,13 @@ struct NameMatch {
     exact: HashSet<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SourceKind {
     Equipment,
     Card,
     Enchant,
     Unknown,
+    Pet,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -212,12 +219,20 @@ impl SourceRules {
             aliases.insert(name.into(), subset);
         }
         for (name, family) in &profile.job_families {
+            // Explicit original class-family tokens may be slash-separated
+            // with the series suffix on only the final token.
+            aliases
+                .entry(name.clone())
+                .or_insert_with(|| family.intersection(&jobs).copied().collect());
             for suffix in ["系", "系列"] {
                 aliases.insert(
                     format!("{name}{suffix}"),
                     family.intersection(&jobs).copied().collect(),
                 );
             }
+        }
+        for (name, ids) in &profile.occupation_aliases {
+            aliases.insert(name.clone(), ids.intersection(&jobs).copied().collect());
         }
         let slot = |name: &str| {
             profile
@@ -416,6 +431,10 @@ impl SourceRules {
         let mut minimum = 1;
         for row in lines.iter().filter_map(|line| LEVEL.captures(line)) {
             let value = row[1].trim();
+            // Official 無 is an explicit no-level restriction, not missing evidence.
+            if value == "無" {
+                continue;
+            }
             if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
@@ -503,6 +522,10 @@ impl SourceRules {
             })
             .map(|(&slot, _)| slot)
             .collect();
+        let pet = self.pet_pattern.is_match(&name)
+            && !(["服飾", "의상"].iter().any(|p| series.starts_with(p))
+                && kind == SourceKind::Equipment
+                && !slots.is_empty());
         ItemFacts {
             kind,
             slots,
@@ -510,7 +533,9 @@ impl SourceRules {
             minimum_level: Self::minimum_level(&lines),
             excluded_ordinary_card,
             costume_targets,
-            pet: self.pet_pattern.is_match(&name),
+            // The broad egg-name pattern must not override an explicit costume
+            // equipment descriptor (e.g. 驚奇魔物蛋籃).
+            pet,
         }
     }
 
@@ -625,22 +650,32 @@ impl SourceRules {
             .collect::<Vec<_>>()
             .join(" ");
         let accessory = self.slots(&self.policy.accessory_parts);
-        let refinable = !facts.slots.iter().any(|slot| accessory.contains(slot))
-            && !facts
-                .slots
-                .iter()
-                .any(|slot| self.costume.contains_key(slot))
-            && !["不可精煉", "無法精煉", "不能精煉"]
-                .iter()
-                .any(|s| lines.contains(s))
-            && (lines.contains("精煉") || level >= 1);
+        // Explicitly evidenced accessories with own refinement and grade
+        // lines in the frozen official descriptions. Do not infer from a
+        // partner item's refinement text or permit all accessories.
+        let refinable =
+            (!facts.slots.iter().any(|slot| accessory.contains(slot))
+                || (self.profile.refinable_accessories.contains(&item.id)
+                    && item.description.iter().map(|line| clean(line)).any(|line| {
+                        line.starts_with("精煉+") || line.starts_with("[A階級] 精煉+")
+                    })))
+                && !facts
+                    .slots
+                    .iter()
+                    .any(|slot| self.costume.contains_key(slot))
+                && !["不可精煉", "無法精煉", "不能精煉"]
+                    .iter()
+                    .any(|s| lines.contains(s))
+                && (lines.contains("精煉") || level >= 1);
         let gradable = refinable
             && !facts.slots.iter().any(|slot| (30..=35).contains(slot))
             && level == if weapon { 5 } else { 2 }
             && !["不可階級", "無法階級", "不可升階"]
                 .iter()
                 .any(|s| lines.contains(s))
-            && lines.contains("階級");
+            && (lines.contains("階級")
+                // Exact official EP19 event named this LV5 weapon and A grade.
+                || (weapon && self.profile.explicit_gradable_weapons.contains(&item.id)));
         Ok(EquipmentRule {
             item: official(item.id),
             placements,
@@ -680,6 +715,8 @@ impl PlacementAudit {
 pub struct OfficialPlacements {
     pub catalog: PlacementCatalog,
     pub audit: PlacementAudit,
+    /// Source categories captured during the same item classification pass.
+    pub search_kinds: BTreeMap<u64, BTreeSet<SourceKind>>,
 }
 
 impl OfficialPlacements {
@@ -698,8 +735,23 @@ impl OfficialPlacements {
         let mut audit = PlacementAudit::default();
         let mut hosts = HashMap::new();
         let mut attachments = HashMap::new();
+        let mut search_kinds: BTreeMap<u64, BTreeSet<SourceKind>> = BTreeMap::new();
         for item in items.iter() {
             let facts = rules.facts(item);
+            if facts.pet {
+                search_kinds
+                    .entry(item.id)
+                    .or_default()
+                    .insert(SourceKind::Pet);
+            } else if facts.kind != SourceKind::Unknown {
+                search_kinds.entry(item.id).or_default().insert(facts.kind);
+            }
+            if !facts.costume_targets.is_empty() {
+                search_kinds
+                    .entry(item.id)
+                    .or_default()
+                    .insert(SourceKind::Enchant);
+            }
             let meta = match programs.item_metadata(item.id) {
                 Ok(meta) => meta,
                 Err(_) => {
@@ -803,6 +855,10 @@ impl OfficialPlacements {
                             continue;
                         }
                         if routes.insert((host, socket, item)) {
+                            search_kinds
+                                .entry(item)
+                                .or_default()
+                                .insert(SourceKind::Enchant);
                             enchants.push(EnchantRule {
                                 host: official(host),
                                 socket,
@@ -840,6 +896,10 @@ impl OfficialPlacements {
         audit.unresolved.retain(|_, ids| !ids.is_empty());
         let catalog = PlacementCatalog::new(rules.jobs.clone(), equipment, cards, enchants)?
             .with_slot_enchants(slot_enchants)?;
-        Ok(Self { catalog, audit })
+        Ok(Self {
+            catalog,
+            audit,
+            search_kinds,
+        })
     }
 }

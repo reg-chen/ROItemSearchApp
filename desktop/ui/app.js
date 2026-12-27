@@ -1,10 +1,14 @@
+import {setNativeSnapshot,enhancementPreviews,occupiedSlot} from './state/native-project.js';
+import {preservationSummary,slotPreservationView,migrationReasonLabel,effectiveEnhancementView,activeSlotEnchantView} from './views/native-project.js';
+import {searchSession,searchKindForSlot,clearSearch} from './state/catalog-search.js';
+import {catalogSearchView} from './views/catalog-search.js';
 import {skillChoices} from './state/skill-choices.js';
 import {openSkillEditor} from './views/skill-editor.js';
 import {createEquipmentTransport,unavailableEquipmentTransport} from './adapters/equipment-preset.js';
 import {openEquipmentPreset} from './views/equipment-preset.js';
 import {catalog} from './presentation/catalog.js';
 import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
-import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,addOpenedProject,closeProject,emptyEquipment,parseOfficialId} from './state/workspace.js';
+import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,addOpenedProject,closeProject,emptyEquipment,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment} from './state/workspace.js';
 import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './state/layout.js';
 import {analysisSession} from './state/analysis-drafts.js';
 import {openAnalysisTool} from './views/analysis-tools.js';
@@ -21,11 +25,12 @@ try{locale=normalizeLocale(localStorage.getItem(LOCALE_KEY));}catch{/* Optional 
 const t=(key,params)=>translate(locale,key,params);
 const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
-const analysisSessions=new Map();
+const analysisSessions=new Map(),searchSessions=new Map();
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
+const enhancementCache=enhancementPreviews();
 const treeCache=new Map();let customSkillRows=[];
 function syncHostStatus(status){
-  nativeStatus=status;treeCache.clear();customSkillRows=[];
+  nativeStatus=status;treeCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
   if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
@@ -39,10 +44,10 @@ export async function setNativeHost(host){
 }
 async function nativeOperation(action){
   if(hostBusy||!nativeHost)return;
-  hostBusy=true;hostMessage='';renderToolbar();renderStatus();
+  hostBusy=true;hostMessage='';$('workspace').inert=true;$('projects').inert=true;renderToolbar();renderStatus();
   try{await action();}
   catch(error){hostMessage=error.message??String(error);}
-  finally{hostBusy=false;renderAll();}
+  finally{hostBusy=false;$('workspace').inert=false;$('projects').inert=false;renderAll();}
 }
 function selectCatalog(){return nativeOperation(async()=>{
   const status=await nativeHost.selectCatalog();
@@ -52,19 +57,22 @@ function diagnoseNativeProject(){return nativeOperation(async()=>{
  const result=await nativeHost.diagnoseProject();if(!result)return;
  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.diagnose')});
  dialog.addEventListener('close',()=>{dialog.remove();nativeHost.closeProject(result.id).catch(()=>{});},{once:true});
- const rows=result.blockers??[];
+ const rows=result.blockers??[],corrections=result.migrationCorrections??result.corrections??[];
  dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('native.diagnose')}),button(t('tool.close'),()=>dialog.close())]),
   element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t('native.diagnosticReadOnly',{count:rows.length})}),
    element('div',{class:'analysis-table-wrap'},[element('table',{class:'analysis-table'},[
     element('thead',{},[element('tr',{},['native.field','native.category','native.candidates','native.reason'].map(key=>element('th',{text:t(key)})))]),
     element('tbody',{},rows.map(row=>element('tr',{},[row.field,t('native.category.'+row.category)==='native.category.'+row.category?row.category:t('native.category.'+row.category),(row.candidates??[]).join(', '),row.detail].map(value=>element('td',{text:String(value??'')})))))
-   ])])]));
+   ])]),...(corrections.length?[element('h3',{text:t('native.corrections')}),element('div',{class:'analysis-table-wrap'},[element('table',{class:'analysis-table'},[
+    element('thead',{},[element('tr',{},['native.field','native.from','native.to','native.reason'].map(key=>element('th',{text:t(key)})))]),
+    element('tbody',{},corrections.map(row=>element('tr',{},[row.field,row.from,row.to,migrationReasonLabel(t,row.reason)].map(value=>element('td',{text:String(value??'')})))))
+   ])])]:[])]));
  document.body.append(dialog);dialog.showModal();
 });}
 function openNativeProject(){return nativeOperation(async()=>{
   const result=await nativeHost.openProject();
   if(result){
-    try{addOpenedProject(workspace,result.draft,result.name,result.id);hostMessage=t('native.opened');}
+    try{const project=addOpenedProject(workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);hostMessage=t(result.requiresReview?'native.openedReview':result.playerConfigured===false?'native.openedBlank':'native.opened');}
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   }
 });}
@@ -73,9 +81,10 @@ function saveNativeProject(){return nativeOperation(async()=>{
   const result=await nativeHost.saveProject(project.nativeId??null,draft);
   if(!result)return;
   if(!workspace.projects.includes(project)){await nativeHost.closeProject(result.id);return;}
-  const previousId=project.nativeId;project.nativeId=result.id;project.name=result.name;
+  const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
+  setNativeSnapshot(project,result,{keepDraft:!unchanged});
   if(previousId&&previousId!==result.id)await nativeHost.closeProject(previousId);
-  hostMessage=JSON.stringify(draft)===JSON.stringify(project.draft)?t('native.saved'):t('native.savedSnapshot');
+  hostMessage=unchanged?t(result.requiresReview?'native.savedReview':'native.saved'):t('native.savedSnapshot');
 });}
 function duplicateCurrent(){
   const source=current(workspace);
@@ -83,13 +92,13 @@ function duplicateCurrent(){
   return nativeOperation(async()=>{
     const draft=structuredClone(source.draft);
     const result=await nativeHost.duplicateProject(source.nativeId);
-    try{addOpenedProject(workspace,draft,result.name,result.id);}
+    try{const project=addOpenedProject(workspace,draft,result.name,result.id);setNativeSnapshot(project,result,{draft});}
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   });
 }
 function closeCurrentProject(project){
   if(workspace.projects.length<=1)return;
-  const close=()=>{if(closeProject(workspace,project.id))analysisSessions.delete(project.id);renderAll();};
+  const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);}renderAll();};
   if(!project.nativeId){close();return;}
   return nativeOperation(async()=>{await nativeHost.closeProject(project.nativeId);close();});
 }
@@ -157,6 +166,7 @@ function notice(){
 }
 function toolsMenu(){
   const menu=element('details',{class:'tools-menu'}),open=callback=>{menu.open=false;callback();};
+  menu.inert=hostBusy;
   const entries=[
     ['skills.title',()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{})})],
     ['replay.title',()=>openReplayTool({element,t,button,adapter:replayAdapter})],
@@ -172,14 +182,14 @@ function renderToolbar(){
   $('toolbar').replaceChildren(element('span',{class:'brand',text:t('title')}),
     button(t('new'),()=>{addProject(workspace);renderAll();},hostBusy),
     button(t('duplicate'),duplicateCurrent,hostBusy),
-    button(t('undo'),()=>{if(undo(p)){hostMessage='';renderAll();}},!p.past.length),
-    button(t('redo'),()=>{if(redo(p)){hostMessage='';renderAll();}},!p.future.length),
+    button(t('undo'),()=>{if(undo(p)){hostMessage='';renderAll();}},!p.past.length||hostBusy),
+    button(t('redo'),()=>{if(redo(p)){hostMessage='';renderAll();}},!p.future.length||hostBusy),
     button(t('open'),openNativeProject,!nativeStatus||hostBusy),
     ...(nativeHost?[button(t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy)]:[]),button(t('save'),saveNativeProject,!nativeStatus||hostBusy),
     ...(nativeHost?[button(t('native.catalog'),selectCatalog,hostBusy)]:[]),
     toolsMenu(),
-    button(t('tool.compare'),()=>openTool('tool.compare')),
-    button(t('tool.rotation'),()=>openTool('tool.rotation')),
+    button(t('tool.compare'),()=>openTool('tool.compare'),hostBusy),
+    button(t('tool.rotation'),()=>openTool('tool.rotation'),hostBusy),
     element('div',{class:'toolbar-end'},[
       element('span',{class:'badge',text:t(nativeStatus?'native.desktop':'preview')}),
       ...appearanceControls(element,t,button,renderToolbar),
@@ -217,35 +227,52 @@ function character(){
     ])),element('p',{class:'muted',text:t('inputOnly')})];
 }
 function equipment(){
-  const d=current(workspace).draft;
+  const project=current(workspace),d=project.draft;
   const patch=(id,update,rerender=false)=>commit(x=>{x.equipment[id]??=emptyEquipment();update(x.equipment[id]);},rerender);
-  const result=[title('equipment')];
+  const result=[title('equipment'),...preservationSummary(project,{element,t,button})];
   for(const group of new Set(catalog.slots.map(s=>s.group))){
     result.push(heading(group+'_group'));
     for(const {id,group:slotGroup} of catalog.slots.filter(s=>s.group===group)){
-      const piece=d.equipment[id]??emptyEquipment();
+      const piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,enhancementCache);
+      const openSlotEnchantSearch=()=>{
+        selectedSlot=id;const session=searchSession(searchSessions,project);session.kind='enchant';session.slotOnly=true;
+        clearSearch(session);const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);
+      };
+      const independent=()=>activeSlotEnchantView(project,id,{element,t,button,onSearch:openSlotEnchantSearch,onRemove:socket=>commit(x=>{x.slotEnchants=(x.slotEnchants??[]).filter(row=>row.slot!==id||row.socket!==socket);},true)});
+
       const detail=element('details',{class:'card'+(selectedSlot===id?' selected':''),open:expanded.has(id),ontoggle:e=>{
         if(e.target.open)expanded.add(id);else expanded.delete(id);
-      }},[element('summary',{},[element('span',{text:t('slot.'+id)}),element('small',{text:piece.itemId?'#'+piece.itemId:t('empty')})])]);
-      detail.querySelector('summary').addEventListener('click',()=>{selectedSlot=id;const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);});
-      const grade=element('select',{'aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));
+      }},[element('summary',{},[element('span',{text:t('slot.'+id)}),element('small',{text:occupied?t('native.occupiedBadge',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId}):piece.itemId?'#'+piece.itemId:t('empty')})])]);
+      if(occupied&&!piece.itemId){
+        detail.append(element('p',{class:'notice',text:t('native.occupiedDetail',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})}),...slotPreservationView(project,id,{element,t}),...independent());
+        result.push(detail);
+        continue;
+      }
+      if(occupied)detail.append(element('p',{class:'notice',text:t('native.occupiedConflict',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})}));
+      detail.querySelector('summary').addEventListener('click',()=>{selectedSlot=id;const session=searchSession(searchSessions,project);session.kind=searchKindForSlot(id);session.slotOnly=false;clearSearch(session);const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);});
+      const grade=element('select',{'aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value),true)},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));
       grade.value=String(piece.grade);
       detail.append(element('div',{class:'slot-grid'},[
-        idField(t('itemId'),piece.itemId,v=>patch(id,x=>x.itemId=v,true)),
-        numberField(t('refine'),piece.refine,v=>patch(id,x=>x.refine=v),0,20),
+        idField(t('itemId'),piece.itemId,v=>commit(x=>replaceEquipmentItem(x,id,v),true)),
+        numberField(t('refine'),piece.refine,v=>{if(v!==null)patch(id,x=>x.refine=v,true);},0,20),
         element('label',{class:'field'},[element('span',{text:t('grade')}),grade])
       ]));
       const supportsPreset=slotGroup==='equipment'||slotGroup==='shadow'||slotGroup==='costume';
+      if(supportsPreset)detail.append(...effectiveEnhancementView(project,id,{element,t,preview:nativeStatus?.equipmentReady?(p,slot)=>enhancementCache.get(p,slot,request=>nativeHost.equipment.preview(request),value=>{
+        if(current(workspace)===p&&(value.occupiedSlots.length||p.nativeMetadata?.occupiedSlots?.some(row=>row.hostSlot===slot))){const column=tabColumn(layout,'equipment');if(layout.active[column]==='equipment')renderPanel(column);}
+      }):null}));
       if(supportsPreset){
         detail.append(element('div',{class:'attach'},Array.from({length:4},(_,i)=>{
           const kind=piece.enchants[i]!==null?'enchants':'cards';
           const type=element('select',{'aria-label':t('attachmentLabel',{index:i+1})},[element('option',{value:'cards',text:t('card')}),element('option',{value:'enchants',text:t('enchant')})]);
           type.value=kind;
-          const field=idField(t('attachmentLabel',{index:i+1}),piece[kind][i],v=>patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=v;}));
-          type.addEventListener('change',()=>{const value=field.querySelector('input').value;try{const parsed=parseOfficialId(value);patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=parsed;});}catch{/* Invalid input remains a draft field. */}});
+          const field=idField(t('attachmentLabel',{index:i+1}),piece[kind][i],v=>commit(x=>replaceEquipmentAttachment(x,id,i,type.value,v),true));
+          type.addEventListener('change',()=>{const value=field.querySelector('input').value;try{const parsed=parseOfficialId(value);commit(x=>replaceEquipmentAttachment(x,id,i,type.value,parsed),true);}catch{/* Invalid input remains a draft field. */}});
           return element('div',{class:'attachment'},[type,field]);
         })));
       }
+      detail.append(...slotPreservationView(project,id,{element,t}));
+      if(slotGroup==='costume'||slotGroup==='shadow'||d.slotEnchants?.some(row=>row.slot===id))detail.append(...independent());
       const note=element('textarea',{'aria-label':t('preset.note'),rows:2,onchange:e=>patch(id,x=>x.note=e.target.value)});
       note.value=piece.note??'';
       detail.append(element('label',{class:'field'},[element('span',{text:t('preset.note')}),note]),
@@ -260,11 +287,13 @@ function equipment(){
   return result;
 }
 function search(){
-  const d=current(workspace).draft;
-  return [title('search'),element('div',{class:'row'},[element('span',{class:'muted',text:t('selectedSlot')}),element('strong',{text:t('slot.'+selectedSlot)})]),
-    element('div',{class:'search'},[element('input',{type:'search',placeholder:t('searchHint'),disabled:true}),button(t('search'),()=>{},true)]),
-    check(t('force'),d.force,v=>commit(x=>x.force=v)),
-    heading('result'),element('div',{class:'empty',text:t('searchEmpty')}),notice()];
+ const project=current(workspace),session=searchSession(searchSessions,project);
+ return catalogSearchView({element,t,button,project,slot:selectedSlot,session,ready:!!nativeStatus?.catalogReady,
+   invoke:request=>nativeHost.search(request),
+   onRender:()=>{const column=tabColumn(layout,'search');if(layout.active[column]==='search')renderPanel(column);},
+   onChanged:()=>{hostMessage='';renderAll();},
+   isCurrent:p=>current(workspace)===p
+ });
 }
 function damageSkillSelector(){
  const project=current(workspace),job=project.draft.jobId;
@@ -360,8 +389,9 @@ for(const column of COLUMN_IDS){
   });
 }
 function renderStatus(){
-  const n=Object.values(current(workspace).draft.equipment).filter(x=>x.itemId!==null).length;
-  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{'aria-live':'polite',text:hostMessage||t(nativeStatus&&!nativeStatus.catalogReady?'native.catalogPending':'pending')}));
+  const project=current(workspace);
+  const n=Object.values(project.draft.equipment).filter(x=>x.itemId!==null).length;
+  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{'aria-live':'polite',text:hostMessage||t(project.nativeMetadata?.requiresReview?'native.requiresReview':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':nativeStatus&&!nativeStatus.catalogReady?'native.catalogPending':'pending')}));
 }
 function renderAll(){
   document.documentElement.lang=locale;document.title=t('title');
@@ -397,7 +427,7 @@ for(const splitter of document.querySelectorAll('.splitter')){
 }
 window.addEventListener('resize',resize);
 document.addEventListener('keydown',e=>{
-  if(!(e.ctrlKey||e.metaKey)||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  if(hostBusy||!(e.ctrlKey||e.metaKey)||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
   if(e.key.toLowerCase()==='z'){e.preventDefault();if((e.shiftKey?redo:undo)(current(workspace))){hostMessage='';renderAll();}}
 });
 renderAll();

@@ -1,5 +1,6 @@
 // Native entry adapter only: file/folder paths come from OS dialogs, never IPC.
 use ro_core::core::io::adapters::plan::Scope;
+use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
 use ro_core::core::io::runtime_catalog::{JobTreeView, RuntimeCatalog};
 use ro_core::core::tools::{
     replay::viewer::{Metadata, Query, View},
@@ -10,8 +11,8 @@ use ro_core::skill_rules::SkillRuleSpec;
 use ro_host_core::{
     catalog::CatalogService,
     persistence::{
-        Draft, Eligibility, EquipmentDraft, LegacyDiagnostic, Persistence, PersistenceCatalogs,
-        ProjectSession,
+        Draft, EffectiveEnhancementView, Eligibility, EquipmentDraft, LegacyDiagnostic,
+        Persistence, PersistenceCatalogs, ProjectSession,
     },
     replay::ReplayService,
     skill_store::{SkillRow, SkillStore},
@@ -76,8 +77,8 @@ fn status(state: &HostState) -> Result<HostStatus, String> {
         catalog_ready: lock(&state.catalog)?.is_some(),
         skills_ready: lock(&state.skills)?.is_some(),
         replay_ready: true,
-        // Core does not yet expose the real placement policy. Neither the host
-        // nor WebView may infer legality or substitute an always-true predicate.
+        // Equipment IO and previews require the selected runtime's actual
+        // placement policy and identity catalog; the renderer never infers legality.
         equipment_ready: runtime_ready && has_catalogs,
         legacy_catalog_ready: has_catalogs,
     })
@@ -101,6 +102,18 @@ pub fn host_status(state: State<'_, HostState>) -> Result<HostStatus, String> {
     status(&state)
 }
 
+#[tauri::command]
+pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        runtime.search(&request)
+    })
+    .await
+}
 #[tauri::command]
 pub async fn catalog_select(app: AppHandle) -> Result<Option<HostStatus>, String> {
     worker(move || {
@@ -267,6 +280,28 @@ impl From<PlayerRequest> for Player {
             base_level: value.base_level,
         }
     }
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnhancementPreviewRequest {
+    slot: u16,
+    item_id: String,
+    refine: u8,
+    grade: u8,
+    player: PlayerRequest,
+}
+#[tauri::command]
+pub fn equipment_enhancement_preview(
+    state: State<'_, HostState>,
+    request: EnhancementPreviewRequest,
+) -> Result<EffectiveEnhancementView, String> {
+    lock(&state.persistence)?.preview_enhancement(
+        request.slot,
+        &request.item_id,
+        request.refine,
+        request.grade,
+        request.player.into(),
+    )
 }
 #[tauri::command]
 pub async fn equipment_open(

@@ -133,3 +133,13 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .preset-preview {white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
 
 .analysis-body textarea {font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:6px;width:100%;resize:vertical}
+.migration-list {margin:4px 0;padding-inline-start:20px;overflow-wrap:anywhere}
+.migration-warning {color:var(--warning);font-weight:600;overflow-wrap:anywhere}
+.enhancement-status {font-size:12px;margin:5px 0;overflow-wrap:anywhere}
+.catalog-results {display:grid;gap:6px}
+.catalog-row {min-width:0;overflow-wrap:anywhere;margin:0}
+.catalog-row .row {flex-wrap:wrap;justify-content:space-between}
+.catalog-row p {margin:4px 0;white-space:pre-wrap}
+.catalog-row .analysis-controls {margin:5px 0 0}
+.slot-enchant-editor {border-top:1px solid var(--border);margin:8px 0 4px;padding-top:4px}
+.slot-enchant-editor .row {justify-content:space-between;flex-wrap:wrap}

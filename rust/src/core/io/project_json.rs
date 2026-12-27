@@ -90,6 +90,21 @@ pub struct BuildDetails {
     /// Legacy editor values retained for empty rows; not equipped modifiers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub empty_slot_metadata: Vec<StoredEmptySlot>,
+    /// Editor requests distinct from actual values when a selected item cannot support them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub enhancement_preferences: Vec<StoredEnhancementPreference>,
+    /// Original occupied costume row represented by one physical anchor.
+    /// This is migration provenance, not an additional equipped item.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_occupancy: Vec<StoredSharedOccupancy>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dormant_attachments: Vec<StoredDormantAttachment>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unverified_equipment: Vec<StoredUnverifiedEquipment>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub migration_corrections: Vec<MigrationCorrection>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub confirmed_legacy_attachments: Vec<StoredConfirmedAttachment>,
     pub rune: Option<StoredRune>,
     pub pet: Option<StoredPet>,
     pub slot_notes: Vec<crate::loadout::SlotNote>,
@@ -109,6 +124,66 @@ impl BuildDetails {
     fn empty(&self) -> bool {
         self == &Self::default()
     }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredConfirmedAttachment {
+    pub slot: u16,
+    pub socket: u8,
+    pub host: StoredId,
+    pub item: StoredId,
+    pub ledger_id: String,
+    pub program_status: String,
+    pub source: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredDormantAttachment {
+    pub slot: u16,
+    pub socket: u8,
+    pub item: Option<StoredId>,
+    pub candidates: Vec<StoredId>,
+    pub source_name: String,
+    pub intended_host: Option<StoredId>,
+    pub reason: String,
+    pub requires_review: bool,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredUnverifiedEquipment {
+    pub slot: u16,
+    pub item: Option<StoredId>,
+    pub candidates: Vec<StoredId>,
+    pub source_name: String,
+    pub refine: u8,
+    pub grade: u8,
+    pub note: String,
+    pub reason: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationCorrection {
+    pub field: String,
+    pub from: String,
+    pub to: String,
+    pub reason: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredSharedOccupancy {
+    pub anchor_slot: u16,
+    pub occupied_slot: u16,
+    pub item: StoredId,
+    pub source_name: String,
+    pub requested_refine: u8,
+    pub requested_grade: u8,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredEnhancementPreference {
+    pub slot: u16,
+    pub refine: u8,
+    pub grade: u8,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -192,14 +267,52 @@ impl NativeProject {
         for entry in &self.details.slot_enchants {
             if !matches!(entry.slot, 30..=35 | 41..=44)
                 || entry.socket >= 4
-                || slots.contains(&entry.slot)
                 || !empty_positions.insert((entry.slot, entry.socket))
+                || self
+                    .equipment
+                    .iter()
+                    .find(|piece| piece.slot == entry.slot)
+                    .is_some_and(|piece| {
+                        piece
+                            .cards
+                            .get(entry.socket as usize)
+                            .is_some_and(Option::is_some)
+                            || piece
+                                .enchants
+                                .get(entry.socket as usize)
+                                .is_some_and(Option::is_some)
+                    })
             {
-                return Err("invalid or overlapping hostless slot enchant".into());
+                return Err("invalid or overlapping independent slot enchant".into());
             }
             entry
                 .item
                 .validate(u64::MAX, "details.slot_enchants.item")?;
+        }
+        let mut occupied = HashSet::new();
+        for row in &self.details.shared_occupancy {
+            if !matches!(row.anchor_slot, 41..=43)
+                || !matches!(row.occupied_slot, 41..=43)
+                || row.anchor_slot == row.occupied_slot
+                || row.source_name.trim().is_empty()
+                || row.requested_refine > 20
+                || row.requested_grade > 4
+                || !occupied.insert(row.occupied_slot)
+            {
+                return Err("invalid shared occupancy provenance".into());
+            }
+            row.item
+                .validate(u64::MAX, "details.shared_occupancy.item")?;
+        }
+        let mut preference_slots = HashSet::new();
+        for p in &self.details.enhancement_preferences {
+            if !slots.contains(&p.slot)
+                || p.refine > 20
+                || p.grade > 4
+                || !preference_slots.insert(p.slot)
+            {
+                return Err("invalid enhancement preference".into());
+            }
         }
         let mut dormant_slots = HashSet::new();
         for entry in &self.details.empty_slot_metadata {
@@ -210,6 +323,90 @@ impl NativeProject {
                 || !dormant_slots.insert(entry.slot)
             {
                 return Err("invalid or overlapping empty-slot metadata".into());
+            }
+        }
+        let mut dormant_positions = HashSet::new();
+        for entry in &self.details.dormant_attachments {
+            if entry.slot == 0
+                || entry.socket >= 4
+                || entry.source_name.trim().is_empty()
+                || entry.reason.is_empty()
+                || !dormant_positions.insert((entry.slot, entry.socket))
+                || entry.candidates.is_empty()
+                || (!entry.requires_review
+                    && (entry.reason != "preconfigured_without_host"
+                        || entry.intended_host.is_some()
+                        || entry.item.is_none()
+                        || entry.candidates.len() != 1))
+            {
+                return Err("invalid dormant attachment".into());
+            }
+            if let Some(id) = &entry.item {
+                if !entry.candidates.contains(id) {
+                    return Err("dormant item not in source candidates".into());
+                }
+            }
+            for id in entry.candidates.iter().chain(entry.intended_host.iter()) {
+                id.validate(u64::MAX, "details.dormant_attachments")?;
+            }
+        }
+        let confirmed_evidence = if self.details.confirmed_legacy_attachments.is_empty() {
+            None
+        } else {
+            Some(super::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence::embedded()?)
+        };
+        let mut confirmed_positions = HashSet::new();
+        for entry in &self.details.confirmed_legacy_attachments {
+            if entry.slot == 0
+                || entry.socket >= 4
+                || entry.source != "user_confirmed_legacy"
+                || entry.ledger_id.is_empty()
+                || entry.program_status.is_empty()
+                || !confirmed_positions.insert((entry.slot, entry.socket))
+                || dormant_positions.contains(&(entry.slot, entry.socket))
+            {
+                return Err("invalid confirmed legacy attachment".into());
+            }
+            let (StoredId::Official(host), StoredId::Official(item)) = (&entry.host, &entry.item)
+            else {
+                return Err("confirmed legacy tuple requires official IDs".into());
+            };
+            let (ledger_id, present) = confirmed_evidence
+                .as_ref()
+                .and_then(|e| e.confirmed_record(entry.slot, entry.socket, *host, *item))
+                .ok_or("unverified legacy tuple provenance")?;
+            if ledger_id != entry.ledger_id
+                || !matches!(entry.program_status.as_str(), "present" | "missing")
+                || (!present && entry.program_status == "present")
+            {
+                return Err("invalid confirmed legacy evidence".into());
+            }
+            entry
+                .host
+                .validate(u64::MAX, "details.confirmed_legacy_attachments.host")?;
+            entry
+                .item
+                .validate(u64::MAX, "details.confirmed_legacy_attachments.item")?;
+        }
+        let mut unresolved_slots = HashSet::new();
+        for entry in &self.details.unverified_equipment {
+            if entry.slot == 0
+                || entry.refine > 20
+                || entry.grade > 4
+                || entry.source_name.trim().is_empty()
+                || entry.reason.is_empty()
+                || entry.candidates.is_empty()
+                || !unresolved_slots.insert(entry.slot)
+            {
+                return Err("invalid unverified equipment".into());
+            }
+            if let Some(id) = &entry.item {
+                if !entry.candidates.contains(id) {
+                    return Err("unverified item not in source candidates".into());
+                }
+            }
+            for id in &entry.candidates {
+                id.validate(u64::MAX, "details.unverified_equipment")?;
             }
         }
         let mut skills = HashSet::new();

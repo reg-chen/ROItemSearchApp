@@ -81,6 +81,7 @@ fn native_v3_unedited_roundtrip_and_safe_id_projection_preserve_hidden_fields() 
     );
     assert!(!opened.draft.equipment.contains_key(&999));
     assert_eq!(opened.draft.job_level, 60);
+    assert_eq!(opened.draft.target_id.as_deref(), Some("1002"));
     let duplicate = service.duplicate(&opened.id).unwrap();
     assert_ne!(duplicate.id, opened.id);
     let saved = service
@@ -305,7 +306,9 @@ fn legacy_empty_rows_and_slot_only_stones_preserve_without_fake_host() {
     let session = service.open_project(&path, None).unwrap();
     assert_eq!(session.preserved_slot_enchants.len(), 1);
     assert_eq!(session.preserved_empty_slot_metadata.len(), 1);
-    assert!(session.draft.equipment.is_empty());
+    assert!(session.draft.equipment[&2].item_id.is_none());
+    assert_eq!(session.draft.equipment[&2].refine, 13);
+    assert_eq!(session.draft.equipment[&2].grade, 4);
     service
         .save_project(&out, Some(&session.id), &session.draft, None)
         .unwrap();
@@ -336,5 +339,432 @@ fn legacy_empty_rows_and_slot_only_stones_preserve_without_fake_host() {
     invalid["服飾斗篷_card2"] = json!("");
     invalid["服飾頭上_card2"] = json!("22週年紀念(雙重) (ID:313524)");
     put(&path, &invalid);
-    assert!(service.open_project(&path, None).is_err());
+    let review = service.open_project(&path, None).unwrap();
+    assert!(review.requires_review);
+    assert!(review.preserved_slot_enchants.is_empty());
+    assert_eq!(
+        review.dormant_attachments[0].item_id.as_deref(),
+        Some("313524")
+    );
+}
+
+#[test]
+fn confirmed_legacy_tuple_and_blank_draft_roundtrip() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let mut service = Persistence::new(Some(catalog()));
+    service.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let path = temp.path("confirmed.json");
+    let out = temp.path("native.json");
+    let confirmed = json!({"JOB":"禁咒魔導士","BaseLv":"250","頭上_equip":"超時空頭冠(咒術士) [1]","頭上":"12","頭上_card2":"魔精Lv.4","skill_name":"連鎖電擊","左手(盾牌)_card1":"守護精靈箭矢"});
+    put(&path, &confirmed);
+    let restored = service.open_project(&path, None).unwrap();
+    assert_eq!(restored.draft.attack_skill.as_deref(), Some("2214"));
+    assert_eq!(restored.confirmed_legacy_attachments.len(), 1);
+    assert_eq!(restored.confirmed_legacy_attachments[0].ledger_id, "M027");
+    assert_eq!(restored.confirmed_legacy_attachments[0].item_id, "29074");
+    assert!(restored.draft.equipment[&10].enchants[1].is_none());
+    assert!(restored.requires_review);
+    assert_eq!(
+        restored.dormant_attachments[0].item_id.as_deref(),
+        Some("1773")
+    );
+    assert!(!restored.dormant_attachments[0].requires_review);
+    let saved = service
+        .save_project(&out, Some(&restored.id), &restored.draft, None)
+        .unwrap();
+    let reopened = service.open_project(&out, None).unwrap();
+    assert_eq!(
+        saved.confirmed_legacy_attachments,
+        reopened.confirmed_legacy_attachments
+    );
+    assert_eq!(saved.dormant_attachments, reopened.dormant_attachments);
+    let mut forged = get(&out);
+    forged["details"]["confirmed_legacy_attachments"][0]["socket"] = json!(0);
+    put(&out, &forged);
+    assert!(service.open_project(&out, None).is_err());
+    let blank = json!({"JOB":"","BaseLv":"","頭上_equip":"","頭上_card1":"","skill_name":""});
+    put(&path, &blank);
+    let empty = service.open_project(&path, None).unwrap();
+    assert!(!empty.player_configured);
+    assert!(!empty.requires_review);
+    service
+        .save_project(&out, Some(&empty.id), &empty.draft, None)
+        .unwrap();
+    assert!(get(&out)["stats"].get("base_level").is_none());
+}
+
+#[test]
+fn requested_enhancements_roundtrip_and_effective_values_follow_selected_item() {
+    use ro_core::{core::io::runtime_catalog::RuntimeCatalog, legality::Player};
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut service = Persistence::new(Some(catalog()));
+    service.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let temp = Temp::new();
+    let out = temp.path("enhancement-preferences.json");
+    for (case, grade, refine) in [(11, true, true), (30, false, true), (44, true, false)] {
+        let path = root.join(format!("rust/fixtures/real_builds/case-{case:03}.json"));
+        let opened = service.open_project(&path, None).unwrap();
+        if grade {
+            assert_eq!(
+                opened.draft.equipment[&6].item_id.as_deref(),
+                Some("470129")
+            );
+            assert_eq!(opened.draft.equipment[&6].grade, 4);
+            assert_eq!(
+                opened
+                    .effective_enhancements
+                    .iter()
+                    .find(|p| p.slot == 6)
+                    .unwrap()
+                    .effective_grade,
+                0
+            );
+        }
+        if refine {
+            assert_eq!(
+                opened.draft.equipment[&8].item_id.as_deref(),
+                Some("490704")
+            );
+            assert_eq!(opened.draft.equipment[&8].refine, 12);
+            assert_eq!(opened.draft.equipment[&8].grade, 4);
+            let effective = opened
+                .effective_enhancements
+                .iter()
+                .find(|p| p.slot == 8)
+                .unwrap();
+            assert_eq!(
+                (effective.effective_refine, effective.effective_grade),
+                (0, 0)
+            );
+        }
+        let saved = service
+            .save_project(&out, Some(&opened.id), &opened.draft, None)
+            .unwrap();
+        let reopened = service.open_project(&out, None).unwrap();
+        assert_eq!(saved.draft, reopened.draft);
+        assert_eq!(
+            saved.effective_enhancements,
+            reopened.effective_enhancements
+        );
+        let wire = get(&out);
+        for e in &opened.effective_enhancements {
+            let raw = wire["equipment"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["slot"] == e.slot)
+                .unwrap();
+            assert_eq!(raw["refine"], e.effective_refine);
+            assert_eq!(raw["grade"], e.effective_grade);
+            if (e.requested_refine, e.requested_grade) != (e.effective_refine, e.effective_grade) {
+                assert!(wire["details"]["enhancement_preferences"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|p| p["slot"] == e.slot
+                        && p["grade"] == e.requested_grade
+                        && p["refine"] == e.requested_refine));
+            }
+        }
+        service.release(&opened.id);
+        service.release(&saved.id);
+        service.release(&reopened.id);
+    }
+    let player = Player {
+        job_id: 4261,
+        base_level: 260,
+    };
+    let lvl2 = service
+        .preview_enhancement(6, "470341", 12, 4, player)
+        .unwrap();
+    let lvl1 = service
+        .preview_enhancement(6, "470129", 12, 4, player)
+        .unwrap();
+    let lvl2_again = service
+        .preview_enhancement(6, "470341", 12, 4, player)
+        .unwrap();
+    assert_eq!(lvl2.requested_refine, 12);
+    assert_eq!(lvl2.requested_grade, 4);
+    assert_eq!(lvl1.effective_grade, 0);
+    assert_eq!(lvl1.requested_grade, 4);
+    assert_eq!(lvl2.effective_grade, 4);
+    assert_eq!(lvl2, lvl2_again);
+    assert!(service
+        .preview_enhancement(7, "470129", 12, 4, player)
+        .is_err());
+    // Standalone preset is the editor's requested state, not a computed build.
+    let preset = temp.path("preset.json");
+    let old = temp.path("old-preset.json");
+    put(
+        &old,
+        &json!({"equip":"奇蹟屬性石 [1]","refine":"12","grade":"A","cards":[]}),
+    );
+    let piece = service.open_equipment_for_player(&old, 8, player).unwrap();
+    service
+        .save_equipment_for_player(&preset, 8, &piece, player)
+        .unwrap();
+    let reopened = service
+        .open_equipment_for_player(&preset, 8, player)
+        .unwrap();
+    assert_eq!(reopened.refine, 12);
+    assert_eq!(reopened.grade, 4);
+}
+
+#[test]
+fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
+    use ro_core::{
+        core::io::runtime_catalog::RuntimeCatalog, legality::Player, Equipment, Id, ItemId,
+    };
+    use std::{num::NonZeroU64, sync::Arc};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let path = root.join("rust/fixtures/real_builds/case-040.json");
+    let temp = Temp::new();
+    let output = temp.path("multislot.json");
+    let opened = host.open_project(&path, None).unwrap();
+    assert_eq!(
+        opened.draft.equipment[&41].item_id.as_deref(),
+        Some("430001")
+    );
+    assert!(!opened
+        .draft
+        .equipment
+        .get(&42)
+        .is_some_and(|p| p.item_id.is_some()));
+    assert!(opened
+        .occupied_slots
+        .iter()
+        .any(|p| p.host_slot == 41 && p.slot == 42 && p.host_id == "430001"));
+    assert!(opened
+        .preserved_slot_enchants
+        .iter()
+        .any(|p| p.slot == 42 && p.socket == 1));
+    assert!(opened
+        .confirmed_legacy_attachments
+        .iter()
+        .any(|p| p.ledger_id == "M060" && p.slot == 41));
+    assert!(opened
+        .confirmed_legacy_attachments
+        .iter()
+        .any(|p| p.ledger_id == "M070" && p.slot == 42));
+    let saved = host
+        .save_project(&output, Some(&opened.id), &opened.draft, None)
+        .unwrap();
+    let reopened = host.open_project(&output, None).unwrap();
+    assert_eq!(saved.occupied_slots, reopened.occupied_slots);
+    assert_eq!(
+        saved.preserved_slot_enchants,
+        reopened.preserved_slot_enchants
+    );
+    assert_eq!(
+        get(&output)["details"]["shared_occupancy"][0]["occupied_slot"],
+        42
+    );
+    let item = ItemId(Id::Official(NonZeroU64::new(430001).unwrap()));
+    let piece = |slot| Equipment {
+        slot,
+        item: item.clone(),
+        refine: 0,
+        grade: 0,
+        cards: vec![],
+        enchants: vec![],
+    };
+    let player = Player {
+        job_id: 4307,
+        base_level: 261,
+    };
+    assert_eq!(
+        host.preview_enhancement(41, "430001", 0, 0, player)
+            .unwrap()
+            .occupied_slots,
+        vec![42]
+    );
+    assert!(runtime
+        .placements
+        .catalog
+        .validate_loadout(&runtime.programs, player, &[piece(41), piece(42)])
+        .is_err());
+}
+
+#[test]
+fn selected_monster_target_persists_verified_id_without_invented_stats() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    assert!(runtime.monsters.iter().any(|m| m.id.get() == 21064));
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let out = temp.path("target.json");
+    let draft = Draft {
+        target_id: Some("21064".into()),
+        ..Default::default()
+    };
+    let saved = host.save_project(&out, None, &draft, None).unwrap();
+    assert_eq!(get(&out)["target"], 21064);
+    assert_eq!(saved.draft.target_id, draft.target_id);
+    assert!(get(&out)["_roitemsearch_combat"]
+        .as_object()
+        .unwrap()
+        .is_empty());
+    let opened = host.open_project(&out, None).unwrap();
+    assert_eq!(opened.draft.target_id, draft.target_id);
+    let mut bad = opened.draft.clone();
+    bad.target_id = Some("4294967295".into());
+    assert!(host
+        .save_project(&out, Some(&opened.id), &bad, None)
+        .is_err());
+    assert_eq!(get(&out)["target"], 21064);
+    host.replace_runtime(None);
+    let saved = host
+        .save_project(&out, Some(&opened.id), &opened.draft, None)
+        .unwrap();
+    assert_eq!(saved.draft.target_id, draft.target_id);
+    bad.target_id = Some("21065".into());
+    assert!(host
+        .save_project(&out, Some(&opened.id), &bad, None)
+        .is_err());
+}
+
+#[test]
+fn editable_independent_slot_enchant_survives_host_selection_without_double_effect() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use ro_host_core::persistence::{EquipmentDraft, SlotEnchantView};
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let temp = Temp::new();
+    let path = temp.path("slot-only.json");
+    let stone = SlotEnchantView {
+        slot: 44,
+        socket: 1,
+        item_id: "313524".into(),
+    };
+    let requested = Draft {
+        job_id: 4255,
+        base_level: 160,
+        slot_enchants: vec![stone.clone()],
+        ..Default::default()
+    };
+    let saved = host.save_project(&path, None, &requested, None).unwrap();
+    assert_eq!(saved.draft.slot_enchants, vec![stone.clone()]);
+    assert_eq!(saved.preserved_slot_enchants, vec![stone.clone()]);
+    assert!(saved.draft.equipment.is_empty());
+    let mut with_host = saved.draft.clone();
+    with_host.equipment.insert(
+        44,
+        EquipmentDraft {
+            slot: None,
+            item_id: Some("20517".into()),
+            refine: 12,
+            grade: 4,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: String::new(),
+        },
+    );
+    let selected = host
+        .save_project(&path, Some(&saved.id), &with_host, None)
+        .unwrap();
+    assert_eq!(selected.draft.slot_enchants, vec![stone.clone()]);
+    assert_eq!(selected.draft.equipment[&44].refine, 12);
+    assert_eq!(selected.draft.equipment[&44].grade, 4);
+    let persisted = get(&path);
+    assert_eq!(persisted["equipment"][0]["enchants"][1], Value::Null);
+    assert_eq!(
+        persisted["details"]["slot_enchants"],
+        json!([{"slot":44,"socket":1,"item":313524}])
+    );
+    // A valid independent attachment may coexist with a host, never with
+    // another active card or enchant at the same physical position.
+    let mut overlap = selected.draft.clone();
+    overlap.equipment.get_mut(&44).unwrap().enchants[1] = Some("313524".into());
+    assert!(host
+        .save_project(&path, Some(&selected.id), &overlap, None)
+        .is_err());
+    let mut wrong = selected.draft.clone();
+    wrong.slot_enchants[0].slot = 41;
+    assert!(host
+        .save_project(&path, Some(&selected.id), &wrong, None)
+        .is_err());
+    let mut duplicate = selected.draft.clone();
+    duplicate.slot_enchants.push(stone);
+    assert!(host
+        .save_project(&path, Some(&selected.id), &duplicate, None)
+        .is_err());
+    assert_eq!(get(&path), persisted);
+    let mut removed = selected.draft.clone();
+    removed.slot_enchants.clear();
+    let removed = host
+        .save_project(&path, Some(&selected.id), &removed, None)
+        .unwrap();
+    let reopened = host.open_project(&path, None).unwrap();
+    assert_eq!(removed.draft, reopened.draft);
+    assert!(reopened.preserved_slot_enchants.is_empty());
+    assert_eq!(reopened.draft.equipment[&44].refine, 12);
+}
+
+#[test]
+fn real_wrong_shadow_glove_rows_reduce_to_one_physical_item() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let temp = Temp::new();
+    let out = temp.path("glove-corrected.json");
+    for case in [11, 30, 38] {
+        let path = root.join(format!("rust/fixtures/real_builds/case-{case:03}.json"));
+        let opened = host.open_project(&path, None).unwrap();
+        assert_eq!(
+            opened.draft.equipment[&31].item_id.as_deref(),
+            Some("24753")
+        );
+        assert!(opened.draft.equipment[&32].item_id.is_none());
+        assert_eq!(opened.draft.equipment[&32].refine, 9);
+        assert!(opened.unverified_equipment.iter().all(|e| e.slot != 32));
+        assert!(!opened.requires_review);
+        assert!(opened
+            .migration_corrections
+            .iter()
+            .any(|c| c.from == "32:24753"
+                && c.to == "31:24753"
+                && c.reason == "user_confirmed_wrong_shadow_glove_duplicate"));
+        let saved = host
+            .save_project(&out, Some(&opened.id), &opened.draft, None)
+            .unwrap();
+        let reopened = host.open_project(&out, None).unwrap();
+        assert_eq!(saved.draft, reopened.draft);
+        assert_eq!(saved.migration_corrections, reopened.migration_corrections);
+        assert_eq!(
+            get(&out)["equipment"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| p["item"] == 24753)
+                .count(),
+            1
+        );
+        host.release(&opened.id);
+        host.release(&saved.id);
+        host.release(&reopened.id);
+    }
 }

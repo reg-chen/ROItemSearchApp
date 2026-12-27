@@ -19,9 +19,18 @@ fn main() {
     std::fs::create_dir(&dir).unwrap();
     let mut pass = 0;
     let mut fail = 0;
+    let mut review = 0;
+    let mut blank = 0;
+    let mut dormant = 0;
+    let mut confirmed = 0;
+    let mut unverified = 0;
+    let mut corrected = 0;
+    let mut preferences = 0;
+    let mut occupied = 0;
     let mut counts = BTreeMap::<String, usize>::new();
     let mut affected = BTreeMap::<String, usize>::new();
     let cases = root.join("rust/fixtures/real_builds");
+    let ledger = std::env::args().any(|arg| arg == "--ledger-json");
     for n in 1..=55 {
         let path = cases.join(format!("case-{n:03}.json"));
         match host.open_project(&path, None) {
@@ -32,12 +41,59 @@ fn main() {
                     .unwrap();
                 let reopened = host.open_project(&dst, None).unwrap();
                 assert_eq!(saved.draft, reopened.draft);
+                assert_eq!(saved.dormant_attachments, reopened.dormant_attachments);
+                assert_eq!(saved.unverified_equipment, reopened.unverified_equipment);
+                assert_eq!(saved.migration_corrections, reopened.migration_corrections);
+                assert_eq!(saved.requires_review, reopened.requires_review);
+                assert_eq!(saved.player_configured, reopened.player_configured);
+                assert_eq!(
+                    saved.effective_enhancements,
+                    reopened.effective_enhancements
+                );
+                assert_eq!(saved.occupied_slots, reopened.occupied_slots);
+                occupied += saved.occupied_slots.len();
+                preferences += saved
+                    .effective_enhancements
+                    .iter()
+                    .filter(|e| {
+                        (e.requested_refine, e.requested_grade)
+                            != (e.effective_refine, e.effective_grade)
+                    })
+                    .count();
+                review += usize::from(saved.requires_review);
+                blank += usize::from(!saved.player_configured);
+                dormant += saved.dormant_attachments.len();
+                confirmed += saved.confirmed_legacy_attachments.len();
+                assert_eq!(
+                    saved.confirmed_legacy_attachments,
+                    reopened.confirmed_legacy_attachments
+                );
+                unverified += saved.unverified_equipment.len();
+                corrected += saved.migration_corrections.len();
+                println!("case-{n:03}: migrated review={} player={} dormant={} unverified={} confirmed={} corrections={}",saved.requires_review,saved.player_configured,saved.dormant_attachments.len(),saved.unverified_equipment.len(),saved.confirmed_legacy_attachments.len(),saved.migration_corrections.len());
+                if ledger {
+                    let persisted: serde_json::Value =
+                        serde_json::from_slice(&std::fs::read(&dst).unwrap()).unwrap();
+                    let equipment=saved.draft.equipment.iter().map(|(slot,e)|serde_json::json!({"slot":slot,"item":e.item_id,"cards":e.cards,"enchants":e.enchants,"refine":e.refine,"grade":e.grade})).collect::<Vec<_>>();
+                    let dormant=saved.dormant_attachments.iter().map(|e|serde_json::json!({"slot":e.slot,"socket":e.socket,"item":e.item_id,"candidates":e.candidates,"requiresReview":e.requires_review,"reason":e.reason})).collect::<Vec<_>>();
+                    let unverified=saved.unverified_equipment.iter().map(|e|serde_json::json!({"slot":e.slot,"item":e.item_id,"candidates":e.candidates,"refine":e.refine,"grade":e.grade,"reason":e.reason})).collect::<Vec<_>>();
+                    println!(
+                        "LEDGER {}",
+                        serde_json::json!({"case":n,"player":saved.player_configured,"review":saved.requires_review,"equipment":equipment,"effectiveEnhancements":saved.effective_enhancements,"occupiedSlots":saved.occupied_slots,"dormant":dormant,"unverified":unverified,"confirmed":saved.confirmed_legacy_attachments,"slotEnchants":saved.preserved_slot_enchants,"emptySlots":saved.preserved_empty_slot_metadata,"skill":saved.draft.attack_skill,"rune":persisted["details"]["rune"],"corrections":saved.migration_corrections})
+                    );
+                }
                 host.release(&session.id);
                 host.release(&saved.id);
                 host.release(&reopened.id);
                 pass += 1;
             }
-            Err(_) => {
+            Err(error) => {
+                if ledger {
+                    println!(
+                        "LEDGER {}",
+                        serde_json::json!({"case":n,"blocked":true,"detail":error})
+                    );
+                }
                 fail += 1;
                 let diagnostic = host.diagnose_legacy(&path).unwrap();
                 let mut category = BTreeSet::new();
@@ -55,6 +111,7 @@ fn main() {
     }
     std::fs::remove_dir_all(dir).unwrap();
     println!("native migration successful={pass}, blocked={fail}");
+    println!("review={review}, unsupplied_player={blank}, dormant={dormant}, unverified={unverified}, confirmed={confirmed}, corrections={corrected}, enhancement_preferences={preferences}, occupied_slots={occupied}");
     println!("blocker counts={counts:?}");
     println!("affected cases={affected:?}");
 }

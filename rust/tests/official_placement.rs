@@ -187,7 +187,8 @@ fn compare_frozen_source_facts() {
             SourceKind::Equipment => "equipment",
             SourceKind::Card => "card",
             SourceKind::Enchant => "enchant",
-            SourceKind::Unknown => "unknown",
+            // The frozen placement oracle has no browse-only pet category.
+            SourceKind::Pet | SourceKind::Unknown => "unknown",
         };
         assert_eq!(kind, row.kind, "kind item {}", row.id);
         let mut slots: Vec<_> = facts.slots.into_iter().collect();

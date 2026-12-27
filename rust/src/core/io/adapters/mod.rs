@@ -4,3 +4,7 @@ pub mod enchant_routes;
 pub mod migrate;
 pub mod names;
 pub mod plan;
+
+pub mod compatibility;
+
+pub mod legacy_attachment_evidence;

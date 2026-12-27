@@ -15,6 +15,7 @@ export function createNativeHost(invoke){
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),
+    search:request=>call('catalog_search',{request}),
     skills:Object.freeze({
       rows:()=>call('skill_rows'),
       official:id=>call('skill_official',{id}),
@@ -34,6 +35,7 @@ export function createNativeHost(invoke){
       close:id=>call('replay_close',{id})
     }),
     equipment:Object.freeze({
+      preview:request=>call('equipment_enhancement_preview',{request}),
       open:(slot,player)=>call('equipment_open',{slot,player}),
       save:(slot,piece,player)=>call('equipment_save',{slot,piece,player})
     })

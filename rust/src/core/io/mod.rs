@@ -75,3 +75,5 @@ mod tests {
 pub(crate) mod query_tables;
 
 pub mod runtime_catalog;
+
+pub mod catalog_search;

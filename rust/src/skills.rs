@@ -11,14 +11,24 @@ struct Row {
     id: String,
     #[serde(rename = "Code")]
     code: String,
+    #[serde(rename = "Name", default)]
+    name: String,
 }
 
-pub struct SkillIndex(HashMap<String, SkillId>);
+pub struct SkillIndex(HashMap<String, SkillId>, Vec<SkillLabel>);
+
+#[derive(Debug, Clone)]
+pub struct SkillLabel {
+    pub id: NonZeroU32,
+    pub code: String,
+    pub name: String,
+}
 
 impl SkillIndex {
     pub fn read(data: &[u8]) -> Result<Self, String> {
         let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(data);
         let mut ids = HashMap::new();
+        let mut labels = Vec::new();
         for row in reader.deserialize::<Row>() {
             let row = row.map_err(|error| error.to_string())?;
             let Ok(id) = row.id.trim().parse::<NonZeroU32>() else {
@@ -27,9 +37,18 @@ impl SkillIndex {
             let code = row.code.trim();
             if !code.is_empty() {
                 ids.insert(code.to_owned(), SkillId(Id::Official(id)));
+                labels.push(SkillLabel {
+                    id,
+                    code: code.to_owned(),
+                    name: row.name.trim().to_owned(),
+                });
             }
         }
-        Ok(Self(ids))
+        Ok(Self(ids, labels))
+    }
+
+    pub fn labels(&self) -> &[SkillLabel] {
+        &self.1
     }
 
     pub fn resolve(&self, code: &str) -> Result<SkillId, String> {

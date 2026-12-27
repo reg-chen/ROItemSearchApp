@@ -54,6 +54,7 @@ pub struct SkillNeed {
 #[derive(Clone, Debug, Serialize)]
 pub struct SkillNode {
     pub code: String,
+    pub name: Option<String>,
     pub id: Option<String>,
     pub maximum: u16,
     pub quest: bool,
@@ -175,7 +176,24 @@ impl SkillTreeCatalog {
                         level: r.level,
                     })
                     .collect();
+                let name = id
+                    .as_deref()
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .and_then(|id| {
+                        let mut names = index
+                            .labels()
+                            .iter()
+                            .filter(|s| s.id.get() == id && s.code == n.code && !s.name.is_empty())
+                            .map(|s| s.name.as_str())
+                            .collect::<BTreeSet<_>>();
+                        if names.len() == 1 {
+                            names.pop_first().map(str::to_owned)
+                        } else {
+                            None
+                        }
+                    });
                 SkillNode {
+                    name,
                     code: n.code,
                     id,
                     maximum: n.maximum,
@@ -204,6 +222,7 @@ pub struct RuntimeCatalog {
     pub attacks: AttackTriggerCatalog,
     pub skill_triggers: SkillTriggerCatalog,
     pub skills: SkillIndex,
+    pub monsters: Vec<crate::monster::Preset>,
     pub trees: SkillTreeCatalog,
     pub gaps: Vec<Gap>,
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
@@ -318,12 +337,25 @@ impl RuntimeCatalog {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(e.to_string()),
         };
-        let runes = RuneCatalog::read(&rune_ids, rune_info.as_deref())?;
+        let rune_desc_path = raw_dir.join("runeset_desc.lua");
+        let rune_desc = match std::fs::symlink_metadata(&rune_desc_path) {
+            Ok(_) => Some(text(&rune_desc_path)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.to_string()),
+        };
+        let runes = RuneCatalog::read(&rune_ids, rune_info.as_deref())?
+            .with_display_names(&rune_ids, rune_desc.as_deref());
         let buffs = BuffCatalog::read(&json("buff_entries.json")?, &raw("skillbuff.lua")?)?;
         let skill_triggers = SkillTriggerCatalog::read(&json("skill_triggers.json")?)?;
         skill_triggers.validate_bindings(buffs.selected_ids())?;
         let skill_csv = read(&raw_dir.join("skillneme.csv"))?;
         let skills = SkillIndex::read(&skill_csv)?;
+        let monsters_path = raw_dir.join("monsters.json");
+        let monsters = match std::fs::symlink_metadata(&monsters_path) {
+            Ok(_) => crate::monster::presets(&read(&monsters_path)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e.to_string()),
+        };
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
         let mut gaps = vec![];
         let mut add = |domain: &str, reason: String, state: GapState, ids: Vec<String>| {
@@ -390,6 +422,12 @@ impl RuntimeCatalog {
                 vec![id.to_string()],
             );
         }
+        add(
+            "rune",
+            "display name source problems".into(),
+            GapState::Incomplete,
+            runes.display_name_problems().to_vec(),
+        );
         let mut unknown: Vec<_> = runes.unknown_codes().iter().cloned().collect();
         unknown.sort();
         add(
@@ -419,6 +457,7 @@ impl RuntimeCatalog {
             attacks,
             skill_triggers,
             skills,
+            monsters,
             trees,
             gaps,
             item_codes: codes,

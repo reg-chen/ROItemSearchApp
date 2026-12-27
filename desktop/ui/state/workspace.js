@@ -5,7 +5,7 @@ export function newDraft() {
     jobId: 0, baseLevel: 275, jobLevel: 60, includeJobBonus: true,
     stats: Object.fromEntries(STAT_CODES.map((code,i)=>[code,i<6?1:0])),
     mhp: null, msp: null, hpPercent: 100, spPercent: 100,
-    equipment: {}, skills: [], attackSkill:null, attackLevel:null, force: false
+    equipment: {}, slotEnchants: [], skills: [], attackSkill:null, attackLevel:null, force: false
   };
 }
 export function parseOfficialId(value) {
@@ -17,6 +17,17 @@ export function parseOfficialId(value) {
 }
 export function emptyEquipment() {
   return {itemId:null, refine:0, grade:0, cards:[null,null,null,null], enchants:[null,null,null,null], note:''};
+}
+// Selecting a different item does not erase the user's requested enhancement
+// preferences. Native validation determines the effective values for that item.
+export function replaceEquipmentItem(draft,slot,itemId){
+  draft.equipment[slot]??=emptyEquipment();
+  draft.equipment[slot].itemId=itemId;
+}
+export function replaceEquipmentAttachment(draft,slot,socket,kind,id){
+  const piece=draft.equipment[slot]??=emptyEquipment();
+  piece.cards[socket]=null;piece.enchants[socket]=null;piece[kind][socket]=id;
+  if(id!==null)draft.slotEnchants=(draft.slotEnchants??[]).filter(row=>row.slot!==slot||row.socket!==socket);
 }
 export function newWorkspace() {
   return {projects:[{id:1,name:1,draft:newDraft(),past:[],future:[]}],active:1,next:2};

@@ -80,6 +80,8 @@ pub struct RuneCatalog {
     /// Source row errors by known ID; absence of info is visible as fallback.
     problems: BTreeMap<NonZeroU64, String>,
     unknown_codes: HashSet<String>,
+    display_names: BTreeMap<NonZeroU64, String>,
+    display_name_problems: Vec<String>,
 }
 
 impl RuneCatalog {
@@ -104,6 +106,8 @@ impl RuneCatalog {
             limits,
             problems: BTreeMap::new(),
             unknown_codes: HashSet::new(),
+            display_names: BTreeMap::new(),
+            display_name_problems: vec![],
         };
         let Some(info) = set_info else {
             return Ok(catalog);
@@ -156,6 +160,65 @@ impl RuneCatalog {
         Ok(catalog)
     }
 
+    /// Read official display names using the same safe table parser as the
+    /// original RuneSet description merge. Names are not guessed from iteminfo.
+    /// Incomplete description source does not invalidate independently known limits.
+    pub fn with_display_names(mut self, ids: &str, desc: Option<&str>) -> Self {
+        let Some(desc) = desc else {
+            self.display_name_problems
+                .push("runeset_desc.lua missing".into());
+            return self;
+        };
+        let result = (|| -> Result<(), String> {
+            let mut ns = Lua::Table(vec![]);
+            read_assignments(ids, &mut ns)?;
+            read_assignments(desc, &mut ns)?;
+            let mut conflicting = HashSet::new();
+            for (_, sets) in ns.field("RuneSettbl_desc")?.rows()? {
+                for (key, row) in sets.rows()? {
+                    let id = u64::try_from(key.int()?)
+                        .ok()
+                        .and_then(NonZeroU64::new)
+                        .ok_or("invalid rune description ID")?;
+                    if !self.limits.contains_key(&id) {
+                        self.display_name_problems
+                            .push(format!("rune description without known ID {id}"));
+                        continue;
+                    }
+                    let name = row.field("RuneSetDisplayName")?.text()?.trim();
+                    if name.is_empty() {
+                        self.display_name_problems
+                            .push(format!("empty rune display name {id}"));
+                        continue;
+                    }
+                    if conflicting.contains(&id) {
+                        continue;
+                    }
+                    if let Some(prior) = self.display_names.get(&id) {
+                        if prior != name {
+                            self.display_name_problems
+                                .push(format!("conflicting rune display name {id}"));
+                            self.display_names.remove(&id);
+                            conflicting.insert(id);
+                        }
+                    } else {
+                        self.display_names.insert(id, name.into());
+                    }
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.display_name_problems.push(error);
+        }
+        self
+    }
+    pub fn display_names(&self) -> &BTreeMap<NonZeroU64, String> {
+        &self.display_names
+    }
+    pub fn display_name_problems(&self) -> &[String] {
+        &self.display_name_problems
+    }
     pub fn limits(&self) -> &BTreeMap<NonZeroU64, RuneLimit> {
         &self.limits
     }

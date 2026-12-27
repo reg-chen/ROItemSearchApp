@@ -427,6 +427,63 @@ impl PlacementCatalog {
     /// Formal check for single-equipment import. A catalog membership check
     /// alone is not legality, and successful placement does not invent effects
     /// for a rule with no corresponding executable program.
+    /// Translate editor-requested enhancements into the actual supported
+    /// values of the exact equipment occurrence. This never changes identity,
+    /// slot, attachments, job legality or the strict validation contract.
+    /// Positive proof that two legacy costume rows describe one physically
+    /// occupying item. Both exact placements must be known and exclusive in
+    /// both directions. No accessory or weapon duplicate inference.
+    pub fn shared_costume_occupancy(
+        &self,
+        player: Player,
+        first: u16,
+        second: u16,
+        item: &ItemId,
+    ) -> bool {
+        if !matches!(first, 41..=43) || !matches!(second, 41..=43) || first == second {
+            return false;
+        }
+        let Ok((_, a)) = self.placement(player, first, item) else {
+            return false;
+        };
+        let Ok((_, b)) = self.placement(player, second, item) else {
+            return false;
+        };
+        a.exclusive_slots.contains(&second) && b.exclusive_slots.contains(&first)
+    }
+
+    pub fn effective_piece(
+        &self,
+        player: Player,
+        requested: &Equipment,
+    ) -> Result<Equipment, LegalityError> {
+        let error = |violation| LegalityError {
+            slot: requested.slot,
+            item: Some(requested.item.clone()),
+            socket: None,
+            violation,
+        };
+        if requested.refine > 20 {
+            return Err(error(Violation::Refine {
+                actual: requested.refine,
+                maximum: 20,
+            }));
+        }
+        if requested.grade > 4 {
+            return Err(error(Violation::Grade {
+                actual: requested.grade,
+                maximum: 4,
+            }));
+        }
+        let (rule, _) = self
+            .placement(player, requested.slot, &requested.item)
+            .map_err(error)?;
+        let mut effective = requested.clone();
+        effective.refine = effective.refine.min(rule.max_refine);
+        effective.grade = effective.grade.min(rule.max_grade);
+        Ok(effective)
+    }
+
     pub fn validate_piece(
         &self,
         catalog: &LoadoutCatalog,

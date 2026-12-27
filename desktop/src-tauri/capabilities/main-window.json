@@ -8,6 +8,7 @@
   "permissions": [
     "allow-host-status",
     "allow-catalog-select",
+    "allow-catalog-search",
     "allow-catalog-targets",
     "allow-catalog-routes",
     "allow-catalog-detail",
@@ -16,6 +17,7 @@
     "allow-project-duplicate",
     "allow-project-close",
     "allow-equipment-open",
+    "allow-equipment-enhancement-preview",
     "allow-equipment-save",
     "allow-replay-open",
     "allow-replay-query",
