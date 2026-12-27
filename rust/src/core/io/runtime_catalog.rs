@@ -1,0 +1,428 @@
+//! Runtime data composition. Existing domain readers are the only rule interpreters.
+use crate::{
+    buffs::BuffCatalog,
+    enchant_source::{item_db, parse_occurrences},
+    item_info::ItemInfoCatalog,
+    loadout::LoadoutCatalog,
+    official_placement::{OfficialPlacements, SourceRules, UnresolvedReason},
+    rune_rules::{RuneCatalog, RuneLimit},
+    skill_tree::Sources,
+    skills::SkillIndex,
+    stats::JobCatalog,
+    trigger_rules::{AttackTriggerCatalog, SkillTriggerCatalog},
+    Id,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GapState {
+    Incomplete,
+    Ambiguous,
+    Invalid,
+}
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Gap {
+    pub domain: String,
+    pub reason: String,
+    pub state: GapState,
+    pub ids: Vec<String>,
+}
+#[derive(Deserialize)]
+struct JobTree {
+    chain: Vec<String>,
+    points: Vec<u16>,
+    groups: Vec<Vec<String>>,
+}
+#[derive(Deserialize)]
+struct TreeProfile {
+    schema_version: u32,
+    source_sha256: BTreeMap<String, String>,
+    sources: Sources,
+    jobs: BTreeMap<u32, JobTree>,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct SkillNeed {
+    pub code: String,
+    pub id: Option<String>,
+    pub level: u16,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct SkillNode {
+    pub code: String,
+    pub id: Option<String>,
+    pub maximum: u16,
+    pub quest: bool,
+    pub requires: Vec<SkillNeed>,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct JobTreeView {
+    pub job_id: u32,
+    pub chain: Vec<String>,
+    pub points: Vec<u16>,
+    pub groups: Vec<Vec<String>>,
+    pub nodes: Vec<SkillNode>,
+    pub gaps: Vec<Gap>,
+}
+pub struct SkillTreeCatalog {
+    profile: TreeProfile,
+    ambiguous: BTreeMap<String, BTreeSet<u32>>,
+}
+impl SkillTreeCatalog {
+    pub fn read(profile: &[u8], skill_csv: &[u8]) -> Result<Self, String> {
+        let profile: TreeProfile = serde_json::from_slice(profile).map_err(|e| e.to_string())?;
+        if profile.schema_version != 1 || profile.source_sha256.is_empty() {
+            return Err("unsupported or unproven skill tree profile".into());
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            #[serde(rename = "ID")]
+            id: String,
+            #[serde(rename = "Code")]
+            code: String,
+        }
+        let mut reader = csv::ReaderBuilder::new()
+            .flexible(true)
+            .from_reader(skill_csv);
+        let mut ids: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
+        for row in reader.deserialize::<Row>() {
+            let row = row.map_err(|e| e.to_string())?;
+            if let Ok(id) = row.id.trim().parse::<u32>() {
+                if id > 0 && !row.code.trim().is_empty() {
+                    ids.entry(row.code.trim().to_owned())
+                        .or_default()
+                        .insert(id);
+                }
+            }
+        }
+        ids.retain(|_, v| v.len() > 1);
+        Ok(Self {
+            profile,
+            ambiguous: ids,
+        })
+    }
+    pub fn job_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.profile.jobs.keys().copied()
+    }
+    fn resolve(&self, code: &str, index: &SkillIndex, gaps: &mut Vec<Gap>) -> Option<String> {
+        if let Some(ids) = self.ambiguous.get(code) {
+            gaps.push(Gap {
+                domain: "skill_tree".into(),
+                reason: format!("ambiguous skill code {code}"),
+                state: GapState::Ambiguous,
+                ids: ids.iter().map(ToString::to_string).collect(),
+            });
+            return None;
+        }
+        match index.resolve(code) {
+            Ok(id) => match id.0 {
+                Id::Official(value) => Some(value.to_string()),
+                Id::Custom(value) => Some(format!("custom:{value:032x}")),
+            },
+            Err(_) => {
+                gaps.push(Gap {
+                    domain: "skill_tree".into(),
+                    reason: "unknown skill code".into(),
+                    state: GapState::Incomplete,
+                    ids: vec![code.into()],
+                });
+                None
+            }
+        }
+    }
+    pub fn for_job(&self, job_id: u32, index: &SkillIndex) -> Result<JobTreeView, String> {
+        let j = self
+            .profile
+            .jobs
+            .get(&job_id)
+            .ok_or("unknown job tree ID")?;
+        let mut gaps = vec![];
+        for stage in &j.chain {
+            if !self.profile.sources.positions.contains_key(stage) {
+                gaps.push(Gap {
+                    domain: "skill_tree".into(),
+                    reason: "missing official occupation page".into(),
+                    state: GapState::Incomplete,
+                    ids: vec![stage.clone()],
+                });
+            }
+        }
+        if job_id != 0 && j.points.len() != j.chain.len() {
+            gaps.push(Gap {
+                domain: "skill_tree".into(),
+                reason: "job point/stage count mismatch".into(),
+                state: GapState::Invalid,
+                ids: vec![job_id.to_string()],
+            });
+        }
+        let nodes = self
+            .profile
+            .sources
+            .tree(&j.chain)?
+            .into_iter()
+            .map(|n| {
+                let id = self.resolve(&n.code, index, &mut gaps);
+                let requires = n
+                    .requires
+                    .into_iter()
+                    .map(|r| SkillNeed {
+                        id: self.resolve(&r.code, index, &mut gaps),
+                        code: r.code,
+                        level: r.level,
+                    })
+                    .collect();
+                SkillNode {
+                    code: n.code,
+                    id,
+                    maximum: n.maximum,
+                    quest: n.quest,
+                    requires,
+                }
+            })
+            .collect();
+        Ok(JobTreeView {
+            job_id,
+            chain: j.chain.clone(),
+            points: j.points.clone(),
+            groups: j.groups.clone(),
+            nodes,
+            gaps,
+        })
+    }
+}
+pub struct RuntimeCatalog {
+    pub items: ItemInfoCatalog,
+    pub programs: LoadoutCatalog,
+    pub placements: OfficialPlacements,
+    pub jobs: JobCatalog,
+    pub runes: RuneCatalog,
+    pub buffs: BuffCatalog,
+    pub attacks: AttackTriggerCatalog,
+    pub skill_triggers: SkillTriggerCatalog,
+    pub skills: SkillIndex,
+    pub trees: SkillTreeCatalog,
+    pub gaps: Vec<Gap>,
+    pub item_codes: BTreeMap<String, BTreeSet<u64>>,
+    pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
+}
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let meta = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.file_type().is_file() || meta.len() > LIMIT {
+        return Err(format!(
+            "{}: regular file within 64 MiB required",
+            path.display()
+        ));
+    }
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > LIMIT {
+        return Err("opened data file exceeds bounds".into());
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err("data file exceeds bounds".into());
+    }
+    Ok(bytes)
+}
+fn text(path: &Path) -> Result<String, String> {
+    String::from_utf8(read(path)?).map_err(|e| format!("{}: {e}", path.display()))
+}
+impl RuntimeCatalog {
+    pub fn load(raw_dir: &Path, profile_dir: &Path) -> Result<Self, String> {
+        Self::load_with(
+            raw_dir,
+            |name| read(&profile_dir.join("json").join(name)),
+            &text(&profile_dir.join("lua/custom/equipment_overrides.lua"))?,
+        )
+    }
+    /// Packaged default TWRO profile; the native host supplies only the
+    /// explicitly selected official source directory. No parent probing.
+    pub fn load_with_embedded_profiles(raw_dir: &Path) -> Result<Self, String> {
+        Self::load_with(
+            raw_dir,
+            |name| {
+                let bytes: &[u8] = match name {
+                    "attack_triggers.json" => {
+                        include_bytes!("../../../data/json/attack_triggers.json")
+                    }
+                    "equipment_overrides.json" => {
+                        include_bytes!("../../../data/json/equipment_overrides.json")
+                    }
+                    "jobs.json" => include_bytes!("../../../data/json/jobs.json"),
+                    "placement_profiles.json" => {
+                        include_bytes!("../../../data/json/placement_profiles.json")
+                    }
+                    "legacy_job_names.json" => {
+                        include_bytes!("../../../data/json/legacy_job_names.json")
+                    }
+                    "buff_entries.json" => include_bytes!("../../../data/json/buff_entries.json"),
+                    "skill_triggers.json" => {
+                        include_bytes!("../../../data/json/skill_triggers.json")
+                    }
+                    "skill_tree_profile.json" => {
+                        include_bytes!("../../../data/json/skill_tree_profile.json")
+                    }
+                    _ => return Err("unknown embedded runtime catalog asset".into()),
+                };
+                Ok(bytes.to_vec())
+            },
+            include_str!("../../../data/lua/custom/equipment_overrides.lua"),
+        )
+    }
+    fn load_with(
+        raw_dir: &Path,
+        json: impl Fn(&str) -> Result<Vec<u8>, String>,
+        custom_lua: &str,
+    ) -> Result<Self, String> {
+        if !std::fs::symlink_metadata(raw_dir)
+            .map_err(|e| e.to_string())?
+            .file_type()
+            .is_dir()
+        {
+            return Err("selected regular data directory required".into());
+        }
+        let raw = |name: &str| text(&raw_dir.join(name));
+        let items =
+            ItemInfoCatalog::read(&raw("iteminfo_new.lua")?, &raw("USER_iteminfo_new.lua")?)?;
+        let attacks = AttackTriggerCatalog::read(&json("attack_triggers.json")?)?;
+        let programs = LoadoutCatalog::read_with_overrides(
+            &raw("EquipmentProperties.lua")?,
+            &json("equipment_overrides.json")?,
+            custom_lua,
+        )?
+        .with_trigger_attachments(&attacks, |id| items.get(id).is_some());
+        let jobs =
+            JobCatalog::read(&String::from_utf8(json("jobs.json")?).map_err(|e| e.to_string())?)?;
+        let rules = SourceRules::read(
+            &json("placement_profiles.json")?,
+            raw("equipment_slot_rules.json")?.as_bytes(),
+            &json("legacy_job_names.json")?,
+            &jobs,
+        )?;
+        let codes = item_db(&raw("ItemDBNameTbl.lua")?)?;
+        let tables = parse_occurrences(&raw("EnchantList.lua")?)?;
+        let placements = OfficialPlacements::register(&items, &programs, &rules, &codes, &tables)?;
+        let rune_ids = raw("runesystemid.lua")?;
+        let rune_info_path = raw_dir.join("runeset_info.lua");
+        let rune_info = match std::fs::symlink_metadata(&rune_info_path) {
+            Ok(_) => Some(text(&rune_info_path)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.to_string()),
+        };
+        let runes = RuneCatalog::read(&rune_ids, rune_info.as_deref())?;
+        let buffs = BuffCatalog::read(&json("buff_entries.json")?, &raw("skillbuff.lua")?)?;
+        let skill_triggers = SkillTriggerCatalog::read(&json("skill_triggers.json")?)?;
+        skill_triggers.validate_bindings(buffs.selected_ids())?;
+        let skill_csv = read(&raw_dir.join("skillneme.csv"))?;
+        let skills = SkillIndex::read(&skill_csv)?;
+        let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
+        let mut gaps = vec![];
+        let mut add = |domain: &str, reason: String, state: GapState, ids: Vec<String>| {
+            if !ids.is_empty() {
+                gaps.push(Gap {
+                    domain: domain.into(),
+                    reason,
+                    state,
+                    ids,
+                })
+            }
+        };
+        add(
+            "item_info",
+            "incomplete item rows".into(),
+            GapState::Incomplete,
+            items
+                .incomplete_ids()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        );
+        for (reason, ids) in &placements.audit.unresolved {
+            add(
+                "placement",
+                format!("{reason:?}"),
+                if *reason == UnresolvedReason::SocketCount {
+                    GapState::Invalid
+                } else {
+                    GapState::Incomplete
+                },
+                ids.iter().map(ToString::to_string).collect(),
+            );
+        }
+        for code in &placements.audit.unresolved_enchant_codes {
+            let state = if codes.get(code).is_some_and(|ids| ids.len() > 1) {
+                GapState::Ambiguous
+            } else {
+                GapState::Incomplete
+            };
+            add(
+                "enchant",
+                "unresolved official code".into(),
+                state,
+                vec![code.clone()],
+            );
+        }
+        add(
+            "rune",
+            "legacy fallback, not official rule".into(),
+            GapState::Incomplete,
+            runes
+                .limits()
+                .iter()
+                .filter(|(_, v)| matches!(v, RuneLimit::LegacyFallback))
+                .map(|(id, _)| id.to_string())
+                .collect(),
+        );
+        for (id, problem) in runes.problems() {
+            add(
+                "rune",
+                problem.clone(),
+                GapState::Incomplete,
+                vec![id.to_string()],
+            );
+        }
+        let mut unknown: Vec<_> = runes.unknown_codes().iter().cloned().collect();
+        unknown.sort();
+        add(
+            "rune",
+            "unknown source code".into(),
+            GapState::Incomplete,
+            unknown,
+        );
+        for id in trees.job_ids() {
+            match trees.for_job(id, &skills) {
+                Ok(tree) => gaps.extend(tree.gaps),
+                Err(error) => gaps.push(Gap {
+                    domain: "skill_tree".into(),
+                    reason: error,
+                    state: GapState::Invalid,
+                    ids: vec![id.to_string()],
+                }),
+            }
+        }
+        Ok(Self {
+            items,
+            programs,
+            placements,
+            jobs,
+            runes,
+            buffs,
+            attacks,
+            skill_triggers,
+            skills,
+            trees,
+            gaps,
+            item_codes: codes,
+            enchant_occurrences: tables,
+        })
+    }
+}

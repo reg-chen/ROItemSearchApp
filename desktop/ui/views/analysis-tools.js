@@ -61,7 +61,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   let skillId='',level=1,dragged=null;
   function renderRotation(){
     const s=session.rotation;
-    const idInput=el('input',{type:'text',inputmode:'numeric',value:skillId,oninput:e=>skillId=e.target.value,'aria-label':t('tool.skillId')});
+    const idInput=el('input',{type:'text',value:skillId,oninput:e=>skillId=e.target.value,'aria-label':t('tool.skillId')});
     const add=()=>{try{addRotationCard(s,skillId,level);skillId='';invalid=false;}catch{invalid=true;}render();};
     const controls=el('div',{class:'analysis-controls'},[
       inputNum('tool.duration',s.duration,0.1,600,0.1,v=>s.duration=v),

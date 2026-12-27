@@ -131,3 +131,5 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .preset-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .equipment-preset-dialog {width:min(520px,90vw)}
 .preset-preview {white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+
+.analysis-body textarea {font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:6px;width:100%;resize:vertical}

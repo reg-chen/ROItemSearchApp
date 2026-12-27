@@ -34,6 +34,10 @@
         "equipment_overrides": {
           "path": "equipment_overrides.json",
           "sha256": "3cffe3332e0887b08f2174238583670547e8d1343b0fbec989c8c0a5a166f2c2"
+        },
+        "skill_tree_profile": {
+          "path": "skill_tree_profile.json",
+          "sha256": "874ea322fd082fead5afff0c2d7fe6e47966226e0a94266f34eef96d62aa2353"
         }
       },
       "migration_sources": [

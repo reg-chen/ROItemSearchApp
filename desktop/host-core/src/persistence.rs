@@ -7,12 +7,17 @@ use ro_core::core::io::{
     adapters::{
         enchant_routes::EnchantRoutes,
         migrate::migrate_representable,
-        names::NameIndex,
-        plan::{job_names, skill_names, Catalogs, Scope},
+        names::{NameIndex, NameResult},
+        plan::{inspect_names_with_choices, job_names, skill_names, Catalogs, Scope},
     },
     equipment_json::{read_equipment, write_equipment, EquipmentPreset},
     project_json::{Metadata, NativeProject, StoredEquipment, StoredId},
     read_project, ReadProject,
+};
+use ro_core::{
+    core::io::runtime_catalog::RuntimeCatalog,
+    legality::{Attachment, Player, Violation},
+    Equipment, Id, ItemId,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -22,6 +27,7 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
+use std::{num::NonZeroU64, sync::Arc};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const CATALOG_TOTAL_LIMIT: usize = 128 * 1024 * 1024;
 const PROJECT_LIMIT: usize = 32 * 1024 * 1024;
@@ -170,9 +176,7 @@ impl EquipmentDraft {
             }
         }
         let Some(item) = self.item_id.as_deref().map(parse_id).transpose()? else {
-            if self.refine != 0
-                || self.grade != 0
-                || !self.note.is_empty()
+            if ((self.refine != 0 || self.grade != 0) && self.note.is_empty())
                 || cards.iter().chain(&enchants).any(Option::is_some)
             {
                 return Err(format!("slot {slot}: details without an equipment ID"));
@@ -213,9 +217,21 @@ fn parse_id(s: &str) -> Result<StoredId, String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnedSkillDraft {
+    pub id: String,
+    pub level: u16,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
     pub job_id: u32,
+    #[serde(default)]
+    pub skills: Vec<LearnedSkillDraft>,
+    #[serde(default)]
+    pub attack_skill: Option<String>,
+    #[serde(default)]
+    pub attack_level: Option<u16>,
     pub base_level: i64,
     pub job_level: i64,
     pub include_job_bonus: bool,
@@ -231,6 +247,9 @@ impl Default for Draft {
     fn default() -> Self {
         Self {
             job_id: 0,
+            skills: vec![],
+            attack_skill: None,
+            attack_level: None,
             base_level: 275,
             job_level: 60,
             include_job_bonus: true,
@@ -269,6 +288,16 @@ fn projection(project: &NativeProject) -> Result<Draft, String> {
     }
     draft.mhp = project.stats.get("mhp").copied();
     draft.msp = project.stats.get("msp").copied();
+    draft.skills = project
+        .skills
+        .iter()
+        .map(|(id, level)| LearnedSkillDraft {
+            id: id_string(id),
+            level: *level,
+        })
+        .collect();
+    draft.attack_skill = project.details.attack_skill.as_ref().map(id_string);
+    draft.attack_level = project.details.attack_level;
     for piece in &project.equipment {
         // Unrepresented future slot IDs survive in the opaque snapshot.
         if !known_slot(piece.slot) {
@@ -278,6 +307,21 @@ fn projection(project: &NativeProject) -> Result<Draft, String> {
             piece.slot,
             EquipmentDraft::from_stored(piece, false, String::new())?,
         );
+    }
+    for note in &project.details.slot_notes {
+        if !known_slot(note.slot) {
+            continue;
+        }
+        let entry = draft.equipment.entry(note.slot).or_insert(EquipmentDraft {
+            slot: None,
+            item_id: None,
+            refine: note.refine,
+            grade: note.grade,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: String::new(),
+        });
+        entry.note = note.script.clone();
     }
     validate_basic(&draft)?;
     Ok(draft)
@@ -329,21 +373,224 @@ struct Snapshot {
     original: NativeProject,
     draft: Draft,
 }
+fn stored_item(id: &StoredId) -> Result<ItemId, String> {
+    match id {
+        StoredId::Official(id) => Ok(ItemId(Id::Official(
+            NonZeroU64::new(*id).ok_or("zero item ID")?,
+        ))),
+        StoredId::Custom(_) => Err("custom equipment programs are not registered".into()),
+    }
+}
+fn equipment_core(piece: &StoredEquipment) -> Result<Equipment, String> {
+    let attachments = |ids: &[Option<StoredId>]| {
+        ids.iter()
+            .map(|id| id.as_ref().map(stored_item).transpose())
+            .collect::<Result<Vec<_>, String>>()
+    };
+    Ok(Equipment {
+        slot: piece.slot,
+        item: stored_item(&piece.item)?,
+        refine: piece.refine,
+        grade: piece.grade,
+        cards: attachments(&piece.cards)?,
+        enchants: attachments(&piece.enchants)?,
+    })
+}
+fn placement_candidate(runtime: &RuntimeCatalog, player: Player, scope: &Scope, id: u64) -> bool {
+    let Some(id) = NonZeroU64::new(id) else {
+        return false;
+    };
+    let item = ItemId(Id::Official(id));
+    let p = &runtime.placements.catalog;
+    match scope {
+        Scope::Equipment { slot: 101 } => {
+            runtime
+                .placements
+                .audit
+                .unresolved
+                .get(&ro_core::official_placement::UnresolvedReason::SpecialPet)
+                .is_some_and(|ids| ids.contains(&id.get()))
+                && runtime.programs.item_metadata(id.get()).is_ok()
+        }
+        Scope::Equipment { slot: 100 } => {
+            runtime.runes.limits().contains_key(&id)
+                && runtime.programs.item_metadata(id.get()).is_ok()
+        }
+        Scope::Equipment { slot } => p.equipment_candidate(player, *slot, &item).is_ok(),
+        Scope::Attachment {
+            slot,
+            socket,
+            host: Some(host),
+        } => {
+            let Some(host) = NonZeroU64::new(*host).map(|h| ItemId(Id::Official(h))) else {
+                return false;
+            };
+            let Some(count) = p.card_sockets(&host) else {
+                return false;
+            };
+            p.attachment_candidate(
+                player,
+                *slot,
+                &host,
+                *socket,
+                if *socket < count {
+                    Attachment::Card
+                } else {
+                    Attachment::Enchant
+                },
+                &item,
+            )
+            .is_ok()
+        }
+        _ => false,
+    }
+}
+fn player_from_project(project: &NativeProject) -> Result<Player, String> {
+    Ok(Player {
+        job_id: project.job_id,
+        base_level: project
+            .stats
+            .get("base_level")
+            .copied()
+            .ok_or("missing base level")?
+            .try_into()
+            .map_err(|_| "invalid base level")?,
+    })
+}
+fn validate_project_gear(runtime: &RuntimeCatalog, project: &NativeProject) -> Result<(), String> {
+    let player = player_from_project(project)?;
+    let gear = project
+        .equipment
+        .iter()
+        .map(equipment_core)
+        .collect::<Result<Vec<_>, String>>()?;
+    runtime
+        .placements
+        .catalog
+        .validate_loadout(&runtime.programs, player, &gear)
+        .map_err(|e| e.to_string())?;
+    if let Some(rune) = &project.details.rune {
+        let ItemId(Id::Official(item)) = stored_item(&rune.item)? else {
+            return Err("unregistered rune".into());
+        };
+        runtime
+            .runes
+            .validate(
+                &runtime.programs,
+                ro_core::rune_rules::RuneSelection {
+                    item,
+                    groups: rune.groups,
+                    refine: rune.refine,
+                },
+            )
+            .map_err(|e| format!("invalid rune: {e:?}"))?;
+    }
+    runtime
+        .buffs
+        .validate_selection(&project.details.selected_buffs)?;
+    Ok(())
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationBlocker {
+    pub field: String,
+    pub category: String,
+    pub candidates: Vec<String>,
+    pub detail: String,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyDiagnostic {
+    pub id: String,
+    pub source_version: u8,
+    pub read_only: bool,
+    pub resolved_fields: usize,
+    pub blockers: Vec<MigrationBlocker>,
+}
+fn blocker(
+    field: impl Into<String>,
+    category: &str,
+    candidates: Vec<String>,
+    detail: impl Into<String>,
+) -> MigrationBlocker {
+    MigrationBlocker {
+        field: field.into(),
+        category: category.into(),
+        candidates,
+        detail: detail.into(),
+    }
+}
+fn classify_violation(v: &Violation) -> &'static str {
+    match v {
+        Violation::UnknownJob(_)
+        | Violation::UnknownEquipment
+        | Violation::UnknownCard
+        | Violation::UnverifiedEnchant
+        | Violation::MissingProgram(_) => "source_gap",
+        _ => "known_restriction",
+    }
+}
+fn candidate_violation(
+    runtime: &RuntimeCatalog,
+    player: Player,
+    scope: &Scope,
+    id: u64,
+) -> Option<Violation> {
+    let item = ItemId(Id::Official(NonZeroU64::new(id)?));
+    let p = &runtime.placements.catalog;
+    match scope {
+        Scope::Equipment { slot: 100 | 101 } => None,
+        Scope::Equipment { slot } => p.equipment_candidate(player, *slot, &item).err(),
+        Scope::Attachment {
+            slot,
+            socket,
+            host: Some(host),
+        } => {
+            let host = ItemId(Id::Official(NonZeroU64::new(*host)?));
+            let count = p.card_sockets(&host)?;
+            p.attachment_candidate(
+                player,
+                *slot,
+                &host,
+                *socket,
+                if *socket < count {
+                    Attachment::Card
+                } else {
+                    Attachment::Enchant
+                },
+                &item,
+            )
+            .err()
+        }
+        _ => None,
+    }
+}
 pub struct Persistence {
     catalogs: Option<PersistenceCatalogs>,
+    runtime: Option<Arc<RuntimeCatalog>>,
     sessions: BTreeMap<String, Snapshot>,
+    diagnostics: BTreeMap<String, ro_core::core::io::legacy_json::LegacyInput>,
     next_id: u64,
 }
 impl Persistence {
     pub fn new(catalogs: Option<PersistenceCatalogs>) -> Self {
         Self {
             catalogs,
+            runtime: None,
             sessions: BTreeMap::new(),
+            diagnostics: BTreeMap::new(),
             next_id: 1,
         }
     }
+    pub fn replace_runtime(&mut self, runtime: Option<Arc<RuntimeCatalog>>) {
+        self.runtime = runtime;
+    }
+    pub fn runtime(&self) -> Option<&RuntimeCatalog> {
+        self.runtime.as_deref()
+    }
     fn reserve_session(&self) -> Result<(), String> {
-        if self.sessions.len() >= MAX_SESSIONS || self.next_id == u64::MAX {
+        if self.sessions.len() + self.diagnostics.len() >= MAX_SESSIONS || self.next_id == u64::MAX
+        {
             Err("too many retained project sessions; close unused projects first".into())
         } else {
             Ok(())
@@ -368,6 +615,7 @@ impl Persistence {
     }
     pub fn release(&mut self, id: &str) {
         self.sessions.remove(id);
+        self.diagnostics.remove(id);
     }
     pub fn duplicate(&mut self, id: &str) -> Result<ProjectSession, String> {
         self.reserve_session()?;
@@ -377,6 +625,193 @@ impl Persistence {
             .cloned()
             .ok_or("unknown project session")?;
         Ok(self.insert(copy))
+    }
+    /// Read-only diagnostic for a blocked legacy file. Retains the original
+    /// parsed legacy fields in a separate opaque session; never creates an
+    /// editable/valid project or overwrites the source. Release closes it.
+    pub fn diagnose_legacy(&mut self, path: &Path) -> Result<LegacyDiagnostic, String> {
+        self.reserve_session()?;
+        let bytes = read_selected(path, &["json", "png"], PROJECT_LIMIT)?;
+        let ReadProject::Legacy(input) = read_project(&bytes)? else {
+            return Err("not a legacy project".into());
+        };
+        let mut blockers = Vec::new();
+        let mut resolved_fields = 0;
+        if let (Some(catalog), Some(runtime)) = (self.catalogs.as_ref(), self.runtime.as_deref()) {
+            let player = input
+                .fields
+                .get("JOB")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|name| {
+                    if let NameResult::Unique(id) = catalog.jobs.resolve(name, |_| true) {
+                        let level = input.fields.get("BaseLv")?;
+                        Some(Player {
+                            job_id: id.try_into().ok()?,
+                            base_level: level
+                                .as_u64()
+                                .or_else(|| level.as_str()?.parse().ok())?
+                                .try_into()
+                                .ok()?,
+                        })
+                    } else {
+                        None
+                    }
+                });
+            let eligible = |scope: &Scope, id| match scope {
+                Scope::Job => catalog.jobs.display_name(id).is_some(),
+                Scope::AttackSkill => catalog.skills.display_name(id).is_some(),
+                _ => player.is_some_and(|p| placement_candidate(runtime, p, scope, id)),
+            };
+            let mut choices = BTreeMap::new();
+            if input
+                .fields
+                .get("skill_name")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty())
+            {
+                if let Some(id) = input
+                    .combat
+                    .get("skill_id")
+                    .and_then(serde_json::Value::as_u64)
+                    .filter(|id| *id > 0)
+                {
+                    choices.insert("skill_name".into(), id);
+                }
+            }
+            match inspect_names_with_choices(&input, catalog.refs(), eligible, &choices) {
+                Ok(decisions) => {
+                    for d in decisions {
+                        if matches!(d.result, NameResult::Unique(_)) {
+                            resolved_fields += 1;
+                            continue;
+                        }
+                        let ids = match &d.original_candidates {
+                            NameResult::Unique(id) => vec![*id],
+                            NameResult::Ambiguous(ids) => ids.clone(),
+                            _ => vec![],
+                        };
+                        let candidates = ids.iter().map(ToString::to_string).collect::<Vec<_>>();
+                        let category = if matches!(d.result, NameResult::Ambiguous(_)) {
+                            "ambiguous_identity"
+                        } else if matches!(d.original_candidates, NameResult::Missing) {
+                            "missing_identity"
+                        } else if matches!(d.original_candidates, NameResult::ExplicitIdMismatch(_))
+                        {
+                            "explicit_id_mismatch"
+                        } else if matches!(d.scope, Scope::Attachment { host: None, .. }) {
+                            "dependent_host_unresolved"
+                        } else {
+                            "source_gap"
+                        };
+                        if let Some(player) = player {
+                            let violations = ids
+                                .iter()
+                                .filter_map(|id| {
+                                    candidate_violation(runtime, player, &d.scope, *id)
+                                })
+                                .collect::<Vec<_>>();
+                            if !violations.is_empty() {
+                                for v in violations {
+                                    blockers.push(blocker(
+                                        d.path.clone(),
+                                        classify_violation(&v),
+                                        candidates.clone(),
+                                        format!("{v:?}"),
+                                    ));
+                                }
+                                continue;
+                            }
+                        }
+                        blockers.push(blocker(
+                            d.path,
+                            category,
+                            candidates,
+                            format!("{:?}", d.result),
+                        ));
+                    }
+                }
+                Err(_) => blockers.push(blocker(
+                    "identity_resolution",
+                    "mapping_blocker",
+                    vec![],
+                    "explicit selection or source field is not representable",
+                )),
+            }
+            match migrate_representable(&input, catalog.refs(), eligible, &BTreeMap::new()) {
+                Err(errors) => {
+                    for error in errors {
+                        let field = error.split(':').next().unwrap_or("mapping");
+                        if blockers.iter().any(|b| b.field == field) {
+                            continue;
+                        }
+                        let detail = if error.contains("without resolved host") {
+                            "dependent_host_unresolved"
+                        } else if error.contains("not defined")
+                            || error.contains("requires explicit migration")
+                        {
+                            "unsupported_mapping"
+                        } else {
+                            "mapping_blocker"
+                        };
+                        blockers.push(blocker(
+                            field,
+                            detail,
+                            vec![],
+                            "legacy field requires review",
+                        ));
+                    }
+                }
+                Ok(project) => {
+                    if let Ok(player) = player_from_project(&project) {
+                        if let Ok(gear) = project
+                            .equipment
+                            .iter()
+                            .map(equipment_core)
+                            .collect::<Result<Vec<_>, _>>()
+                        {
+                            if let Err(e) = runtime.placements.catalog.validate_loadout(
+                                &runtime.programs,
+                                player,
+                                &gear,
+                            ) {
+                                blockers.push(blocker(
+                                    format!("slot:{}", e.slot),
+                                    classify_violation(&e.violation),
+                                    vec![],
+                                    format!("{:?}", e.violation),
+                                ));
+                            }
+                        }
+                    }
+                    if blockers.is_empty() && validate_project_gear(runtime, &project).is_err() {
+                        blockers.push(blocker(
+                            "build_validation",
+                            "source_gap",
+                            vec![],
+                            "special domain input could not be validated",
+                        ));
+                    }
+                }
+            }
+        } else {
+            blockers.push(blocker(
+                "catalog",
+                "source_gap",
+                vec![],
+                "runtime/source catalog unavailable",
+            ))
+        }
+        let id = self.next_id.to_string();
+        self.next_id += 1;
+        let source_version = input.source_version;
+        self.diagnostics.insert(id.clone(), input);
+        Ok(LegacyDiagnostic {
+            id,
+            source_version,
+            read_only: true,
+            resolved_fields,
+            blockers,
+        })
     }
     pub fn open_project(
         &mut self,
@@ -392,24 +827,56 @@ impl Persistence {
                     .catalogs
                     .as_ref()
                     .ok_or("legacy project migration requires the source catalog")?;
+                let player = input
+                    .fields
+                    .get("JOB")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|name| {
+                        if let ro_core::core::io::adapters::names::NameResult::Unique(id) =
+                            catalog.jobs.resolve(name, |_| true)
+                        {
+                            let level = input.fields.get("BaseLv")?;
+                            let base_level = level
+                                .as_u64()
+                                .or_else(|| level.as_str()?.parse().ok())?
+                                .try_into()
+                                .ok()?;
+                            Some(Player {
+                                job_id: id.try_into().ok()?,
+                                base_level,
+                            })
+                        } else {
+                            None
+                        }
+                    });
                 let actual = |scope: &Scope, id| match scope {
                     Scope::Job => catalog.jobs.display_name(id).is_some(),
                     Scope::AttackSkill => catalog.skills.display_name(id).is_some(),
-                    _ => eligibility.is_some_and(|gate| gate(scope, id)),
+                    _ => self.runtime.as_deref().zip(player).map_or_else(
+                        || eligibility.is_some_and(|gate| gate(scope, id)),
+                        |(runtime, player)| placement_candidate(runtime, player, scope, id),
+                    ),
                 };
-                migrate_representable(&input, catalog.refs(), actual, &BTreeMap::new()).map_err(
-                    |errors| {
-                        format!(
-                            "legacy project migration blocked{}: {}",
-                            if eligibility.is_none() {
-                                format!(" ({PENDING})")
-                            } else {
-                                String::new()
-                            },
-                            errors.join("; ")
-                        )
-                    },
-                )?
+                let mut migrated =
+                    migrate_representable(&input, catalog.refs(), actual, &BTreeMap::new())
+                        .map_err(|errors| {
+                            format!(
+                                "legacy project migration blocked{}: {}",
+                                if eligibility.is_none() && self.runtime.is_none() {
+                                    format!(" ({PENDING})")
+                                } else {
+                                    String::new()
+                                },
+                                errors.join("; ")
+                            )
+                        })?;
+                if let Some(runtime) = self.runtime.as_deref() {
+                    migrated.details.selected_buffs = runtime
+                        .buffs
+                        .restore_legacy_ids(&migrated.details.legacy_buff_ids);
+                    validate_project_gear(runtime, &migrated)?;
+                }
+                migrated
             }
         };
         let draft = projection(&original)?;
@@ -446,6 +913,7 @@ impl Persistence {
                 equipment: vec![],
                 skills: vec![],
                 target: None,
+                details: Default::default(),
                 combat: Default::default(),
             });
         let baseline = previous.map(|s| &s.draft);
@@ -469,6 +937,33 @@ impl Persistence {
                 return Err("selected job ID not verified in loaded catalog".into());
             }
             project.job_id = draft.job_id;
+        }
+        if draft.skills != old.skills {
+            let catalog = self
+                .catalogs
+                .as_ref()
+                .ok_or("skill profile verification requires catalog")?;
+            let mut selected = Vec::new();
+            for skill in &draft.skills {
+                let id = parse_id(&skill.id)?;
+                if !matches!(&id,StoredId::Official(n) if *n<=u32::MAX.into()&&catalog.skills.display_name(*n).is_some())
+                {
+                    return Err("unverified learned skill identity".into());
+                }
+                selected.push((id, skill.level))
+            }
+            project.skills = selected;
+            project.details.legacy_skill_note = None;
+        }
+        if draft.attack_skill != old.attack_skill || draft.attack_level != old.attack_level {
+            let catalog = self
+                .catalogs
+                .as_ref()
+                .ok_or("attack skill verification requires catalog")?;
+            let id = draft.attack_skill.as_deref().map(parse_id).transpose()?;
+            if id.as_ref().is_some_and(|id|!matches!(id,StoredId::Official(n) if *n<=u32::MAX.into()&&catalog.skills.display_name(*n).is_some())){return Err("unverified attack skill identity".into())}
+            project.details.attack_skill = id;
+            project.details.attack_level = draft.attack_level;
         }
         let write_stat =
             |project: &mut NativeProject, key: &str, value: Option<i64>, old: Option<i64>| {
@@ -513,6 +1008,7 @@ impl Persistence {
             .collect::<Vec<_>>();
         slots.sort_unstable();
         slots.dedup();
+        let mut gear_changed = false;
         for slot in slots {
             let before = old.equipment.get(&slot);
             let after = draft.equipment.get(&slot);
@@ -525,10 +1021,24 @@ impl Persistence {
                 );
             }
             let changed = after.map(|p| p.stored(slot)).transpose()?.flatten();
-            if after.is_some_and(|p| !p.note.is_empty()) {
-                return Err("equipment notes are not yet represented by the v3 project format; export the standalone equipment preset instead".into());
+            project.details.slot_notes.retain(|note| note.slot != slot);
+            if let Some(p) = after.filter(|p| !p.note.is_empty()) {
+                project.details.slot_notes.push(ro_core::loadout::SlotNote {
+                    slot,
+                    refine: p.refine,
+                    grade: p.grade,
+                    script: p.note.clone(),
+                });
             }
+            let old_piece = before.map(|p| p.stored(slot)).transpose()?.flatten();
+            if old_piece == changed {
+                continue;
+            }
+            gear_changed = true;
             if let Some(piece) = changed {
+                if project.equipment.contains(&piece) {
+                    continue;
+                }
                 if project.region != "TWRO" {
                     return Err("equipment placement policy for this region is unsupported".into());
                 }
@@ -536,7 +1046,23 @@ impl Persistence {
                     .catalogs
                     .as_ref()
                     .ok_or("equipment verification requires the selected source catalog")?;
-                let gate = eligibility.ok_or(PENDING)?;
+                let player = Player {
+                    job_id: draft.job_id,
+                    base_level: draft
+                        .base_level
+                        .try_into()
+                        .map_err(|_| "invalid base level")?,
+                };
+                let runtime_gate = |scope: &Scope, id| {
+                    self.runtime
+                        .as_deref()
+                        .is_some_and(|runtime| placement_candidate(runtime, player, scope, id))
+                };
+                let gate = if self.runtime.is_some() {
+                    &runtime_gate as &dyn Fn(&Scope, u64) -> bool
+                } else {
+                    eligibility.ok_or(PENDING)?
+                };
                 // Reuse standalone preset validation (identity/position/eligibility);
                 // discard its envelope only after successful verification.
                 write_equipment(
@@ -554,6 +1080,13 @@ impl Persistence {
                 project.equipment.retain(|piece| piece.slot != slot);
             }
         }
+        if gear_changed || draft.job_id != old.job_id || draft.base_level != old.base_level {
+            if !project.equipment.is_empty() && self.runtime.is_some() {
+                validate_project_gear(self.runtime.as_deref().unwrap(), &project)?;
+            } else if !project.equipment.is_empty() && eligibility.is_none() {
+                return Err(PENDING.into());
+            }
+        }
         let bytes = project.encode()?;
         let canonical = projection(&project)?;
         let name = display_name(path)?;
@@ -565,6 +1098,40 @@ impl Persistence {
         }))
     }
 
+    pub fn open_equipment_for_player(
+        &self,
+        path: &Path,
+        slot: u16,
+        player: Player,
+    ) -> Result<EquipmentDraft, String> {
+        let runtime = self.runtime.as_deref().ok_or(PENDING)?;
+        let gate = |scope: &Scope, id| placement_candidate(runtime, player, scope, id);
+        let draft = self.open_equipment(path, slot, Some(&gate))?;
+        let equipment = draft.stored(slot)?.ok_or("empty preset")?;
+        runtime
+            .placements
+            .catalog
+            .validate_piece(&runtime.programs, player, &equipment_core(&equipment)?)
+            .map_err(|e| e.to_string())?;
+        Ok(draft)
+    }
+    pub fn save_equipment_for_player(
+        &self,
+        path: &Path,
+        slot: u16,
+        piece: &EquipmentDraft,
+        player: Player,
+    ) -> Result<(), String> {
+        let runtime = self.runtime.as_deref().ok_or(PENDING)?;
+        let gate = |scope: &Scope, id| placement_candidate(runtime, player, scope, id);
+        let equipment = piece.stored(slot)?.ok_or("empty preset")?;
+        runtime
+            .placements
+            .catalog
+            .validate_piece(&runtime.programs, player, &equipment_core(&equipment)?)
+            .map_err(|e| e.to_string())?;
+        self.save_equipment(path, slot, piece, Some(&gate))
+    }
     pub fn open_equipment(
         &self,
         path: &Path,
@@ -710,7 +1277,7 @@ impl Drop for RemoveTemp {
         let _ = fs::remove_file(&self.0);
     }
 }
-fn write_selected(
+pub(crate) fn write_selected(
     path: &Path,
     extensions: &[&str],
     bytes: &[u8],

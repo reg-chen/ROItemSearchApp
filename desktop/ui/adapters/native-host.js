@@ -10,9 +10,18 @@ export function createNativeHost(invoke){
     status:()=>call('host_status'),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
+    diagnoseProject:()=>call('project_diagnose'),
     saveProject:(id,draft)=>call('project_save',{id,draft}),
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
+    jobTree:jobId=>call('job_tree',{jobId}),
+    skills:Object.freeze({
+      rows:()=>call('skill_rows'),
+      official:id=>call('skill_official',{id}),
+      set:(id,name,spec)=>call('skill_set',{id,name,spec}),
+      remove:id=>call('skill_remove',{id}),
+      restore:id=>call('skill_restore',{id})
+    }),
     query:Object.freeze({
       targets:request=>call('catalog_targets',{request}),
       routes:request=>call('catalog_routes',{request}),
@@ -25,8 +34,8 @@ export function createNativeHost(invoke){
       close:id=>call('replay_close',{id})
     }),
     equipment:Object.freeze({
-      open:slot=>call('equipment_open',{slot}),
-      save:(slot,piece)=>call('equipment_save',{slot,piece})
+      open:(slot,player)=>call('equipment_open',{slot,player}),
+      save:(slot,piece,player)=>call('equipment_save',{slot,piece,player})
     })
   });
 }

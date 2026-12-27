@@ -37,3 +37,13 @@ cargo check --locked --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
 Portable service tests use actual catalog data and synthetic RRF, selected-path/size guards, exact large ID projections, old/native equipment fixtures, immutable session round trips and safe write failures. UI tests verify the command map, chooser cancellation and project isolation. These do not substitute for a real Windows WebView2 launch and file-chooser acceptance test.
+
+## Runtime catalog and editable skills
+
+The combined host loads the selected official source directory plus the embedded, versioned TWRO profiles. The same runtime catalog supplies item placement, rune rules, scripts, skill tree and job/skill IDs. Query tools reuse the canonical enchant parser. Missing or unresolved domain data is not treated as unrestricted legality.
+
+The Skills formula editor lists official rules and user overrides, can disable and restore official entries, and creates new skills in `custom:<32 hex digits>`. The UI edits the complete versioned Core rule JSON; Rust's `SkillRuleCatalog::with_rule`/Core compilation validates each change. The fixed `skill-rules.json` in AppLocalData stores only a versioned overlay and is atomically replaced after full validation. Official CSV is not modified. Custom formula snapshots are not yet consumed by the unified evaluation facade.
+
+Damage skill choices combine the selected profession's official maximum levels with the actual learned skill profile of the active project; identical ID+level pairs merge source badges, different levels remain distinct. Unresolved skill codes are excluded and reported. Selection persists as an ID+level pair; comparison/rotation execution remains unavailable until the shared verified calculation facade exists.
+
+Legacy diagnostic census (55 frozen anonymous cases): 1 migrated, saved and reopened; 54 blocked. Categories overlap by case: verified known restriction 12 cases / 12 blockers; source-data gap 44 / 191; dependent host unresolved 45 / 206; ambiguous identity 4 / 4; missing identity 2 / 2. The native diagnostic report retains the original legacy input in a separate read-only opaque session; it exposes field, category, candidate IDs and reason, never silently resolves unknown data or applies an invalid project. Run the anonymous census with the `migration_audit` portable example. This is not a claim of full old-format parity.

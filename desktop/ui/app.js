@@ -1,3 +1,5 @@
+import {skillChoices} from './state/skill-choices.js';
+import {openSkillEditor} from './views/skill-editor.js';
 import {createEquipmentTransport,unavailableEquipmentTransport} from './adapters/equipment-preset.js';
 import {openEquipmentPreset} from './views/equipment-preset.js';
 import {catalog} from './presentation/catalog.js';
@@ -21,8 +23,10 @@ const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
 const analysisSessions=new Map();
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
+const treeCache=new Map();let customSkillRows=[];
 function syncHostStatus(status){
-  nativeStatus=status;
+  nativeStatus=status;treeCache.clear();customSkillRows=[];
+  if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
   setEquipmentTransport(status?.equipmentReady?nativeHost.equipment:null);
@@ -43,6 +47,19 @@ async function nativeOperation(action){
 function selectCatalog(){return nativeOperation(async()=>{
   const status=await nativeHost.selectCatalog();
   if(status){syncHostStatus(status);hostMessage=t(status.legacyCatalogReady?'native.catalogReady':'native.catalogReadOnly');}
+});}
+function diagnoseNativeProject(){return nativeOperation(async()=>{
+ const result=await nativeHost.diagnoseProject();if(!result)return;
+ const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.diagnose')});
+ dialog.addEventListener('close',()=>{dialog.remove();nativeHost.closeProject(result.id).catch(()=>{});},{once:true});
+ const rows=result.blockers??[];
+ dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('native.diagnose')}),button(t('tool.close'),()=>dialog.close())]),
+  element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t('native.diagnosticReadOnly',{count:rows.length})}),
+   element('div',{class:'analysis-table-wrap'},[element('table',{class:'analysis-table'},[
+    element('thead',{},[element('tr',{},['native.field','native.category','native.candidates','native.reason'].map(key=>element('th',{text:t(key)})))]),
+    element('tbody',{},rows.map(row=>element('tr',{},[row.field,t('native.category.'+row.category)==='native.category.'+row.category?row.category:t('native.category.'+row.category),(row.candidates??[]).join(', '),row.detail].map(value=>element('td',{text:String(value??'')})))))
+   ])])]));
+ document.body.append(dialog);dialog.showModal();
 });}
 function openNativeProject(){return nativeOperation(async()=>{
   const result=await nativeHost.openProject();
@@ -141,6 +158,7 @@ function notice(){
 function toolsMenu(){
   const menu=element('details',{class:'tools-menu'}),open=callback=>{menu.open=false;callback();};
   const entries=[
+    ['skills.title',()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{})})],
     ['replay.title',()=>openReplayTool({element,t,button,adapter:replayAdapter})],
     ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>openQueryTool(kind,{element,t,button,adapter:queryAdapter})]),
     ['tool.compare',()=>openTool('tool.compare')],
@@ -156,7 +174,8 @@ function renderToolbar(){
     button(t('duplicate'),duplicateCurrent,hostBusy),
     button(t('undo'),()=>{if(undo(p)){hostMessage='';renderAll();}},!p.past.length),
     button(t('redo'),()=>{if(redo(p)){hostMessage='';renderAll();}},!p.future.length),
-    button(t('open'),openNativeProject,!nativeStatus||hostBusy),button(t('save'),saveNativeProject,!nativeStatus||hostBusy),
+    button(t('open'),openNativeProject,!nativeStatus||hostBusy),
+    ...(nativeHost?[button(t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy)]:[]),button(t('save'),saveNativeProject,!nativeStatus||hostBusy),
     ...(nativeHost?[button(t('native.catalog'),selectCatalog,hostBusy)]:[]),
     toolsMenu(),
     button(t('tool.compare'),()=>openTool('tool.compare')),
@@ -184,7 +203,7 @@ function character(){
     element('span',{text:code}),element('input',{type:'number',min:0,max:999,step:1,value:d.stats[code],onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')commit(x=>x.stats[code]=Number(e.target.value));}}),
     element('output',{text:'—',title:t('total')})
   ])));
-  const jobs=element('select',{'aria-label':t('job'),onchange:e=>commit(x=>x.jobId=Number(e.target.value))},catalog.jobs.map(id=>element('option',{value:id,text:id?t('job.'+id):t('selectJob')})));
+  const jobs=element('select',{'aria-label':t('job'),onchange:e=>commit(x=>x.jobId=Number(e.target.value),true)},catalog.jobs.map(id=>element('option',{value:id,text:id?t('job.'+id):t('selectJob')})));
   jobs.value=String(d.jobId);
   return [title('character'),element('label',{class:'field'},[element('span',{text:t('job')}),jobs]),
     element('div',{class:'grid2'},[numberField(t('baseLevel'),d.baseLevel,v=>commit(x=>x.baseLevel=v),1,999),numberField(t('jobLevel'),d.jobLevel,v=>commit(x=>x.jobLevel=v),1,999)]),
@@ -247,9 +266,26 @@ function search(){
     check(t('force'),d.force,v=>commit(x=>x.force=v)),
     heading('result'),element('div',{class:'empty',text:t('searchEmpty')}),notice()];
 }
+function damageSkillSelector(){
+ const project=current(workspace),job=project.draft.jobId;
+ if(nativeStatus?.catalogReady&&job&&!treeCache.has(job)){
+  treeCache.set(job,{pending:true});
+  const record=treeCache.get(job);
+  nativeHost.jobTree(job).then(tree=>{if(treeCache.get(job)!==record)return;treeCache.set(job,{tree});renderPanels();}).catch(error=>{if(treeCache.get(job)!==record)return;treeCache.set(job,{error:error.message});renderPanels();});
+ }
+ const info=treeCache.get(job),rows=skillChoices(info?.tree,project.draft.skills,customSkillRows);
+ const selected=(project.draft.attackSkill&&Number.isInteger(project.draft.attackLevel)?JSON.stringify([String(project.draft.attackSkill),project.draft.attackLevel]):undefined);
+ const select=element('select',{'aria-label':t('skills.damageSelect'),onchange:e=>{const key=e.target.value;const pair=key?JSON.parse(key):[null,null];commit(draft=>{draft.attackSkill=pair[0];draft.attackLevel=pair[1];});}},[
+  element('option',{value:'',text:t('skills.choose')}),
+  ...rows.map(row=>element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+' ('+row.sources.map(source=>t('skills.'+source)).join(' / ')+')'})),
+  ...(selected&&!rows.some(row=>row.key===selected)?[element('option',{value:selected,text:t('skills.stale')+' '+selected})]:[])
+ ]);
+ select.value=selected??'';
+ return [select,...(info?.error?[element('p',{class:'notice',text:info.error})]:[]),...(info?.tree?.gaps?.length?[element('p',{class:'notice',text:t('skills.treeGaps')})]:[])];
+}
 function results(key){
   const headings=key==='damage'?['totalDamage','singleDamage','hits','dps']:key==='total_effect'?['ATK','MATK','ASPD','CRI','DEF','MDEF','RES','MRES']:[];
-  return [title(key),...(key==='damage'?[button(t('tool.rotation'),()=>openTool('tool.rotation'))]:[]),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
+  return [title(key),...(key==='damage'?[...damageSkillSelector(),button(t('tool.rotation'),()=>openTool('tool.rotation'))]:[]),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
     element('div',{class:'empty',text:t('noResult')}),notice()];
 }
 function moveAndRender(id,column,before=null){

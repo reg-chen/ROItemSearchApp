@@ -1,0 +1,245 @@
+//! Versioned user overlay; only Core compiles formulas. Official CSV is read-only.
+use crate::files::read_regular_bounded;
+use crate::persistence::write_selected;
+use ro_core::{
+    skill_rules::{SkillRuleCatalog, SkillRuleSpec},
+    Id, SkillId,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    num::NonZeroU32,
+    path::{Path, PathBuf},
+};
+const LIMIT: usize = 4 * 1024 * 1024;
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    name: String,
+    spec: Option<SkillRuleSpec>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Overlay {
+    version: u32,
+    rules: BTreeMap<String, Entry>,
+}
+#[derive(Serialize)]
+pub struct SkillRow {
+    pub id: String,
+    pub name: String,
+    pub source: String,
+    pub spec: Option<SkillRuleSpec>,
+}
+pub struct SkillStore {
+    official: SkillRuleCatalog,
+    effective: SkillRuleCatalog,
+    names: BTreeMap<String, String>,
+    overlay: Overlay,
+    path: PathBuf,
+}
+fn id(s: &str) -> Result<SkillId, String> {
+    if let Some(hex) = s.strip_prefix("custom:") {
+        if hex.len() != 32
+            || !hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err("invalid custom skill ID".into());
+        }
+        let value = u128::from_str_radix(hex, 16).map_err(|_| "invalid custom skill ID")?;
+        if value == 0 {
+            return Err("zero custom skill ID".into());
+        }
+        return Ok(SkillId(Id::Custom(value)));
+    }
+    let n = s
+        .parse::<NonZeroU32>()
+        .map_err(|_| "invalid official skill ID")?;
+    if n.to_string() != s {
+        return Err("noncanonical official skill ID".into());
+    }
+    Ok(SkillId(Id::Official(n)))
+}
+impl SkillStore {
+    pub fn load(data: &Path, path: PathBuf) -> Result<Self, String> {
+        let raw = read_regular_bounded(&data.join("skillneme.csv"), 64 * 1024 * 1024)?;
+        let official = SkillRuleCatalog::read_csv(&raw)?;
+        let mut reader = csv::ReaderBuilder::new()
+            .flexible(true)
+            .from_reader(raw.as_slice());
+        let mut names = BTreeMap::new();
+        for record in reader.records() {
+            let r = record.map_err(|e| e.to_string())?;
+            let key = r.get(0).unwrap_or("").trim();
+            if let Ok(skill) = id(key) {
+                if official.get(&skill).is_some() {
+                    names.insert(key.to_owned(), r.get(2).unwrap_or(key).to_owned());
+                }
+            }
+        }
+        let overlay = match std::fs::symlink_metadata(&path) {
+            Ok(_) => serde_json::from_slice(&read_regular_bounded(&path, LIMIT as u64)?)
+                .map_err(|e| e.to_string())?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Overlay {
+                version: 1,
+                rules: BTreeMap::new(),
+            },
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut store = Self {
+            effective: official.clone(),
+            official,
+            names,
+            overlay,
+            path,
+        };
+        store.effective = store.compile(&store.overlay)?;
+        Ok(store)
+    }
+    fn compile(&self, overlay: &Overlay) -> Result<SkillRuleCatalog, String> {
+        if overlay.version != 1 || overlay.rules.len() > 1024 {
+            return Err("unsupported skill overlay version or size".into());
+        }
+        let mut snapshot = self.official.clone();
+        for (key, entry) in &overlay.rules {
+            let skill = id(key)?;
+            let custom = matches!(skill.0, Id::Custom(_));
+            if !custom && self.official.get(&skill).is_none() {
+                return Err(format!("unknown official skill {key}"));
+            }
+            if entry.name.len() > 256 || entry.name.trim().is_empty() {
+                return Err("invalid skill name".into());
+            }
+            match &entry.spec {
+                Some(spec) => snapshot = snapshot.with_rule(skill, spec.clone())?,
+                None if !custom => snapshot = snapshot.without_rule(&skill),
+                None => return Err("custom skill cannot have a tombstone".into()),
+            }
+        }
+        Ok(snapshot)
+    }
+    pub fn rows(&self) -> Vec<SkillRow> {
+        let mut names = self.names.clone();
+        for (key, entry) in &self.overlay.rules {
+            names.insert(key.clone(), entry.name.clone());
+        }
+        names
+            .into_iter()
+            .filter_map(|(key, name)| {
+                let skill = id(&key).ok()?;
+                let spec = self.effective.get(&skill).map(|r| r.spec().clone());
+                let source = if key.starts_with("custom:") {
+                    "custom"
+                } else if spec.is_none() {
+                    "disabled"
+                } else if self.overlay.rules.contains_key(&key) {
+                    "override"
+                } else {
+                    "official"
+                };
+                Some(SkillRow {
+                    id: key,
+                    name,
+                    source: source.into(),
+                    spec,
+                })
+            })
+            .collect()
+    }
+    pub fn official(&self, key: &str) -> Result<SkillRuleSpec, String> {
+        self.official
+            .get(&id(key)?)
+            .map(|r| r.spec().clone())
+            .ok_or("official formula not found".into())
+    }
+    fn replace(&mut self, next: Overlay) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(&next).map_err(|e| e.to_string())?;
+        if bytes.len() > LIMIT {
+            return Err("skill overlay exceeds size limit".into());
+        }
+        let compiled = self.compile(&next)?;
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        write_selected(&self.path, &["json"], &bytes, LIMIT)?;
+        self.overlay = next;
+        self.effective = compiled;
+        Ok(())
+    }
+    pub fn set(&mut self, key: String, name: String, spec: SkillRuleSpec) -> Result<(), String> {
+        let skill = id(&key)?;
+        let name = if matches!(skill.0, Id::Official(_)) {
+            self.names
+                .get(&key)
+                .ok_or("unknown official skill")?
+                .clone()
+        } else {
+            name
+        };
+        let mut next = self.overlay.clone();
+        next.rules.insert(
+            key,
+            Entry {
+                name,
+                spec: Some(spec),
+            },
+        );
+        self.replace(next)
+    }
+    pub fn remove(&mut self, key: &str) -> Result<(), String> {
+        let skill = id(key)?;
+        let mut next = self.overlay.clone();
+        if matches!(skill.0, Id::Custom(_)) {
+            if next.rules.remove(key).is_none() {
+                return Err("custom skill not found".into());
+            }
+        } else {
+            let name = self.names.get(key).ok_or("unknown official skill")?.clone();
+            next.rules.insert(key.into(), Entry { name, spec: None });
+        }
+        self.replace(next)
+    }
+    pub fn restore(&mut self, key: &str) -> Result<(), String> {
+        self.official(key)?;
+        let mut next = self.overlay.clone();
+        next.rules.remove(key);
+        self.replace(next)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::test_dir;
+    #[test]
+    fn overlay_roundtrip_and_validation() {
+        let dir = test_dir("skill-overlay");
+        let file = dir.join("rules.json");
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut store = SkillStore::load(&data, file.clone()).unwrap();
+        let key = store.rows()[0].id.clone();
+        let official = store.official(&key).unwrap();
+        let mut bad = official.clone();
+        bad.formula = "__import__(1)".into();
+        assert!(store.set(key.clone(), "ignored".into(), bad).is_err());
+        assert!(!file.exists());
+        let custom = "custom:1234567890abcdef1234567890abcdef";
+        store
+            .set(custom.into(), "new".into(), official.clone())
+            .unwrap();
+        store.remove(&key).unwrap();
+        let mut opened = SkillStore::load(&data, file).unwrap();
+        assert!(opened
+            .rows()
+            .iter()
+            .any(|r| r.id == custom && r.source == "custom"));
+        assert!(opened
+            .rows()
+            .iter()
+            .any(|r| r.id == key && r.source == "disabled"));
+        opened.restore(&key).unwrap();
+        opened.remove(custom).unwrap();
+        assert!(opened.rows().iter().all(|r| r.id != custom));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

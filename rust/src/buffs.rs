@@ -43,6 +43,8 @@ impl BuffId {
 #[derive(Deserialize)]
 struct Entry {
     id: String,
+    #[serde(default)]
+    buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
     effect_lines: Vec<String>,
 }
@@ -55,6 +57,7 @@ struct Document {
 
 struct SelectedProgram {
     id: BuffId,
+    buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
     instructions: Vec<EquipmentInstruction>,
     deferred: bool,
@@ -99,6 +102,7 @@ impl BuffCatalog {
             let script = entry.effect_lines.join("\n");
             rows.push(SelectedProgram {
                 id,
+                buff_ids: entry.buff_ids,
                 exclusive_groups: entry.exclusive_groups,
                 instructions: lower_program(EffectOrigin::Buff(id.0), parse_lines(&script, 1)),
                 deferred: total_stat.is_match(&script),
@@ -150,6 +154,23 @@ impl BuffCatalog {
         })
     }
 
+    /// Frozen legacy checkbox restore: any intersecting effect ID matches,
+    /// then first matching entry wins each exclusive group in source order.
+    pub fn restore_legacy_ids(&self, ids: &[u32]) -> Vec<BuffId> {
+        let ids: HashSet<_> = ids.iter().copied().collect();
+        let mut groups = HashSet::new();
+        let mut result = Vec::new();
+        for row in &self.selected {
+            if !row.buff_ids.iter().any(|id| ids.contains(id))
+                || row.exclusive_groups.iter().any(|g| groups.contains(g))
+            {
+                continue;
+            }
+            groups.extend(row.exclusive_groups.iter().cloned());
+            result.push(row.id);
+        }
+        result
+    }
     pub fn selected_ids(&self) -> impl Iterator<Item = BuffId> + '_ {
         self.selected.iter().map(|row| row.id)
     }

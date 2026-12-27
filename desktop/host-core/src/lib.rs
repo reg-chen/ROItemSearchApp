@@ -4,3 +4,5 @@ pub mod persistence;
 pub mod catalog;
 mod files;
 pub mod replay;
+
+pub mod skill_store;

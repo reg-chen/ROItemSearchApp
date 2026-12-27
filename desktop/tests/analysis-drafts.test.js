@@ -31,3 +31,8 @@ test('rotation card identity, target rules, ordering, sync and project isolation
   addProject(w,true);assert.equal(analysisSession(sessions,current(w)).rotation.cards.length,0);
   assert.equal(unavailableAnalysisAdapter.available,false);
 });
+test('custom stable IDs remain distinct from official numeric IDs',()=>{
+ const r=analysisSession(new Map(),current(newWorkspace())).rotation;
+ addRotationCard(r,'custom:1234567890abcdef1234567890abcdef',1);
+ assert.equal(r.cards[0].skillId,'custom:1234567890abcdef1234567890abcdef');
+});

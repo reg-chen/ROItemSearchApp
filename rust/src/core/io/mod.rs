@@ -73,3 +73,5 @@ mod tests {
     }
 }
 pub(crate) mod query_tables;
+
+pub mod runtime_catalog;

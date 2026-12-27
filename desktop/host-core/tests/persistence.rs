@@ -127,10 +127,14 @@ fn invalid_edits_and_pending_policy_never_replace_original() {
     }
     let mut edit = opened.draft.clone();
     edit.equipment.get_mut(&4).unwrap().note = "不可遺失".into();
-    assert!(service
-        .save_project(&path, Some(&opened.id), &edit, None)
-        .unwrap_err()
-        .contains("notes"));
+    let note_path = temp.path("note.json");
+    service
+        .save_project(&note_path, Some(&opened.id), &edit, None)
+        .unwrap();
+    assert_eq!(
+        get(&note_path)["details"]["slot_notes"][0]["script"],
+        "不可遺失"
+    );
     edit = opened.draft.clone();
     edit.equipment.get_mut(&4).unwrap().item_id = Some("550089".into());
     assert!(service
@@ -218,7 +222,8 @@ fn real_legacy_sample_and_equip_save_using_scoped_fixture_gate() {
     let mut unsupported = get(&legacy_project);
     unsupported["右手(武器)_note"] = json!("不丟資料");
     put(&legacy_project, &unsupported);
-    assert!(service.open_project(&legacy_project, Some(&gate)).is_err());
+    let note = service.open_project(&legacy_project, Some(&gate)).unwrap();
+    assert_eq!(note.draft.equipment[&4].note, "不丟資料");
     temp.no_temp_files();
 }
 

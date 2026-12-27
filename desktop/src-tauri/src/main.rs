@@ -8,11 +8,18 @@ fn main() {
         .manage(commands::HostState::default())
         .invoke_handler(tauri::generate_handler![
             commands::host_status,
+            commands::job_tree,
+            commands::skill_rows,
+            commands::skill_official,
+            commands::skill_set,
+            commands::skill_remove,
+            commands::skill_restore,
             commands::catalog_select,
             commands::catalog_targets,
             commands::catalog_routes,
             commands::catalog_detail,
             commands::project_open,
+            commands::project_diagnose,
             commands::project_save,
             commands::project_duplicate,
             commands::project_close,

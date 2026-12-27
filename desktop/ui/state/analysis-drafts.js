@@ -31,6 +31,7 @@ export function newRotation(){return {next:1,cards:[],duration:10,mode:'priority
 export function syncRotation(state,project){state.character={projectId:project.id,draft:structuredClone(project.draft)};}
 export function parseSkillId(value){
   const id=String(value).trim();
+  if(/^custom:[0-9a-f]{32}$/.test(id)&&!/^custom:0{32}$/.test(id))return id;
   if(!/^[1-9][0-9]{0,9}$/.test(id)||BigInt(id)>4294967295n)throw new Error('invalid skill ID');
   return Number(id);
 }

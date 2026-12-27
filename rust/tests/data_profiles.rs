@@ -143,7 +143,11 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
     assert_eq!(registry["default_ruleset_id"], profile["id"]);
     assert_eq!(profile["region"], "TWRO");
     let catalogs = profile["catalogs"].as_object().unwrap();
-    assert_eq!(catalogs.len(), 7);
+    assert_eq!(catalogs.len(), 8);
+    assert_eq!(
+        catalogs["skill_tree_profile"]["path"],
+        "skill_tree_profile.json"
+    );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/json");
     for entry in catalogs.values() {
         let path = entry["path"].as_str().unwrap();

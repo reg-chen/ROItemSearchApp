@@ -1,6 +1,7 @@
 //! Read-only host adapter for the existing Core catalog.
 //! The chooser supplies a directory; only the fixed catalog input names may be read.
 use crate::files::read_regular_bounded;
+use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_core::core::tools::{rune, Catalog, Detail, QueryKind, Route, Target};
 use std::{
     fs::{self, DirBuilder, OpenOptions},
@@ -74,6 +75,15 @@ pub struct CatalogService {
 impl CatalogService {
     /// Must receive the native chooser's approved directory, not an invoke-supplied path.
     pub fn load(selected_dir: &Path) -> Result<Self, String> {
+        Self::load_inner(selected_dir, None)
+    }
+    pub fn load_with_runtime(
+        selected_dir: &Path,
+        runtime: &RuntimeCatalog,
+    ) -> Result<Self, String> {
+        Self::load_inner(selected_dir, Some(runtime))
+    }
+    fn load_inner(selected_dir: &Path, runtime: Option<&RuntimeCatalog>) -> Result<Self, String> {
         let dir = fs::canonicalize(selected_dir).map_err(|e| format!("catalog directory: {e}"))?;
         if !dir.is_dir() {
             return Err("catalog directory required".into());
@@ -102,7 +112,10 @@ impl CatalogService {
                 .map_err(|e| e.to_string())?;
             file.write_all(&bytes).map_err(|e| e.to_string())?;
         }
-        let catalog = Catalog::load(&staged.0)?;
+        let catalog = match runtime {
+            Some(runtime) => Catalog::load_with_runtime(&staged.0, runtime)?,
+            None => Catalog::load(&staged.0)?,
+        };
         Ok(Self { catalog })
     }
     pub fn targets(

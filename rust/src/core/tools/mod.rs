@@ -8,28 +8,14 @@ use crate::core::io::adapters::names::NameIndex;
 use enchant::{Cost, EnchantKind, EnchantTable};
 use lapine::{BoxItem, ProbabilityStore};
 use reform::Reform;
-use regex::Regex;
 use rune::Stone;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
-    sync::LazyLock,
 };
 
-static DB: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?:\["([^"]+)"\]|([A-Za-z0-9_]+))\s*=\s*(\d+)"#).unwrap());
-pub(crate) fn item_db(source: &str) -> Result<BTreeMap<String, BTreeSet<u64>>, String> {
-    let mut db: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
-    for c in DB.captures_iter(source) {
-        let key = c.get(1).or_else(|| c.get(2)).unwrap().as_str();
-        let id = c[3].parse::<u64>().map_err(|e| e.to_string())?;
-        if id > 0 {
-            db.entry(key.into()).or_default().insert(id);
-        }
-    }
-    Ok(db)
-}
+pub(crate) use crate::enchant_source::item_db;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum QueryKind {
@@ -105,6 +91,33 @@ impl Catalog {
             NameIndex::from_iteminfo(&read("iteminfo_new.lua")?, &read("USER_iteminfo_new.lua")?)?;
         let db = item_db(&read("ItemDBNameTbl.lua")?)?;
         let enchant = enchant::parse(&read("EnchantList.lua")?)?;
+        Self::load_parts(data, names, db, enchant)
+    }
+    pub fn load_with_runtime(
+        data: &Path,
+        runtime: &crate::core::io::runtime_catalog::RuntimeCatalog,
+    ) -> Result<Self, String> {
+        let read = |name: &str| {
+            std::fs::read_to_string(data.join(name)).map_err(|err| format!("{name}: {err}"))
+        };
+        let names =
+            NameIndex::from_iteminfo(&read("iteminfo_new.lua")?, &read("USER_iteminfo_new.lua")?)?;
+        Self::load_parts(
+            data,
+            names,
+            runtime.item_codes.clone(),
+            enchant::merge_occurrences(runtime.enchant_occurrences.clone()),
+        )
+    }
+    fn load_parts(
+        data: &Path,
+        names: NameIndex,
+        db: BTreeMap<String, BTreeSet<u64>>,
+        enchant: Vec<EnchantTable>,
+    ) -> Result<Self, String> {
+        let read = |name: &str| {
+            std::fs::read_to_string(data.join(name)).map_err(|err| format!("{name}: {err}"))
+        };
         let lapine = lapine::parse(&read("lapineupgradebox.lub")?)?;
         let reform = reform::parse(&read("ItemReformSystem.lua")?)?;
         let rune = rune::load(data)?;

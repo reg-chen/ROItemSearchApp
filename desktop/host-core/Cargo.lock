@@ -112,6 +112,7 @@ dependencies = [
 name = "ro-host-core"
 version = "0.1.0"
 dependencies = [
+ "csv",
  "ro-core",
  "serde",
  "serde_json",

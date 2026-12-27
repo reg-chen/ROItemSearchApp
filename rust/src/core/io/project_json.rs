@@ -81,6 +81,44 @@ impl StoredEquipment {
     }
 }
 
+/// Additional explicit Build inputs, independent of ordinary equipment grade.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BuildDetails {
+    pub rune: Option<StoredRune>,
+    pub pet: Option<StoredPet>,
+    pub slot_notes: Vec<crate::loadout::SlotNote>,
+    pub selected_buffs: Vec<crate::buffs::BuffId>,
+    /// Legacy numeric effect IDs are retained as source evidence, not interpreted as unique BuffIds.
+    pub legacy_buff_ids: Vec<u32>,
+    pub attack_skill: Option<StoredId>,
+    pub attack_level: Option<u16>,
+    pub formula_override: Option<String>,
+    pub attack_selections: Vec<crate::trigger_rules::AttackSelection>,
+    pub dynamic_skills: Vec<u32>,
+    /// Exact original skill note when migrated. The learned list is authoritative,
+    /// and this source text must not also be executed as a duplicate prepass.
+    pub legacy_skill_note: Option<String>,
+}
+impl BuildDetails {
+    fn empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredRune {
+    pub item: StoredId,
+    pub groups: u8,
+    pub refine: u8,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredPet {
+    pub item: StoredId,
+    pub intimacy: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeProject {
@@ -95,6 +133,8 @@ pub struct NativeProject {
     pub equipment: Vec<StoredEquipment>,
     pub skills: Vec<(StoredId, u16)>,
     pub target: Option<StoredId>,
+    #[serde(default, skip_serializing_if = "BuildDetails::empty")]
+    pub details: BuildDetails,
     #[serde(rename = "_roitemsearch_combat")]
     pub combat: Map<String, Value>,
 }
@@ -138,6 +178,45 @@ impl NativeProject {
         }
         if let Some(id) = &self.target {
             id.validate(u32::MAX.into(), "target")?;
+        }
+        if let Some(rune) = &self.details.rune {
+            rune.item.validate(u64::MAX, "details.rune.item")?;
+            if rune.groups > 6 || rune.refine > 20 {
+                return Err("invalid rune group/refine".into());
+            }
+        }
+        if let Some(pet) = &self.details.pet {
+            pet.item.validate(u64::MAX, "details.pet.item")?;
+            if pet.intimacy > 4 {
+                return Err("invalid pet intimacy".into());
+            }
+        }
+        if let Some(id) = &self.details.attack_skill {
+            id.validate(u32::MAX.into(), "details.attack_skill")?;
+        }
+        if self.details.attack_level.is_some() && self.details.attack_skill.is_none() {
+            return Err("attack level without selected attack skill".into());
+        }
+        if let Some(formula) = &self.details.formula_override {
+            if !formula.trim().is_empty() {
+                crate::skill_rules::compile_skill_formula(formula)?;
+            }
+        }
+        let mut note_slots = HashSet::new();
+        for note in &self.details.slot_notes {
+            if note.slot == 0 || note.refine > 20 || note.grade > 4 || !note_slots.insert(note.slot)
+            {
+                return Err("invalid or duplicate slot note".into());
+            }
+        }
+        let mut buffs = HashSet::new();
+        if self
+            .details
+            .selected_buffs
+            .iter()
+            .any(|id| !buffs.insert(id))
+        {
+            return Err("duplicate selected buff".into());
         }
         if let Some(triggers) = self.combat.get("triggers") {
             if !triggers.is_array() {

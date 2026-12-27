@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
   "description": "Bundled main renderer: only explicit application-owned IO and query commands; no frontend filesystem, shell, generic dialog or remote permissions.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-host-status",
     "allow-catalog-select",
@@ -18,6 +20,13 @@
     "allow-replay-open",
     "allow-replay-query",
     "allow-replay-packet",
-    "allow-replay-close"
+    "allow-replay-close",
+    "allow-skill-rows",
+    "allow-skill-official",
+    "allow-skill-set",
+    "allow-skill-remove",
+    "allow-skill-restore",
+    "allow-job-tree",
+    "allow-project-diagnose"
   ]
 }

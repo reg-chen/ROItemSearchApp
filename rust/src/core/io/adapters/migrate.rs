@@ -4,7 +4,9 @@
 use super::names::NameResult;
 use super::plan::{inspect_names_with_choices, Catalogs, Scope, PARTS};
 use crate::io::legacy_json::LegacyInput;
-use crate::io::project_json::{Metadata, NativeProject, StoredEquipment, StoredId};
+use crate::io::project_json::{
+    BuildDetails, Metadata, NativeProject, StoredEquipment, StoredId, StoredPet, StoredRune,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -63,7 +65,31 @@ pub fn migrate_representable(
     choices: &BTreeMap<String, u64>,
 ) -> Result<NativeProject, Vec<String>> {
     let items = catalogs.items;
-    let decisions = inspect_names_with_choices(input, catalogs, eligible, choices)
+    let skill_names = catalogs.skills;
+    let mut choices = choices.clone();
+    // A persisted explicit attack ID is evidence, not a guessed candidate.
+    if input
+        .fields
+        .get("skill_name")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        if let Some(id) = input
+            .combat
+            .get("skill_id")
+            .and_then(Value::as_u64)
+            .filter(|id| *id > 0)
+        {
+            if choices
+                .get("skill_name")
+                .is_some_and(|existing| *existing != id)
+            {
+                return Err(vec!["conflicting attack skill selection".into()]);
+            }
+            choices.insert("skill_name".into(), id);
+        }
+    }
+    let decisions = inspect_names_with_choices(input, catalogs, eligible, &choices)
         .map_err(|error| vec![error])?;
     let mut errors = Vec::new();
     for key in input.metadata.keys() {
@@ -107,6 +133,8 @@ pub fn migrate_representable(
         None => 0,
     };
     let mut equipment = Vec::new();
+    let mut details = BuildDetails::default();
+    let mut learned = BTreeMap::<u32, u16>::new();
     for &(slot, name) in PARTS {
         let equip_key = format!("{name}_equip");
         let grade_key = format!("{name}_階級");
@@ -121,15 +149,11 @@ pub fn migrate_representable(
             .map(|socket| format!("{name}_card{socket}"))
             .collect();
         consumed.extend(attachment_keys.iter().cloned());
-        if input
+        let note = input
             .fields
             .get(&note_key)
-            .is_some_and(|value| !empty(value))
-        {
-            errors.push(format!(
-                "{note_key}: native v3 note/skill-command persistence not yet defined"
-            ));
-        }
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let refine = match number(input.fields.get(name), name) {
             Ok(value) => value.unwrap_or(0),
             Err(error) => {
@@ -149,11 +173,122 @@ pub fn migrate_representable(
             },
             _ => None,
         };
+        if matches!(slot, 100..=102) {
+            if attachment_keys.iter().any(|key| ids.contains_key(key)) {
+                errors.push(format!("{equip_key}: unsupported special attachments"));
+                continue;
+            }
+            match slot {
+                100 => {
+                    consumed.extend(["石碑開啟格數".into(), "石碑精煉".into()]);
+                    if let Some(id) = ids.get(&equip_key).copied() {
+                        let a = number(input.fields.get("石碑開啟格數"), "rune groups");
+                        let b = number(input.fields.get(&grade_key), "rune grade groups");
+                        let r = number(input.fields.get("石碑精煉"), "rune refine");
+                        match (a, b, r) {
+                            (Ok(a), Ok(b), Ok(r))
+                                if !(a.is_some() && b.is_some() && a != b)
+                                    && (0..=6).contains(&a.or(b).unwrap_or(0))
+                                    && (0..=20).contains(&r.unwrap_or(refine)) =>
+                            {
+                                details.rune = Some(StoredRune {
+                                    item: StoredId::Official(id),
+                                    groups: a.or(b).unwrap_or(0) as u8,
+                                    refine: r.unwrap_or(refine) as u8,
+                                });
+                            }
+                            _ => errors.push(format!(
+                                "{equip_key}: inconsistent or invalid rune groups/refine"
+                            )),
+                        }
+                    }
+                }
+                101 => {
+                    if let Some(id) = ids.get(&equip_key).copied() {
+                        let intimacy = match input
+                            .fields
+                            .get(&grade_key)
+                            .and_then(Value::as_str)
+                            .unwrap_or("非常陌生")
+                        {
+                            "非常陌生" => Some(0),
+                            "有點陌生" | "稍微陌生" => Some(1),
+                            "普通" => Some(2),
+                            "有點親密" | "稍微親密" => Some(3),
+                            "非常親密" => Some(4),
+                            _ => None,
+                        };
+                        if let Some(intimacy) = intimacy {
+                            details.pet = Some(StoredPet {
+                                item: StoredId::Official(id),
+                                intimacy,
+                            })
+                        } else {
+                            errors.push(format!("{grade_key}: unsupported intimacy"))
+                        }
+                    }
+                }
+                102 => {
+                    if ids.contains_key(&equip_key) {
+                        errors.push(format!("{equip_key}: skill pseudo-slot item not supported"))
+                    }
+                    if !note.is_empty() {
+                        details.legacy_skill_note = Some(note.into());
+                        for line in note.lines() {
+                            let line = line.trim();
+                            if line.is_empty() {
+                                continue;
+                            }
+                            let parsed = line
+                                .strip_prefix("EnableSkill(")
+                                .and_then(|s| s.strip_suffix(')'))
+                                .and_then(|s| s.split_once(','))
+                                .and_then(|(a, b)| {
+                                    Some((
+                                        a.trim().parse::<u32>().ok()?,
+                                        b.trim().parse::<u16>().ok()?,
+                                    ))
+                                });
+                            if let Some((id, level)) = parsed {
+                                if id == 0 || learned.insert(id, level).is_some() {
+                                    errors.push(format!(
+                                        "{note_key}: duplicate or invalid learned skill {id}"
+                                    ))
+                                }
+                            } else {
+                                errors.push(format!(
+                                    "{note_key}: mixed skill note requires explicit migration"
+                                ))
+                            }
+                        }
+                    }
+                }
+                _ => unreachable!(),
+            }
+            if slot != 102 && !note.is_empty() {
+                errors.push(format!(
+                    "{note_key}: special-slot script requires explicit migration"
+                ))
+            }
+            continue;
+        }
+        if !note.is_empty() {
+            if let (Some(grade), true) = (grade, (0..=20).contains(&refine)) {
+                details.slot_notes.push(crate::loadout::SlotNote {
+                    slot,
+                    refine: refine as u8,
+                    grade,
+                    script: note.into(),
+                });
+            } else {
+                errors.push(format!("{note_key}: invalid note slot refine/grade"))
+            }
+        }
         let Some(id) = ids.get(&equip_key).copied() else {
             if attachment_keys.iter().any(|k| ids.contains_key(k)) {
                 errors.push(format!("{equip_key}: attachment without resolved host"));
             }
-            if refine != 0 || grade.is_some_and(|g| g != 0) {
+            if note.is_empty() && (refine != 0 || grade.is_some_and(|g| g != 0)) {
                 errors.push(format!(
                     "{equip_key}: refinement/grade without resolved host"
                 ));
@@ -168,12 +303,6 @@ pub fn migrate_representable(
             }
             continue;
         };
-        if matches!(slot, 100..=102) {
-            errors.push(format!(
-                "{equip_key}: special rune/pet/skill slot is not fully defined by native v3 draft"
-            ));
-            continue;
-        }
         let Some(grade) = grade else {
             errors.push(format!("{grade_key}: unsupported grade"));
             continue;
@@ -204,20 +333,89 @@ pub fn migrate_representable(
             enchants,
         });
     }
-    // The documented draft does not establish the meaning of the selected
-    // damage skill, custom monster inputs, inherited buffs or saved notes.
-    // A legacy combat object may be preserved unchanged only if it is empty
-    // or contains the already documented triggers field.
-    for (key, value) in &input.fields {
-        if !consumed.contains(key) && !empty(value) {
-            errors.push(format!("{key}: native v3 mapping not defined"));
+    consumed.insert("skill_name".into());
+    let selected = input
+        .combat
+        .get("skill_id")
+        .and_then(Value::as_u64)
+        .filter(|id| *id > 0)
+        .or_else(|| ids.get("skill_name").copied());
+    if let Some(id) = selected {
+        if skill_names.display_name(id).is_none() {
+            errors.push(format!("unverified attack skill ID {id}"));
+        }
+        if let Some(named) = ids.get("skill_name") {
+            if *named != id {
+                errors.push("attack skill ID/name disagree".into())
+            }
+        }
+        details.attack_skill = Some(StoredId::Official(id));
+        details.attack_level = input
+            .combat
+            .get("skill_level")
+            .and_then(Value::as_u64)
+            .and_then(|v| u16::try_from(v).ok());
+        details.formula_override = input
+            .combat
+            .get("formula_override")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned);
+    }
+    consumed.insert("buff".into());
+    if let Some(text) = input.fields.get("buff").and_then(Value::as_str) {
+        for word in text.split(',').map(str::trim).filter(|x| !x.is_empty()) {
+            match word.parse::<u32>() {
+                Ok(id) if id > 0 => details.legacy_buff_ids.push(id),
+                _ => errors.push(format!("invalid legacy buff ID {word}")),
+            }
         }
     }
-    for (key, value) in &input.combat {
-        if key != "triggers" && !empty(value) {
-            errors.push(format!(
-                "_roitemsearch_combat.{key}: native v3 mapping not defined"
-            ));
+    // Known stable enemy/attack fields remain in combat without guessing a formula.
+    let mut combat = input.combat.clone();
+    if details.attack_skill.is_some() {
+        combat.remove("skill_id");
+        if details.attack_level.is_some() {
+            combat.remove("skill_level");
+        } else if input.combat.get("skill_level").is_some_and(|v| !empty(v)) {
+            errors.push("invalid attack skill level".into())
+        }
+        if details.formula_override.is_some()
+            || input.combat.get("formula_override").is_some_and(empty)
+        {
+            combat.remove("formula_override");
+        } else if input.combat.get("formula_override").is_some() {
+            errors.push("invalid attack formula override".into())
+        }
+    }
+    for key in [
+        "size",
+        "element",
+        "race",
+        "class",
+        "mdef",
+        "mdefc",
+        "mres",
+        "def",
+        "defc",
+        "res",
+        "element_lv",
+        "monster_luk",
+    ] {
+        consumed.insert(key.into());
+        if let Some(value) = input.fields.get(key) {
+            if !empty(value) {
+                if let Some(old) = combat.insert(key.into(), value.clone()) {
+                    if old != *value {
+                        errors.push(format!("conflicting enemy field {key}"))
+                    }
+                }
+            }
+        }
+    }
+    for (key, value) in &input.fields {
+        if !consumed.contains(key) && !empty(value) {
+            errors.push(format!("{key}: native v3 mapping not defined"))
         }
     }
     if !errors.is_empty() {
@@ -229,9 +427,13 @@ pub fn migrate_representable(
         job_id,
         stats,
         equipment,
-        skills: vec![],
+        skills: learned
+            .into_iter()
+            .map(|(id, level)| (StoredId::Official(u64::from(id)), level))
+            .collect(),
         target: None,
-        combat: input.combat.clone(),
+        details,
+        combat,
     };
     project.validate().map_err(|error| vec![error])?;
     Ok(project)
@@ -306,7 +508,7 @@ mod tests {
         )
         .unwrap_err();
         assert!(errors.iter().any(|e| e.contains("頭上_equip")));
-        assert!(errors.iter().any(|e| e.contains("頭上_note")));
+
         assert!(errors.iter().any(|e| e.contains("skill_name")));
     }
 }

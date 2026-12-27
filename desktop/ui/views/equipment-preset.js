@@ -10,12 +10,13 @@ function downloadText(text,slot){
 
 export function openEquipmentPreset(mode,{project,slot,element:el,t,button,adapter,isActive,onChanged,saveText=downloadText}){
   const baseline=equipmentBaseline(project,slot),piece=structuredClone(project.draft.equipment[slot]);
+  const player={jobId:project.draft.jobId,baseLevel:project.draft.baseLevel};
   const dialog=el('dialog',{class:'skin-editor equipment-preset-dialog','aria-label':t('preset.'+mode)});
   const preview=el('pre',{class:'preset-preview'}),status=el('p',{'aria-live':'polite'});
   let ticket=0,closed=false,candidate=null;
   const close=()=>dialog.close();
   const showError=error=>{status.textContent=t('preset.invalid')+(typeof error?.message==='string'?' '+error.message:'');};
-  const validTarget=()=>isActive(project)&&equipmentBaseline(project,slot)===baseline;
+  const validTarget=()=>isActive(project)&&equipmentBaseline(project,slot)===baseline&&project.draft.jobId===player.jobId&&project.draft.baseLevel===player.baseLevel;
   const finish=button(t('preset.apply'),()=>{
     if(!candidate||!validTarget()){status.textContent=t('preset.changed');return;}
     try{applyEquipmentPreset(project,slot,candidate,baseline);onChanged();close();}
@@ -51,7 +52,7 @@ export function openEquipmentPreset(mode,{project,slot,element:el,t,button,adapt
   }});
   const pickNative=button(t('preset.choose'),async()=>{
     pickNative.disabled=true;
-    try{await readCandidate(()=>adapter.open(slot));}
+    try{await readCandidate(()=>adapter.open(slot,player));}
     finally{if(!closed)pickNative.disabled=false;}
   },!adapter.available);
   const save=button(t(typeof adapter.save==='function'?'save':'preset.download'),async()=>{
@@ -59,7 +60,7 @@ export function openEquipmentPreset(mode,{project,slot,element:el,t,button,adapt
     save.disabled=true;status.textContent=t('preset.writing');
     try{
       if(typeof adapter.save==='function'){
-        const saved=await adapter.save(slot,piece);
+        const saved=await adapter.save(slot,piece,player);
         if(!closed)status.textContent=t(saved?'native.saved':'native.cancelled');
         return;
       }

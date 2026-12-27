@@ -5,7 +5,7 @@ export function newDraft() {
     jobId: 0, baseLevel: 275, jobLevel: 60, includeJobBonus: true,
     stats: Object.fromEntries(STAT_CODES.map((code,i)=>[code,i<6?1:0])),
     mhp: null, msp: null, hpPercent: 100, spPercent: 100,
-    equipment: {}, force: false
+    equipment: {}, skills: [], attackSkill:null, attackLevel:null, force: false
   };
 }
 export function parseOfficialId(value) {
