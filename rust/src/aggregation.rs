@@ -34,10 +34,7 @@ impl Exact {
                 divisor: 1,
             }
         } else {
-            Self {
-                numerator,
-                divisor,
-            }
+            Self { numerator, divisor }
         }
     }
 
@@ -190,13 +187,12 @@ pub fn aggregate(reports: &[Report]) -> Result<AggregatedEffects, String> {
                 };
                 if let Some(&index) = indices.get(&key) {
                     let bucket = &mut result.totals[index];
-                    bucket.exact = if key.metric == Metric::FixedCast
-                        && key.unit == AggregateUnit::Percent
-                    {
-                        bucket.exact.minimum(value)?
-                    } else {
-                        bucket.exact.add(value)?
-                    };
+                    bucket.exact =
+                        if key.metric == Metric::FixedCast && key.unit == AggregateUnit::Percent {
+                            bucket.exact.minimum(value)?
+                        } else {
+                            bucket.exact.add(value)?
+                        };
                     bucket.contributions.push(contribution);
                 } else {
                     indices.insert(key.clone(), result.totals.len());
