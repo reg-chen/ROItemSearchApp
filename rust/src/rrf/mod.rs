@@ -1,5 +1,8 @@
 //! Independent RRF v5 replay reader. No calculation-Core dependency.
+pub mod actor;
 pub mod packet;
+pub mod source;
+pub mod status;
 
 use serde::Serialize;
 use std::fmt;
