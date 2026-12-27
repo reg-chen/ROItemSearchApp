@@ -64,7 +64,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows-core
-          path: rust/target/release/libro_core.rlib
+          path: |
+            rust/target/release/libro_core.rlib
+            rust/data/combat_tables.json
+            rust/data/jobs.json
+            rust/data/job_status.json
           if-no-files-found: error
       - run: cargo fmt --check
         if: always()

@@ -1,5 +1,6 @@
 use ro_core::aggregation::{aggregate, AggregatedEffects};
 use ro_core::attack::{AttackBase, AttackInputs};
+use ro_core::combat_tables::CombatTables;
 use ro_core::damage::{calculate_damage_segment, SkillSegmentInput, SpecialDamage, TargetDamage};
 use ro_core::effects::{DamageKind, Direction, Metric, SelectorKind, Sign, Unit};
 use ro_core::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget, Source};
@@ -7,6 +8,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
+use std::sync::LazyLock;
+static TABLES: LazyLock<CombatTables> =
+    LazyLock::new(|| CombatTables::read(include_str!("../data/combat_tables.json")).unwrap());
 
 #[derive(Deserialize)]
 struct Term {
@@ -118,6 +122,7 @@ impl Segment {
 
     fn check(&self, name: &str, inputs: AttackInputs, base: &AttackBase) -> usize {
         let actual = calculate_damage_segment(
+            &TABLES,
             inputs,
             base,
             &self.effects(),

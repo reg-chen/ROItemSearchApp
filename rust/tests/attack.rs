@@ -1,6 +1,6 @@
 use ro_core::aggregation::{aggregate, AggregatedEffects};
 use ro_core::attack::{calculate_attack_base, weapon_refinement, AttackInputs, BattleTarget};
-use ro_core::combat_tables::{element_percent, size_multiplier};
+use ro_core::combat_tables::CombatTables;
 use ro_core::effects::{DefenseKind, Direction, Flag, Metric, SelectorKind, Sign, Unit};
 use ro_core::eval::{Context, ContextInputs};
 use ro_core::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget, Source};
@@ -11,6 +11,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
+use std::sync::LazyLock;
+static TABLES: LazyLock<CombatTables> =
+    LazyLock::new(|| CombatTables::read(include_str!("../data/combat_tables.json")).unwrap());
 
 #[derive(Deserialize)]
 struct Term {
@@ -114,8 +117,8 @@ impl Case {
         effects: &AggregatedEffects,
         used: &HashSet<u32>,
     ) {
-        let actual =
-            calculate_attack_base(inputs, effects, used).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let actual = calculate_attack_base(&TABLES, inputs, effects, used)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_json(&serde_json::to_value(actual).unwrap(), &self.expected, name);
     }
 }
@@ -201,7 +204,7 @@ fn frozen_base_attack() {
     assert_eq!(reference.elements.len(), 400);
     assert_eq!(reference.sizes.len(), 100);
     for (level, refine, grade, attack, trait_attack, variance, variance_min) in reference.refines {
-        let actual = weapon_refinement(level, refine, grade);
+        let actual = weapon_refinement(&TABLES, level, refine, grade);
         assert!(
             (actual.attack - attack).abs() <= 1e-12,
             "refine {level}/{refine}/{grade} attack: {} != {attack}",
@@ -214,10 +217,13 @@ fn frozen_base_attack() {
         );
     }
     for (attacker, defender, level, percent) in reference.elements {
-        assert_eq!(element_percent(attacker, defender, level).unwrap(), percent);
+        assert_eq!(
+            TABLES.element_percent(attacker, defender, level).unwrap(),
+            percent
+        );
     }
     for (weapon, size, penalty) in reference.sizes {
-        assert_eq!(size_multiplier(weapon, size), penalty);
+        assert_eq!(TABLES.size_multiplier(weapon, size), penalty);
     }
     assert_eq!(reference.cases.len(), 327);
     for NamedCase { name, case } in reference.cases {
@@ -225,7 +231,7 @@ fn frozen_base_attack() {
     }
     assert_eq!(reference.integrated.len(), 6);
     let catalog = LoadoutCatalog::read(&reference.blocks).unwrap();
-    let jobs = JobCatalog::frozen().unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
     let mut context = Context::default();
     for fixture in reference.integrated {
         let gear = fixture
@@ -311,9 +317,9 @@ fn frozen_real_attack_projection() {
 #[test]
 fn combat_table_rejects_non_elements() {
     for (attacker, defender, level) in [(10, 0, 1), (0, 999, 1), (0, 0, 0), (0, 0, 5)] {
-        assert!(element_percent(attacker, defender, level).is_err());
+        assert!(TABLES.element_percent(attacker, defender, level).is_err());
     }
-    assert_eq!(size_multiplier(99, 99), 1.0);
+    assert_eq!(TABLES.size_multiplier(99, 99), 1.0);
 }
 
 #[test]
@@ -348,4 +354,54 @@ fn monster_catalog_projection_preserves_raw_luck_and_defense_stages() {
         ),
         (123.0, 456.0, 789.0, 529.0, 378.0, 53.0)
     );
+}
+
+#[test]
+fn external_combat_data_replace_and_validation() {
+    let source = include_str!("../data/combat_tables.json");
+    let original = CombatTables::read(source).unwrap();
+    let mut data: Value = serde_json::from_str(source).unwrap();
+    let row = data["size"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["weapon_class"] == 1)
+        .unwrap();
+    row["percent"][2] = serde_json::json!(90);
+    data["refinement"]["grades"][1]["attack_per_refine"] = serde_json::json!(9.5);
+    let replaced = CombatTables::read(&data.to_string()).unwrap();
+    assert_eq!(original.size_multiplier(1, 2), 0.5);
+    assert_eq!(replaced.size_multiplier(1, 2), 0.9);
+    assert_eq!(weapon_refinement(&replaced, 5, 10, 1).attack, 95.0);
+    // Other weapons and grades, all element rows and the old instance remain
+    // unchanged. No formula code change or mutable shared state is needed.
+    assert_eq!(
+        original.size_multiplier(2, 2),
+        replaced.size_multiplier(2, 2)
+    );
+    assert_eq!(
+        weapon_refinement(&original, 5, 10, 2),
+        weapon_refinement(&replaced, 5, 10, 2)
+    );
+    for level in 1..=4 {
+        for a in 0..10 {
+            for d in 0..10 {
+                assert_eq!(
+                    original.element_percent(a, d, level),
+                    replaced.element_percent(a, d, level)
+                );
+            }
+        }
+    }
+    data["size"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"weapon_class":1,"percent":[1,2,3]}));
+    assert!(CombatTables::read(&data.to_string()).is_err());
+    let mut data: Value = serde_json::from_str(source).unwrap();
+    data["schema_version"] = serde_json::json!(99);
+    assert!(CombatTables::read(&data.to_string()).is_err());
+    let mut data: Value = serde_json::from_str(source).unwrap();
+    data["element"].as_array_mut().unwrap().pop();
+    assert!(CombatTables::read(&data.to_string()).is_err());
 }

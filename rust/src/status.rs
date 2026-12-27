@@ -33,8 +33,11 @@ impl JobStatusCatalog {
         Ok(Self(jobs))
     }
 
-    pub fn frozen() -> Result<Self, String> {
-        Self::read(include_str!("../data/job_status.json"))
+    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
+        let path = path.as_ref();
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Self::read(&text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
     pub fn base_pools(&self, job_id: u32, base_level: u16) -> (i64, i64) {

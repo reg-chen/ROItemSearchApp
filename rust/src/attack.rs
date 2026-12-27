@@ -1,7 +1,7 @@
 //! Frozen Stage17 base attack and target defenses, before damage multipliers
 //! and skill-specific damage formulas. No localized effect or formula keys.
 use crate::aggregation::{AggregateUnit, AggregatedEffects};
-use crate::combat_tables::{element_percent, size_multiplier};
+use crate::combat_tables::CombatTables;
 use crate::effects::{DefenseKind, Direction, Flag, Metric, SelectorKind};
 use crate::eval::Context;
 use crate::execute::ResolvedTarget;
@@ -20,33 +20,32 @@ pub struct Refinement {
 
 /// Physical and magical refinement have identical outputs at each supported
 /// level (the frozen five-star safe thresholds differ, but are never read).
-pub fn weapon_refinement(level: u32, refine: i32, grade: u32) -> Refinement {
+pub fn weapon_refinement(tables: &CombatTables, level: u32, refine: i32, grade: u32) -> Refinement {
     if level == 0 || refine <= 0 {
         return Refinement::default();
     }
     let refine = i64::from(refine);
-    if level < 5 {
-        let index = (level - 1) as usize;
-        let base = if refine > 15 {
-            [3, 5, 7, 10]
+    if level < tables.graded_min_level {
+        let Some(rule) = tables.ungraded_refine(level) else {
+            return Refinement::default();
+        };
+        let base = if refine >= i64::from(tables.over_refine_start) {
+            rule.over_refine_base
         } else {
-            [2, 3, 5, 7]
-        }[index];
-        let variance = (refine - [7, 6, 5, 4][index]).max(0) * [3, 5, 8, 14][index];
+            rule.base_per_refine
+        };
+        let variance =
+            (refine - i64::from(rule.safe_threshold)).max(0) * i64::from(rule.extra_after_safe);
         Refinement {
-            attack: (refine * base + variance) as f64,
+            attack: (refine * i64::from(base) + variance) as f64,
             trait_attack: 0,
             variance,
-            variance_min: 1,
+            variance_min: i64::from(tables.variance_min),
         }
     } else {
         Refinement {
-            attack: refine as f64
-                * [8.0, 8.8, 10.4, 12.0, 16.0]
-                    .get(grade as usize)
-                    .copied()
-                    .unwrap_or(0.0),
-            trait_attack: refine * 2,
+            attack: refine as f64 * tables.grade_attack(grade),
+            trait_attack: refine * i64::from(tables.trait_per_refine),
             variance: 0,
             variance_min: 0,
         }
@@ -367,6 +366,7 @@ fn trunc(value: f64) -> Result<i64, &'static str> {
 }
 
 pub fn calculate_attack_base(
+    tables: &CombatTables,
     inputs: AttackInputs,
     effects: &AggregatedEffects,
     used_skills: &HashSet<u32>,
@@ -392,8 +392,8 @@ pub fn calculate_attack_base(
         stat(Stat::Con),
         stat(Stat::Crt),
     );
-    let r = weapon_refinement(right.level, right.refine, right.grade);
-    let l = weapon_refinement(left.level, left.refine, left.grade);
+    let r = weapon_refinement(tables, right.level, right.refine, right.grade);
+    let l = weapon_refinement(tables, left.level, left.refine, left.grade);
     let flat = |metric| global(effects, metric, AggregateUnit::Flat);
     let param = |id| flat(Metric::Parameter(id));
     let percent = |id| global(effects, Metric::Parameter(id), AggregateUnit::Percent);
@@ -411,7 +411,7 @@ pub fn calculate_attack_base(
     let (atk_armor, matk_armor) = (param(41), param(200));
     let ammo_atk = flat(Metric::AmmoAtk);
     let cannonball_atk = flat(Metric::CannonballAtk);
-    let dex_weapon = matches!(right.class, 11 | 13 | 14 | 17 | 18 | 19 | 20 | 21);
+    let dex_weapon = tables.is_dex_weapon(right.class);
     let primary = if dex_weapon { dex } else { str_ };
     let min_sign = if used(114) { 1.0 } else { -1.0 };
     let weapon_level = f64::from(right.level);
@@ -440,12 +440,16 @@ pub fn calculate_attack_base(
     let weapon_penalty = if effects.flags.contains(&Flag::PerfectSizeModifier) {
         1.0
     } else {
-        size_multiplier(right.class, target.size)
+        tables.size_multiplier(right.class, target.size)
     };
     let refine_ammo_min = (refine_weapon_min as f64 * weapon_penalty).trunc() + ammo_atk;
     let refine_ammo_max = (refine_weapon_max as f64 * weapon_penalty).trunc() + ammo_atk;
     let element_lv = target.element_level.clamp(1, 4);
-    let element = |attacker| element_percent(attacker, target.element, element_lv).map(f64::from);
+    let element = |attacker| {
+        tables
+            .element_percent(attacker, target.element, element_lv)
+            .map(f64::from)
+    };
     let edp = if used(378) {
         1.0 + 0.25 * (element(5)? / 100.0)
     } else {

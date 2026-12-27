@@ -3,7 +3,7 @@
 //! copy of the physical or magical formulas.
 use crate::aggregation::{AggregateUnit, AggregatedEffects};
 use crate::attack::{AttackBase, AttackInputs};
-use crate::combat_tables::element_percent;
+use crate::combat_tables::CombatTables;
 use crate::effects::{DamageKind, Direction, Metric, SelectorKind};
 use crate::execute::ResolvedTarget;
 use crate::stats::Stat;
@@ -337,6 +337,7 @@ fn skill_bonus(effects: &AggregatedEffects, kind: DamageKind, id: u32) -> f64 {
 
 #[allow(clippy::too_many_arguments)]
 pub fn calculate_damage_segment(
+    tables: &CombatTables,
     inputs: AttackInputs,
     base: &AttackBase,
     effects: &AggregatedEffects,
@@ -352,7 +353,7 @@ pub fn calculate_damage_segment(
     use Stage as S;
     let target = inputs.target;
     let class = inputs.right.class;
-    let dex_weapon = matches!(class, 11 | 13 | 14 | 17 | 18 | 19 | 20 | 21);
+    let dex_weapon = tables.is_dex_weapon(class);
     let enabled = |id| enabled.get(&id).copied().unwrap_or(0) as f64;
     let used = |id| used.contains(&id) || effects.used_skills.contains(&id);
     let katar = if class == 16 {
@@ -405,7 +406,7 @@ pub fn calculate_damage_segment(
         )
     };
     let factors = special.factors(skill.attack_element, target.class, skill.ranged);
-    let element = f64::from(element_percent(
+    let element = f64::from(tables.element_percent(
         skill.attack_element,
         target.element,
         target.element_level.clamp(1, 4),

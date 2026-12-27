@@ -81,7 +81,7 @@ fn stat_index_layouts_and_initial_context() {
         StatVector::default()
     );
 
-    let jobs = JobCatalog::frozen().unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
     assert_eq!(jobs.len(), 22);
     let job = jobs.get(4255).unwrap();
     assert_eq!(job.bonus.get(Stat::Int), 15);
@@ -155,7 +155,7 @@ fn frozen_stat_reference() {
     };
     let reference: Reference = serde_json::from_str(&read("stats")).unwrap();
     let raw: HashMap<u64, String> = serde_json::from_str(&read("equipment_blocks")).unwrap();
-    let jobs = JobCatalog::frozen().unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
     assert_eq!(jobs.len(), reference.jobs.len());
     for row in reference.jobs {
         let job = jobs.get(row.id).unwrap();
@@ -284,7 +284,7 @@ fn character_stat_recalculation_matches_fresh_context_on_job_and_gear_switch() {
         (2, "OnStartEquip = function()\nAddExtParam(1, 103, GetSkillLevel(5227))\nend".into()),
     ]);
     let catalog = LoadoutCatalog::read(&blocks).unwrap();
-    let jobs = JobCatalog::frozen().unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
     let pieces = [
         Equipment {
             slot: 10,
