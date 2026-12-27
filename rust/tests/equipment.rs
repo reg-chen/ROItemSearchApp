@@ -2,13 +2,13 @@ use ro_core::equipment::{members, references, Sets};
 use ro_core::{Equipment, Id, ItemId};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::num::NonZeroU32;
+use std::num::NonZeroU64;
 
-fn official(id: u32) -> ItemId {
-    ItemId(Id::Official(NonZeroU32::new(id).unwrap()))
+fn official(id: u64) -> ItemId {
+    ItemId(Id::Official(NonZeroU64::new(id).unwrap()))
 }
 
-fn piece(slot: u16, ids: &[u32]) -> Equipment {
+fn piece(slot: u16, ids: &[u64]) -> Equipment {
     Equipment {
         slot,
         item: official(ids[0]),
@@ -41,17 +41,19 @@ fn stable_owner_and_socket_identity() {
         assert_eq!(matched, [(91, 2, 4), (90, 2, 4)]);
         gear.reverse();
     }
+    let large = references("Combiitem={9999999999}").unwrap();
+    assert_eq!(large, [9_999_999_999]);
     assert!(references("Combiitem={bad}").is_err());
     assert_eq!(members("Item={1,1,?,}"), HashSet::from([1]));
 }
 
-type Case = (Vec<(u16, Vec<u32>)>, Vec<(u32, u32, u16)>);
+type Case = (Vec<(u16, Vec<u64>)>, Vec<(u64, u64, u16)>);
 
 #[derive(Deserialize)]
 struct Reference {
-    blocks: HashMap<u32, String>,
-    links: HashMap<u32, Vec<u32>>,
-    required: HashMap<u32, HashSet<u32>>,
+    blocks: HashMap<u64, String>,
+    links: HashMap<u64, Vec<u64>>,
+    required: HashMap<u64, HashSet<u64>>,
     cases: Vec<Case>,
 }
 

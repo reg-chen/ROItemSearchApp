@@ -6,18 +6,18 @@ pub mod skill_tree;
 pub mod skills;
 pub mod triggers;
 
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 
 pub const BUILD_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Id {
-    Official(NonZeroU32),
+pub enum Id<T = NonZeroU32> {
+    Official(T),
     Custom(u128),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ItemId(pub Id);
+pub struct ItemId(pub Id<NonZeroU64>);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SkillId(pub Id);

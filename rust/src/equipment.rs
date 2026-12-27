@@ -18,13 +18,13 @@ fn fields<'a>(pattern: &Regex, block: &'a str) -> impl Iterator<Item = &'a str> 
         .filter(|s| !s.is_empty())
 }
 
-pub fn references(block: &str) -> Result<Vec<u32>, String> {
+pub fn references(block: &str) -> Result<Vec<u64>, String> {
     fields(&REFERENCES, block)
         .map(|raw| raw.parse().map_err(|_| format!("invalid Combiitem: {raw}")))
         .collect()
 }
 
-pub fn members(block: &str) -> HashSet<u32> {
+pub fn members(block: &str) -> HashSet<u64> {
     fields(&MEMBERS, block)
         .filter(|raw| raw.bytes().all(|b| b.is_ascii_digit()))
         .filter_map(|raw| raw.parse().ok())
@@ -33,18 +33,18 @@ pub fn members(block: &str) -> HashSet<u32> {
 
 #[derive(Default)]
 pub struct Sets {
-    references: HashMap<u32, Vec<u32>>,
-    requirements: HashMap<u32, HashSet<u32>>,
+    references: HashMap<u64, Vec<u64>>,
+    requirements: HashMap<u64, HashSet<u64>>,
 }
 
 pub struct Activation<'a> {
-    pub combo: u32,
-    pub source: u32,
+    pub combo: u64,
+    pub source: u64,
     pub owner: &'a Equipment,
 }
 
 impl Sets {
-    pub fn read(blocks: &HashMap<u32, String>) -> Result<Self, String> {
+    pub fn read(blocks: &HashMap<u64, String>) -> Result<Self, String> {
         let mut sets = Self::default();
         for (&id, block) in blocks {
             let ids = references(block).map_err(|err| format!("item {id}: {err}"))?;

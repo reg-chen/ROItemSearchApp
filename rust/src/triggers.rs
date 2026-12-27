@@ -2,7 +2,7 @@
 use crate::{Build, Id, ItemId, SkillId};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::num::NonZeroU32;
+use std::num::NonZeroU64;
 
 #[derive(Debug, PartialEq)]
 pub enum Term {
@@ -72,7 +72,7 @@ impl Effect {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 pub struct Rule {
-    pub item: NonZeroU32,
+    pub item: NonZeroU64,
     pub skills: Vec<String>,
     pub seconds: u32,
     pub description: String,
@@ -84,9 +84,9 @@ pub struct Rule {
     pub refine: u8,
     pub sum: Option<u16>,
     #[serde(default)]
-    pub partners: Vec<u32>,
+    pub partners: Vec<u64>,
     #[serde(default)]
-    pub requires: Vec<u32>,
+    pub requires: Vec<u64>,
     #[serde(default)]
     pub jobs: Vec<u32>,
     pub pure_job: Option<u32>,
@@ -107,7 +107,7 @@ fn read_effects<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Effect
 
 #[derive(Default)]
 pub struct Loadout {
-    pub items: HashMap<u32, (u8, u8)>,
+    pub items: HashMap<u64, (u8, u8)>,
     pub learned: HashMap<u32, u16>,
     pub jobs: HashSet<u32>,
     pub weapon_type: Option<u32>,
