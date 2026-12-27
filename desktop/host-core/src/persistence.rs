@@ -1,0 +1,759 @@
+//! Bounded project/equipment file persistence for a trusted native shell.
+//!
+//! Paths come exclusively from the shell's platform file dialogs, never from
+//! frontend command arguments. This module owns opaque immutable snapshots so
+//! project fields not represented in the desktop draft are not discarded.
+use ro_core::core::io::{
+    adapters::{
+        enchant_routes::EnchantRoutes,
+        migrate::migrate_representable,
+        names::NameIndex,
+        plan::{job_names, skill_names, Catalogs, Scope},
+    },
+    equipment_json::{read_equipment, write_equipment, EquipmentPreset},
+    project_json::{Metadata, NativeProject, StoredEquipment, StoredId},
+    read_project, ReadProject,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
+const CATALOG_TOTAL_LIMIT: usize = 128 * 1024 * 1024;
+const PROJECT_LIMIT: usize = 32 * 1024 * 1024;
+const PRESET_LIMIT: usize = 256 * 1024;
+const MAX_SESSIONS: usize = 128;
+const JS_SAFE_MAX: i64 = 9_007_199_254_740_991;
+const STATS: [&str; 12] = [
+    "STR", "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT",
+];
+const PENDING: &str =
+    "Core equipment placement policy is not available; this operation remains unsupported";
+pub type Eligibility<'a> = Option<&'a dyn Fn(&Scope, u64) -> bool>;
+
+pub struct PersistenceCatalogs {
+    pub items: NameIndex,
+    pub jobs: NameIndex,
+    pub skills: NameIndex,
+    pub enchant_routes: EnchantRoutes,
+}
+impl PersistenceCatalogs {
+    pub fn load(data: &Path, legacy_job_names: &Path) -> Result<Self, String> {
+        let jobs = crate::files::read_regular_bounded(legacy_job_names, CATALOG_FILE_LIMIT)?;
+        Self::with_jobs(data, &jobs)
+    }
+    pub fn load_embedded_jobs(data: &Path) -> Result<Self, String> {
+        Self::with_jobs(
+            data,
+            include_bytes!("../../../rust/data/json/legacy_job_names.json"),
+        )
+    }
+    fn with_jobs(data: &Path, jobs: &[u8]) -> Result<Self, String> {
+        if !data.is_absolute()
+            || !fs::symlink_metadata(data)
+                .map_err(|e| e.to_string())?
+                .is_dir()
+        {
+            return Err("select a regular absolute catalog directory".into());
+        }
+        let root = fs::canonicalize(data).map_err(|e| e.to_string())?;
+        let mut total = jobs.len();
+        let mut read = |name: &str| -> Result<Vec<u8>, String> {
+            let bytes = crate::files::read_regular_bounded(&root.join(name), CATALOG_FILE_LIMIT)?;
+            total = total
+                .checked_add(bytes.len())
+                .ok_or("catalog size overflow")?;
+            if total > CATALOG_TOTAL_LIMIT {
+                return Err("legacy catalog exceeds total size limit".into());
+            }
+            Ok(bytes)
+        };
+        let item = read("iteminfo_new.lua")?;
+        let user = read("USER_iteminfo_new.lua")?;
+        let skills = read("skillneme.csv")?;
+        let db = read("ItemDBNameTbl.lua")?;
+        let enchant = read("EnchantList.lua")?;
+        fn utf8(bytes: &[u8]) -> Result<&str, String> {
+            std::str::from_utf8(bytes).map_err(|e| e.to_string())
+        }
+        Ok(Self {
+            items: NameIndex::from_iteminfo(utf8(&item)?, utf8(&user)?)?,
+            jobs: job_names(jobs)?,
+            skills: skill_names(&skills)?,
+            enchant_routes: EnchantRoutes::read(utf8(&db)?, utf8(&enchant)?)?,
+        })
+    }
+
+    fn refs(&self) -> Catalogs<'_> {
+        Catalogs {
+            items: &self.items,
+            jobs: &self.jobs,
+            skills: &self.skills,
+            enchant_routes: Some(&self.enchant_routes),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EquipmentDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<u16>,
+    pub item_id: Option<String>,
+    pub refine: u8,
+    pub grade: u8,
+    pub cards: Vec<Option<String>>,
+    pub enchants: Vec<Option<String>>,
+    pub note: String,
+}
+impl EquipmentDraft {
+    fn from_stored(
+        piece: &StoredEquipment,
+        include_slot: bool,
+        note: String,
+    ) -> Result<Self, String> {
+        fn positions(ids: &[Option<StoredId>]) -> Result<Vec<Option<String>>, String> {
+            if ids.len() > 4 {
+                return Err(
+                    "project equipment has more than four positions; desktop cannot represent it"
+                        .into(),
+                );
+            }
+            let mut result = ids
+                .iter()
+                .map(|id| id.as_ref().map(id_string))
+                .collect::<Vec<_>>();
+            result.resize(4, None);
+            Ok(result)
+        }
+        Ok(Self {
+            slot: include_slot.then_some(piece.slot),
+            item_id: Some(id_string(&piece.item)),
+            refine: piece.refine,
+            grade: piece.grade,
+            cards: positions(&piece.cards)?,
+            enchants: positions(&piece.enchants)?,
+            note,
+        })
+    }
+    fn stored(&self, slot: u16) -> Result<Option<StoredEquipment>, String> {
+        if self.slot.is_some_and(|s| s != slot) {
+            return Err("selected equipment slot mismatch".into());
+        }
+        if self.cards.len() > 4
+            || self.enchants.len() > 4
+            || self.note.len() > PRESET_LIMIT
+            || self.refine > 20
+            || self.grade > 4
+        {
+            return Err("invalid equipment draft size/refine/grade".into());
+        }
+        let convert = |ids: &[Option<String>]| -> Result<Vec<Option<StoredId>>, String> {
+            let mut result = ids
+                .iter()
+                .map(|s| s.as_deref().map(parse_id).transpose())
+                .collect::<Result<Vec<_>, _>>()?;
+            result.resize(4, None);
+            Ok(result)
+        };
+        let cards = convert(&self.cards)?;
+        let enchants = convert(&self.enchants)?;
+        for i in 0..4 {
+            if cards[i].is_some() && enchants[i].is_some() {
+                return Err(format!(
+                    "overlapping attachments at slot {slot}, position {i}"
+                ));
+            }
+        }
+        let Some(item) = self.item_id.as_deref().map(parse_id).transpose()? else {
+            if self.refine != 0
+                || self.grade != 0
+                || !self.note.is_empty()
+                || cards.iter().chain(&enchants).any(Option::is_some)
+            {
+                return Err(format!("slot {slot}: details without an equipment ID"));
+            }
+            return Ok(None);
+        };
+        Ok(Some(StoredEquipment {
+            slot,
+            item,
+            refine: self.refine,
+            grade: self.grade,
+            cards,
+            enchants,
+        }))
+    }
+}
+fn id_string(id: &StoredId) -> String {
+    match id {
+        StoredId::Official(id) => id.to_string(),
+        StoredId::Custom(id) => id.clone(),
+    }
+}
+fn parse_id(s: &str) -> Result<StoredId, String> {
+    if let Some(uuid) = s.strip_prefix("custom:") {
+        if uuid.len() == 32
+            && uuid
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Ok(StoredId::Custom(s.to_owned()));
+        }
+    } else if let Ok(id) = s.parse::<u64>() {
+        if id > 0 && id.to_string() == s {
+            return Ok(StoredId::Official(id));
+        }
+    }
+    Err("invalid stable item ID".into())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Draft {
+    pub job_id: u32,
+    pub base_level: i64,
+    pub job_level: i64,
+    pub include_job_bonus: bool,
+    pub stats: BTreeMap<String, i64>,
+    pub mhp: Option<i64>,
+    pub msp: Option<i64>,
+    pub hp_percent: i64,
+    pub sp_percent: i64,
+    pub equipment: BTreeMap<u16, EquipmentDraft>,
+    pub force: bool,
+}
+impl Default for Draft {
+    fn default() -> Self {
+        Self {
+            job_id: 0,
+            base_level: 275,
+            job_level: 60,
+            include_job_bonus: true,
+            stats: STATS
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.to_string(), if i < 6 { 1 } else { 0 }))
+                .collect(),
+            mhp: None,
+            msp: None,
+            hp_percent: 100,
+            sp_percent: 100,
+            equipment: BTreeMap::new(),
+            force: false,
+        }
+    }
+}
+fn known_slot(slot: u16) -> bool {
+    matches!(slot,2..=8|10..=12|30..=35|41..=44|100..=102|110)
+}
+fn projection(project: &NativeProject) -> Result<Draft, String> {
+    let mut draft = Draft {
+        job_id: project.job_id,
+        ..Default::default()
+    };
+    if let Some(n) = project.stats.get("base_level") {
+        draft.base_level = *n
+    }
+    if let Some(n) = project.stats.get("job_level") {
+        draft.job_level = *n
+    }
+    for (name, value) in &mut draft.stats {
+        if let Some(n) = project.stats.get(&name.to_ascii_lowercase()) {
+            *value = *n
+        }
+    }
+    draft.mhp = project.stats.get("mhp").copied();
+    draft.msp = project.stats.get("msp").copied();
+    for piece in &project.equipment {
+        // Unrepresented future slot IDs survive in the opaque snapshot.
+        if !known_slot(piece.slot) {
+            continue;
+        }
+        draft.equipment.insert(
+            piece.slot,
+            EquipmentDraft::from_stored(piece, false, String::new())?,
+        );
+    }
+    validate_basic(&draft)?;
+    Ok(draft)
+}
+fn validate_basic(draft: &Draft) -> Result<(), String> {
+    // The JS draft only has safe integer fields. Reject out-of-range values
+    // instead of truncating a native u64/i64 domain value during transport.
+    if !(1..=999).contains(&draft.base_level) || !(1..=999).contains(&draft.job_level) {
+        return Err("draft level outside supported display range".into());
+    }
+    if draft.stats.len() != STATS.len()
+        || STATS.iter().any(|s| !draft.stats.contains_key(*s))
+        || draft.stats.values().any(|v| !(0..=999).contains(v))
+    {
+        return Err("invalid draft basic stats".into());
+    }
+    if [draft.mhp, draft.msp]
+        .into_iter()
+        .flatten()
+        .any(|v| !(0..=JS_SAFE_MAX).contains(&v))
+    {
+        return Err("MHP/MSP outside safe desktop integer range".into());
+    }
+    if !(0..=100).contains(&draft.hp_percent) || !(0..=100).contains(&draft.sp_percent) {
+        return Err("invalid HP/SP percentage".into());
+    }
+    if draft.equipment.len() > 24 {
+        return Err("too many displayed equipment positions".into());
+    }
+    for (&slot, piece) in &draft.equipment {
+        if !known_slot(slot) {
+            return Err(format!("unsupported desktop equipment slot {slot}"));
+        }
+        piece.stored(slot)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSession {
+    pub id: String,
+    pub name: String,
+    pub draft: Draft,
+}
+#[derive(Clone)]
+struct Snapshot {
+    name: String,
+    original: NativeProject,
+    draft: Draft,
+}
+pub struct Persistence {
+    catalogs: Option<PersistenceCatalogs>,
+    sessions: BTreeMap<String, Snapshot>,
+    next_id: u64,
+}
+impl Persistence {
+    pub fn new(catalogs: Option<PersistenceCatalogs>) -> Self {
+        Self {
+            catalogs,
+            sessions: BTreeMap::new(),
+            next_id: 1,
+        }
+    }
+    fn reserve_session(&self) -> Result<(), String> {
+        if self.sessions.len() >= MAX_SESSIONS || self.next_id == u64::MAX {
+            Err("too many retained project sessions; close unused projects first".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn insert(&mut self, snapshot: Snapshot) -> ProjectSession {
+        let id = self.next_id.to_string();
+        self.next_id += 1;
+        let response = ProjectSession {
+            id: id.clone(),
+            name: snapshot.name.clone(),
+            draft: snapshot.draft.clone(),
+        };
+        self.sessions.insert(id, snapshot);
+        response
+    }
+    pub fn has_catalogs(&self) -> bool {
+        self.catalogs.is_some()
+    }
+    pub fn replace_catalogs(&mut self, catalogs: Option<PersistenceCatalogs>) {
+        self.catalogs = catalogs;
+    }
+    pub fn release(&mut self, id: &str) {
+        self.sessions.remove(id);
+    }
+    pub fn duplicate(&mut self, id: &str) -> Result<ProjectSession, String> {
+        self.reserve_session()?;
+        let copy = self
+            .sessions
+            .get(id)
+            .cloned()
+            .ok_or("unknown project session")?;
+        Ok(self.insert(copy))
+    }
+    pub fn open_project(
+        &mut self,
+        path: &Path,
+        eligibility: Eligibility<'_>,
+    ) -> Result<ProjectSession, String> {
+        self.reserve_session()?;
+        let bytes = read_selected(path, &["json", "png"], PROJECT_LIMIT)?;
+        let original = match read_project(&bytes)? {
+            ReadProject::Native(project) => project,
+            ReadProject::Legacy(input) => {
+                let catalog = self
+                    .catalogs
+                    .as_ref()
+                    .ok_or("legacy project migration requires the source catalog")?;
+                let actual = |scope: &Scope, id| match scope {
+                    Scope::Job => catalog.jobs.display_name(id).is_some(),
+                    Scope::AttackSkill => catalog.skills.display_name(id).is_some(),
+                    _ => eligibility.is_some_and(|gate| gate(scope, id)),
+                };
+                migrate_representable(&input, catalog.refs(), actual, &BTreeMap::new()).map_err(
+                    |errors| {
+                        format!(
+                            "legacy project migration blocked{}: {}",
+                            if eligibility.is_none() {
+                                format!(" ({PENDING})")
+                            } else {
+                                String::new()
+                            },
+                            errors.join("; ")
+                        )
+                    },
+                )?
+            }
+        };
+        let draft = projection(&original)?;
+        Ok(self.insert(Snapshot {
+            name: display_name(path)?,
+            original,
+            draft,
+        }))
+    }
+
+    pub fn save_project(
+        &mut self,
+        path: &Path,
+        id: Option<&str>,
+        draft: &Draft,
+        eligibility: Eligibility<'_>,
+    ) -> Result<ProjectSession, String> {
+        self.reserve_session()?;
+        validate_basic(draft)?;
+        let previous = id
+            .map(|id| {
+                self.sessions
+                    .get(id)
+                    .ok_or("unknown project session; reopen the source before saving")
+            })
+            .transpose()?;
+        let mut project = previous
+            .map(|s| s.original.clone())
+            .unwrap_or_else(|| NativeProject {
+                metadata: Metadata::default(),
+                region: "TWRO".into(),
+                job_id: 0,
+                stats: BTreeMap::new(),
+                equipment: vec![],
+                skills: vec![],
+                target: None,
+                combat: Default::default(),
+            });
+        let baseline = previous.map(|s| &s.draft);
+        // Fields without an established v3 mapping cannot be silently dropped.
+        let defaults = Draft::default();
+        let old = baseline.unwrap_or(&defaults);
+        if draft.include_job_bonus != old.include_job_bonus
+            || draft.hp_percent != old.hp_percent
+            || draft.sp_percent != old.sp_percent
+            || draft.force != old.force
+        {
+            return Err("draft contains changed job-bonus/HP-SP/force controls without a defined native v3 mapping".into());
+        }
+        if draft.job_id != old.job_id || previous.is_none() {
+            if draft.job_id != 0
+                && !self
+                    .catalogs
+                    .as_ref()
+                    .is_some_and(|c| c.jobs.display_name(draft.job_id.into()).is_some())
+            {
+                return Err("selected job ID not verified in loaded catalog".into());
+            }
+            project.job_id = draft.job_id;
+        }
+        let write_stat =
+            |project: &mut NativeProject, key: &str, value: Option<i64>, old: Option<i64>| {
+                if previous.is_none() || value != old {
+                    if let Some(v) = value {
+                        project.stats.insert(key.into(), v);
+                    } else {
+                        project.stats.remove(key);
+                    }
+                }
+            };
+        write_stat(
+            &mut project,
+            "base_level",
+            Some(draft.base_level),
+            Some(old.base_level),
+        );
+        write_stat(
+            &mut project,
+            "job_level",
+            Some(draft.job_level),
+            Some(old.job_level),
+        );
+        for (key, value) in &draft.stats {
+            write_stat(
+                &mut project,
+                &key.to_ascii_lowercase(),
+                Some(*value),
+                old.stats.get(key).copied(),
+            );
+        }
+        write_stat(&mut project, "mhp", draft.mhp, old.mhp);
+        write_stat(&mut project, "msp", draft.msp, old.msp);
+
+        // Compare projected rows. Identical rows preserve exact original vector
+        // lengths, IDs and order. Unknown/unrepresented slots remain untouched.
+        let mut slots = old
+            .equipment
+            .keys()
+            .chain(draft.equipment.keys())
+            .copied()
+            .collect::<Vec<_>>();
+        slots.sort_unstable();
+        slots.dedup();
+        for slot in slots {
+            let before = old.equipment.get(&slot);
+            let after = draft.equipment.get(&slot);
+            if before == after {
+                continue;
+            }
+            if matches!(slot, 100..=102) {
+                return Err(
+                    "special stone/pet/skill draft changes have no verified native mapping".into(),
+                );
+            }
+            let changed = after.map(|p| p.stored(slot)).transpose()?.flatten();
+            if after.is_some_and(|p| !p.note.is_empty()) {
+                return Err("equipment notes are not yet represented by the v3 project format; export the standalone equipment preset instead".into());
+            }
+            if let Some(piece) = changed {
+                if project.region != "TWRO" {
+                    return Err("equipment placement policy for this region is unsupported".into());
+                }
+                let catalog = self
+                    .catalogs
+                    .as_ref()
+                    .ok_or("equipment verification requires the selected source catalog")?;
+                let gate = eligibility.ok_or(PENDING)?;
+                // Reuse standalone preset validation (identity/position/eligibility);
+                // discard its envelope only after successful verification.
+                write_equipment(
+                    &EquipmentPreset::new(piece.clone(), String::new()),
+                    slot,
+                    &catalog.items,
+                    gate,
+                )?;
+                if let Some(existing) = project.equipment.iter_mut().find(|e| e.slot == slot) {
+                    *existing = piece;
+                } else {
+                    project.equipment.push(piece);
+                }
+            } else {
+                project.equipment.retain(|piece| piece.slot != slot);
+            }
+        }
+        let bytes = project.encode()?;
+        let canonical = projection(&project)?;
+        let name = display_name(path)?;
+        write_selected(path, &["json"], &bytes, PROJECT_LIMIT)?;
+        Ok(self.insert(Snapshot {
+            name,
+            original: project,
+            draft: canonical,
+        }))
+    }
+
+    pub fn open_equipment(
+        &self,
+        path: &Path,
+        slot: u16,
+        eligibility: Eligibility<'_>,
+    ) -> Result<EquipmentDraft, String> {
+        let text = read_selected(path, &["json"], PRESET_LIMIT)?;
+        self.decode_equipment_bytes(&text, slot, eligibility)
+    }
+    fn decode_equipment_bytes(
+        &self,
+        bytes: &[u8],
+        slot: u16,
+        eligibility: Eligibility<'_>,
+    ) -> Result<EquipmentDraft, String> {
+        if bytes.len() > PRESET_LIMIT {
+            return Err("equipment preset exceeds file size limit".into());
+        }
+        let gate = eligibility.ok_or(PENDING)?;
+        let catalog = self
+            .catalogs
+            .as_ref()
+            .ok_or("equipment verification requires the selected source catalog")?;
+        let preset = read_equipment(
+            bytes,
+            slot,
+            &catalog.items,
+            Some(&catalog.enchant_routes),
+            gate,
+        )?;
+        EquipmentDraft::from_stored(&preset.equipment, true, preset.note)
+    }
+    pub fn decode_equipment(
+        &self,
+        text: &str,
+        slot: u16,
+        eligibility: Eligibility<'_>,
+    ) -> Result<EquipmentDraft, String> {
+        self.decode_equipment_bytes(text.as_bytes(), slot, eligibility)
+    }
+    fn encode_equipment_bytes(
+        &self,
+        slot: u16,
+        piece: &EquipmentDraft,
+        eligibility: Eligibility<'_>,
+    ) -> Result<Vec<u8>, String> {
+        let gate = eligibility.ok_or(PENDING)?;
+        let catalog = self
+            .catalogs
+            .as_ref()
+            .ok_or("equipment verification requires the selected source catalog")?;
+        let equipment = piece.stored(slot)?.ok_or("no equipment selected")?;
+        write_equipment(
+            &EquipmentPreset::new(equipment, piece.note.clone()),
+            slot,
+            &catalog.items,
+            gate,
+        )
+    }
+    pub fn encode_equipment(
+        &self,
+        slot: u16,
+        piece: &EquipmentDraft,
+        eligibility: Eligibility<'_>,
+    ) -> Result<String, String> {
+        let bytes = self.encode_equipment_bytes(slot, piece, eligibility)?;
+        if bytes.len() > PRESET_LIMIT {
+            return Err("equipment preset exceeds file size limit".into());
+        }
+        String::from_utf8(bytes).map_err(|e| e.to_string())
+    }
+    pub fn save_equipment(
+        &self,
+        path: &Path,
+        slot: u16,
+        piece: &EquipmentDraft,
+        eligibility: Eligibility<'_>,
+    ) -> Result<(), String> {
+        let bytes = self.encode_equipment_bytes(slot, piece, eligibility)?;
+        write_selected(path, &["json"], &bytes, PRESET_LIMIT)
+    }
+}
+
+fn display_name(path: &Path) -> Result<String, String> {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::to_owned)
+        .ok_or("invalid selected file name".into())
+}
+fn check_selected(path: &Path, extensions: &[&str], must_exist: bool) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err("file path must originate from an absolute native dialog selection".into());
+    }
+    if !path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| {
+            extensions
+                .iter()
+                .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        })
+    {
+        return Err("unsupported selected file extension".into());
+    }
+    let parent = path
+        .parent()
+        .ok_or("selected path has no parent")?
+        .canonicalize()
+        .map_err(|e| format!("selected parent: {e}"))?;
+    if !parent.is_dir() {
+        return Err("selected parent is not a directory".into());
+    }
+    let selected = parent.join(path.file_name().ok_or("selected path has no file name")?);
+    match fs::symlink_metadata(&selected) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_file() => {
+            Err("selected target is not a regular file".into())
+        }
+        Ok(_) => Ok(selected),
+        Err(e) if !must_exist && e.kind() == std::io::ErrorKind::NotFound => Ok(selected),
+        Err(e) => Err(format!("selected file: {e}")),
+    }
+}
+fn read_selected(path: &Path, extensions: &[&str], limit: usize) -> Result<Vec<u8>, String> {
+    let selected = check_selected(path, extensions, true)?;
+    let file = File::open(&selected).map_err(|e| format!("open selected file: {e}"))?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() || metadata.len() > limit as u64 {
+        return Err("selected file exceeds size/type limits".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("read selected file: {e}"))?;
+    if bytes.len() > limit {
+        return Err("selected file exceeds size limit".into());
+    }
+    Ok(bytes)
+}
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+struct RemoveTemp(PathBuf);
+impl Drop for RemoveTemp {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+fn write_selected(
+    path: &Path,
+    extensions: &[&str],
+    bytes: &[u8],
+    limit: usize,
+) -> Result<(), String> {
+    if bytes.len() > limit {
+        return Err("output exceeds file size limit".into());
+    }
+    let selected = check_selected(path, extensions, false)?;
+    let parent = selected.parent().ok_or("selected path has no parent")?;
+    // Same-directory, exclusively created temporary file avoids partially
+    // overwriting the selected destination. On any error the guard removes it.
+    for _ in 0..16 {
+        let temp = parent.join(format!(
+            ".ro-preset-{}-{}.tmp",
+            std::process::id(),
+            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = match options.open(&temp) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("create selected-directory temporary file: {e}")),
+        };
+        let guard = RemoveTemp(temp.clone());
+        file.write_all(bytes)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("write selected-directory temporary file: {e}"))?;
+        drop(file);
+        check_selected(&selected, extensions, false)?;
+        fs::rename(&temp, &selected).map_err(|e| format!("replace selected file: {e}"))?;
+        drop(guard);
+        #[cfg(unix)]
+        {
+            let _ = File::open(parent).and_then(|d| d.sync_all());
+        }
+        return Ok(());
+    }
+    Err("could not reserve temporary file in selected directory".into())
+}

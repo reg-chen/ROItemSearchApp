@@ -1,0 +1,28 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(commands::HostState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::host_status,
+            commands::catalog_select,
+            commands::catalog_targets,
+            commands::catalog_routes,
+            commands::catalog_detail,
+            commands::project_open,
+            commands::project_save,
+            commands::project_duplicate,
+            commands::project_close,
+            commands::equipment_open,
+            commands::equipment_save,
+            commands::replay_open,
+            commands::replay_query,
+            commands::replay_packet,
+            commands::replay_close,
+        ])
+        .run(tauri::generate_context!())
+        .expect("desktop host failed");
+}

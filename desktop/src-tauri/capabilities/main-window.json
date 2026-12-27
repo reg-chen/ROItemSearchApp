@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Bundled main renderer: only explicit application-owned IO and query commands; no frontend filesystem, shell, generic dialog or remote permissions.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-host-status",
+    "allow-catalog-select",
+    "allow-catalog-targets",
+    "allow-catalog-routes",
+    "allow-catalog-detail",
+    "allow-project-open",
+    "allow-project-save",
+    "allow-project-duplicate",
+    "allow-project-close",
+    "allow-equipment-open",
+    "allow-equipment-save",
+    "allow-replay-open",
+    "allow-replay-query",
+    "allow-replay-packet",
+    "allow-replay-close"
+  ]
+}

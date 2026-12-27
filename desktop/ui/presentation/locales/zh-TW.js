@@ -284,5 +284,14 @@ export default {
   "preset.changed": "目標專案或部位已有變更，請重新開啟工具。",
   "preset.writing": "正在驗證並產生裝備檔…",
   "preset.exported": "裝備 JSON 已交給瀏覽器下載。",
-  "preset.exportInfo": "匯出獨立版本化裝備 JSON，包含物品 ID、精煉、階級、卡片／附魔位置與備註，不包含整個角色專案。"
+  "preset.exportInfo": "匯出獨立版本化裝備 JSON，包含物品 ID、精煉、階級、卡片／附魔位置與備註，不包含整個角色專案。",
+  "native.desktop": "桌面版",
+  "native.catalog": "選擇資料目錄",
+  "native.catalogReadOnly": "查詢目錄已載入；舊版專案名稱資料未就緒。",
+  "native.catalogReady": "遊戲資料目錄已載入。",
+  "native.catalogPending": "尚未選擇遊戲資料目錄；計算核心尚未連接。",
+  "native.opened": "已開啟專案。",
+  "native.saved": "已儲存。",
+  "native.savedSnapshot": "已儲存操作開始時的快照，後續編輯尚未儲存。",
+  "native.cancelled": "已取消。"
 };

@@ -284,5 +284,14 @@ export default {
   "preset.changed": "The target project or equipment slot changed. Reopen the tool.",
   "preset.writing": "Validating and encoding equipment…",
   "preset.exported": "Equipment JSON sent to browser download.",
-  "preset.exportInfo": "Exports a standalone versioned equipment JSON with item ID, refine, grade, card/enchantment positions and note, not the full character project."
+  "preset.exportInfo": "Exports a standalone versioned equipment JSON with item ID, refine, grade, card/enchantment positions and note, not the full character project.",
+  "native.desktop": "Desktop",
+  "native.catalog": "Select data folder",
+  "native.catalogReadOnly": "Lookup catalog loaded; legacy project name catalog is unavailable.",
+  "native.catalogReady": "Game data catalog loaded.",
+  "native.catalogPending": "Select a game data folder; calculation is not connected.",
+  "native.opened": "Project opened.",
+  "native.saved": "Saved.",
+  "native.savedSnapshot": "Saved the initial snapshot; later edits are not saved.",
+  "native.cancelled": "Cancelled."
 };

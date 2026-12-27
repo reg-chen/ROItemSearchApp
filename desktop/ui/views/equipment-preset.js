@@ -29,24 +29,40 @@ export function openEquipmentPreset(mode,{project,slot,element:el,t,button,adapt
     if(raw.note)lines.push(t('preset.note')+': '+raw.note);
     return lines.join('\n');
   };
-  const file=el('input',{type:'file',accept:'.json,application/json','aria-label':t('preset.choose'),disabled:!adapter.available,onchange:async e=>{
-    const selected=e.target.files?.[0],request=++ticket;reset();
-    if(!selected)return;
-    status.textContent=t('preset.reading');
+  async function readCandidate(loader){
+    const request=++ticket;reset();status.textContent=t('preset.reading');
     try{
-      // Do not parse or coerce numeric IDs in JS. Core dispatches legacy vs native.
-      const bytes=await selected.arrayBuffer();
-      const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-      const raw=await adapter.decode(slot,text);
+      const raw=await loader();
       if(closed||request!==ticket)return;
+      if(raw===null){status.textContent=t('native.cancelled');return;}
       if(!validTarget()){status.textContent=t('preset.changed');return;}
       candidate=raw;preview.textContent=detail(raw);finish.disabled=false;status.textContent=t('preset.confirm');
     }catch(error){if(!closed&&request===ticket)showError(error);}
+  }
+  const file=el('input',{type:'file',accept:'.json,application/json','aria-label':t('preset.choose'),disabled:!adapter.available,onchange:async e=>{
+    const selected=e.target.files?.[0];
+    if(!selected){reset();return;}
+    await readCandidate(async()=>{
+      // Static-host adapters receive lossless UTF-8 text. Native selects the path itself.
+      const bytes=await selected.arrayBuffer();
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      return adapter.decode(slot,text);
+    });
   }});
-  const save=button(t('preset.download'),async()=>{
+  const pickNative=button(t('preset.choose'),async()=>{
+    pickNative.disabled=true;
+    try{await readCandidate(()=>adapter.open(slot));}
+    finally{if(!closed)pickNative.disabled=false;}
+  },!adapter.available);
+  const save=button(t(typeof adapter.save==='function'?'save':'preset.download'),async()=>{
     if(!validTarget()){status.textContent=t('preset.changed');return;}
     save.disabled=true;status.textContent=t('preset.writing');
     try{
+      if(typeof adapter.save==='function'){
+        const saved=await adapter.save(slot,piece);
+        if(!closed)status.textContent=t(saved?'native.saved':'native.cancelled');
+        return;
+      }
       const text=await adapter.encode(slot,piece);
       if(closed)return;
       if(!validTarget()){status.textContent=t('preset.changed');return;}
@@ -56,7 +72,7 @@ export function openEquipmentPreset(mode,{project,slot,element:el,t,button,adapt
   },!adapter.available||!piece?.itemId);
   dialog.append(el('h2',{text:t('preset.'+mode)}),
     el('p',{text:t('preset.target',{project:project.name,slot:t('slot.'+slot)})}),
-    ...(mode==='import'?[file,preview]:[el('p',{text:t('preset.exportInfo')})]),status,
+    ...(mode==='import'?[typeof adapter.open==='function'?pickNative:file,preview]:[el('p',{text:t('preset.exportInfo')})]),status,
     el('div',{class:'skin-actions'},[button(t('tool.close'),close),mode==='import'?finish:save]));
   if(!adapter.available)status.textContent=t('preset.pending');
   dialog.addEventListener('close',()=>{closed=true;ticket++;dialog.remove();},{once:true});

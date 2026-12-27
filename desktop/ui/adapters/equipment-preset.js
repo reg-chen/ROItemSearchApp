@@ -4,6 +4,14 @@ import {normalizeEquipmentProjection,exportEquipmentProjection} from '../state/e
 // the native host calls core::io::equipment_json with a real catalog and placement policy.
 export const unavailableEquipmentTransport=Object.freeze({available:false});
 export function createEquipmentTransport(transport){
+  if(transport&&typeof transport.open==='function'&&typeof transport.save==='function')return Object.freeze({
+    available:true,
+    open:async slot=>{
+      const result=await transport.open(slot);
+      return result===null?null:{slot,...normalizeEquipmentProjection(slot,result)};
+    },
+    save:async(slot,piece)=>transport.save(slot,exportEquipmentProjection(slot,piece))
+  });
   if(!transport||typeof transport.decode!=='function'||typeof transport.encode!=='function')
     throw new TypeError('Equipment transport is incomplete');
   return Object.freeze({

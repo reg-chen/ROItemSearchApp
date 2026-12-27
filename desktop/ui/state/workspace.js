@@ -50,6 +50,11 @@ export function addProject(workspace, duplicate=false) {
   const id=workspace.next++;
   workspace.projects.push({id,name:id,draft:duplicate?structuredClone(current(workspace).draft):newDraft(),past:[],future:[]});
   workspace.active=id;
+  return current(workspace);
+}
+export function addOpenedProject(workspace,draft,name,nativeId){
+  if(typeof nativeId!=='string'||!nativeId||!draft?.stats||!draft?.equipment)throw new TypeError('Invalid native project projection');
+  const p=addProject(workspace);p.name=name;p.nativeId=nativeId;p.draft=structuredClone(draft);return p;
 }
 export function closeProject(workspace,id) {
   if(workspace.projects.length<=1) return false;

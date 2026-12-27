@@ -1,6 +1,6 @@
 # Desktop UI — first independently reviewable slice
 
-The desktop migration will use Tauri 2. This directory is its framework-free, locally hosted frontend, separated from the ongoing calculation rewrite. It is not yet an executable replacement for the Python desktop.
+The desktop uses a Tauri 2 native host and a framework-free, locally hosted frontend, separated from the ongoing calculation rewrite. See [NATIVE_HOST.md](NATIVE_HOST.md) for the actual host invocation, supported IO/query workflows and remaining boundaries. It is not yet a complete replacement for the Python desktop.
 
 ## Run the UI-only preview
 
@@ -21,6 +21,7 @@ npm --prefix desktop test
 ```text
 ui/
   index.html           # static host / future Tauri frontend entry
+  bootstrap.js         # detects Tauri IPC, retains static preview
   app.js               # application composition, workspace view and events
   state/               # browser-independent draft, layout and appearance models
     workspace.js
@@ -33,6 +34,7 @@ ui/
   adapters/            # injectable host transport; no domain implementation
     query-tools.js
     equipment-preset.js
+    native-host.js
   views/               # DOM controls and independent tool dialogs
     appearance.js
     equipment-preset.js
@@ -81,13 +83,13 @@ The Tools menu includes enchantment, random-option enchantment (Lapine), reform 
 
 Equipment, shadow and costume slots have a note field and independent Import / Export controls; the rune, pet and skill pseudo-slots have different Core semantics and are excluded from this equipment codec. The import dialog captures the existing project and slot before opening the local file chooser, strictly decodes UTF-8 and sends the original JSON text to the Rust-backed transport, previews the verified IDs and positions, and requires explicit confirmation. A stale slot/project, invalid input or unsupported placement cannot modify the draft. A successful replacement is a single undoable edit; no other equipment, character values or other project's data is changed. Export sends the selected slot projection to Rust and downloads the exact standalone versioned JSON returned, not full CharacterBuild v3.
 
-`setEquipmentTransport` accepts host functions `decode({slot,text}) -> {slot,itemId,refine,grade,cards,enchants,note}` and `encode({slot,piece}) -> text`. The host projects official IDs into exact decimal strings, invokes the Rust standalone IO codec (including catalog and placement validation), and never parses file numeric IDs in the browser. Custom IDs remain unsupported without a Core catalog policy. The local static preview shows the controls but cannot read/write equipment JSON until that host is connected. File download uses the browser, not a temporary directory or a custom disk path.
+`setEquipmentTransport` accepts host functions `decode({slot,text}) -> {slot,itemId,refine,grade,cards,enchants,note}` and `encode({slot,piece}) -> text`. The host projects official IDs into exact decimal strings, invokes the Rust standalone IO codec (including catalog and placement validation), and never parses file numeric IDs in the browser. Custom IDs remain unsupported without a Core catalog policy. The local static preview shows the controls but cannot read/write equipment JSON. The native host also fails this operation closed until Core provides its actual placement policy. File download uses the browser, not a temporary directory or a custom disk path.
 
 ## Scope and boundaries
 
 - Preserve the original three-column workspace, presentation-tab grouping and adjustable widths, movable/reorderable tabs across all three columns, persistence and reset of layout preferences, project switching, duplication and independent undo/redo.
 - Local edit state uses numeric job/slot identifiers and exact decimal item IDs (not Chinese labels or JS floating-point representations of u64). Display strings live separately. The display catalog was projected from the original `refine_parts` and `job_dict` at 09f0164; no formulas are copied into JS.
 - Draft inputs are **not** the persisted v3 schema and are not exposed as a stable Core contract. The raw ID and attachment controls are preview inputs; legality, rune/pet-specific semantics and actual item/card/enchant metadata require the Core catalog. No draft is saved as a real project yet. Only tab placement, selected tabs, column widths and appearance settings/custom palettes and locale are persisted in local storage; no build data is stored there.
-- Tauri shell, commands and native dialogs follow once the Core facade is available. The desktop owns UI/session state; Core owns catalog search, validation, effects and formulas. The compatibility layer owns legacy import, native v3 serialization, PNG and ROC export. Adapt the draft to the real typed facade at that boundary; do not make Core dependent on UI or reimplement its calculations.
-- Unconnected pages explicitly display their status rather than fabricated output. Remaining work includes real catalog selection and descriptions, skills/buffs/triggers, computed comparison and rotation outputs, damage/defense, RRF and auxiliary tools, remaining tool-specific localization, actual Windows Tauri build and UI acceptance.
+- Tauri shell, native dialogs and read-only/persistence IPC are now connected for the supported workflows; computation and full placement validation follow once the corresponding Core facade is available. The desktop owns UI/session state; Core owns catalog search, validation, effects and formulas. The compatibility layer owns legacy import, native v3 serialization, PNG and ROC export. Adapt the draft to the real typed facade at that boundary; do not make Core dependent on UI or reimplement its calculations.
+- Unconnected pages explicitly display their status rather than fabricated output. Remaining work includes real catalog selection and descriptions, skills/buffs/triggers, computed comparison and rotation outputs, damage/defense, RRF and auxiliary tools, remaining tool-specific localization, actual Windows Tauri runtime/UI acceptance and unsupported main-domain operations.
 - This is an isolated UI branch; no edits to Rust Core, its frozen oracle, or main. Do not merge until reviewed and connected to the actual Core contract.
