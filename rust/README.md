@@ -78,3 +78,9 @@
 ### 裝備觸發與數值備註
 
 沿用 Dot schema 1 的 `skill_triggers.json`／`attack_triggers.json`，不再依靠中文名稱作為觸發或運算 key。新 `evaluate_character_effects` 保留 skill-tree note prepass、裝備預讀、各槽 ordinary effect→數值 note→已勾選攻擊觸發、套裝、技能觸發、普通/被動/延後 Buff 的原順序；來源以 `EffectOrigin` 型別與穩定 ID 區別。技能觸發門檻只使用角色已學 snapshot，重複來源 ID 採套裝的右手優先 owner 語意，攻擊觸發則綁定精確裝備/附件 occurrence。Rule catalog 的 availability/choice 介面供 UI/API 查詢；勾選表示已觸發，不以 chance 折算。25 個原版 trigger-only attachment 需 iteminfo 證明存在才登錄。凍結比較 282 組技能條件、692 組攻擊執行、兩組複合效果順序與 25 個 attachment，保留原版 raw trace；目前不代表合法 Build、完整傷害 facade 或正式 legacy 匯入端到端通過。
+
+### 結構化裝備來源與合法性
+
+`LoadoutCatalog::read_with_overrides` 唯讀載入官方 Lua + Dot 的 schema 1 `equipment_overrides.json` + 保留的 `equipment_overrides.lua`；同 ID 完整取代，而非疊加。不在正式入口載入舊 USER_EquipmentProperties。26 個純數值項目直接使用共用 ItemMetadata/Stat layout，保留 Lua 經現有執行器；舊 reader 僅用於原始資料對照。全 18,951 項 metadata、語義指令、套裝引用等價；固定 fuzz probe 使用新版 loader。
+
+`legality::PlacementCatalog` 由已驗證的來源規則建構，提供 `equipment_candidate`、`attachment_candidate`、`validate_piece`、`validate_loadout`；後者傳回綁定 catalog 的 `ValidatedLoadout`。以穩定 ID 驗證裝備職業/等級/部位、互斥、精煉/階級、卡片/附魔物理位置、宿主與程式存在性。cards/enchants 均為四個同位置的稀疏向量，不得重疊，未確認的附魔不視為合法。樣本規則已以凍結資料矩陣驗證（936 裝備 + 60 卡片候選、瘋狂兔寶寶-LT 專屬附魔）。全量官方來源登錄、特殊欄規則、技能樹合法性和正式 Build facade 尚待接線；目前不能把有限樣本資料用作宿主放行依據。

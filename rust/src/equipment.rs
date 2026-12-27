@@ -31,7 +31,7 @@ pub fn members(block: &str) -> HashSet<u64> {
         .collect()
 }
 
-#[derive(Default)]
+#[derive(Default, Debug, PartialEq, Eq)]
 pub struct Sets {
     references: HashMap<u64, Vec<u64>>,
     requirements: HashMap<u64, HashSet<u64>>,
@@ -62,9 +62,23 @@ pub(crate) fn item_owners(gear: &[Equipment]) -> HashMap<u64, &Equipment> {
 
 impl Sets {
     pub fn read(blocks: &HashMap<u64, String>) -> Result<Self, String> {
-        let mut sets = Self::default();
+        Self::read_with_static(blocks, HashMap::new())
+    }
+
+    /// Static metadata rows replace entire Lua rows (including their set
+    /// references), never contribute a second independent equipment source.
+    pub(crate) fn read_with_static(
+        blocks: &HashMap<u64, String>,
+        mut static_refs: HashMap<u64, Vec<u64>>,
+    ) -> Result<Self, String> {
         for (&id, block) in blocks {
             let ids = references(block).map_err(|err| format!("item {id}: {err}"))?;
+            if static_refs.insert(id, ids).is_some() {
+                return Err(format!("overlapping equipment sources for item {id}"));
+            }
+        }
+        let mut sets = Self::default();
+        for (id, ids) in static_refs {
             for combo in &ids {
                 if let Some(rule) = blocks.get(combo).filter(|text| !text.is_empty()) {
                     sets.requirements
@@ -108,6 +122,16 @@ static BLOCKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d+)\]\s*=\s*\
 
 /// Mirror the frozen Python block boundaries, including its trailing braces.
 pub fn parse_blocks(source: &str) -> Result<HashMap<u64, String>, String> {
+    parse_blocks_inner(source, false)
+}
+
+/// The custom ruleset is under our control; reject duplicate declarations
+/// there while preserving the frozen official parser's last-entry semantics.
+pub(crate) fn parse_unique_blocks(source: &str) -> Result<HashMap<u64, String>, String> {
+    parse_blocks_inner(source, true)
+}
+
+fn parse_blocks_inner(source: &str, unique: bool) -> Result<HashMap<u64, String>, String> {
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
     let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
     let mut blocks = HashMap::new();
@@ -121,7 +145,9 @@ pub fn parse_blocks(source: &str) -> Result<HashMap<u64, String>, String> {
             .peek()
             .map_or(source.len(), |next| next.get(0).unwrap().start());
         let body = source[start..end].trim().trim_end_matches(',');
-        blocks.insert(id, format!("{{{body}}}"));
+        if blocks.insert(id, format!("{{{body}}}")).is_some() && unique {
+            return Err(format!("duplicate equipment block {id}"));
+        }
     }
     Ok(blocks)
 }

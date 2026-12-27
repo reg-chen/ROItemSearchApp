@@ -10,6 +10,7 @@ pub mod eval;
 pub mod execute;
 pub mod item_metadata;
 pub mod legacy;
+pub mod legality;
 pub mod loadout;
 pub mod monster;
 pub mod script;

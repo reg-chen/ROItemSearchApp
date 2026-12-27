@@ -104,7 +104,7 @@ const RANGED: &[ItemField] = &[
 ];
 
 impl ItemKind {
-    fn from_name(name: &str) -> Self {
+    pub(crate) fn from_name(name: &str) -> Self {
         match name {
             "armor" => Self::Armor,
             "Mweapon" => Self::MeleeWeapon,
@@ -208,6 +208,15 @@ fn declaration<'a>(
 }
 
 impl ItemMetadata {
+    /// Structured metadata has no Lua source line; line zero identifies a
+    /// stat array supplied by a declarative data source.
+    pub(crate) fn from_values(kind: ItemKind, values: Option<Vec<Option<i128>>>) -> Self {
+        Self {
+            kind,
+            stats: values.map(|values| StatArray { line: 0, values }),
+        }
+    }
+
     pub fn parse(block: &str) -> Result<Self, MetadataError> {
         let kind = declaration(block, &TYPE_DECL, &TYPE_VALUE, Declaration::Type)?
             .map(|(_, name)| ItemKind::from_name(name))
