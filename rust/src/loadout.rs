@@ -1,6 +1,7 @@
 //! Ordered loadout execution. Stat and skill-tree inputs are supplied by the
 //! caller; this pass handles ordinary equipment, attachments and item sets.
-use crate::aggregation::aggregate;
+use crate::aggregation::{aggregate, aggregate_reports, AggregatedEffects};
+use crate::buffs::{BuffCatalog, BuffId, BuffResult};
 use crate::effects::{lower_equipment, EquipmentInstruction};
 use crate::equipment::{equip_script, Sets};
 use crate::eval::{Context, ContextInputs, GradeInput, Value};
@@ -37,6 +38,27 @@ pub struct CharacterStatResult {
     pub initial: StatBreakdown,
     pub final_stats: StatBreakdown,
     pub loadout: LoadoutResult,
+}
+
+/// Typed stage input used by both desktop and server facades.
+pub struct CharacterEvaluation<'a> {
+    pub gear: &'a [Equipment],
+    pub stats: CharacterStatInputs,
+    pub jobs: &'a JobCatalog,
+    pub context_inputs: &'a ContextInputs,
+    /// Optional original skill-tree insertion order; defaults to ascending ID.
+    pub learned_skill_order: Option<&'a [u32]>,
+    pub selected_buffs: &'a [BuffId],
+    pub traced: bool,
+}
+
+/// The original equipment result is retained unchanged for existing callers.
+pub struct CharacterEffectResult {
+    pub character: CharacterStatResult,
+    pub buffs: BuffResult,
+    pub effects: AggregatedEffects,
+    pub after_equipment: StatBreakdown,
+    pub before_deferred: StatBreakdown,
 }
 
 struct ItemProgram {
@@ -181,6 +203,27 @@ impl LoadoutCatalog {
         context: &mut Context,
         traced: bool,
     ) -> Result<CharacterStatResult, String> {
+        let initial = self.seed_character(gear, inputs, jobs, context_inputs, context)?;
+        let mut loadout = self.evaluate_passes(gear, context, traced)?;
+        self.add_static_effects(&mut loadout)?;
+        let effects = aggregate(&loadout.effects.reports)?;
+        let final_stats = initial.with_effects(&effects)?;
+        final_stats.sync(context);
+        Ok(CharacterStatResult {
+            initial,
+            final_stats,
+            loadout,
+        })
+    }
+
+    fn seed_character(
+        &self,
+        gear: &[Equipment],
+        inputs: CharacterStatInputs,
+        jobs: &JobCatalog,
+        context_inputs: &ContextInputs,
+        context: &mut Context,
+    ) -> Result<StatBreakdown, String> {
         context.reset(context_inputs);
         let initial = self.initial_character_stats(gear, inputs, jobs)?;
         let job = jobs
@@ -193,7 +236,10 @@ impl LoadoutCatalog {
         context.pure_jobs = job.pure_jobs.iter().copied().collect();
         context.job_group2 = None;
 
-        let mut loadout = self.evaluate_passes(gear, context, traced)?;
+        Ok(initial)
+    }
+
+    fn add_static_effects(&self, loadout: &mut LoadoutResult) -> Result<(), String> {
         for (invocation, report) in loadout
             .effects
             .invocations
@@ -204,13 +250,82 @@ impl LoadoutCatalog {
             let metadata = self.item_metadata(invocation.item)?;
             report.events.splice(0..0, metadata.static_effects(source));
         }
-        let effects = aggregate(&loadout.effects.reports)?;
+        Ok(())
+    }
+
+    /// Execute equipment and selected/passive skills in the frozen stage order.
+    /// Does not yet include manual slot notes or conditional equipment triggers.
+    pub fn evaluate_character_with_buffs(
+        &self,
+        request: CharacterEvaluation<'_>,
+        catalog: &BuffCatalog,
+        context: &mut Context,
+    ) -> Result<CharacterEffectResult, String> {
+        catalog.validate_selection(request.selected_buffs)?;
+        let initial = self.seed_character(
+            request.gear,
+            request.stats,
+            request.jobs,
+            request.context_inputs,
+            context,
+        )?;
+        if let Some(order) = request.learned_skill_order {
+            context.set_skill_order(order)?;
+        }
+        let plan = self.prepare_plan(request.gear, context)?;
+        let mut buffs = BuffResult {
+            prepass: catalog.run_selected(request.selected_buffs, None, context, request.traced),
+            ..BuffResult::default()
+        };
+        // Prepass is state-only, but evaluation failures must not disappear.
+        aggregate(&buffs.prepass)?;
+        let mut loadout = self.execute_plan(request.gear, plan, context, request.traced)?;
+        self.add_static_effects(&mut loadout)?;
+        let equipment = aggregate(&loadout.effects.reports)?;
+        let after_equipment = initial.with_effects(&equipment)?;
+        after_equipment.sync(context);
+        buffs.selected =
+            catalog.run_selected(request.selected_buffs, Some(false), context, request.traced);
+        // Frozen passive stage uses the last scalar grade from an equipment
+        // invocation, not the grade map used for sets.
+        let legacy_grade = request
+            .gear
+            .last()
+            .map_or(0, |piece| i128::from(piece.grade));
+        context.grade = GradeInput::Scalar(legacy_grade);
+        buffs.passive = catalog.run_passive(context, request.traced);
+        let before_deferred = initial.with_effects(&aggregate_reports(
+            loadout
+                .effects
+                .reports
+                .iter()
+                .chain(&buffs.selected)
+                .chain(&buffs.passive),
+        )?)?;
+        before_deferred.sync(context);
+        buffs.deferred =
+            catalog.run_selected(request.selected_buffs, Some(true), context, request.traced);
+        let effects = aggregate_reports(
+            loadout
+                .effects
+                .reports
+                .iter()
+                .chain(&buffs.selected)
+                .chain(&buffs.passive)
+                .chain(&buffs.deferred),
+        )?;
         let final_stats = initial.with_effects(&effects)?;
         final_stats.sync(context);
-        Ok(CharacterStatResult {
-            initial,
-            final_stats,
-            loadout,
+        Ok(CharacterEffectResult {
+            character: CharacterStatResult {
+                initial,
+                final_stats,
+                loadout,
+            },
+            buffs,
+            effects,
+            after_equipment,
+            before_deferred,
         })
     }
 
@@ -235,6 +350,15 @@ impl LoadoutCatalog {
         context: &mut Context,
         traced: bool,
     ) -> Result<LoadoutResult, String> {
+        let plan = self.prepare_plan(gear, context)?;
+        self.execute_plan(gear, plan, context, traced)
+    }
+
+    fn prepare_plan(
+        &self,
+        gear: &[Equipment],
+        context: &mut Context,
+    ) -> Result<Vec<Invocation>, String> {
         let mut slots = HashSet::new();
         let mut plan = Vec::new();
         for piece in gear {
@@ -277,6 +401,16 @@ impl LoadoutCatalog {
                 });
             }
         }
+        Ok(plan)
+    }
+
+    fn execute_plan(
+        &self,
+        gear: &[Equipment],
+        plan: Vec<Invocation>,
+        context: &mut Context,
+        traced: bool,
+    ) -> Result<LoadoutResult, String> {
         let mut prepass = Pass::default();
         let mut seen = HashSet::new();
         for &invocation in &plan {

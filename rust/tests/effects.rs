@@ -111,7 +111,9 @@ fn preserve_source_control_flow_and_unmapped_calls() {
     );
     let program = lower_equipment(item, lines);
     assert_eq!(program.len(), 5);
-    assert!(program.iter().all(|line| line.item == item));
+    assert!(program
+        .iter()
+        .all(|line| line.origin == ro_core::effects::EffectOrigin::Item(item)));
     assert!(matches!(
         &program[0].instruction,
         Instruction::Control(Statement::If(_))

@@ -70,3 +70,7 @@
 `skill_formula.rs` 使用共用 AST 的受限數值表達式方言，保留 Python 除法、floor、取整及條件公式語意；舊中文變數僅在資料入口正規化。`SkillRuleCatalog::load_csv/read` 載入凍結版技能資料，`SkillRuleSpec` schema 1 為可序列化的公式編輯契約，`with_rule/without_rule` 產生新唯讀快照，不需修改共用乘區；單次 formula_override 不改 catalog。`SkillPlan::calculate` 統一技能段、combo、特殊增傷、hit 及 legacy 顯示彙總。現有定向裝備效果使用官方技能 ID，自訂技能使用獨立 ID，尚未開放以自訂 ID 定向的裝備效果。公式執行有有限數值、指數及段數守衛。
 
 凍結技能公式 census：256 筆規則、6,987 條表達式、23 個原版拒絕案例；技能計畫/乘區差分包含 94 組合成及 40 份真實原版投影，178 + 101 個分段、4,968 + 2,769 個步驟，另驗證新增/替換/移除規則後無關技能結果不變。以上不是 Rust 從原始 Build 完整進入計算的端到端驗收。
+
+### Buff 與被動技能階段
+
+沿用交接版 `buff_entries.json`（schema 1，205 個穩定 custom ID），以及原始 `skillbuff.lua`（42 個官方技能 ID）。共同 AST→語義→執行→聚合；保留裝備 metadata 預讀、主動技能狀態 prepass、裝備/套裝、普通 Buff、被動、依 total stat 延後之 Buff 的順序；prepass 不累加效果。保留數值型體型無視 flag，數值與狀態分離。新 `CharacterEvaluation` 接受 typed BuffId、原始技能順序及 immutable ContextInputs，`CharacterEffectResult` 提供各階段報告與完整聚合。凍結 oracle 比對 333 組的三階段素質、所有數值 bucket identity/total、技能 state 與體型 flag；重用 Context 與全新 Context 比對。這是合成配裝的模組接線，不是原始 legacy JSON 端到端驗收；notes、裝備觸發、合法性與 facade 仍待完成。

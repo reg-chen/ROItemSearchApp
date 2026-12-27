@@ -1,11 +1,10 @@
 //! Execute lowered equipment instructions without aggregating damage or stats.
 use crate::effects::{
-    Action, Direction, EquipmentInstruction, Flag, Instruction, MappedCall, Metric, Pool,
-    SelectorKind, SelectorValue, Sign, Target, Unit,
+    Action, Direction, EffectOrigin, EquipmentInstruction, Flag, Instruction, MappedCall, Metric,
+    Pool, SelectorKind, SelectorValue, Sign, Target, Unit,
 };
 use crate::eval::{amount, evaluate, floor_div, Context, Scope, Value};
 use crate::script::{Expr, Statement};
-use std::num::NonZeroU64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ResolvedTarget {
@@ -115,7 +114,7 @@ pub fn evaluate_action(
             let skill = selector(skill, context, scope)?;
             let level = amount(level, context, scope)?
                 .max(context.enabled_skills.get(&skill).copied().unwrap_or(0));
-            context.enabled_skills.insert(skill, level);
+            context.grant_skill(skill, level);
             EvaluatedAction::GrantSkill { skill, level }
         }
         Action::UseSkill(skill) => {
@@ -176,7 +175,7 @@ pub fn evaluate_call(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
-    pub item: NonZeroU64,
+    pub origin: EffectOrigin,
     pub line: usize,
     pub source: String,
 }
@@ -184,7 +183,7 @@ pub struct Source {
 impl From<&EquipmentInstruction> for Source {
     fn from(line: &EquipmentInstruction) -> Self {
         Self {
-            item: line.item,
+            origin: line.origin,
             line: line.line,
             source: line.source.clone(),
         }

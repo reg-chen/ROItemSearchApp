@@ -98,7 +98,7 @@ impl Segment {
                 };
                 Event {
                     source: Source {
-                        item: NonZeroU64::MIN,
+                        origin: ro_core::effects::EffectOrigin::Item(NonZeroU64::MIN),
                         line: line + 1,
                         source: "frozen segment projection".into(),
                     },

@@ -668,9 +668,17 @@ pub enum Instruction {
     Control(Statement),
 }
 
+/// Identity of an effect program, independent of its display label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectOrigin {
+    Item(NonZeroU64),
+    Buff(u128),
+    PassiveSkill(u32),
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct EquipmentInstruction {
-    pub item: NonZeroU64,
+    pub origin: EffectOrigin,
     pub line: usize,
     pub source: String,
     pub instruction: Instruction,
@@ -678,6 +686,11 @@ pub struct EquipmentInstruction {
 
 /// Keep the program's control flow rather than flattening inactive branches.
 pub fn lower_equipment(item: NonZeroU64, lines: Vec<ScriptLine>) -> Vec<EquipmentInstruction> {
+    lower_program(EffectOrigin::Item(item), lines)
+}
+
+/// The same AST and semantics serve non-equipment effect programs as well.
+pub fn lower_program(origin: EffectOrigin, lines: Vec<ScriptLine>) -> Vec<EquipmentInstruction> {
     lines
         .into_iter()
         .map(|line| {
@@ -689,7 +702,7 @@ pub fn lower_equipment(item: NonZeroU64, lines: Vec<ScriptLine>) -> Vec<Equipmen
                 statement => Instruction::Control(statement),
             };
             EquipmentInstruction {
-                item,
+                origin,
                 line: line.line,
                 source: line.source,
                 instruction,

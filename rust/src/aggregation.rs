@@ -168,13 +168,20 @@ pub struct AggregatedEffects {
 /// One report per script execution, in caller-defined equipment/trigger order.
 /// Reject incomplete evaluation rather than silently aggregating a subset.
 pub fn aggregate(reports: &[Report]) -> Result<AggregatedEffects, String> {
+    aggregate_reports(reports.iter())
+}
+
+/// Preserve phase/occurrence order without copying reports.
+pub fn aggregate_reports<'a>(
+    reports: impl IntoIterator<Item = &'a Report>,
+) -> Result<AggregatedEffects, String> {
     let mut result = AggregatedEffects::default();
     let mut indices: HashMap<EffectKey, usize> = HashMap::new();
-    for (program, report) in reports.iter().enumerate() {
+    for (program, report) in reports.into_iter().enumerate() {
         if let Some(diagnostic) = report.diagnostics.first() {
             return Err(format!(
-                "program {program}, item {}, line {}: {}",
-                diagnostic.source.item, diagnostic.source.line, diagnostic.error
+                "program {program}, origin {:?}, line {}: {}",
+                diagnostic.source.origin, diagnostic.source.line, diagnostic.error
             ));
         }
         for event in &report.events {

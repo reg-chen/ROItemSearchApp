@@ -1,7 +1,7 @@
 //! Frozen character stat stages. Lua variable strings exist only at the evaluator
 //! boundary; all calculation and storage use stat IDs, not display names.
 use crate::aggregation::{AggregateUnit, AggregatedEffects};
-use crate::effects::{Direction, Metric, Sign, Unit};
+use crate::effects::{Direction, EffectOrigin, Metric, Sign, Unit};
 use crate::eval::{Context, Value};
 use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
 use serde::Deserialize;
@@ -135,7 +135,7 @@ impl StaticStats {
                 let value = self.values.get(stat);
                 (value != 0).then(|| Event {
                     source: Source {
-                        item,
+                        origin: EffectOrigin::Item(item),
                         line: self.line,
                         source: "Stat".into(),
                     },

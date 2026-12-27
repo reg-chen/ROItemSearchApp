@@ -1,6 +1,6 @@
 //! Single typed interpretation of item Type/Stat declarations. Catalog loading
 //! parses once; both Lua query metadata and character-stat effects use this data.
-use crate::effects::{Direction, Metric, Sign, Unit};
+use crate::effects::{Direction, EffectOrigin, Metric, Sign, Unit};
 use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
 use crate::stats::{Stat, StatVector, StaticStats};
 use regex::Regex;
@@ -290,7 +290,7 @@ impl ItemMetadata {
                 if value != 0 {
                     events.push(Event {
                         source: Source {
-                            item,
+                            origin: EffectOrigin::Item(item),
                             line: stats.line,
                             source: "Stat".into(),
                         },
