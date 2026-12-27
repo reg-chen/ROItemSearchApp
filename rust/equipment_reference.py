@@ -1,0 +1,57 @@
+"""Export all referenced combo rules and original slot ordering for Rust CI."""
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(root))
+import ro_core as core
+
+runtime = core.build_production_core_runtime(root / "data")
+blocks = runtime.data.equipment_data
+links = {}
+required = {}
+for item, block in blocks.items():
+    if not block:
+        continue
+    ids = core.extract_combi_ids(block)
+    if ids:
+        links[item] = ids
+        for combo in ids:
+            if blocks.get(combo):
+                required[combo] = sorted(core.extract_combo_items(blocks[combo]))
+
+
+def expected(slots):
+    owners = {}
+    for slot, items in sorted(slots, key=lambda pair: (pair[0] != 4, pair[0])):
+        for item in items:
+            owners.setdefault(item, slot)
+    active = {}
+    for item in sorted(owners, key=lambda key: (owners[key] != 4, key)):
+        for combo in links.get(item, []):
+            if combo in required and all(member in owners for member in required[combo]):
+                active.setdefault(combo, (combo, item, owners[item]))
+    return list(active.values())
+
+
+cases = []
+seen = set()
+for source, combos in links.items():
+    for combo in combos:
+        if combo not in required or combo in seen:
+            continue
+        seen.add(combo)
+        items = [source] + [item for item in required[combo] if item != source]
+        slots = [(10, [source]), (4, items[1:])] if len(items) > 1 else [(4, items)]
+        cases.append((slots, expected(slots)))
+        partial = [(10, items[:-1])] if len(items) > 1 else []
+        cases.append((partial, expected(partial)))
+
+out = Path(__file__).resolve().parent / "target" / "reference" / "equipment.json"
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text(json.dumps({
+    "blocks": {key: block for key, block in blocks.items() if block and
+               ("Combiitem" in block or key in required)},
+    "links": links, "required": required, "cases": cases,
+}), encoding="utf-8")
