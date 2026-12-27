@@ -1,6 +1,8 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub mod effects;
 pub mod equipment;
+pub mod eval;
+pub mod execute;
 pub mod legacy;
 pub mod monster;
 pub mod script;

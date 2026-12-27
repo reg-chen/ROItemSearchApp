@@ -82,3 +82,31 @@ for case in effect_cases:
     if actual != case["legacy"]:
         raise ValueError(f"Semantic oracle mismatch: {case['call']} {actual!r} != {case['legacy']!r}")
 print(f"Verified {len(effect_cases)} semantic reference cases against frozen Python")
+
+# Numerical oracle: same ordered ATK effects, fresh context per program.
+evaluation_cases = json.loads(
+    (Path(__file__).resolve().parent / "fixtures" / "evaluation.json").read_text(encoding="utf-8")
+)
+for case in evaluation_cases:
+    context = core.CalculationContext(
+        slot_grades={3: 2},
+        weapon_level_map={4: 5},
+        armor_level_map={4: 2},
+        weapon_type_map={4: 3},
+        slot_item_id_map={4: 9999999999},
+        enabled_skill_levels={5227: 2},
+        pure_jobs=[0, 4307],
+        variables={"total_DEX": 120, "premium_pc_cafe": 2},
+    )
+    actual = core.parse_lua_effects_with_variables(
+        case["script"], {3: 7, 4: 12}, {35: 80}, {3: 1, 4: 4},
+        runtime.data.unit_map, runtime.data.size_map, runtime.data.effect_map,
+        current_location_slot=4, context=context,
+        dependencies=core.fork_core_dependencies(runtime.core.dependencies),
+    )
+    values = [line for line in actual if line.startswith("ATK +")]
+    expected_values = [f"ATK +{value}" for value in case["expected"]]
+    diagnostics = sum("無法解析" in line or "無法計算" in line for line in actual)
+    if values != expected_values or diagnostics != case["diagnostics"]:
+        raise ValueError(f"Evaluation oracle mismatch: {case['name']} {actual!r}")
+print(f"Verified {len(evaluation_cases)} evaluation reference cases against frozen Python")

@@ -1,0 +1,365 @@
+[
+  {
+    "name": "-7 / 3 + 10",
+    "script": "AddExtParam(1, 41, -7 / 3 + 10)",
+    "expected": [
+      8
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "7 / 3 * 3",
+    "script": "AddExtParam(1, 41, 7 / 3 * 3)",
+    "expected": [
+      6
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "math.floor(-7 / 3)",
+    "script": "AddExtParam(1, 41, math.floor(-7 / 3))",
+    "expected": [
+      -2
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "-7 // 3",
+    "script": "AddExtParam(1, 41, -7 // 3)",
+    "expected": [
+      -3
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "-7 % 3",
+    "script": "AddExtParam(1, 41, -7 % 3)",
+    "expected": [
+      2
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "7 % -3",
+    "script": "AddExtParam(1, 41, 7 % -3)",
+    "expected": [
+      -2
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "1.0 // 0.1",
+    "script": "AddExtParam(1, 41, 1.0 // 0.1)",
+    "expected": [
+      9
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "math.ceil(-1.2)",
+    "script": "AddExtParam(1, 41, math.ceil(-1.2))",
+    "expected": [
+      -1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "math.trunc(-1.9)",
+    "script": "AddExtParam(1, 41, math.trunc(-1.9))",
+    "expected": [
+      -1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "math.fabs(-3.2)",
+    "script": "AddExtParam(1, 41, math.fabs(-3.2))",
+    "expected": [
+      3
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "true",
+    "script": "AddExtParam(1, 41, true)",
+    "expected": [
+      1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "false",
+    "script": "AddExtParam(1, 41, false)",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "nil",
+    "script": "AddExtParam(1, 41, nil)",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "0 and (1 / 0)",
+    "script": "AddExtParam(1, 41, 0 and (1 / 0))",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "1 or (1 / 0)",
+    "script": "AddExtParam(1, 41, 1 or (1 / 0))",
+    "expected": [
+      1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "0 or 7",
+    "script": "AddExtParam(1, 41, 0 or 7)",
+    "expected": [
+      7
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "2 ** -2",
+    "script": "AddExtParam(1, 41, 2 ** -2)",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "not 2 == 3",
+    "script": "AddExtParam(1, 41, not 2 == 3)",
+    "expected": [
+      1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "-2 ** 2",
+    "script": "AddExtParam(1, 41, -2 ** 2)",
+    "expected": [
+      -4
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "(-2) ** 2",
+    "script": "AddExtParam(1, 41, (-2) ** 2)",
+    "expected": [
+      4
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "2 ** 6",
+    "script": "AddExtParam(1, 41, 2 ** 6)",
+    "expected": [
+      64
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "9007199254740993 == 9007199254740992.0",
+    "script": "AddExtParam(1, 41, 9007199254740993 == 9007199254740992.0)",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "get(35) + total_DEX",
+    "script": "AddExtParam(1, 41, get(35) + total_DEX)",
+    "expected": [
+      200
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetRefineLevel(3) + GetRefineLevel(GetLocation())",
+    "script": "AddExtParam(1, 41, GetRefineLevel(3) + GetRefineLevel(GetLocation()))",
+    "expected": [
+      19
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetEquipGradeLevel(3) + GetEquipGradeLevel(GetLocation())",
+    "script": "AddExtParam(1, 41, GetEquipGradeLevel(3) + GetEquipGradeLevel(GetLocation()))",
+    "expected": [
+      6
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetEquipArmorLv(GetLocation()) + GetEquipWeaponLv(4) + GetWeaponClass(4)",
+    "script": "AddExtParam(1, 41, GetEquipArmorLv(GetLocation()) + GetEquipWeaponLv(4) + GetWeaponClass(4))",
+    "expected": [
+      10
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetItemIDLocation(4)",
+    "script": "AddExtParam(1, 41, GetItemIDLocation(4))",
+    "expected": [
+      9999999999
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetPetRelationship() + IsPremiumPcCafe()",
+    "script": "AddExtParam(1, 41, GetPetRelationship() + IsPremiumPcCafe())",
+    "expected": [
+      6
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetSkillLevel(5227)",
+    "script": "AddExtParam(1, 41, GetSkillLevel(5227))",
+    "expected": [
+      2
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetSkillLevel(9999)",
+    "script": "AddExtParam(1, 41, GetSkillLevel(9999))",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GUSklv(5227)",
+    "script": "AddExtParam(1, 41, GUSklv(5227))",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetPureJob() == 4307",
+    "script": "AddExtParam(1, 41, GetPureJob() == 4307)",
+    "expected": [
+      1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetPureJob() ~= 4307",
+    "script": "AddExtParam(1, 41, GetPureJob() ~= 4307)",
+    "expected": [
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "GetPureJob() == 0 and GetPureJob() ~= 4218",
+    "script": "AddExtParam(1, 41, GetPureJob() == 0 and GetPureJob() ~= 4218)",
+    "expected": [
+      1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "assignment truncates before reuse",
+    "script": "local temp = 3.9\nAddExtParam(1, 41, temp * 2)",
+    "expected": [
+      6
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "exclusive branching",
+    "script": "if GetRefineLevel(GetLocation()) >= 12 then\nAddExtParam(1, 41, 12)\nelseif GetBuffValue(1) then\nAddExtParam(1, 41, 99)\nelse\nAddExtParam(1, 41, 100)\nend\nAddExtParam(1, 41, 3)",
+    "expected": [
+      12,
+      3
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "nested inactive branch",
+    "script": "if false then\nif GetBuffValue(1) then\nAddExtParam(1, 41, 99)\nelse\nAddExtParam(1, 41, 100)\nend\nelseif true then\nAddExtParam(1, 41, 14)\nelse\nAddExtParam(1, 41, 101)\nend",
+    "expected": [
+      14
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "temporary values",
+    "script": "SetEquipTempValue(0, 7)\nAddExtParam(1, 41, GetEquipTempValue(0))\nAddExtParam(1, 41, GetEquipTempValue(1))",
+    "expected": [
+      7,
+      0
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "enabled skills max and used skills",
+    "script": "EnableSkill(5227, 5)\nEnableSkill(5227, 3)\nAddExtParam(1, 41, GetSkillLevel(5227))\nUseSkill(5227)\nAddExtParam(1, 41, GUSklv(5227))",
+    "expected": [
+      5,
+      1
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "lineage fallback",
+    "script": "if CheckJobGroup2()==0 or CheckJobGroup2()==9 or CheckJobGroup2()==10 or CheckJobGroup2()==19 or CheckJobGroup2()==29 then\nAddExtParam(1, 41, 9)\nend",
+    "expected": [
+      9
+    ],
+    "diagnostics": 0
+  },
+  {
+    "name": "unknown query",
+    "script": "AddExtParam(1, 41, GetBuffValue(1))",
+    "expected": [],
+    "diagnostics": 1
+  },
+  {
+    "name": "unknown condition falls through",
+    "script": "if GetBuffValue(1) then\nAddExtParam(1, 41, 99)\nelse\nAddExtParam(1, 41, 5)\nend",
+    "expected": [
+      5
+    ],
+    "diagnostics": 1
+  },
+  {
+    "name": "unknown names validated before short circuit",
+    "script": "AddExtParam(1, 41, 0 and unknown_value)",
+    "expected": [],
+    "diagnostics": 1
+  },
+  {
+    "name": "division by zero",
+    "script": "AddExtParam(1, 41, 1 / 0)",
+    "expected": [],
+    "diagnostics": 1
+  },
+  {
+    "name": "bounded exponent",
+    "script": "AddExtParam(1, 41, 2 ** 65)",
+    "expected": [],
+    "diagnostics": 1
+  },
+  {
+    "name": "not truncated condition",
+    "script": "if 0.5 then\nAddExtParam(1, 41, 1)\nend",
+    "expected": [
+      1
+    ],
+    "diagnostics": 0
+  }
+]
