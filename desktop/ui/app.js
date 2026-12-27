@@ -2,6 +2,8 @@ import {catalog} from './catalog.js';
 import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './strings.js';
 import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './workspace.js';
 import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './layout.js';
+import {analysisSession} from './analysis-drafts.js';
+import {openAnalysisTool} from './analysis-tools.js';
 import {appearanceControls} from './appearance.js';
 
 const LOCALE_KEY='ro-desktop-locale-v1';
@@ -10,6 +12,8 @@ try{locale=normalizeLocale(localStorage.getItem(LOCALE_KEY));}catch{/* Optional 
 const t=(key,params)=>translate(locale,key,params);
 const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
+const analysisSessions=new Map();
+function openTool(kind){const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
 const LAYOUT_KEY='ro-desktop-layout-v1';
 let layout=defaultLayout();
 try{layout=restoreLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY)));}catch{/* Preview also works if storage is unavailable. */}
@@ -72,6 +76,8 @@ function renderToolbar(){
     button(t('undo'),()=>{if(undo(p))renderAll();},!p.past.length),
     button(t('redo'),()=>{if(redo(p))renderAll();},!p.future.length),
     button(t('open'),()=>{},true),button(t('save'),()=>{},true),
+    button(t('tool.compare'),()=>openTool('tool.compare')),
+    button(t('tool.rotation'),()=>openTool('tool.rotation')),
     element('div',{class:'toolbar-end'},[
       element('span',{class:'badge',text:t('preview')}),
       ...appearanceControls(element,t,button,renderToolbar),
@@ -86,7 +92,7 @@ function languageControl(){
 function renderProjects(){
   $('projects').replaceChildren(...workspace.projects.map(p=>element('div',{class:'project'+(p.id===workspace.active?' active':'')},[
     button(t('projectLabel',{name:p.name}),()=>{workspace.active=p.id;renderAll();}),
-    element('button',{type:'button',class:'close',text:'×','aria-label':t('closeProjectLabel',{name:p.name}),disabled:workspace.projects.length<=1,onclick:()=>{closeProject(workspace,p.id);renderAll();}})
+    element('button',{type:'button',class:'close',text:'×','aria-label':t('closeProjectLabel',{name:p.name}),disabled:workspace.projects.length<=1,onclick:()=>{if(closeProject(workspace,p.id))analysisSessions.delete(p.id);renderAll();}})
   ])));
 }
 function character(){
@@ -152,7 +158,7 @@ function search(){
 }
 function results(key){
   const headings=key==='damage'?['totalDamage','singleDamage','hits','dps']:key==='total_effect'?['ATK','MATK','ASPD','CRI','DEF','MDEF','RES','MRES']:[];
-  return [title(key),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
+  return [title(key),...(key==='damage'?[button(t('tool.rotation'),()=>openTool('tool.rotation'))]:[]),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
     element('div',{class:'empty',text:t('noResult')}),notice()];
 }
 function moveAndRender(id,column,before=null){

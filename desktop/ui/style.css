@@ -95,3 +95,22 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .skin-preview .card {margin-top:10px}
 .skin-feedback {min-height:18px;color:var(--warning)}
 .skin-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:7px}
+
+.analysis-dialog {width:min(1300px,96vw);max-height:94vh;overflow:hidden;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:0}
+.analysis-dialog::backdrop {background:rgba(0,0,0,.4)}
+.analysis-head {display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+.analysis-head h2 {margin:0}
+.analysis-body {padding:14px 16px;max-height:calc(94vh - 64px);overflow:auto}
+.analysis-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
+.analysis-controls .field {max-width:220px}
+.analysis-controls input[type=number] {width:100px}
+.analysis-table-wrap {overflow:auto;margin:8px 0}
+.analysis-table {border-collapse:collapse;min-width:100%}
+.analysis-table th,.analysis-table td {border:1px solid var(--border);padding:7px;text-align:left;min-width:100px}
+.analysis-table th {background:var(--subtle)}
+.analysis-table .analysis-diff,.analysis-baseline {background:var(--accent-soft)}
+.analysis-body details {padding:8px;border:1px solid var(--border);border-radius:6px;margin:10px 0}
+.analysis-body summary {cursor:pointer;font-weight:650}
+.analysis-split {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.rotation-grip {cursor:grab;font-size:20px}
+@media(max-width:850px){.analysis-split {grid-template-columns:1fr}}
