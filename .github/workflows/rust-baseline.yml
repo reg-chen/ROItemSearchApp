@@ -55,6 +55,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_skill_buffs.py
         working-directory: frozen
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: python-reference
           path: |

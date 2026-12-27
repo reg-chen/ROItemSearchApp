@@ -150,10 +150,15 @@ fn compare_all_raw_twro_blocks() {
                     match line.instruction {
                         Instruction::Mapped(call) => {
                             mapped += 1;
-                            semantic_counts.entry(call.call.opcode.clone()).or_default().0 += 1;
-                            if call.actions.iter().any(|a| {
-                                matches!(a, Action::Modify(m) if m.unit == Unit::Unknown)
-                            }) {
+                            semantic_counts
+                                .entry(call.call.opcode.clone())
+                                .or_default()
+                                .0 += 1;
+                            if call
+                                .actions
+                                .iter()
+                                .any(|a| matches!(a, Action::Modify(m) if m.unit == Unit::Unknown))
+                            {
                                 unknown_parameters += 1;
                                 semantic_diagnostics.push(serde_json::json!({
                                     "item_id": id, "line": line.line, "source": line.source,
@@ -214,4 +219,12 @@ fn compare_all_raw_twro_blocks() {
         serde_json::to_vec(&diagnostics).unwrap(),
     )
     .unwrap();
+    assert!(diagnostics.is_empty(), "frozen syntax diagnostics");
+    assert_eq!(mapped + unmapped, 72_048, "frozen call count changed");
+    assert_eq!(
+        unmapped, 0,
+        "unmapped calls: {:?}",
+        semantic_diagnostics.iter().take(10).collect::<Vec<_>>()
+    );
+    assert_eq!(unknown_parameters, 0, "unreviewed frozen parameter IDs");
 }

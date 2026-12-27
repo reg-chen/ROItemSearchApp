@@ -144,9 +144,15 @@ pub struct Modifier {
 pub enum Action {
     Modify(Modifier),
     Flag(Flag),
-    GrantSkill { skill: SelectorValue, level: Expr },
+    GrantSkill {
+        skill: SelectorValue,
+        level: Expr,
+    },
     UseSkill(SelectorValue),
-    SetTemporary { index: Expr, value: Expr },
+    SetTemporary {
+        index: Expr,
+        value: Expr,
+    },
     Drain {
         pool: Pool,
         sign: Sign,
@@ -175,7 +181,10 @@ fn literal(expr: &Expr) -> Option<u32> {
 }
 
 fn selector(expr: &Expr) -> SelectorValue {
-    literal(expr).map_or_else(|| SelectorValue::Expression(expr.clone()), SelectorValue::Id)
+    literal(expr).map_or_else(
+        || SelectorValue::Expression(expr.clone()),
+        SelectorValue::Id,
+    )
 }
 
 fn selected(kind: SelectorKind, expr: &Expr) -> Target {
@@ -191,8 +200,9 @@ fn param_semantics(id: u32, sign: Sign) -> (Unit, Sign) {
         51 | 52 => (Unit::TenthsFloor, sign),
         167 | 301 => (Unit::Percent, sign.inverted()),
         111 | 112 | 113 | 114 | 140 | 207 => (Unit::Percent, sign),
-        41 | 45 | 47 | 49 | 50 | 54 | 103..=110 | 200 | 234..=239 | 242..=245 | 253
-        | 254 | 302 => (Unit::Flat, sign),
+        41 | 45 | 47 | 49 | 50 | 54 | 103..=110 | 200 | 234..=239 | 242..=245 | 253 | 254 | 302 => {
+            (Unit::Flat, sign)
+        }
         _ => (Unit::Unknown, sign),
     }
 }
@@ -267,14 +277,32 @@ impl Lower<'_> {
         unit: Unit,
         sign: Sign,
     ) -> Result<Action, String> {
-        self.arity(&[2])?;
+        // Four frozen lowercase attribute-resistance calls carry a third argument.
+        // The Python branch reads only selectors[0] and amount[1]; MappedCall
+        // retains the unused argument for source/parity traces.
+        if matches!(
+            self.call.opcode.as_str(),
+            "addattrtolerace" | "subattrtolerace"
+        ) {
+            self.arity(&[2, 3])?;
+        } else {
+            self.arity(&[2])?;
+        }
         // Only the original split_lua_args/map_int_arg branches evaluate selectors.
         let dynamic = matches!(
             self.call.opcode.as_str(),
-            "AddSkillSP" | "SubSkillSP" | "AddAttrTolerace" | "SubAttrTolerace"
-                | "addattrtolerace" | "subattrtolerace" | "AddRaceTolerace"
-                | "SubRaceTolerace" | "RaceAddDamageSelf" | "RaceSubDamageSelf"
-                | "AddCRIPercent_Race" | "SubCRIPercent_Race"
+            "AddSkillSP"
+                | "SubSkillSP"
+                | "AddAttrTolerace"
+                | "SubAttrTolerace"
+                | "addattrtolerace"
+                | "subattrtolerace"
+                | "AddRaceTolerace"
+                | "SubRaceTolerace"
+                | "RaceAddDamageSelf"
+                | "RaceSubDamageSelf"
+                | "AddCRIPercent_Race"
+                | "SubCRIPercent_Race"
         );
         if !dynamic {
             self.id(0)?;
@@ -366,22 +394,46 @@ impl Lower<'_> {
                 Ok(self.modifier(M::FixedCast, Target::Global, Neutral, unit, sign, amount))
             }
             "Damage_SKID" => self.directed(D::SkillEquipment, Some(S::Skill), 0, false, sign),
-            "Damage_passive_SKID" => {
-                self.directed(D::SkillPassive, Some(S::Skill), 0, true, sign)
-            }
+            "Damage_passive_SKID" => self.directed(D::SkillPassive, Some(S::Skill), 0, true, sign),
             "SkillDelay" => self.target(M::SkillCooldown, S::Skill, Neutral, Milliseconds, sign),
-            "SpecificSpellCastTime" => self.target(M::VariableCast, S::Skill, Neutral, Percent, sign),
+            "SpecificSpellCastTime" => {
+                self.target(M::VariableCast, S::Skill, Neutral, Percent, sign)
+            }
             "EXPPercent_KillRace" => self.target(M::Experience, S::Race, Neutral, Percent, sign),
             "ReceiveItem_Equip" => self.direct(M::DropRate, Percent, sign),
-            "SkillMDamage" => self.target(M::Damage(D::MagicAttackElement), S::Element, Outgoing, Percent, sign),
+            "SkillMDamage" => self.target(
+                M::Damage(D::MagicAttackElement),
+                S::Element,
+                Outgoing,
+                Percent,
+                sign,
+            ),
             "MDamage_Size" => self.directed(D::Magical, Some(S::Size), 0, false, sign),
             "Mdamage_Race" => self.target(M::Damage(D::Magical), S::Race, Outgoing, Percent, sign),
             "MDamage_Property" => self.directed(D::Magical, Some(S::Element), 0, false, sign),
-            "Mdamage_Class" => self.target(M::Damage(D::Magical), S::Class, Outgoing, Percent, sign),
-            "Ignore_MRES_RacePercent" => self.target(M::Ignore(F::MagicResistance), S::Race, Outgoing, Percent, sign),
-            "Ignore_RES_RacePercent" => self.target(M::Ignore(F::PhysicalResistance), S::Race, Outgoing, Percent, sign),
-            "MonsterMAtkPercent" if sign == Sign::Subtract => self.direct(M::Damage(D::SpecificMonsterMagical), Percent, sign),
-            "MonsterAtkPercent" if sign == Sign::Subtract => self.direct(M::Damage(D::SpecificMonsterPhysical), Percent, sign),
+            "Mdamage_Class" => {
+                self.target(M::Damage(D::Magical), S::Class, Outgoing, Percent, sign)
+            }
+            "Ignore_MRES_RacePercent" => self.target(
+                M::Ignore(F::MagicResistance),
+                S::Race,
+                Outgoing,
+                Percent,
+                sign,
+            ),
+            "Ignore_RES_RacePercent" => self.target(
+                M::Ignore(F::PhysicalResistance),
+                S::Race,
+                Outgoing,
+                Percent,
+                sign,
+            ),
+            "MonsterMAtkPercent" if sign == Sign::Subtract => {
+                self.direct(M::Damage(D::SpecificMonsterMagical), Percent, sign)
+            }
+            "MonsterAtkPercent" if sign == Sign::Subtract => {
+                self.direct(M::Damage(D::SpecificMonsterPhysical), Percent, sign)
+            }
             "GuideAttack" if sign == Sign::Add => self.direct(M::GuideAttack, Percent, sign),
             "Damage_HIT" => self.directed(D::Hit, None, 0, true, sign),
             "MeleeAttackDamage" => self.directed(D::Melee, None, 0, false, sign),
@@ -395,7 +447,11 @@ impl Lower<'_> {
             "HPdrain" | "SPdrain" => {
                 self.arity(&[1, 2])?;
                 Ok(Action::Drain {
-                    pool: if name == "HPdrain" { Pool::Hp } else { Pool::Sp },
+                    pool: if name == "HPdrain" {
+                        Pool::Hp
+                    } else {
+                        Pool::Sp
+                    },
                     sign,
                     chance: self.call.args[0].clone(),
                     damage_percent: self.call.args.get(1).cloned(),
@@ -403,8 +459,16 @@ impl Lower<'_> {
             }
             "SPconsumption" => self.direct(M::SpConsumption, Percent, sign),
             "SkillSP" => self.target(M::SpConsumption, S::Skill, Neutral, Flat, sign),
-            "AttrTolerace" => self.target(M::ElementResistance, S::Element, Incoming, Percent, sign),
-            "RaceTolerace" => self.target(M::Damage(D::Any), S::Race, Incoming, Percent, sign.inverted()),
+            "AttrTolerace" => {
+                self.target(M::ElementResistance, S::Element, Incoming, Percent, sign)
+            }
+            "RaceTolerace" => self.target(
+                M::Damage(D::Any),
+                S::Race,
+                Incoming,
+                Percent,
+                sign.inverted(),
+            ),
             "CRIPercent_Race" => self.target(M::RaceCritical, S::Race, Outgoing, TenthsExact, sign),
             "MeleeAttackReflect" => self.direct(M::MeleeReflect, Percent, sign),
             "ReflectMagic" => self.direct(M::MagicReflect, Percent, sign),
@@ -433,25 +497,62 @@ impl Lower<'_> {
         } else {
             match op {
                 "RaceAddDamage" | "RaceSubDamage" => self.target(
-                    M::Damage(D::Physical), S::Race, Outgoing, Percent,
+                    M::Damage(D::Physical),
+                    S::Race,
+                    Outgoing,
+                    Percent,
                     if op == "RaceAddDamage" { Add } else { Subtract },
                 )?,
                 "RaceAddDamageSelf" | "RaceSubDamageSelf" => self.target(
-                    M::Damage(D::Any), S::Race, Incoming, Percent,
-                    if op == "RaceAddDamageSelf" { Add } else { Subtract },
+                    M::Damage(D::Any),
+                    S::Race,
+                    Incoming,
+                    Percent,
+                    if op == "RaceAddDamageSelf" {
+                        Add
+                    } else {
+                        Subtract
+                    },
                 )?,
                 "ClassAddDamage" | "ClassSubDamage" => self.directed(
-                    D::Physical, Some(S::Class), 1, false,
-                    if op == "ClassAddDamage" { Add } else { Subtract },
+                    D::Physical,
+                    Some(S::Class),
+                    1,
+                    false,
+                    if op == "ClassAddDamage" {
+                        Add
+                    } else {
+                        Subtract
+                    },
                 )?,
                 "SetIgnoreDEFClass" => self.fixed_ignore(S::Class)?,
                 "SetIgnoreDEFRace" => self.fixed_ignore(S::Race)?,
-                "SetIgnoreDefClass_Percent" => self.target(M::Ignore(F::PhysicalDefense), S::Class, Outgoing, Percent, Add)?,
-                "SetIgnoreDefRace_Percent" => self.target(M::Ignore(F::PhysicalDefense), S::Race, Outgoing, Percent, Add)?,
-                "SetIgnoreMdefClass" => self.target(M::Ignore(F::MagicDefense), S::Class, Outgoing, Percent, Add)?,
-                "SetIgnoreMdefRace" => self.target(M::Ignore(F::MagicDefense), S::Race, Outgoing, Percent, Add)?,
-                "MonsterMAtkPercent" => self.direct(M::Damage(D::SpecificMonsterMagical), Percent, Add)?,
-                "MonsterAtkPercent" => self.direct(M::Damage(D::SpecificMonsterPhysical), Percent, Add)?,
+                "SetIgnoreDefClass_Percent" => self.target(
+                    M::Ignore(F::PhysicalDefense),
+                    S::Class,
+                    Outgoing,
+                    Percent,
+                    Add,
+                )?,
+                "SetIgnoreDefRace_Percent" => self.target(
+                    M::Ignore(F::PhysicalDefense),
+                    S::Race,
+                    Outgoing,
+                    Percent,
+                    Add,
+                )?,
+                "SetIgnoreMdefClass" => {
+                    self.target(M::Ignore(F::MagicDefense), S::Class, Outgoing, Percent, Add)?
+                }
+                "SetIgnoreMdefRace" => {
+                    self.target(M::Ignore(F::MagicDefense), S::Race, Outgoing, Percent, Add)?
+                }
+                "MonsterMAtkPercent" => {
+                    self.direct(M::Damage(D::SpecificMonsterMagical), Percent, Add)?
+                }
+                "MonsterAtkPercent" => {
+                    self.direct(M::Damage(D::SpecificMonsterPhysical), Percent, Add)?
+                }
                 "WeaponMasteryATK" => self.direct(M::MasteryAtk, Flat, Add)?,
                 "Kamui_SpecialATK" => self.direct(M::KamuiAtk, Flat, Add)?,
                 "addspconsumption" | "subspconsumption" => {
@@ -459,14 +560,26 @@ impl Lower<'_> {
                     self.modifier(
                         M::SpConsumption,
                         selected(S::Skill, &self.call.args[1]),
-                        Neutral, Percent,
-                        if op == "addspconsumption" { Add } else { Subtract },
+                        Neutral,
+                        Percent,
+                        if op == "addspconsumption" {
+                            Add
+                        } else {
+                            Subtract
+                        },
                         0,
                     )
                 }
                 "addattrtolerace" | "subattrtolerace" => self.target(
-                    M::ElementResistance, S::Element, Incoming, Percent,
-                    if op == "addattrtolerace" { Add } else { Subtract },
+                    M::ElementResistance,
+                    S::Element,
+                    Incoming,
+                    Percent,
+                    if op == "addattrtolerace" {
+                        Add
+                    } else {
+                        Subtract
+                    },
                 )?,
                 "EnableSkill" => {
                     self.arity(&[2])?;
@@ -481,7 +594,10 @@ impl Lower<'_> {
                 }
                 "SetEquipTempValue" => {
                     self.arity(&[2])?;
-                    Action::SetTemporary { index: self.call.args[0].clone(), value: self.call.args[1].clone() }
+                    Action::SetTemporary {
+                        index: self.call.args[0].clone(),
+                        value: self.call.args[1].clone(),
+                    }
                 }
                 "Condition" => {
                     self.arity(&[1, 2, 3])?;
@@ -505,7 +621,10 @@ impl Lower<'_> {
                         Action::Modify(Modifier {
                             metric: M::Ignore(F::PhysicalDefense),
                             target: Target::Selected(S::Race, SelectorValue::Id(9999)),
-                            direction: Outgoing, unit: Percent, sign: Add, amount: number(100),
+                            direction: Outgoing,
+                            unit: Percent,
+                            sign: Add,
+                            amount: number(100),
                         }),
                     ]);
                 }
@@ -557,7 +676,12 @@ pub fn lower_equipment(item: NonZeroU64, lines: Vec<ScriptLine>) -> Vec<Equipmen
                 },
                 statement => Instruction::Control(statement),
             };
-            EquipmentInstruction { item, line: line.line, source: line.source, instruction }
+            EquipmentInstruction {
+                item,
+                line: line.line,
+                source: line.source,
+                instruction,
+            }
         })
         .collect()
 }

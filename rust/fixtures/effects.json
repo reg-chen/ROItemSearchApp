@@ -286,5 +286,53 @@
     "unit": "Percent",
     "sign": "Subtract",
     "amount": "20"
+  },
+  {
+    "call": "addattrtolerace(10, 30, 1)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +30%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "30"
+  },
+  {
+    "call": "addattrtolerace(10, 15, 1)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +15%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "15"
+  },
+  {
+    "call": "addattrtolerace(10, 3, 2)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +3%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "3"
+  },
+  {
+    "call": "addattrtolerace(10, 5, 2)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +5%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "5"
   }
 ]
