@@ -172,3 +172,113 @@ fn actual_lua_variable_cast_independent_multipliers() {
     assert_eq!(actual.equipment_percent_delta, -50.0);
     assert_eq!(actual.final_ms, 1000.0);
 }
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct BaseArrays {
+    fixed_ms: Vec<u32>,
+    variable_ms: Vec<u32>,
+    global_post_ms: Vec<u32>,
+    cooldown_ms: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+struct SkillTimingCase {
+    name: String,
+    skill: u32,
+    level: u16,
+    base: BaseArrays,
+    scripts: Vec<String>,
+    dex: f64,
+    int: f64,
+    expected: std::collections::HashMap<String, f64>,
+}
+
+#[test]
+fn frozen_skill_timing_stage24() {
+    use ro_core::timing::{calculate_skill_timing, SkillTimingBase};
+    let cases: Vec<SkillTimingCase> =
+        serde_json::from_str(include_str!("../fixtures/skill_timing.json")).unwrap();
+    assert_eq!(cases.len(), 10);
+    for case in cases {
+        let mut context = Context::default();
+        let reports: Vec<_> = case
+            .scripts
+            .iter()
+            .map(|script| {
+                let program = lower_equipment(NonZeroU64::MIN, parse_lines(script, 1));
+                execute_equipment(&program, &mut context)
+            })
+            .collect();
+        let effects = aggregate(&reports).unwrap();
+        let timing = calculate_skill_timing(
+            &effects,
+            case.skill,
+            case.level,
+            SkillTimingBase {
+                fixed_ms: &case.base.fixed_ms,
+                variable_ms: &case.base.variable_ms,
+                global_post_ms: &case.base.global_post_ms,
+                cooldown_ms: &case.base.cooldown_ms,
+            },
+            case.dex,
+            case.int,
+        )
+        .unwrap();
+        let fixed = timing.fixed;
+        let variable = timing.variable;
+        let delay = timing.delays;
+        let actual = [
+            ("level", f64::from(timing.level)),
+            ("fixed_base_ms", fixed.base_ms),
+            ("fixed_flat_delta_ms", fixed.flat_delta_ms),
+            ("fixed_percent_delta", fixed.percent_delta),
+            ("fixed_after_flat_ms", fixed.after_flat_ms),
+            ("fixed_ms", fixed.final_ms),
+            ("variable_base_ms", variable.base_ms),
+            ("base_stat", variable.base_stat),
+            (
+                "stat_reduction_percent_rounded",
+                variable.stat_reduction_percent,
+            ),
+            ("variable_percent_delta", variable.equipment_percent_delta),
+            ("variable_flat_ms", variable.skill_flat_delta_ms),
+            ("variable_ms", variable.final_ms),
+            ("global_post_base_ms", delay.global_post_base_ms),
+            ("global_post_percent_delta", delay.global_post_percent_delta),
+            ("global_post_multiplier", delay.global_post_multiplier),
+            (
+                "global_post_before_clamp_ms",
+                delay.global_post_before_clamp_ms,
+            ),
+            ("global_post_ms", delay.global_post_ms),
+            ("cooldown_base_ms", delay.cooldown_base_ms),
+            ("cooldown_flat_delta_ms", delay.cooldown_flat_delta_ms),
+            ("cooldown_before_clamp_ms", delay.cooldown_before_clamp_ms),
+            ("cooldown_ms", delay.cooldown_ms),
+            ("cast_total_ms", timing.cast_total_ms),
+        ];
+        assert_eq!(actual.len(), case.expected.len(), "{}", case.name);
+        for (name, value) in actual {
+            let expected = case.expected[name];
+            let tolerance = if name == "stat_reduction_percent_rounded" {
+                0.000_000_501
+            } else {
+                1e-9
+            };
+            assert!(
+                (value - expected).abs() <= tolerance,
+                "{}: {name}: {value} != {expected}",
+                case.name
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_skill_delay_base_is_not_silently_clamped() {
+    use ro_core::timing::skill_delays;
+    let effects = AggregatedEffects::default();
+    assert!(skill_delays(&effects, 1, f64::NAN, 0.0).is_err());
+    assert!(skill_delays(&effects, 1, 0.0, -1.0).is_err());
+}

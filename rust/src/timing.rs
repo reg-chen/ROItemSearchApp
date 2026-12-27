@@ -170,3 +170,150 @@ pub fn variable_cast(
         final_ms,
     })
 }
+
+/// The global post-delay multiplier and selected skill cooldown belong to
+/// distinct stages. Preserve raw inputs and unclamped values for differential
+/// comparison rather than using rounded UI labels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkillDelays {
+    pub global_post_base_ms: f64,
+    pub global_post_percent_delta: f64,
+    pub global_post_multiplier: f64,
+    pub global_post_before_clamp_ms: f64,
+    pub global_post_ms: f64,
+    pub cooldown_base_ms: f64,
+    pub cooldown_flat_delta_ms: f64,
+    pub cooldown_before_clamp_ms: f64,
+    pub cooldown_ms: f64,
+}
+
+pub fn skill_delays(
+    effects: &AggregatedEffects,
+    skill_id: u32,
+    global_post_base_ms: f64,
+    cooldown_base_ms: f64,
+) -> Result<SkillDelays, &'static str> {
+    if !global_post_base_ms.is_finite()
+        || global_post_base_ms < 0.0
+        || !cooldown_base_ms.is_finite()
+        || cooldown_base_ms < 0.0
+    {
+        return Err("invalid base skill delay");
+    }
+    let mut global_post_percent_delta = 0.0;
+    let mut cooldown = None;
+    for bucket in &effects.totals {
+        if bucket.key.direction != Direction::Neutral {
+            continue;
+        }
+        match (&bucket.key.metric, &bucket.key.target) {
+            (Metric::AfterSkillDelay, ResolvedTarget::Global) => {
+                if bucket.key.unit != AggregateUnit::Percent {
+                    return Err("invalid global post-delay unit");
+                }
+                global_post_percent_delta = sum_python(
+                    bucket
+                        .contributions
+                        .iter()
+                        .map(|entry| entry.value.as_f64()),
+                );
+            }
+            (Metric::SkillCooldown, ResolvedTarget::Selected(SelectorKind::Skill, id))
+                if *id == skill_id =>
+            {
+                if bucket.key.unit != AggregateUnit::Milliseconds {
+                    return Err("invalid skill cooldown unit");
+                }
+                cooldown = Some(bucket);
+            }
+            _ => {}
+        }
+    }
+    // Sum the per-program .2f seconds from the existing aggregation contract,
+    // not the unrounded aggregate millisecond value.
+    let cooldown_flat_delta_ms = sum_seconds(cooldown)? * 1000.0;
+    let global_post_multiplier = (100.0 + global_post_percent_delta) / 100.0;
+    let global_post_before_clamp_ms = global_post_base_ms * global_post_multiplier;
+    let cooldown_before_clamp_ms = cooldown_base_ms + cooldown_flat_delta_ms;
+    if !global_post_before_clamp_ms.is_finite() || !cooldown_before_clamp_ms.is_finite() {
+        return Err("nonfinite skill delay result");
+    }
+    Ok(SkillDelays {
+        global_post_base_ms,
+        global_post_percent_delta,
+        global_post_multiplier,
+        global_post_before_clamp_ms,
+        global_post_ms: global_post_before_clamp_ms.max(0.0),
+        cooldown_base_ms,
+        cooldown_flat_delta_ms,
+        cooldown_before_clamp_ms,
+        cooldown_ms: cooldown_before_clamp_ms.max(0.0),
+    })
+}
+
+/// Raw level arrays from a skill's data record; empty or missing arrays have
+/// the frozen default of zero milliseconds. The last entry applies above the
+/// declared levels. Data/ID resolution is the responsibility of the catalog.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SkillTimingBase<'a> {
+    pub fixed_ms: &'a [u32],
+    pub variable_ms: &'a [u32],
+    pub global_post_ms: &'a [u32],
+    pub cooldown_ms: &'a [u32],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkillTiming {
+    pub level: u16,
+    pub fixed: FixedCast,
+    pub variable: VariableCast,
+    pub delays: SkillDelays,
+    pub cast_total_ms: f64,
+}
+
+/// Stage24 selection uses a single 1-based level for all four arrays and
+/// shares the already validated fixed/variable cast implementations.
+pub fn calculate_skill_timing(
+    effects: &AggregatedEffects,
+    skill_id: u32,
+    level: u16,
+    base: SkillTimingBase<'_>,
+    total_dex: f64,
+    total_int: f64,
+) -> Result<SkillTiming, &'static str> {
+    let level = level.max(1);
+    let pick = |values: &[u32]| {
+        f64::from(
+            values
+                .get(usize::from(level - 1))
+                .or_else(|| values.last())
+                .copied()
+                .unwrap_or(0),
+        )
+    };
+    let fixed = fixed_cast(effects, skill_id, pick(base.fixed_ms))?;
+    let variable = variable_cast(
+        effects,
+        skill_id,
+        pick(base.variable_ms),
+        total_dex,
+        total_int,
+    )?;
+    let delays = skill_delays(
+        effects,
+        skill_id,
+        pick(base.global_post_ms),
+        pick(base.cooldown_ms),
+    )?;
+    let cast_total_ms = (fixed.final_ms + variable.final_ms).max(0.0);
+    if !cast_total_ms.is_finite() {
+        return Err("nonfinite combined cast time");
+    }
+    Ok(SkillTiming {
+        level,
+        fixed,
+        variable,
+        delays,
+        cast_total_ms,
+    })
+}
