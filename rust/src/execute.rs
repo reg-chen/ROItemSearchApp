@@ -274,7 +274,16 @@ pub fn execute_equipment_traced(program: &[EquipmentInstruction], context: &mut 
 }
 
 fn execute(program: &[EquipmentInstruction], context: &mut Context, tracing: bool) -> Report {
-    let mut scope = Scope::new(context);
+    execute_with_scope(program, context, Scope::new(context), tracing)
+}
+
+/// Internal typed rule parameters; scope is per invocation, never global.
+pub(crate) fn execute_with_scope(
+    program: &[EquipmentInstruction],
+    context: &mut Context,
+    mut scope: Scope,
+    tracing: bool,
+) -> Report {
     let mut report = Report::default();
     let mut branches: Vec<Branch<'_>> = Vec::new();
     for line in program {

@@ -674,6 +674,9 @@ pub enum EffectOrigin {
     Item(NonZeroU64),
     Buff(u128),
     PassiveSkill(u32),
+    SlotNote(u16),
+    SkillTrigger(u128),
+    AttackTrigger(u128),
 }
 
 #[derive(Debug, PartialEq, Eq)]

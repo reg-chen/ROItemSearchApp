@@ -43,6 +43,23 @@ pub struct Activation<'a> {
     pub owner: &'a Equipment,
 }
 
+/// Frozen common owner order: right weapon first, then stable slot number;
+/// a duplicated item ID uses the first occurrence for set/skill-rule gates.
+pub(crate) fn item_owners(gear: &[Equipment]) -> HashMap<u64, &Equipment> {
+    let mut owners = HashMap::new();
+    let mut slots: Vec<_> = gear.iter().collect();
+    slots.sort_by_key(|piece| (piece.slot != 4, piece.slot));
+    for piece in slots {
+        let sockets = piece.cards.iter().chain(&piece.enchants).flatten();
+        for item in std::iter::once(&piece.item).chain(sockets) {
+            if let ItemId(Id::Official(id)) = item {
+                owners.entry(id.get()).or_insert(piece);
+            }
+        }
+    }
+    owners
+}
+
 impl Sets {
     pub fn read(blocks: &HashMap<u64, String>) -> Result<Self, String> {
         let mut sets = Self::default();
@@ -63,17 +80,7 @@ impl Sets {
     }
 
     pub fn active<'a>(&self, gear: &'a [Equipment]) -> Vec<Activation<'a>> {
-        let mut owners = HashMap::new();
-        let mut slots: Vec<_> = gear.iter().collect();
-        slots.sort_by_key(|piece| (piece.slot != 4, piece.slot));
-        for piece in slots {
-            let sockets = piece.cards.iter().chain(&piece.enchants).flatten();
-            for item in std::iter::once(&piece.item).chain(sockets) {
-                if let ItemId(Id::Official(id)) = item {
-                    owners.entry(id.get()).or_insert(piece);
-                }
-            }
-        }
+        let owners = item_owners(gear);
         let mut sources: Vec<_> = owners.into_iter().collect();
         sources.sort_by_key(|(id, piece)| (piece.slot != 4, *id));
         let equipped: HashSet<_> = sources.iter().map(|(id, _)| *id).collect();

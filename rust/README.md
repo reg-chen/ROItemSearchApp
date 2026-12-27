@@ -74,3 +74,7 @@
 ### Buff 與被動技能階段
 
 沿用交接版 `buff_entries.json`（schema 1，205 個穩定 custom ID），以及原始 `skillbuff.lua`（42 個官方技能 ID）。共同 AST→語義→執行→聚合；保留裝備 metadata 預讀、主動技能狀態 prepass、裝備/套裝、普通 Buff、被動、依 total stat 延後之 Buff 的順序；prepass 不累加效果。保留數值型體型無視 flag，數值與狀態分離。新 `CharacterEvaluation` 接受 typed BuffId、原始技能順序及 immutable ContextInputs，`CharacterEffectResult` 提供各階段報告與完整聚合。凍結 oracle 比對 333 組的三階段素質、所有數值 bucket identity/total、技能 state 與體型 flag；重用 Context 與全新 Context 比對。這是合成配裝的模組接線，不是原始 legacy JSON 端到端驗收；notes、裝備觸發、合法性與 facade 仍待完成。
+
+### 裝備觸發與數值備註
+
+沿用 Dot schema 1 的 `skill_triggers.json`／`attack_triggers.json`，不再依靠中文名稱作為觸發或運算 key。新 `evaluate_character_effects` 保留 skill-tree note prepass、裝備預讀、各槽 ordinary effect→數值 note→已勾選攻擊觸發、套裝、技能觸發、普通/被動/延後 Buff 的原順序；來源以 `EffectOrigin` 型別與穩定 ID 區別。技能觸發門檻只使用角色已學 snapshot，重複來源 ID 採套裝的右手優先 owner 語意，攻擊觸發則綁定精確裝備/附件 occurrence。Rule catalog 的 availability/choice 介面供 UI/API 查詢；勾選表示已觸發，不以 chance 折算。25 個原版 trigger-only attachment 需 iteminfo 證明存在才登錄。凍結比較 282 組技能條件、692 組攻擊執行、兩組複合效果順序與 25 個 attachment，保留原版 raw trace；目前不代表合法 Build、完整傷害 facade 或正式 legacy 匯入端到端通過。

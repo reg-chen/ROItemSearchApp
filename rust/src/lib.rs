@@ -20,6 +20,7 @@ pub mod skills;
 pub mod stats;
 pub mod status;
 pub mod timing;
+pub mod trigger_rules;
 pub mod triggers;
 
 use std::num::{NonZeroU32, NonZeroU64};
