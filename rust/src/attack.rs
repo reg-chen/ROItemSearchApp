@@ -10,7 +10,7 @@ use crate::stats::{Stat, StatVector};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Refinement {
     pub attack: f64,
     pub trait_attack: i64,
@@ -148,7 +148,7 @@ pub struct Bypass {
     pub half_res: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DefenseFactors {
     pub def_reduction: f64,
     pub mdef_reduction: f64,
@@ -314,7 +314,7 @@ impl AttackInputs {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AttackBase {
     pub right_refine: Refinement,
     pub left_refine: Refinement,

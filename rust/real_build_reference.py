@@ -338,6 +338,7 @@ def verify(oracle, fixtures, output):
             and manifest["received"] == manifest["retained"] + sum(manifest["excluded"].values()),
             "fixture_manifest_count")
     from attack_reference import capture
+    from damage_reference import capture as capture_damage
     results = []
     for case in manifest["cases"]:
         name = case["file"]
@@ -345,12 +346,16 @@ def verify(oracle, fixtures, output):
         build = load_build((fixtures / name).read_text(encoding="utf-8"))
         clean, redactions = oracle.sanitize(build)
         require(clean == build and not any(redactions.values()), "fixture_not_sanitized")
-        with capture(oracle.core) as attack_stages:
+        with capture(oracle.core) as attack_stages, capture_damage(oracle.core) as damage_stages:
             snapshot = oracle.snapshot(build)
         require(snapshot["outcome"] == case["outcome"], "fixture_outcome_changed")
         require(len(attack_stages) == int(snapshot["outcome"] == "calculated"), "attack_stage_count")
         if attack_stages:
             snapshot["attack_base_projection"] = attack_stages[0]
+            require(len(damage_stages) == len(snapshot["damage"]["raw_segments"]), "damage_segment_count")
+            snapshot["damage_segment_projection"] = damage_stages
+        else:
+            require(not damage_stages, "unexpected_damage_segments")
         results.append({"case": name, **snapshot})
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({

@@ -2,6 +2,7 @@
 pub mod aggregation;
 pub mod attack;
 pub mod combat_tables;
+pub mod damage;
 pub mod effects;
 pub mod equipment;
 pub mod eval;
