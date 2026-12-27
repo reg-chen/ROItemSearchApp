@@ -47,20 +47,137 @@ impl Profile {
             used_skills: self.used_skills.clone(),
             pure_jobs: self.pure_jobs.clone(),
             premium_pc_cafe: self.variables.get("premium_pc_cafe").copied().unwrap_or(0),
+            job_group2: self.variables.get("job_group2").copied(),
             variables: self
                 .variables
                 .iter()
                 .map(|(key, &value)| (key.clone(), Value::Int(value)))
                 .collect(),
-            ..Context::default()
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PatchField {
+    GetValues,
+    Refine,
+    Grade,
+    SlotGrades,
+    WeaponLevels,
+    ArmorLevels,
+    WeaponClasses,
+    SlotItems,
+    EnabledSkills,
+    UsedSkills,
+    PureJobs,
+    Variables,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PatchKey {
+    Id(u32),
+    Name(String),
+}
+
+#[derive(Deserialize)]
+struct Patch(PatchField, PatchKey, i64);
+
+impl Patch {
+    fn apply(&self, context: &mut Context) {
+        let value = i128::from(self.2);
+        if let PatchField::Variables = self.0 {
+            let PatchKey::Name(name) = &self.1 else {
+                panic!("variable patch requires name");
+            };
+            match name.as_str() {
+                "premium_pc_cafe" => context.premium_pc_cafe = value,
+                "job_group2" => context.job_group2 = Some(value),
+                _ => {}
+            }
+            context.variables.insert(name.clone(), Value::Int(value));
+            return;
+        }
+        let PatchKey::Id(id) = self.1 else {
+            panic!("ID patch requires numeric key");
+        };
+        match self.0 {
+            PatchField::GetValues => {
+                context.get_values.insert(id, Value::Int(value));
+            }
+            PatchField::Refine => {
+                context.refine.insert(id, value);
+            }
+            PatchField::Grade => {
+                let GradeInput::Slots(grades) = &mut context.grade else {
+                    panic!("reference patch requires slot grades");
+                };
+                grades.insert(id, value);
+            }
+            PatchField::SlotGrades => {
+                context.slot_grades.insert(id, value);
+            }
+            PatchField::WeaponLevels => {
+                context.weapon_levels.insert(id, value);
+            }
+            PatchField::ArmorLevels => {
+                context.armor_levels.insert(id, value);
+            }
+            PatchField::WeaponClasses => {
+                context.weapon_classes.insert(id, value);
+            }
+            PatchField::SlotItems => {
+                context.slot_items.insert(id, u64::try_from(value).unwrap());
+            }
+            PatchField::EnabledSkills => {
+                context.enabled_skills.insert(id, value);
+            }
+            PatchField::UsedSkills => {
+                if value == 0 {
+                    context.used_skills.remove(&id);
+                } else {
+                    context.used_skills.insert(id);
+                }
+            }
+            PatchField::PureJobs => {
+                if value == 0 {
+                    context.pure_jobs.remove(&id);
+                } else {
+                    context.pure_jobs.insert(id);
+                }
+            }
+            PatchField::Variables => unreachable!(),
+        }
+    }
+}
+
+#[test]
+fn targeted_patch_replay() {
+    let patches: Vec<Patch> = serde_json::from_str(
+        r#"[["grade",4,3],["slot_grades",4,4],["pure_jobs",4307,1],["used_skills",5227,1],["variables","job_group2",29],["slot_items",10,9999999999]]"#,
+    )
+    .unwrap();
+    let mut context = Context::default();
+    for patch in patches {
+        patch.apply(&mut context);
+    }
+    assert!(matches!(context.grade, GradeInput::Slots(ref grades) if grades[&4] == 3));
+    assert_eq!(context.slot_grades[&4], 4);
+    assert!(context.pure_jobs.contains(&4307));
+    assert!(context.used_skills.contains(&5227));
+    assert_eq!(context.job_group2, Some(29));
+    assert_eq!(context.slot_items[&10], 9_999_999_999);
 }
 
 #[derive(Deserialize)]
 struct Reference {
     item: u64,
     profile: String,
+    #[serde(default)]
+    base_profile: Option<String>,
+    #[serde(default)]
+    patch: Vec<Patch>,
     steps: Vec<Step>,
 }
 
@@ -167,6 +284,8 @@ fn compare_frozen_execution() {
     let mut all_opcodes = BTreeMap::<String, usize>::new();
     let mut all_calls = BTreeMap::new();
     let mut active_calls = HashSet::new();
+    let mut base_active_calls = HashSet::new();
+    let mut targeted_contexts = 0;
     let mut condition_checks = 0;
     let mut condition_errors = 0;
     let mut assignment_checks = 0;
@@ -195,8 +314,18 @@ fn compare_frozen_execution() {
             .iter()
             .map(|line| (line.line, line.source.as_str()))
             .collect();
-        let report =
-            execute_equipment_traced(&program, &mut profiles[row.profile.as_str()].context());
+        let base = row.base_profile.as_deref().unwrap_or(&row.profile);
+        let mut context = profiles[base].context();
+        if row.base_profile.is_some() {
+            targeted_contexts += 1;
+            assert!(!row.patch.is_empty(), "empty targeted patch");
+            for patch in &row.patch {
+                patch.apply(&mut context);
+            }
+        } else {
+            assert!(row.patch.is_empty());
+        }
+        let report = execute_equipment_traced(&program, &mut context);
         let actual: HashMap<_, _> = report
             .trace
             .iter()
@@ -235,6 +364,9 @@ fn compare_frozen_execution() {
                 Kind::Assignment { .. } => assignment_checks += 1,
                 Kind::Call { .. } => {
                     active_calls.insert((row.item, step.line));
+                    if row.base_profile.is_none() {
+                        base_active_calls.insert((row.item, step.line));
+                    }
                 }
             }
             let reference = step.kind.trace();
@@ -332,7 +464,16 @@ fn compare_frozen_execution() {
             }
         }
     }
-    assert_eq!(seen.len(), 14_274 * 4);
+    assert_eq!(seen.len(), 14_274 * 4 + targeted_contexts);
+    assert_eq!(base_active_calls.len(), 67_865);
+    let search: Json = serde_json::from_reader(BufReader::new(
+        File::open(directory.join("evaluation_search.json")).unwrap(),
+    ))
+    .unwrap();
+    assert_eq!(
+        search["summary"]["targeted_contexts"].as_u64(),
+        Some(targeted_contexts as u64)
+    );
     for name in profiles.keys() {
         assert_eq!(
             seen.iter()
@@ -352,6 +493,10 @@ fn compare_frozen_execution() {
             json!({"item":item,"line":line,"opcode":opcode,"source":source})
         })
         .collect();
+    assert_eq!(
+        search["summary"]["remaining"].as_u64(),
+        Some(uncovered.len() as u64)
+    );
     let uncovered_opcodes: Vec<_> = all_opcodes
         .keys()
         .filter(|opcode| !active_opcodes.contains_key(*opcode))
@@ -365,6 +510,7 @@ fn compare_frozen_execution() {
         "program_contexts": seen.len(), "trace_steps": traces, "operand_checks": operands,
         "scalar_checks": scalar_checks, "state_checks": state_checks, "matching_call_errors": matching_errors,
         "condition_checks": condition_checks, "condition_errors": condition_errors, "assignment_checks": assignment_checks,
+        "base_active_calls": base_active_calls.len(), "targeted_contexts": targeted_contexts,
         "active_calls": active_calls.len(), "all_calls": all_calls.len(), "uncovered_calls": uncovered.len(),
         "uncovered_opcodes": uncovered_opcodes, "active_opcodes": active_opcodes,
         "differences": differences.counts, "total_differences": differences.total,

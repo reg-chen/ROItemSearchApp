@@ -10,6 +10,11 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from evaluation_domains import (
+    MAX_PER_SCRIPT, MAX_TOTAL, candidates, dependency_expressions, domain_size,
+    mutate, source_lines,
+)
+
 
 HOOK = re.compile(r"^OnStartEquip\s*=\s*function\s*\(\s*\)\s*$")
 CALL = re.compile(r"(\w+)\s*\((.*)\)\s*$")
@@ -214,15 +219,74 @@ def export_evaluation(core, runtime, raw_blocks, out):
             core, core.parse_lua_effects_with_variables, runtime, body, profiles[2])
     (out / "evaluation_profiles.json").write_text(json.dumps(profiles), encoding="utf-8")
     count = 0
+    targeted = 0
+    base_covered = 0
+    all_calls = 0
+    search_rows = []
+    # Start with high-coverage profiles, while interleaving all four bases.
+    search_bases = [profiles[index] for index in (2, 3, 1, 0)]
     with (out / "evaluation_trace.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
         for item, (offset, body) in scripts.items():
+            callsites = {offset + index for index, line in enumerate(source_lines(body), 1)
+                         if CALL.fullmatch(line)}
+            covered = set()
             for profile in profiles:
                 trace.reset(offset)
                 run(core, parser, runtime, body, profile)
-                row = {"item": item, "profile": profile["name"], "steps": trace.export()}
+                steps = trace.export()
+                covered.update(step["line"] for step in steps if step["kind"] == "call")
+                row = {"item": item, "profile": profile["name"], "steps": steps}
                 stream.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
                 count += 1
+            if not covered <= callsites:
+                raise ValueError(f"callsite extraction disagreement: {item} {covered - callsites}")
+            all_calls += len(callsites)
+            base_covered += len(covered)
+            if covered == callsites:
+                continue
+            expressions = dependency_expressions(body)
+            attempted = 0
+            initial_missing = len(callsites - covered)
+            total_domain = domain_size(expressions, search_bases)
+            termination = "domain_exhausted"
+            for base, patch in candidates(expressions, search_bases):
+                if attempted >= MAX_PER_SCRIPT:
+                    termination = "per_script_limit"
+                    break
+                if targeted >= MAX_TOTAL:
+                    termination = "global_limit"
+                    break
+                attempted += 1
+                targeted += 1
+                profile = mutate(base, patch)
+                trace.reset(offset)
+                run(core, parser, runtime, body, profile)
+                steps = trace.export()
+                covered.update(step["line"] for step in steps if step["kind"] == "call")
+                row = {"item": item, "profile": f"target-{targeted}", "base_profile": base["name"],
+                       "patch": patch, "steps": steps}
+                stream.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+                if covered == callsites:
+                    termination = "covered"
+                    break
+            search_rows.append(dict(item=item, attempted=attempted, candidate_space=str(total_domain),
+                                    initial_missing=initial_missing, remaining=sorted(callsites - covered),
+                                    termination=termination, expressions=expressions))
+    if all_calls != 72048 or base_covered != 67865:
+        raise ValueError(f"frozen base callsite census changed: {all_calls} / {base_covered}")
+    search_summary = dict(
+        base_contexts=count, targeted_contexts=targeted, all_calls=all_calls, base_covered=base_covered,
+        remaining=sum(len(row["remaining"]) for row in search_rows),
+        max_per_script=MAX_PER_SCRIPT, max_total=MAX_TOTAL,
+        terminations={reason: sum(row["termination"] == reason for row in search_rows)
+                      for reason in ("covered", "domain_exhausted", "per_script_limit", "global_limit")},
+    )
+    (out / "evaluation_search.json").write_text(
+        json.dumps({"summary": search_summary, "scripts": search_rows}, ensure_ascii=False),
+        encoding="utf-8")
     print(f"Exported {count} frozen execution traces ({len(scripts)} scripts x {len(profiles)} contexts)")
+    print(f"Targeted search: {json.dumps(search_summary)}")
+
 
 
 if __name__ == "__main__":
