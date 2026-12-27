@@ -1,5 +1,5 @@
-import {catalog} from './catalog.js';
-import {captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,syncRotation,addRotationCard,moveRotationCard,removeRotationCard,autoTargets,setAutoTarget,unavailableAnalysisAdapter} from './analysis-drafts.js';
+import {catalog} from '../presentation/catalog.js';
+import {captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,syncRotation,addRotationCard,moveRotationCard,removeRotationCard,autoTargets,setAutoTarget,unavailableAnalysisAdapter} from '../state/analysis-drafts.js';
 
 export function openAnalysisTool(kind,workspace,project,session,{element:el,t,button,adapter=unavailableAnalysisAdapter}){
   // A single modal matches the old independent tool workspace without assuming native Tauri windows.

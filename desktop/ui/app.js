@@ -1,10 +1,10 @@
-import {catalog} from './catalog.js';
-import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './strings.js';
-import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './workspace.js';
-import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './layout.js';
-import {analysisSession} from './analysis-drafts.js';
-import {openAnalysisTool} from './analysis-tools.js';
-import {appearanceControls} from './appearance.js';
+import {catalog} from './presentation/catalog.js';
+import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
+import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './state/workspace.js';
+import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './state/layout.js';
+import {analysisSession} from './state/analysis-drafts.js';
+import {openAnalysisTool} from './views/analysis-tools.js';
+import {appearanceControls} from './views/appearance.js';
 
 const LOCALE_KEY='ro-desktop-locale-v1';
 let locale=DEFAULT_LOCALE;

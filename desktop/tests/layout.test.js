@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultLayout,restoreLayout,moveTab,tabColumn,resizeDivider,COLUMN_IDS,DEFAULT_TABS,MIN_WIDTHS} from '../ui/layout.js';
+import {defaultLayout,restoreLayout,moveTab,tabColumn,resizeDivider,COLUMN_IDS,DEFAULT_TABS,MIN_WIDTHS} from '../ui/state/layout.js';
 const flat=layout=>COLUMN_IDS.flatMap(c=>layout.tabs[c]);
 const allIds=Object.values(DEFAULT_TABS).flat().sort();
 test('reorder within a pane, including adjacent and append targets',()=>{

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {presets} from '../ui/skin-presets.js';
-import {COLOR_FIELDS,defaultAppearance,restoreAppearance,normalizeSkin,saveCustom,deleteCustom,effectiveMode,cssTokens} from '../ui/theme-model.js';
+import {presets} from '../ui/presentation/skin-presets.js';
+import {COLOR_FIELDS,defaultAppearance,restoreAppearance,normalizeSkin,saveCustom,deleteCustom,effectiveMode,cssTokens} from '../ui/state/theme-model.js';
 const root=new URL('../../skins/',import.meta.url);
 test('packaged palettes exactly match the original skin files',async()=>{
   const files=(await readdir(root)).filter(f=>f.endsWith('.json')).sort();

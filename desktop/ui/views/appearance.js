@@ -1,5 +1,5 @@
-import {presets} from './skin-presets.js';
-import {COLOR_FIELDS,MODES,restoreAppearance,saveCustom,deleteCustom,effectiveMode,cssTokens} from './theme-model.js';
+import {presets} from '../presentation/skin-presets.js';
+import {COLOR_FIELDS,MODES,restoreAppearance,saveCustom,deleteCustom,effectiveMode,cssTokens} from '../state/theme-model.js';
 
 const KEY='ro-desktop-appearance-v1';
 const media=matchMedia('(prefers-color-scheme: dark)');

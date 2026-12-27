@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {locales,DEFAULT_LOCALE,normalizeLocale,translate} from '../ui/strings.js';
-import {catalog} from '../ui/catalog.js';
-import {defaultLayout} from '../ui/layout.js';
+import {locales,DEFAULT_LOCALE,normalizeLocale,translate} from '../ui/presentation/strings.js';
+import {catalog} from '../ui/presentation/catalog.js';
+import {defaultLayout} from '../ui/state/layout.js';
 const placeholderKeys=text=>[...text.matchAll(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g)].map(m=>m[1]).sort();
 test('all registered locales cover the same stable keys and interpolation parameters',()=>{
   const base=locales[DEFAULT_LOCALE].strings;

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,addProject,current,emptyEquipment} from '../ui/workspace.js';
-import {analysisSession,captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,syncRotation,addRotationCard,moveRotationCard,removeRotationCard,setAutoTarget,autoTargets,unavailableAnalysisAdapter} from '../ui/analysis-drafts.js';
+import {newWorkspace,addProject,current,emptyEquipment} from '../ui/state/workspace.js';
+import {analysisSession,captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,syncRotation,addRotationCard,moveRotationCard,removeRotationCard,setAutoTarget,autoTargets,unavailableAnalysisAdapter} from '../ui/state/analysis-drafts.js';
 test('comparison captures independent copies and stable baseline selection',()=>{
   const w=newWorkspace(),sessions=new Map(),p=current(w),s=analysisSession(sessions,p).comparison;
   p.draft.equipment[10]=emptyEquipment();p.draft.equipment[10].itemId='100';

@@ -16,9 +16,33 @@ Open http://127.0.0.1:8765 in a browser. Python here is only a development stati
 npm --prefix desktop test
 ```
 
+## Source structure
+
+```text
+ui/
+  index.html           # static host / future Tauri frontend entry
+  app.js               # application composition, workspace view and events
+  state/               # browser-independent draft, layout and appearance models
+    workspace.js
+    layout.js
+    theme-model.js
+    analysis-drafts.js
+  views/               # DOM controls and independent tool dialogs
+    appearance.js
+    analysis-tools.js
+  presentation/        # display-only data, skins, styles and localization
+    catalog.js
+    strings.js
+    skin-presets.js
+    style.css
+    locales/
+```
+
+The state modules do not depend on DOM or on Core; views bind state to the browser. Presentation identifiers and labels do not determine calculation behavior. `app.js` is the composition entry, not a Core adapter. Tests live in `desktop/tests/`, and the preset generator stays in `desktop/scripts/`. Keep the existing static preview directory (`desktop/ui`) when wiring the native shell.
+
 ## Localization
 
-The desktop uses a registry of stable display keys in `ui/locales/` with Traditional Chinese and English dictionaries. Locale selection updates all currently implemented display surfaces and accessibility labels; it does not change project draft IDs or layout. New locales extend the dictionary registry, not computation code. Item, monster and skill localization will consume the Core catalog by ID once connected; translating game data is not part of the UI shell. Tests enforce equivalent keys and interpolation placeholders.
+The desktop uses a registry of stable display keys in `ui/presentation/locales/` with Traditional Chinese and English dictionaries. Locale selection updates all currently implemented display surfaces and accessibility labels; it does not change project draft IDs or layout. New locales extend the dictionary registry, not computation code. Item, monster and skill localization will consume the Core catalog by ID once connected; translating game data is not part of the UI shell. Tests enforce equivalent keys and interpolation placeholders.
 
 ## Appearance
 
@@ -31,7 +55,7 @@ The toolbar opens independent tool dialogs (rotation is also accessible from Dam
 - Comparison: capture/update the current project, add snapshots from other open workspace projects, remove selected snapshots or clear them, select a baseline (also via column header), show/hide current-project snapshots, and filter to different equipment slots. The table is a structural comparison of raw item IDs/refine/grade/attachment IDs, not an effect or damage calculation. Project-file import, monster baseline filtering, and result filtering remain disabled until the compatibility/catalog/result contracts are connected.
 - Rotation: synchronize a copy of the current character draft, enter positive official skill IDs and draft levels, reorder cards by dragging or buttons, remove cards and choose another distinct-skill card as autocast target. Stable card IDs keep autocast references intact through reorder; removing a target clears references. Duration, priority/fixed/approximate-optimal mode, motion appearance, and per-card optional motion references are draft inputs only. Core currently owns the skill catalog, element overrides, validated levels, scheduling, and all results; no fake timeline/events/damage, formulas, or timing calculations are shipped. The old UI did not expose editable cast/ASPD/cooldown inputs; neither does this UI.
 
-The integration seam is intentionally unavailable (analysis-drafts.js); actual commands/results must be connected via the approved typed facade and compatibility adapters, not inferred from these local draft objects.
+The integration seam is intentionally unavailable (`ui/state/analysis-drafts.js`); actual commands/results must be connected via the approved typed facade and compatibility adapters, not inferred from these local draft objects.
 
 ## Scope and boundaries
 

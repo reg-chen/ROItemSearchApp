@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,parseOfficialId,emptyEquipment} from '../ui/workspace.js';
-import {catalog} from '../ui/catalog.js';
-import {zhTW} from '../ui/strings.js';
+import {newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,parseOfficialId,emptyEquipment} from '../ui/state/workspace.js';
+import {catalog} from '../ui/presentation/catalog.js';
+import {zhTW} from '../ui/presentation/strings.js';
 
 test('official IDs remain exact beyond JS safe integer',()=>{
   assert.equal(parseOfficialId('18446744073709551615'),'18446744073709551615');
