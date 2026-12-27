@@ -1,5 +1,6 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub mod legacy;
+pub mod skill_tree;
 pub mod skills;
 pub mod triggers;
 
