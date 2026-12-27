@@ -337,17 +337,4 @@ impl Catalog {
             format!("USER_SkillTriggers.lua:{line}: {error}")
         })
     }
-
-    pub fn active<'a>(
-        &'a self,
-        state: &'a Loadout,
-        checked: &'a HashSet<String>,
-    ) -> impl Iterator<Item = (&'a Rule, u8)> {
-        self.rules.iter().filter_map(move |rule| {
-            if !rule.skills.iter().any(|code| checked.contains(code)) {
-                return None;
-            }
-            rule.partner_refine(state).map(|level| (rule, level))
-        })
-    }
 }

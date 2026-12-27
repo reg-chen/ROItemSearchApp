@@ -1,3 +1,4 @@
+use ro_core::skills::{SkillIndex, SkillTriggers};
 use ro_core::triggers::{Catalog, Effect, Loadout, Term};
 use std::collections::HashSet;
 
@@ -11,10 +12,13 @@ fn frozen_catalog() {
     let catalog = catalog();
     assert_eq!(catalog.rules.len(), 83);
     assert!(!catalog.bindings.is_empty());
+    let data = include_bytes!("../../data/skillneme.csv");
+    let index = SkillIndex::read(data).unwrap();
+    let catalog = SkillTriggers::link(catalog, &index).unwrap();
     let mut state = Loadout::default();
     state.items.insert(400991, (12, 4));
     state.items.insert(550177, (12, 4));
-    let checked = HashSet::from([String::from("HN_RULEBREAK")]);
+    let checked = HashSet::from([index.resolve("HN_RULEBREAK").unwrap()]);
     assert_eq!(catalog.active(&state, &HashSet::new()).count(), 0);
     {
         let mut matches = catalog.active(&state, &checked);
@@ -65,4 +69,15 @@ fn reject_executable_or_unknown_input() {
     assert!(Effect::parse("Magicimmune(1,2)").is_err());
     assert!(Effect::parse("Magicimmune({unknown})").is_err());
     assert!(Effect::parse("Other(1)").is_err());
+}
+
+#[test]
+fn codes_survive_translation_and_csv_quoting() {
+    let data = "ID,Code,Name\n318,BA_FROSTJOKE,\"同名,技能\"\n99,OTHER,\"同名,技能\"";
+    let index = SkillIndex::read(data.as_bytes()).unwrap();
+    let skill = index.resolve("BA_FROSTJOKE").unwrap();
+    assert_eq!(index.resolve("BA_FROSTJOKER").unwrap(), skill);
+    assert_ne!(index.resolve("OTHER").unwrap(), skill);
+    assert!(index.resolve("同名,技能").is_err());
+    assert!(SkillTriggers::link(catalog(), &index).is_err());
 }
