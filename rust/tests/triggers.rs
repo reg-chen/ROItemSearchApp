@@ -28,7 +28,7 @@ fn frozen_catalog() {
         assert_eq!(partner, 12);
         let effect = &rule.effects[0];
         assert_eq!(
-            effect.0,
+            effect.0.call,
             Call {
                 opcode: "AddDamage_SKID".into(),
                 args: vec![

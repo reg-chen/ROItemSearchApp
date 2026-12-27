@@ -66,3 +66,19 @@ for name in ("EquipmentProperties.lua", "USER_EquipmentProperties.lua"):
 (out.parent / "equipment_blocks.json").write_text(
     json.dumps(raw_blocks, ensure_ascii=False), encoding="utf-8"
 )
+
+# Independent legacy-output checks for high-risk semantic distinctions.
+# These labels are test/oracle data only, never Rust calculation keys.
+effect_cases = json.loads(
+    (Path(__file__).resolve().parent / "fixtures" / "effects.json").read_text(encoding="utf-8")
+)
+for case in effect_cases:
+    actual = core.parse_lua_effects_with_variables(
+        case["call"], {}, {}, 0,
+        runtime.data.unit_map, runtime.data.size_map, runtime.data.effect_map,
+        context=core.CalculationContext(),
+        dependencies=core.fork_core_dependencies(runtime.core.dependencies),
+    )
+    if actual != case["legacy"]:
+        raise ValueError(f"Semantic oracle mismatch: {case['call']} {actual!r} != {case['legacy']!r}")
+print(f"Verified {len(effect_cases)} semantic reference cases against frozen Python")

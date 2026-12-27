@@ -1,4 +1,5 @@
 //! Data-only reader for USER_SkillTriggers.lua. No Lua runtime.
+use crate::effects::MappedCall;
 use crate::script::{Call, Expr, Op};
 use crate::{Build, Id, ItemId, SkillId};
 use serde::Deserialize;
@@ -7,7 +8,7 @@ use std::num::NonZeroU64;
 
 /// Apply the frozen trigger-specific opcode and argument contract to the shared AST.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Effect(pub Call);
+pub struct Effect(pub MappedCall);
 
 fn integer(expr: &Expr) -> bool {
     match expr {
@@ -55,7 +56,7 @@ impl Effect {
         if !selectors.iter().all(integer) || !trigger_amount(amount) {
             return Err(format!("unsupported trigger argument: {source}"));
         }
-        Ok(Self(call))
+        Ok(Self(MappedCall::lower(call)?))
     }
 }
 

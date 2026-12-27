@@ -112,7 +112,9 @@ fn raw_blocks_preserve_ids_and_override_precedence() {
 #[test]
 #[ignore = "requires the frozen equipment block export"]
 fn compare_all_raw_twro_blocks() {
+    use ro_core::effects::{lower_equipment, Action, Instruction, Unit};
     use ro_core::equipment::twro_blocks;
+    use ro_core::script::Statement;
     let expected: HashMap<u64, String> =
         serde_json::from_slice(&std::fs::read("target/reference/equipment_blocks.json").unwrap())
             .unwrap();
@@ -129,6 +131,11 @@ fn compare_all_raw_twro_blocks() {
     let mut ids: Vec<_> = actual.keys().copied().collect();
     ids.sort_unstable();
     let mut diagnostics = Vec::new();
+    let mut semantic_diagnostics = Vec::new();
+    let mut semantic_counts = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut mapped = 0;
+    let mut unmapped = 0;
+    let mut unknown_parameters = 0;
     let mut scripts = 0;
     let mut statements = 0;
     for id in ids {
@@ -138,11 +145,37 @@ fn compare_all_raw_twro_blocks() {
                     scripts += 1;
                 }
                 statements += lines.len();
-                for line in lines {
-                    if let ro_core::script::Statement::Unsupported(error) = line.statement {
-                        diagnostics.push(serde_json::json!({
-                            "item_id": id, "line": line.line, "source": line.source, "error": error,
-                        }));
+                let program = lower_equipment(NonZeroU64::new(id).unwrap(), lines);
+                for line in program {
+                    match line.instruction {
+                        Instruction::Mapped(call) => {
+                            mapped += 1;
+                            semantic_counts.entry(call.call.opcode.clone()).or_default().0 += 1;
+                            if call.actions.iter().any(|a| {
+                                matches!(a, Action::Modify(m) if m.unit == Unit::Unknown)
+                            }) {
+                                unknown_parameters += 1;
+                                semantic_diagnostics.push(serde_json::json!({
+                                    "item_id": id, "line": line.line, "source": line.source,
+                                    "opcode": call.call.opcode, "error": "unreviewed parameter ID",
+                                }));
+                            }
+                        }
+                        Instruction::Unmapped { call, error } => {
+                            unmapped += 1;
+                            semantic_counts.entry(call.opcode.clone()).or_default().1 += 1;
+                            semantic_diagnostics.push(serde_json::json!({
+                                "item_id": id, "line": line.line, "source": line.source,
+                                "opcode": call.opcode, "error": error,
+                            }));
+                        }
+                        Instruction::Control(Statement::Unsupported(error)) => {
+                            diagnostics.push(serde_json::json!({
+                                "item_id": id, "line": line.line, "source": line.source,
+                                "error": error,
+                            }));
+                        }
+                        Instruction::Control(_) => {}
                     }
                 }
             }
@@ -156,6 +189,26 @@ fn compare_all_raw_twro_blocks() {
         "Inventory: {scripts} nonempty scripts, {statements} statements, {} syntax diagnostics",
         diagnostics.len()
     );
+    assert!(mapped > 0);
+    println!(
+        "Semantic inventory: {mapped} mapped calls, {unmapped} unmapped calls, {unknown_parameters} unreviewed parameter calls, {} distinct opcodes",
+        semantic_counts.len()
+    );
+    for (opcode, (mapped, unmapped)) in &semantic_counts {
+        if *unmapped > 0 {
+            println!("Unmapped opcode {opcode}: mapped {mapped}, unmapped {unmapped}");
+        }
+    }
+    std::fs::write(
+        "target/reference/equipment_semantic_diagnostics.json",
+        serde_json::to_vec(&semantic_diagnostics).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        "target/reference/equipment_semantic_counts.json",
+        serde_json::to_vec(&semantic_counts).unwrap(),
+    )
+    .unwrap();
     std::fs::write(
         "target/reference/equipment_script_diagnostics.json",
         serde_json::to_vec(&diagnostics).unwrap(),
