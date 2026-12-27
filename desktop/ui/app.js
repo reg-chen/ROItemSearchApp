@@ -1,10 +1,13 @@
 import {catalog} from './catalog.js';
-import {zhTW} from './strings.js';
+import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './strings.js';
 import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './workspace.js';
 import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './layout.js';
 import {appearanceControls} from './appearance.js';
 
-const t=key=>zhTW[key]??key;
+const LOCALE_KEY='ro-desktop-locale-v1';
+let locale=DEFAULT_LOCALE;
+try{locale=normalizeLocale(localStorage.getItem(LOCALE_KEY));}catch{/* Optional browser preferences. */}
+const t=(key,params)=>translate(locale,key,params);
 const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
 const LAYOUT_KEY='ro-desktop-layout-v1';
@@ -51,7 +54,7 @@ function idField(label,value,onChange) {
   return element('label',{class:'field'},[
     element('span',{text:label}),
     element('input',{type:'text',inputmode:'numeric',value:value??'',oninput:e=>e.target.setCustomValidity(''),onchange:e=>{
-      try{onChange(parseOfficialId(e.target.value));}catch{e.target.setCustomValidity('Invalid official ID'); e.target.reportValidity();}
+      try{onChange(parseOfficialId(e.target.value));}catch{e.target.setCustomValidity(t('invalidOfficialId')); e.target.reportValidity();}
     }})
   ]);
 }
@@ -72,13 +75,18 @@ function renderToolbar(){
     element('div',{class:'toolbar-end'},[
       element('span',{class:'badge',text:t('preview')}),
       ...appearanceControls(element,t,button,renderToolbar),
+      languageControl(),
       button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();})
     ]));
 }
+function languageControl(){
+  const select=element('select',{'aria-label':t('language'),onchange:e=>{locale=normalizeLocale(e.target.value);try{localStorage.setItem(LOCALE_KEY,locale);}catch{/* Optional browser preferences. */}renderAll();}},Object.entries(locales).map(([id,spec])=>element('option',{value:id,text:spec.name})));
+  select.value=locale;return select;
+}
 function renderProjects(){
   $('projects').replaceChildren(...workspace.projects.map(p=>element('div',{class:'project'+(p.id===workspace.active?' active':'')},[
-    button(t('project')+' '+p.name,()=>{workspace.active=p.id;renderAll();}),
-    element('button',{type:'button',class:'close',text:'×','aria-label':t('tabClose')+' '+p.name,disabled:workspace.projects.length<=1,onclick:()=>{closeProject(workspace,p.id);renderAll();}})
+    button(t('projectLabel',{name:p.name}),()=>{workspace.active=p.id;renderAll();}),
+    element('button',{type:'button',class:'close',text:'×','aria-label':t('closeProjectLabel',{name:p.name}),disabled:workspace.projects.length<=1,onclick:()=>{closeProject(workspace,p.id);renderAll();}})
   ])));
 }
 function character(){
@@ -122,9 +130,9 @@ function equipment(){
       if(slotGroup==='equipment'||slotGroup==='shadow'||slotGroup==='costume'){
         detail.append(element('div',{class:'attach'},Array.from({length:4},(_,i)=>{
           const kind=piece.enchants[i]!==null?'enchants':'cards';
-          const type=element('select',{'aria-label':t('attachment')+' '+(i+1)},[element('option',{value:'cards',text:t('card')}),element('option',{value:'enchants',text:t('enchant')})]);
+          const type=element('select',{'aria-label':t('attachmentLabel',{index:i+1})},[element('option',{value:'cards',text:t('card')}),element('option',{value:'enchants',text:t('enchant')})]);
           type.value=kind;
-          const field=idField(t('attachment')+' '+(i+1),piece[kind][i],v=>patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=v;}));
+          const field=idField(t('attachmentLabel',{index:i+1}),piece[kind][i],v=>patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=v;}));
           type.addEventListener('change',()=>{const value=field.querySelector('input').value;try{const parsed=parseOfficialId(value);patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=parsed;});}catch{/* Invalid input remains a draft field. */}});
           return element('div',{class:'attachment'},[type,field]);
         })));
@@ -220,9 +228,15 @@ for(const column of COLUMN_IDS){
 }
 function renderStatus(){
   const n=Object.values(current(workspace).draft.equipment).filter(x=>x.itemId!==null).length;
-  $('status').replaceChildren(element('span',{text:t('draft')+' · '+t('count')+' '+n}),element('span',{text:t('pending')}));
+  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{text:t('pending')}));
 }
-function renderAll(){renderToolbar();renderProjects();renderPanels();renderStatus();}
+function renderAll(){
+  document.documentElement.lang=locale;document.title=t('title');
+  $('projects').setAttribute('aria-label',t('projectsLabel'));
+  document.querySelector('[data-divider="0"]').setAttribute('aria-label',t('resizeLeft'));
+  document.querySelector('[data-divider="1"]').setAttribute('aria-label',t('resizeRight'));
+  renderToolbar();renderProjects();renderPanels();renderStatus();
+}
 function resize(){
   const widths=layout.widths;
   $('workspace').style.gridTemplateColumns=`minmax(230px,${widths[0]}fr) 8px minmax(260px,${widths[1]}fr) 8px minmax(230px,${widths[2]}fr)`;

@@ -16,6 +16,10 @@ Open http://127.0.0.1:8765 in a browser. Python here is only a development stati
 npm --prefix desktop test
 ```
 
+## Localization
+
+The desktop uses a registry of stable display keys in `ui/locales/` with Traditional Chinese and English dictionaries. Locale selection updates all currently implemented display surfaces and accessibility labels; it does not change project draft IDs or layout. New locales extend the dictionary registry, not computation code. Item, monster and skill localization will consume the Core catalog by ID once connected; translating game data is not part of the UI shell. Tests enforce equivalent keys and interpolation placeholders.
+
 ## Appearance
 
 All six original palettes are packaged from the authoritative repository `skins/*.json` files. Run `npm --prefix desktop run prepare-skins` after changes to those files; tests check that the generated asset matches. The frontend supports independent system/light/dark mode, local custom skin creation, preview, overwrite and deletion. Theme preferences and custom colors are local to the preview; native file import/export and migration of existing user skin files will be connected later.
@@ -24,7 +28,7 @@ All six original palettes are packaged from the authoritative repository `skins/
 
 - Preserve the original three-column workspace, presentation-tab grouping and adjustable widths, movable/reorderable tabs across all three columns, persistence and reset of layout preferences, project switching, duplication and independent undo/redo.
 - Local edit state uses numeric job/slot identifiers and exact decimal item IDs (not Chinese labels or JS floating-point representations of u64). Display strings live separately. The display catalog was projected from the original `refine_parts` and `job_dict` at 09f0164; no formulas are copied into JS.
-- Draft inputs are **not** the persisted v3 schema and are not exposed as a stable Core contract. The raw ID and attachment controls are preview inputs; legality, rune/pet-specific semantics and actual item/card/enchant metadata require the Core catalog. No draft is saved as a real project yet. Only tab placement, selected tabs, column widths and appearance settings/custom palettes are persisted in local storage; no build data is stored there.
+- Draft inputs are **not** the persisted v3 schema and are not exposed as a stable Core contract. The raw ID and attachment controls are preview inputs; legality, rune/pet-specific semantics and actual item/card/enchant metadata require the Core catalog. No draft is saved as a real project yet. Only tab placement, selected tabs, column widths and appearance settings/custom palettes and locale are persisted in local storage; no build data is stored there.
 - Tauri shell, commands and native dialogs follow once the Core facade is available. The desktop owns UI/session state; Core owns catalog search, validation, effects, formulas, legacy import, versioned Build serialization, PNG and ROC export. Adapt the draft to the real typed facade at that boundary; do not make Core dependent on UI or reimplement its calculations.
-- Unconnected pages explicitly display their status rather than fabricated output. Remaining work includes real catalog selection and descriptions, skills/buffs/triggers, comparison, damage/defense/rotation, RRF and auxiliary tools, localized text, actual Windows Tauri build and UI acceptance.
+- Unconnected pages explicitly display their status rather than fabricated output. Remaining work includes real catalog selection and descriptions, skills/buffs/triggers, comparison, damage/defense/rotation, RRF and auxiliary tools, remaining tool-specific localization, actual Windows Tauri build and UI acceptance.
 - This is an isolated UI branch; no edits to Rust Core, its frozen oracle, or main. Do not merge until reviewed and connected to the actual Core contract.
