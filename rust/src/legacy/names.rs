@@ -1,0 +1,177 @@
+//! Exact legacy name lookup. The index is intentionally a multimap: names are
+//! never identities, including after stripping a verified explicit ID suffix.
+use regex::Regex;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+static ENTRY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^\s*\[(\d+)\]\s*=\s*\{").unwrap());
+static NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"\bidentifiedDisplayName\s*=\s*"([^"]+)""#).unwrap());
+static SLOTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bslotCount\s*=\s*(\d+)").unwrap());
+static ID_SUFFIX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(.*?)\s+\(ID:(\d+)\)$").unwrap());
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameResult {
+    Missing,
+    Unique(u64),
+    Ambiguous(Vec<u64>),
+    ExplicitIdMismatch(u64),
+}
+
+#[derive(Default, Debug)]
+pub struct NameIndex {
+    by_id: BTreeMap<u64, BTreeSet<String>>,
+    by_name: BTreeMap<String, BTreeSet<u64>>,
+    socket_counts: BTreeMap<u64, u32>,
+}
+
+impl NameIndex {
+    pub fn from_iteminfo(base: &str, overrides: &str) -> Result<Self, String> {
+        fn parse(source: &str) -> Result<BTreeMap<u64, (String, u32)>, String> {
+            let source = source.trim_start_matches('\u{feff}');
+            let mut entries = ENTRY.captures_iter(source).peekable();
+            let mut result = BTreeMap::new();
+            while let Some(entry) = entries.next() {
+                let id = entry[1].parse::<u64>().map_err(|err| err.to_string())?;
+                if id == 0 {
+                    continue;
+                }
+                let start = entry.get(0).unwrap().end();
+                let end = entries
+                    .peek()
+                    .map_or(source.len(), |next| next.get(0).unwrap().start());
+                let body = &source[start..end];
+                if let (Some(name), Some(slots)) = (NAME.captures(body), SLOTS.captures(body)) {
+                    let count = slots[1].parse::<u32>().map_err(|err| err.to_string())?;
+                    let name = name[1].trim();
+                    if !name.is_empty() {
+                        let display = if count > 0 {
+                            format!("{name} [{count}]")
+                        } else {
+                            name.into()
+                        };
+                        result.insert(id, (display, count));
+                    }
+                }
+            }
+            Ok(result)
+        }
+        let mut items = parse(base)?;
+        items.extend(parse(overrides)?);
+        let mut index = Self::default();
+        for (id, (name, count)) in items {
+            index.add_alias(id, &name)?;
+            index.socket_counts.insert(id, count);
+        }
+        Ok(index)
+    }
+
+    pub fn socket_count(&self, id: u64) -> Option<u32> {
+        self.socket_counts.get(&id).copied()
+    }
+
+    /// Allow Core's region/catalog reader to supply other official names (runes,
+    /// skill/job names, etc.) without copying its data loaders into this module.
+    pub fn add_alias(&mut self, id: u64, name: &str) -> Result<(), String> {
+        let value = name.trim();
+        if id == 0 || value.is_empty() {
+            return Err("legacy name index requires a positive ID and nonempty name".into());
+        }
+        self.by_id.entry(id).or_default().insert(value.into());
+        self.by_name.entry(value.into()).or_default().insert(id);
+        Ok(())
+    }
+
+    /// The caller supplies the *already verified* context predicate (region,
+    /// kind, equip part, host item and socket). An absent predicate never
+    /// narrows duplicate names. A suffix is accepted only if its ID and name
+    /// agree with the catalog and the same context.
+    pub fn resolve(&self, name: &str, eligible: impl Fn(u64) -> bool) -> NameResult {
+        let name = name.trim();
+        if let Some(captures) = ID_SUFFIX.captures(name) {
+            if let Ok(id) = captures[2].parse::<u64>() {
+                let valid = self
+                    .by_id
+                    .get(&id)
+                    .is_some_and(|names| names.contains(captures[1].trim()));
+                return if valid && eligible(id) {
+                    NameResult::Unique(id)
+                } else {
+                    NameResult::ExplicitIdMismatch(id)
+                };
+            }
+            return NameResult::Missing;
+        }
+        let candidates: Vec<_> = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| eligible(*id))
+            .collect();
+        match candidates.as_slice() {
+            [] => NameResult::Missing,
+            [id] => NameResult::Unique(*id),
+            _ => NameResult::Ambiguous(candidates),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const ITEMS: &str = r#"tbl = {
+        [10] = { unidentifiedDisplayName = "bad", identifiedDisplayName = "物品", slotCount = 1 },
+        [20] = { identifiedDisplayName = "物品", slotCount = 1 },
+        [30] = { identifiedDisplayName = "物品", slotCount = 0 },
+    }"#;
+
+    #[test]
+    fn retains_ambiguity_and_requires_explicit_id_to_match_name_and_context() {
+        let catalog = NameIndex::from_iteminfo(ITEMS, "").unwrap();
+        assert_eq!(
+            catalog.resolve("物品 [1]", |_| true),
+            NameResult::Ambiguous(vec![10, 20])
+        );
+        assert_eq!(
+            catalog.resolve("物品 [1]", |id| id == 20),
+            NameResult::Unique(20)
+        );
+        assert_eq!(
+            catalog.resolve("物品 [1] (ID:20)", |_| true),
+            NameResult::Unique(20)
+        );
+        assert_eq!(
+            catalog.resolve("物品 [1] (ID:30)", |_| true),
+            NameResult::ExplicitIdMismatch(30)
+        );
+        assert_eq!(
+            catalog.resolve("物品 [1] (ID:20)", |id| id == 10),
+            NameResult::ExplicitIdMismatch(20)
+        );
+        assert_eq!(catalog.resolve("物品", |_| true), NameResult::Unique(30));
+        assert_eq!(catalog.resolve("bad", |_| true), NameResult::Missing);
+    }
+
+    #[test]
+    fn source_override_replaces_name_without_aliasing_wrong_id() {
+        let catalog = NameIndex::from_iteminfo(
+            ITEMS,
+            r#"tbl = {
+            [20] = { identifiedDisplayName = "新名稱", slotCount = 1 }
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            catalog.resolve("物品 [1]", |_| true),
+            NameResult::Unique(10)
+        );
+        assert_eq!(
+            catalog.resolve("新名稱 [1]", |_| true),
+            NameResult::Unique(20)
+        );
+    }
+}
