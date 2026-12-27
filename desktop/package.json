@@ -2,5 +2,8 @@
   "name": "ro-desktop-ui",
   "private": true,
   "type": "module",
-  "scripts": {"test": "node --test tests/*.test.js"}
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "prepare-skins": "node scripts/prepare-skins.js"
+  }
 }

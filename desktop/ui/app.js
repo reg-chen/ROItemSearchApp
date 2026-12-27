@@ -2,6 +2,7 @@ import {catalog} from './catalog.js';
 import {zhTW} from './strings.js';
 import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './workspace.js';
 import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './layout.js';
+import {appearanceControls} from './appearance.js';
 
 const t=key=>zhTW[key]??key;
 const $=id=>document.getElementById(id);
@@ -14,7 +15,6 @@ const resultTabs=new Set(['current_effect','set_effect','total_effect','damage',
 const scrollByTab=new Map();
 let draggedTab=null;
 let selectedSlot=10;
-let theme='system';
 const expanded=new Set([10]);
 
 function element(tag,props={},children=[]) {
@@ -71,7 +71,7 @@ function renderToolbar(){
     button(t('open'),()=>{},true),button(t('save'),()=>{},true),
     element('div',{class:'toolbar-end'},[
       element('span',{class:'badge',text:t('preview')}),
-      button(t(theme),()=>{theme=theme==='system'?'light':theme==='light'?'dark':'system';document.documentElement.dataset.theme=theme;renderToolbar();}),
+      ...appearanceControls(element,t,button,renderToolbar),
       button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();})
     ]));
 }
