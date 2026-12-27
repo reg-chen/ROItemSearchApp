@@ -1,0 +1,14 @@
+// The desktop host supplies transport functions for Core::tools::Catalog.
+// Preview mode intentionally has no transport; no parsing, roll or material logic is duplicated.
+export function createQueryAdapter(transport){
+  if(!transport||!['targets','routes','detail'].every(name=>typeof transport[name]==='function'))
+    throw new TypeError('Query tool transport is incomplete');
+  const adapter={
+    available:true,
+    listTargets:request=>transport.targets({kind:request.kind,query:request.query,showAll:request.showAll}),
+    listRoutes:request=>transport.routes({kind:request.kind,targetId:request.targetId}),
+    loadDetail:request=>transport.detail({kind:request.kind,targetId:request.targetId,routeId:request.routeId})
+  };
+  if(typeof transport.action==='function')adapter.performAction=request=>transport.action(request);
+  return Object.freeze(adapter);
+}

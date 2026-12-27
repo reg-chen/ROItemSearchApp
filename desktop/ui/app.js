@@ -4,6 +4,11 @@ import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProj
 import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './state/layout.js';
 import {analysisSession} from './state/analysis-drafts.js';
 import {openAnalysisTool} from './views/analysis-tools.js';
+import {openQueryTool} from './views/query-tools.js';
+import {openReplayTool} from './views/replay-tool.js';
+import {emptyReplayAdapter} from './state/replay-tool.js';
+import {createQueryAdapter} from './adapters/query-tools.js';
+import {unavailableQueryAdapter} from './state/query-tools.js';
 import {appearanceControls} from './views/appearance.js';
 
 const LOCALE_KEY='ro-desktop-locale-v1';
@@ -13,6 +18,10 @@ const t=(key,params)=>translate(locale,key,params);
 const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
 const analysisSessions=new Map();
+let queryAdapter=unavailableQueryAdapter,replayAdapter=emptyReplayAdapter;
+// Native desktop composition supplies the real Core transport; static preview leaves it absent.
+export function setQueryTransport(transport){queryAdapter=transport?createQueryAdapter(transport):unavailableQueryAdapter;}
+export function setReplayAdapter(adapter){replayAdapter=adapter??emptyReplayAdapter;}
 function openTool(kind){const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
 const LAYOUT_KEY='ro-desktop-layout-v1';
 let layout=defaultLayout();
@@ -68,6 +77,17 @@ function check(label,checked,change,disabled=false){
 function notice(){
   return element('div',{class:'notice'},[element('strong',{text:t('pending')}),document.createTextNode(t('pendingDetail'))]);
 }
+function toolsMenu(){
+  const menu=element('details',{class:'tools-menu'}),open=callback=>{menu.open=false;callback();};
+  const entries=[
+    ['replay.title',()=>openReplayTool({element,t,button,adapter:replayAdapter})],
+    ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>openQueryTool(kind,{element,t,button,adapter:queryAdapter})]),
+    ['tool.compare',()=>openTool('tool.compare')],
+    ['tool.rotation',()=>openTool('tool.rotation')]
+  ];
+  menu.append(element('summary',{text:t('toolsMenu')}),element('div',{class:'tools-menu-list'},entries.map(([key,callback])=>button(t(key),()=>open(callback)))));
+  return menu;
+}
 function renderToolbar(){
   const p=current(workspace);
   $('toolbar').replaceChildren(element('span',{class:'brand',text:t('title')}),
@@ -76,6 +96,7 @@ function renderToolbar(){
     button(t('undo'),()=>{if(undo(p))renderAll();},!p.past.length),
     button(t('redo'),()=>{if(redo(p))renderAll();},!p.future.length),
     button(t('open'),()=>{},true),button(t('save'),()=>{},true),
+    toolsMenu(),
     button(t('tool.compare'),()=>openTool('tool.compare')),
     button(t('tool.rotation'),()=>openTool('tool.rotation')),
     element('div',{class:'toolbar-end'},[

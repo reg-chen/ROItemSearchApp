@@ -27,9 +27,16 @@ ui/
     layout.js
     theme-model.js
     analysis-drafts.js
+    query-tools.js
+    replay-tool.js
+  adapters/            # injectable host transport; no domain implementation
+    query-tools.js
   views/               # DOM controls and independent tool dialogs
     appearance.js
     analysis-tools.js
+    query-tools.js
+    replay-tool.js
+    replay-chart.js
   presentation/        # display-only data, skins, styles and localization
     catalog.js
     strings.js
@@ -56,6 +63,16 @@ The toolbar opens independent tool dialogs (rotation is also accessible from Dam
 - Rotation: synchronize a copy of the current character draft, enter positive official skill IDs and draft levels, reorder cards by dragging or buttons, remove cards and choose another distinct-skill card as autocast target. Stable card IDs keep autocast references intact through reorder; removing a target clears references. Duration, priority/fixed/approximate-optimal mode, motion appearance, and per-card optional motion references are draft inputs only. Core currently owns the skill catalog, element overrides, validated levels, scheduling, and all results; no fake timeline/events/damage, formulas, or timing calculations are shipped. The old UI did not expose editable cast/ASPD/cooldown inputs; neither does this UI.
 
 The integration seam is intentionally unavailable (`ui/state/analysis-drafts.js`); actual commands/results must be connected via the approved typed facade and compatibility adapters, not inferred from these local draft objects.
+
+## Replay analysis
+
+The Tools menu also opens the independently implemented replay viewer; see [REPLAY_UI.md](REPLAY_UI.md) for the UI and typed adapter boundary. The app composition exposes `setReplayAdapter` for the native host.
+
+## Legacy query tools
+
+The Tools menu includes enchantment, random-option enchantment (Lapine), reform and rune/tablet material lookup. Each opens an independent dialog with searchable target selection, route/slot tabs where applicable, and its original result/material/probability headings. Lapine has the show-all toggle and profile-management controls; enchantment and Lapine have session logs and explicit random/action controls. The preview has no actual catalog or action transport, so no results are fabricated and actions remain disabled. UI selections use opaque IDs supplied by the host rather than translated labels or JS numeric conversions.
+
+`ui/adapters/query-tools.js` maps the host's typed Core tool transport (targets/routes/detail, optional action) to the view. The host supplies typed transport functions through `setQueryTransport` in the app entry after loading the Core catalog; this injects the adapter into each opened tool. For view projection, target/route objects use `{id,label}`, optional enchant route groups use `groupId/groupLabel`, and detail uses named display fields plus stable `rows[].id`, `rows[].cells`, optional row-specific materials, material/reset tables and explicit action capability flags. The actual Rust typed tool API owns ID resolution, parsing, material calculations, eligibility, probability profiles/rolls and changes to the build. The static frontend does not read Lua or JSON game datasets, change equipment or store profiles itself.
 
 ## Scope and boundaries
 

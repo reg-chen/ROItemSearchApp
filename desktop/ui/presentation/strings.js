@@ -1,5 +1,7 @@
-import zhTW from './locales/zh-TW.js';
-import enUS from './locales/en-US.js';
+import baseZhTW from './locales/zh-TW.js';
+import baseEnUS from './locales/en-US.js';
+import {replayZhTW,replayEnUS} from './locales/replay.js';
+const zhTW={...baseZhTW,...replayZhTW},enUS={...baseEnUS,...replayEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.
