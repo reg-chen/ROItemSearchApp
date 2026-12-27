@@ -65,16 +65,17 @@ fn compare_frozen_sets() {
     assert_eq!(data.cases.len(), data.required.len() * 2);
     for (id, block) in &data.blocks {
         let links = references(block).unwrap();
-        assert_eq!(links, data.links.get(id).cloned().unwrap_or_default(), "{id}");
+        assert_eq!(
+            links,
+            data.links.get(id).cloned().unwrap_or_default(),
+            "{id}"
+        );
     }
     for (id, expected) in &data.required {
         assert_eq!(&members(&data.blocks[id]), expected, "{id}");
     }
     for (slots, expected) in &data.cases {
-        let gear: Vec<_> = slots
-            .iter()
-            .map(|(slot, ids)| piece(*slot, ids))
-            .collect();
+        let gear: Vec<_> = slots.iter().map(|(slot, ids)| piece(*slot, ids)).collect();
         let actual: Vec<_> = sets
             .active(&gear)
             .iter()
