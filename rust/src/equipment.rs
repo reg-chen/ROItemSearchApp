@@ -96,3 +96,78 @@ impl Sets {
         active
     }
 }
+
+static BLOCKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d+)\]\s*=\s*\{").unwrap());
+
+/// Mirror the frozen Python block boundaries, including its trailing braces.
+pub fn parse_blocks(source: &str) -> Result<HashMap<u64, String>, String> {
+    let source = source.replace("\r\n", "\n").replace('\r', "\n");
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    let mut blocks = HashMap::new();
+    let mut matches = BLOCKS.captures_iter(source).peekable();
+    while let Some(current) = matches.next() {
+        let id = current[1]
+            .parse::<u64>()
+            .map_err(|_| format!("invalid equipment id: {}", &current[1]))?;
+        let start = current.get(0).unwrap().end();
+        let end = matches
+            .peek()
+            .map_or(source.len(), |next| next.get(0).unwrap().start());
+        let body = source[start..end].trim().trim_end_matches(',');
+        blocks.insert(id, format!("{{{body}}}"));
+    }
+    Ok(blocks)
+}
+
+/// The two raw TWRO tables; derived attack-trigger items are added separately.
+pub fn twro_blocks(base: &str, overrides: &str) -> Result<HashMap<u64, String>, String> {
+    let mut blocks = parse_blocks(base)?;
+    blocks.extend(parse_blocks(overrides)?);
+    Ok(blocks)
+}
+
+static EQUIP_HOOK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^OnStartEquip\s*=\s*function\s*\(\s*\)\s*$").unwrap());
+
+/// Read the ordinary OnStartEquip body without treating pretend-equip as active.
+/// Line numbers are relative to the preserved equipment block.
+pub fn equip_script(block: &str) -> Result<Vec<crate::script::ScriptLine>, String> {
+    use crate::script::{parse_lines, Statement};
+    let mut started = false;
+    let mut depth = 0usize;
+    let mut statements = Vec::new();
+    for (index, raw) in block.lines().enumerate() {
+        let line = raw.split("--").next().unwrap_or("").trim();
+        if !started {
+            if EQUIP_HOOK.is_match(line) {
+                started = true;
+            } else if line.contains("OnStartEquip") {
+                return Err(format!("unsupported OnStartEquip header at line {}", index + 1));
+            }
+            continue;
+        }
+        if line.trim_end_matches(',').trim() == "end" && depth == 0 {
+            return Ok(statements);
+        }
+        for parsed in parse_lines(raw, index + 1) {
+            match &parsed.statement {
+                Statement::If(_) => depth += 1,
+                Statement::Unsupported(_)
+                    if line
+                        .strip_prefix("if")
+                        .is_some_and(|s| s.starts_with(char::is_whitespace)) =>
+                {
+                    depth += 1;
+                }
+                Statement::End => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            statements.push(parsed);
+        }
+    }
+    if started {
+        Err("unclosed OnStartEquip hook".into())
+    } else {
+        Ok(statements)
+    }
+}

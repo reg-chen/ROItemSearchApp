@@ -55,3 +55,14 @@ out.write_text(json.dumps({
                ("Combiitem" in block or key in required)},
     "links": links, "required": required, "cases": cases,
 }), encoding="utf-8")
+
+
+# Compare raw TWRO block extraction and override precedence independently of
+# derived attack-trigger entries created by the production runtime.
+raw_blocks = {}
+for name in ("EquipmentProperties.lua", "USER_EquipmentProperties.lua"):
+    source = (root / "data" / name).read_text(encoding="utf-8-sig")
+    raw_blocks.update(core.parse_equipment_blocks(source, verbose=False))
+(out.parent / "equipment_blocks.json").write_text(
+    json.dumps(raw_blocks, ensure_ascii=False), encoding="utf-8"
+)

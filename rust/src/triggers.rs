@@ -1,32 +1,39 @@
 //! Data-only reader for USER_SkillTriggers.lua. No Lua runtime.
+use crate::script::{Call, Expr, Op};
 use crate::{Build, Id, ItemId, SkillId};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 
-#[derive(Debug, PartialEq)]
-pub enum Term {
-    Constant(i32),
-    Weapon,
-    Refine,
-    AboveSix,
+/// Apply the frozen trigger-specific opcode and argument contract to the shared AST.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Effect(pub Call);
+
+fn integer(expr: &Expr) -> bool {
+    match expr {
+        Expr::Number(value) => value.parse::<i32>().is_ok(),
+        Expr::Unary(Op::Sub, inner) => match inner.as_ref() {
+            Expr::Number(value) => format!("-{value}").parse::<i32>().is_ok(),
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
-#[derive(Debug, PartialEq)]
-pub struct Effect {
-    pub opcode: String,
-    pub selectors: Vec<i32>,
-    // A sum of products, in source order.
-    pub amount: Vec<Vec<Term>>,
+fn trigger_amount(expr: &Expr) -> bool {
+    match expr {
+        Expr::Placeholder(_) => true,
+        Expr::Binary(Op::Add | Op::Mul, left, right) => {
+            trigger_amount(left) && trigger_amount(right)
+        }
+        _ => integer(expr),
+    }
 }
 
 impl Effect {
     pub fn parse(source: &str) -> Result<Self, String> {
-        let (name, args) = source
-            .strip_suffix(')')
-            .and_then(|s| s.split_once('('))
-            .ok_or_else(|| format!("invalid call: {source}"))?;
-        let arity = match name {
+        let call = Call::parse(source)?;
+        let arity = match call.opcode.as_str() {
             "Magicimmune" => 1,
             "AddDamage_SKID" | "AddExtParam" | "AddDamage_Size" | "AddMDamage_Size" => 3,
             "AddSkillMDamage"
@@ -41,31 +48,14 @@ impl Effect {
             | "RaceAddDamage" => 2,
             _ => return Err(format!("unsupported operation: {source}")),
         };
-        let mut fields: Vec<_> = args.split(',').map(str::trim).collect();
-        if fields.len() != arity {
+        if call.args.len() != arity {
             return Err(format!("wrong arity: {source}"));
         }
-        let expression = fields.pop().unwrap();
-        let number = |s: &str| s.parse::<i32>().map_err(|_| format!("invalid number: {s}"));
-        let selectors = fields.into_iter().map(number).collect::<Result<_, _>>()?;
-        let mut amount = Vec::new();
-        for product in expression.split('+') {
-            let mut factors = Vec::new();
-            for factor in product.split('*') {
-                factors.push(match factor.trim() {
-                    "{weapon}" => Term::Weapon,
-                    "{refine}" => Term::Refine,
-                    "{above6}" => Term::AboveSix,
-                    literal => Term::Constant(number(literal)?),
-                });
-            }
-            amount.push(factors);
+        let (amount, selectors) = call.args.split_last().unwrap();
+        if !selectors.iter().all(integer) || !trigger_amount(amount) {
+            return Err(format!("unsupported trigger argument: {source}"));
         }
-        Ok(Self {
-            opcode: name.into(),
-            selectors,
-            amount,
-        })
+        Ok(Self(call))
     }
 }
 

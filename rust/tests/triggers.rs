@@ -1,5 +1,6 @@
 use ro_core::skills::{SkillIndex, SkillTriggers};
-use ro_core::triggers::{Catalog, Effect, Loadout, Term};
+use ro_core::script::{Call, Expr, Op};
+use ro_core::triggers::{Catalog, Effect, Loadout};
 use std::collections::HashSet;
 
 fn catalog() -> Catalog {
@@ -26,9 +27,21 @@ fn frozen_catalog() {
         assert!(matches.next().is_none());
         assert_eq!(partner, 12);
         let effect = &rule.effects[0];
-        assert_eq!(effect.opcode, "AddDamage_SKID");
-        assert_eq!(effect.selectors, [1, 5227]);
-        assert_eq!(effect.amount, [vec![Term::Constant(7), Term::Weapon]]);
+        assert_eq!(
+            effect.0,
+            Call {
+                opcode: "AddDamage_SKID".into(),
+                args: vec![
+                    Expr::Number("1".into()),
+                    Expr::Number("5227".into()),
+                    Expr::Binary(
+                        Op::Mul,
+                        Box::new(Expr::Number("7".into())),
+                        Box::new(Expr::Placeholder("weapon".into())),
+                    ),
+                ],
+            }
+        );
     }
     state.items.insert(550177, (11, 4));
     assert_eq!(catalog.active(&state, &checked).count(), 0);

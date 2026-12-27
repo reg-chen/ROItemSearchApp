@@ -2,6 +2,7 @@
 pub mod equipment;
 pub mod legacy;
 pub mod monster;
+pub mod script;
 pub mod skill_tree;
 pub mod skills;
 pub mod triggers;

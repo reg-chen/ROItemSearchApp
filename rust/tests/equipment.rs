@@ -92,3 +92,73 @@ fn compare_frozen_sets() {
         data.cases.len()
     );
 }
+
+#[test]
+fn raw_blocks_preserve_ids_and_override_precedence() {
+    use ro_core::equipment::{equip_script, twro_blocks};
+    use ro_core::script::Statement;
+    let base = "Item = {\r\n[9999999999] = {Stat = {2}},\r\n[410211] = {},\r\n}";
+    let overrides = include_str!("../../data/USER_EquipmentProperties.lua");
+    let blocks = twro_blocks(base, overrides).unwrap();
+    assert!(blocks.contains_key(&9_999_999_999));
+    let script = equip_script(&blocks[&410211]).unwrap();
+    assert_eq!(script.len(), 3);
+    assert!(matches!(&script[0].statement, Statement::Assign { name, .. } if name == "temp"));
+    assert!(
+        matches!(&script[1].statement, Statement::Invoke(call) if call.opcode == "AddExtParam")
+    );
+}
+
+#[test]
+#[ignore = "requires the frozen equipment block export"]
+fn compare_all_raw_twro_blocks() {
+    use ro_core::equipment::twro_blocks;
+    let expected: HashMap<u64, String> =
+        serde_json::from_slice(&std::fs::read("target/reference/equipment_blocks.json").unwrap())
+            .unwrap();
+    let actual = twro_blocks(
+        include_str!("../../data/EquipmentProperties.lua"),
+        include_str!("../../data/USER_EquipmentProperties.lua"),
+    )
+    .unwrap();
+    assert_eq!(actual.len(), expected.len());
+    for (id, block) in &expected {
+        assert_eq!(actual.get(id), Some(block), "equipment id {id}");
+    }
+    println!("Compared {} raw TWRO equipment blocks", actual.len());
+    let mut ids: Vec<_> = actual.keys().copied().collect();
+    ids.sort_unstable();
+    let mut diagnostics = Vec::new();
+    let mut scripts = 0;
+    let mut statements = 0;
+    for id in ids {
+        match ro_core::equipment::equip_script(&actual[&id]) {
+            Ok(lines) => {
+                if !lines.is_empty() {
+                    scripts += 1;
+                }
+                statements += lines.len();
+                for line in lines {
+                    if let ro_core::script::Statement::Unsupported(error) = line.statement {
+                        diagnostics.push(serde_json::json!({
+                            "item_id": id, "line": line.line, "source": line.source, "error": error,
+                        }));
+                    }
+                }
+            }
+            Err(error) => diagnostics.push(serde_json::json!({
+                "item_id": id, "error": error,
+            })),
+        }
+    }
+    assert!(scripts > 0);
+    println!(
+        "Inventory: {scripts} nonempty scripts, {statements} statements, {} syntax diagnostics",
+        diagnostics.len()
+    );
+    std::fs::write(
+        "target/reference/equipment_script_diagnostics.json",
+        serde_json::to_vec(&diagnostics).unwrap(),
+    )
+    .unwrap();
+}
