@@ -126,8 +126,12 @@ pub fn variable_cast(
         };
         match bucket.key.unit {
             AggregateUnit::Percent => {
-                let value =
-                    sum_python(bucket.contributions.iter().map(|entry| entry.value.as_f64()));
+                let value = sum_python(
+                    bucket
+                        .contributions
+                        .iter()
+                        .map(|entry| entry.value.as_f64()),
+                );
                 if selected {
                     skill_percent = value;
                 } else {

@@ -1,0 +1,235 @@
+{
+  "schema": "ro-real-legacy-builds-v1",
+  "baseline": "699d06cb35eac5f1b1651f56493b8877d01a3273",
+  "received": 59,
+  "retained": 55,
+  "excluded": {
+    "unresolved_item_name": 3,
+    "calculation_changed_by_redaction": 1
+  },
+  "redactions_in_retained_builds": {
+    "monster_name_fields": 6
+  },
+  "cases": [
+    {
+      "file": "case-001.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-002.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-003.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-004.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-005.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-006.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-007.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-008.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-009.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-010.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-011.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-012.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-013.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-014.json",
+      "outcome": "no_damage"
+    },
+    {
+      "file": "case-015.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-016.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-017.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-018.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-019.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-020.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-021.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-022.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-023.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-024.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-025.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-026.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-027.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-028.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-029.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-030.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-031.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-032.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-033.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-034.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-035.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-036.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-037.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-038.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-039.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-040.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-041.json",
+      "outcome": "slot_rejected"
+    },
+    {
+      "file": "case-042.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-043.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-044.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-045.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-046.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-047.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-048.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-049.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-050.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-051.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-052.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-053.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-054.json",
+      "outcome": "calculated"
+    },
+    {
+      "file": "case-055.json",
+      "outcome": "calculated"
+    }
+  ]
+}
