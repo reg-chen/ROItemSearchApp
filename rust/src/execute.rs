@@ -7,7 +7,7 @@ use crate::eval::{amount, evaluate, floor_div, Context, Scope, Value};
 use crate::script::{Expr, Statement};
 use std::num::NonZeroU64;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ResolvedTarget {
     Global,
     Selected(SelectorKind, u32),

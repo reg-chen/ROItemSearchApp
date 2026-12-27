@@ -31,14 +31,14 @@ pub enum Unit {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Direction {
     Neutral,
     Outgoing,
     Incoming,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SelectorKind {
     Skill,
     Race,
@@ -59,7 +59,7 @@ pub enum Target {
     Selected(SelectorKind, SelectorValue),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DamageKind {
     Physical,
     Magical,
@@ -78,7 +78,7 @@ pub enum DamageKind {
     SpecificMonsterMagical,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DefenseKind {
     PhysicalDefense,
     MagicDefense,
@@ -86,7 +86,7 @@ pub enum DefenseKind {
     MagicResistance,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Metric {
     Parameter(u32),
     Damage(DamageKind),
@@ -110,7 +110,7 @@ pub enum Metric {
     ReflectResistance,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Flag {
     UninterruptibleCast,
     MagicImmune,

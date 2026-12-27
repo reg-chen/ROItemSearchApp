@@ -1,4 +1,5 @@
 //! Domain types shared by the desktop and compatibility adapters.
+pub mod aggregation;
 pub mod effects;
 pub mod equipment;
 pub mod eval;

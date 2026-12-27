@@ -1,6 +1,7 @@
 """Export all referenced combo rules and original slot ordering for Rust CI."""
 import json
 import sys
+from math import isclose
 from pathlib import Path
 
 root = Path(sys.argv[1]).resolve()
@@ -110,3 +111,49 @@ for case in evaluation_cases:
     if values != expected_values or diagnostics != case["diagnostics"]:
         raise ValueError(f"Evaluation oracle mismatch: {case['name']} {actual!r}")
 print(f"Verified {len(evaluation_cases)} evaluation reference cases against frozen Python")
+
+# Compare the actual numeric inputs consumed by the frozen formulas, not the
+# rounded build_effect_totals display. Labels exist only in this oracle.
+aggregation_cases = json.loads(
+    (Path(__file__).resolve().parent / "fixtures" / "aggregation.json").read_text(encoding="utf-8")
+)
+bucket_count = 0
+for case in aggregation_cases:
+    context = core.CalculationContext()
+    effect_dict = {}
+    for index, script in enumerate(case["scripts"]):
+        lines = core.parse_lua_effects_with_variables(
+            script, {}, {}, 0,
+            runtime.data.unit_map, runtime.data.size_map, runtime.data.effect_map,
+            hide_unrecognized=False, context=context,
+            dependencies=core.fork_core_dependencies(runtime.core.dependencies),
+        )
+        core.add_effect_lines(effect_dict, lines, str(index))
+    expected_keys = set()
+    for bucket in case["totals"]:
+        key = (bucket["legacy_key"], bucket["legacy_unit"])
+        expected_keys.add(key)
+        actual = [value for value, _source in effect_dict[key]]
+        if actual != bucket["terms"]:
+            raise ValueError(f"Aggregation oracle {case['name']}: {key!r} {actual!r} != {bucket['terms']!r}")
+        combined = None
+        for value in actual:
+            combined = core._combine_effect_value(*key, combined, value)
+        # Cooldown alone has an intentional conversion at the source boundary.
+        if bucket["metric"] != "SkillCooldown":
+            expected = bucket["numerator"] / bucket["divisor"]
+            if key[1] == "秒":
+                expected /= 1000
+            if not isclose(combined, expected, rel_tol=1e-12, abs_tol=1e-12):
+                raise ValueError(f"Aggregation total {case['name']}: {key!r} {combined!r} != {expected!r}")
+        bucket_count += 1
+    for skill, level in case["grants"].items():
+        name = runtime.core.dependencies.require("skill_map")[int(skill)]
+        key = (f"可使用【{name}】Lv.", "")
+        expected_keys.add(key)
+        actual = max(value for value, _source in effect_dict[key])
+        if actual != level:
+            raise ValueError(f"Grant oracle {case['name']}: {skill} {actual} != {level}")
+    if set(effect_dict) != expected_keys:
+        raise ValueError(f"Aggregation keys {case['name']}: {set(effect_dict) ^ expected_keys}")
+print(f"Verified {len(aggregation_cases)} aggregation reference cases, {bucket_count} numeric buckets")
