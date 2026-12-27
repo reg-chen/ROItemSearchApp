@@ -6,6 +6,7 @@ not the still-unported character-stat, skill-buff or final damage calculator.
 import argparse
 import copy
 import json
+from itertools import chain
 import math
 import random
 import re
@@ -780,11 +781,14 @@ def main():
     parser.add_argument("--cases", type=int, default=128)
     parser.add_argument("--shrink-budget", type=int, default=128)
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--corpus", type=Path, help="verified fixed Python corpus; regressions remain live")
     parser.add_argument("--all-sets", action="store_true")
     parser.add_argument("--out", type=Path, default=HERE / "target" / "fuzz")
     args = parser.parse_args()
     if not 0 <= args.cases <= 10000 or not 0 <= args.shrink_budget <= 1000:
         parser.error("case/shrink counts outside bounded range")
+    if args.corpus and (args.replay or args.all_sets or args.cases != 0):
+        parser.error('--corpus requires --cases 0 and cannot be combined with --replay/--all-sets')
     frozen = args.frozen.resolve()
     head = subprocess.check_output(["git", "-C", str(frozen), "rev-parse", "HEAD"],
                                    text=True).strip()
@@ -793,8 +797,12 @@ def main():
     oracle = Oracle(frozen)
     probe = Probe(args.probe.resolve())
 
-    def evaluate(case):
-        expected = oracle.run(case)
+    def evaluate(case, expected=None):
+        if expected is None:
+            expected = oracle.run(case)
+        else:
+            # JSON object keys are strings; the live oracle uses integer skill IDs.
+            expected = {**expected, 'enabled_skills': {int(k): v for k, v in expected['enabled_skills'].items()}}
         actual = probe.run(case)
         deviations = []
         return {"difference": compare(oracle, expected, actual, deviations),
@@ -828,13 +836,23 @@ def main():
                 random_count = args.cases if args.all_sets else args.cases - len(targets)
                 cases.extend(generator.case(args.seed, len(targets) + index, rng)
                              for index in range(random_count))
-        for case in cases:
+        pairs = ((case, None) for case in cases)
+        corpus_manifest = None
+        if args.corpus:
+            from loadout_cache import ELIGIBLE, IDENTITY, read_rows, validate
+            corpus_manifest = validate(args.corpus, json.loads(IDENTITY.read_bytes()))
+            eligible_sets = corpus_manifest["counts"]["eligible_sets"]
+            write_json(args.out / "oracle_corpus_manifest.json", corpus_manifest)
+            write_json(args.out / "eligible_sets.json", json.loads((args.corpus / ELIGIBLE).read_bytes()))
+            pairs = chain(pairs, ((row["case"], row["python"]) for row in read_rows(args.corpus)))
+        seeds = args.seed if corpus_manifest is None else corpus_manifest["identity"]["corpus"]["seeds"]
+        for case, cached_expected in pairs:
             if case["schema"] != "ro-equipment-fuzz-v1" or case["baseline"] != BASELINE:
                 raise ValueError("invalid replay schema/baseline")
             checked += 1
             combos += int(case.get("targeted_combo") is not None)
             write_json(args.out / "inflight.json", case)
-            result = evaluate(case)
+            result = evaluate(case, cached_expected)
             if result["known_deviations"]:
                 deviations.append({"case": {"seed": case["seed"], "index": case["index"],
                                             "equipment": case["equipment"], "job_id": case["job_id"]},
@@ -843,6 +861,13 @@ def main():
             if result["difference"]:
                 # Save the exact failing build *before* any shrink attempt.
                 write_json(args.out / "failure.json", {"case": case, **result})
+                if cached_expected is not None:
+                    # A cached failing oracle must itself be reproducible.
+                    fresh = evaluate(case)
+                    if json.dumps(fresh["python"], sort_keys=True) != json.dumps(result["python"], sort_keys=True):
+                        write_json(args.out / "oracle_replay_mismatch.json", {
+                            "case": case, "cached": result["python"], "fresh": fresh["python"]})
+                        raise ValueError("cached Python snapshot differs from live frozen oracle")
                 reduced, proof, attempts, complete = minimize(case, result, evaluate, args.shrink_budget)
                 if reduced != case:
                     reduced = {**reduced, "original_targeted_combo": reduced.get("targeted_combo"),
@@ -850,7 +875,7 @@ def main():
                 write_json(args.out / "minimized.json", {"case": reduced, **proof,
                            "shrink_attempts": attempts, "one_minimal": complete})
                 write_json(args.out / "regression_candidate.json", reduced)
-                write_json(args.out / "summary.json", {"seed": args.seed, "checked": checked,
+                write_json(args.out / "summary.json", {"seed": seeds, "checked": checked,
                            "targeted_sets": combos, "eligible_sets": eligible_sets,
                            "known_deviation_cases": len(deviations), "difference": result["difference"],
                            "shrink_attempts": attempts, "one_minimal": complete})
@@ -858,10 +883,10 @@ def main():
                 print("Minimized case:", json.dumps(reduced, ensure_ascii=True), flush=True)
                 return 1
         (args.out / "inflight.json").unlink(missing_ok=True)
-        write_json(args.out / "summary.json", {"seed": args.seed, "checked": checked,
+        write_json(args.out / "summary.json", {"seed": seeds, "checked": checked,
                    "targeted_sets": combos, "eligible_sets": eligible_sets,
                    "known_deviation_cases": len(deviations), "differences": 0})
-        print(f"Verified {checked} loadouts; {combos} targeted sets; {len(deviations)} reviewed-deviation cases; seed={args.seed}", flush=True)
+        print(f"Verified {checked} loadouts; {combos} targeted sets; {len(deviations)} reviewed-deviation cases; seed={seeds}", flush=True)
         return 0
     finally:
         probe.close()

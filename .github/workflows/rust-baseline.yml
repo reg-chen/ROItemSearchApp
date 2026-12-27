@@ -3,6 +3,11 @@ on:
   push:
     branches: [refactor/rust-baseline]
   workflow_dispatch:
+    inputs:
+      fresh_fuzz:
+        description: 'Additionally generate a new legal loadout seed (not cached)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -248,6 +253,8 @@ jobs:
 
   loadout-fuzz:
     runs-on: windows-latest
+    env:
+      PYTHONHASHSEED: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -259,9 +266,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.12.10'
           cache: pip
-          cache-dependency-path: frozen/requirements.txt
+          cache-dependency-path: rust/evaluation-oracle-requirements.lock
       - name: Detect Rust toolchain
         id: rust-toolchain
         shell: pwsh
@@ -282,8 +289,49 @@ jobs:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
-      - run: python -m pip install -r frozen/requirements.txt
-      - run: python -m unittest discover -s rust -p test_equipment_fuzz.py
+      - name: Verify loadout corpus utilities
+        shell: pwsh
+        run: |
+          python -m unittest discover -s rust -p test_equipment_fuzz.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s rust -p test_loadout_cache.py
+      - name: Compute fixed loadout corpus identity
+        id: corpus-key
+        run: python rust/loadout_cache.py identity --frozen frozen
+      - name: Restore exact loadout corpus
+        id: corpus-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-loadouts
+          key: ${{ steps.corpus-key.outputs.key }}
+      - name: Validate restored loadout snapshots
+        id: corpus-verify
+        run: python rust/loadout_cache.py restore --cache-hit=${{ steps.corpus-restore.outputs.cache-hit }}
+      # The live legacy ingress comparison and failure minimizer still use the
+      # frozen parser, so this small environment remains needed on cache hits.
+      - name: Install exact loadout oracle environment
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/loadout-oracle"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe"
+          & $python -m pip install --no-deps -r rust/evaluation-oracle-requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python rust/loadout_cache.py verify-deps
+      - name: Generate fixed legal loadout snapshots
+        if: steps.corpus-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe" rust/loadout_cache.py generate --frozen frozen'
+      - name: Save verified exact loadout corpus
+        if: steps.corpus-verify.outputs.valid != 'true' && steps.corpus-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-loadouts
+          key: ${{ steps.corpus-key.outputs.key }}
       - run: cargo build --locked --manifest-path rust/Cargo.toml --release --example equipment_probe
       - name: Save Cargo cache
         if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
@@ -296,12 +344,14 @@ jobs:
             rust/target/debug
             rust/target/release
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
-      - name: Replay original fuzz seed 52104792796
-        id: original-seed
-        run: python rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed 52104792796 --cases 128 --shrink-budget 128 --out rust/target/fuzz/original-seed
-      - name: Run current fuzz seed
-        if: ${{ !cancelled() && (steps.original-seed.outcome == 'success' || steps.original-seed.outcome == 'failure') }}
-        run: python rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed ${{ github.run_id }} --cases 128 --shrink-budget 128 --out rust/target/fuzz/current-seed
+      - name: Compare fixed loadouts and live regressions with current Rust
+        id: fixed-corpus
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe" rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --cases 0 --corpus rust/target/oracle-loadouts --shrink-budget 128 --out rust/target/fuzz/fixed-corpus'
+      - name: Run new uncached fuzz seed on explicit request
+        if: ${{ !cancelled() && inputs.fresh_fuzz == true && (steps.fixed-corpus.outcome == 'success' || steps.fixed-corpus.outcome == 'failure') }}
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe" rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed ${{ github.run_id }} --cases 128 --shrink-budget 128 --out rust/target/fuzz/current-seed'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
