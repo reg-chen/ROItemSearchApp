@@ -38,7 +38,7 @@ jobs:
             ~/.cargo/git
             rust/target/debug
             rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**') }}
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
       - run: cargo test
@@ -97,7 +97,7 @@ jobs:
             ~/.cargo/git
             rust/target/debug
             rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**') }}
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
       - run: python -m pip install -r frozen/requirements.txt
@@ -105,6 +105,8 @@ jobs:
       - run: python rust/equipment_reference.py frozen
       - run: python -m unittest discover -s rust -p test_real_build_reference.py
       - run: python rust/real_build_reference.py frozen
+      - run: python rust/stat_reference.py frozen
+      - run: cargo test --manifest-path rust/Cargo.toml --test stats -- --ignored --nocapture
       - run: cargo test --manifest-path rust/Cargo.toml --test equipment -- --ignored --nocapture
       - run: python rust/monster_reference.py frozen
       - run: cargo test --manifest-path rust/Cargo.toml --test monster -- --ignored --nocapture
@@ -164,7 +166,7 @@ jobs:
             ~/.cargo/git
             rust/target/debug
             rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**') }}
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
       - run: python -m pip install -r frozen/requirements.txt
@@ -221,7 +223,7 @@ jobs:
             ~/.cargo/git
             rust/target/debug
             rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**') }}
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
       - run: python -m pip install -r frozen/requirements.txt

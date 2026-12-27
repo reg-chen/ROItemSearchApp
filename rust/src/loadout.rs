@@ -1,9 +1,11 @@
 //! Ordered loadout execution. Stat and skill-tree inputs are supplied by the
 //! caller; this pass handles ordinary equipment, attachments and item sets.
+use crate::aggregation::aggregate;
 use crate::effects::{lower_equipment, EquipmentInstruction};
 use crate::equipment::{equip_script, Sets};
-use crate::eval::{Context, GradeInput};
+use crate::eval::{Context, GradeInput, Value};
 use crate::execute::{execute_equipment, execute_equipment_traced, Report};
+use crate::stats::{CharacterStatInputs, JobCatalog, StatBreakdown, StatVector, StaticStats};
 use crate::{Equipment, Id, ItemId};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -68,10 +70,18 @@ pub struct LoadoutResult {
     pub effects: Pass,
 }
 
+/// Equipment-stage character result, before selected/passive buffs or notes.
+pub struct CharacterStatResult {
+    pub initial: StatBreakdown,
+    pub final_stats: StatBreakdown,
+    pub loadout: LoadoutResult,
+}
+
 pub struct LoadoutCatalog {
     sets: Sets,
     programs: HashMap<u64, Vec<EquipmentInstruction>>,
     metadata: HashMap<u64, Result<Metadata, String>>,
+    static_stats: HashMap<u64, StaticStats>,
 }
 
 fn official(id: &ItemId) -> Result<u64, String> {
@@ -85,15 +95,18 @@ impl LoadoutCatalog {
     pub fn read(blocks: &HashMap<u64, String>) -> Result<Self, String> {
         let mut programs = HashMap::new();
         let mut meta = HashMap::new();
+        let mut static_stats = HashMap::new();
         for (&id, block) in blocks {
             let item = NonZeroU64::new(id).ok_or("zero item ID")?;
             programs.insert(id, lower_equipment(item, equip_script(block)?));
             meta.insert(id, metadata(block));
+            static_stats.insert(id, StaticStats::read(block));
         }
         Ok(Self {
             sets: Sets::read(blocks)?,
             programs,
             metadata: meta,
+            static_stats,
         })
     }
 
@@ -117,6 +130,85 @@ impl LoadoutCatalog {
         pass.invocations.push(invocation);
         pass.reports.push(report);
         Ok(())
+    }
+
+    /// Initial stat snapshot, using only primary equipped items, before Lua.
+    pub fn initial_character_stats(
+        &self,
+        gear: &[Equipment],
+        inputs: CharacterStatInputs,
+        jobs: &JobCatalog,
+    ) -> Result<StatBreakdown, String> {
+        let job = jobs
+            .get(inputs.job_id)
+            .ok_or_else(|| format!("unknown job {}", inputs.job_id))?;
+        let job_bonus = if inputs.include_job_bonus {
+            job.bonus
+        } else {
+            StatVector::default()
+        };
+        let mut base_equip = StatVector::default();
+        let mut slots = HashSet::new();
+        for piece in gear {
+            if !slots.insert(piece.slot) {
+                return Err(format!("duplicate slot {}", piece.slot));
+            }
+            let item = official(&piece.item)?;
+            let stats = self
+                .static_stats
+                .get(&item)
+                .ok_or_else(|| format!("missing item {item}"))?;
+            base_equip = base_equip.checked_add(stats.values)?;
+        }
+        StatBreakdown::new(inputs.base, job_bonus, base_equip, base_equip)
+    }
+
+    /// Precompute main-item Stat values, run the existing two-pass Lua evaluator,
+    /// then aggregate base Stat and dynamic stat effects in formal occurrence order.
+    /// Caller-provided skill state is preserved until the skill/buff stages are wired.
+    /// Non-stat static metadata, equipment notes and attack triggers are not emitted
+    /// by this stat-specific entry point.
+    pub fn evaluate_character_stats(
+        &self,
+        gear: &[Equipment],
+        inputs: CharacterStatInputs,
+        jobs: &JobCatalog,
+        context: &mut Context,
+        traced: bool,
+    ) -> Result<CharacterStatResult, String> {
+        let initial = self.initial_character_stats(gear, inputs, jobs)?;
+        let job = jobs
+            .get(inputs.job_id)
+            .ok_or_else(|| format!("unknown job {}", inputs.job_id))?;
+        initial.sync(context);
+        context
+            .get_values
+            .insert(19, Value::Int(i128::from(inputs.job_id)));
+        context.pure_jobs = job.pure_jobs.iter().copied().collect();
+        context.job_group2 = None;
+
+        let mut loadout = self.evaluate(gear, context, traced)?;
+        for (invocation, report) in loadout
+            .effects
+            .invocations
+            .iter()
+            .zip(&mut loadout.effects.reports)
+        {
+            let source = NonZeroU64::new(invocation.item).ok_or("zero item ID")?;
+            let stats = self
+                .static_stats
+                .get(&invocation.item)
+                .ok_or_else(|| format!("missing item {}", invocation.item))?;
+            report.events.splice(0..0, stats.events(source));
+        }
+        let effects = aggregate(&loadout.effects.reports)?;
+        let final_stats = initial.with_effects(&effects)?;
+        final_stats.sync(context);
+        Ok(CharacterStatResult {
+            initial,
+            final_stats,
+            loadout,
+        })
     }
 
     /// Preload every slot before any cross-slot query, resolve grants in a

@@ -1,0 +1,261 @@
+use ro_core::aggregation::aggregate;
+use ro_core::effects::{Direction, Metric, Sign, Unit};
+use ro_core::eval::{Context, Value};
+use ro_core::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget, Source};
+use ro_core::loadout::LoadoutCatalog;
+use ro_core::stats::{
+    CharacterStatInputs, JobCatalog, Stat, StatBreakdown, StatVector, StaticStats,
+};
+use ro_core::{Equipment, Id, ItemId};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::num::NonZeroU64;
+
+fn item(id: u64) -> ItemId {
+    ItemId(Id::Official(NonZeroU64::new(id).unwrap()))
+}
+
+fn gear() -> [Equipment; 2] {
+    [
+        Equipment {
+            slot: 10,
+            item: item(1),
+            refine: 0,
+            grade: 0,
+            cards: vec![Some(item(3)), Some(item(3))],
+            enchants: vec![Some(item(3))],
+        },
+        Equipment {
+            slot: 2,
+            item: item(2),
+            refine: 0,
+            grade: 0,
+            cards: vec![],
+            enchants: vec![],
+        },
+    ]
+}
+
+fn event(stat: Stat, raw: i128, tenths: bool) -> Event {
+    Event {
+        source: Source {
+            item: NonZeroU64::MIN,
+            line: 1,
+            source: "test".into(),
+        },
+        action: EvaluatedAction::Modify(ResolvedModifier {
+            metric: Metric::Parameter(stat.parameter_id()),
+            target: ResolvedTarget::Global,
+            direction: Direction::Neutral,
+            unit: if tenths {
+                Unit::TenthsExact
+            } else {
+                Unit::Flat
+            },
+            sign: Sign::Add,
+            raw_value: raw,
+            numerator: raw,
+            divisor: if tenths { 10 } else { 1 },
+        }),
+    }
+}
+
+#[test]
+fn stat_index_layouts_and_initial_context() {
+    let armor =
+        StaticStats::read(r#"Type = "armor", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}"#);
+    assert_eq!(armor.values.0, [1, 5, 3, 2, 4, 6, 11, 13, 14, 12, 15, 16]);
+    let melee =
+        StaticStats::read(r#"Type = "Mweapon", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}"#);
+    assert_eq!(melee.values.0, [4, 8, 6, 5, 7, 9, 11, 13, 14, 12, 15, 16]);
+    let ranged =
+        StaticStats::read(r#"Type = "Rweapon", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14}"#);
+    assert_eq!(ranged.values.0, [2, 6, 4, 3, 5, 7, 9, 11, 12, 10, 13, 14]);
+    assert_eq!(
+        StaticStats::read("Stat = {0,1,,3}").values.get(Stat::Vit),
+        3
+    );
+    assert_eq!(
+        StaticStats::read(r#"Type = "ammo", Stat = {0,1,2,3,4,5,6}"#).values,
+        StatVector::default()
+    );
+
+    let jobs = JobCatalog::frozen().unwrap();
+    assert_eq!(jobs.len(), 22);
+    let job = jobs.get(4255).unwrap();
+    assert_eq!(job.bonus.get(Stat::Int), 15);
+    let zero = StatVector::default();
+    let initial =
+        StatBreakdown::new(StatVector([10; 12]), job.bonus, armor.values, armor.values).unwrap();
+    let mut context = Context::default();
+    initial.sync(&mut context);
+    assert_eq!(context.variables["skill_focus_AGI"], Value::Int(22));
+    assert_eq!(context.get_values[&32], Value::Int(10));
+    let effects = aggregate(&[Report {
+        events: vec![event(Stat::Str, -6, true), event(Stat::Str, -6, true)],
+        ..Report::default()
+    }])
+    .unwrap();
+    let final_stats = initial.with_effects(&effects).unwrap();
+    assert_eq!(final_stats.equip.get(Stat::Str), -1);
+    assert_eq!(final_stats.total.get(Stat::Str), 10);
+    assert_eq!(final_stats.focus, initial.focus);
+    assert_eq!(final_stats.base_equip, armor.values);
+    assert_eq!(
+        StatBreakdown::new(zero, zero, zero, zero).unwrap().total,
+        zero
+    );
+}
+
+#[derive(Deserialize)]
+struct JobRow {
+    id: u32,
+    bonus: StatVector,
+    pure_jobs: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+struct Stage {
+    job_id: u32,
+    include: bool,
+    expected: StatBreakdown,
+}
+
+#[derive(Deserialize)]
+struct Real {
+    case: String,
+    job_id: u32,
+    entries: Vec<Vec<(i128, bool)>>,
+    main_gear: Vec<(u16, u64)>,
+    expected: StatBreakdown,
+}
+
+#[derive(Deserialize)]
+struct Reference {
+    jobs: Vec<JobRow>,
+    #[serde(rename = "static")]
+    static_stats: HashMap<u64, StatVector>,
+    blocks: HashMap<u64, String>,
+    base: StatVector,
+    stages: Vec<Stage>,
+    real: Vec<Real>,
+}
+
+#[test]
+#[ignore = "requires frozen Python stat_reference.py output"]
+fn frozen_stat_reference() {
+    let read = |name| {
+        std::fs::read_to_string(format!(
+            "{}/target/reference/{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    };
+    let reference: Reference = serde_json::from_str(&read("stats")).unwrap();
+    let raw: HashMap<u64, String> = serde_json::from_str(&read("equipment_blocks")).unwrap();
+    let jobs = JobCatalog::frozen().unwrap();
+    assert_eq!(jobs.len(), reference.jobs.len());
+    for row in reference.jobs {
+        let job = jobs.get(row.id).unwrap();
+        assert_eq!(job.bonus, row.bonus, "job {}", row.id);
+        assert_eq!(job.pure_jobs, row.pure_jobs, "job {}", row.id);
+    }
+    assert_eq!(raw.len(), reference.static_stats.len());
+    assert!(raw.len() > 10_000);
+    for (&id, block) in &raw {
+        assert_eq!(
+            StaticStats::read(block).values,
+            reference.static_stats[&id],
+            "item {id}"
+        );
+    }
+    let catalog = LoadoutCatalog::read(&reference.blocks).unwrap();
+    assert_eq!(reference.stages.len(), 4);
+    for stage in reference.stages {
+        let mut context = Context::default();
+        let result = catalog
+            .evaluate_character_stats(
+                &gear(),
+                CharacterStatInputs {
+                    job_id: stage.job_id,
+                    base: reference.base,
+                    include_job_bonus: stage.include,
+                },
+                &jobs,
+                &mut context,
+                true,
+            )
+            .unwrap();
+        assert_eq!(
+            result.final_stats, stage.expected,
+            "job {}, bonus {}",
+            stage.job_id, stage.include
+        );
+        assert_eq!(result.initial.focus, result.final_stats.focus);
+        assert_eq!(
+            context.variables["total_STR"],
+            Value::Int(stage.expected.total.get(Stat::Str))
+        );
+        assert_eq!(
+            context.variables["skill_focus_AGI"],
+            Value::Int(stage.expected.focus.get(Stat::Agi))
+        );
+    }
+    assert_eq!(reference.real.len(), 41);
+    let real_catalog = LoadoutCatalog::read(&raw).unwrap();
+    for case in reference.real {
+        let expected = case.expected;
+        let job = jobs.get(case.job_id).unwrap();
+        assert!(
+            expected.job == job.bonus || expected.job == StatVector::default(),
+            "{}",
+            case.case
+        );
+        let primary: Vec<_> = case
+            .main_gear
+            .into_iter()
+            .map(|(slot, id)| Equipment {
+                slot,
+                item: item(id),
+                refine: 0,
+                grade: 0,
+                cards: vec![],
+                enchants: vec![],
+            })
+            .collect();
+        let initial = real_catalog
+            .initial_character_stats(
+                &primary,
+                CharacterStatInputs {
+                    job_id: case.job_id,
+                    base: expected.base,
+                    include_job_bonus: expected.job == job.bonus,
+                },
+                &jobs,
+            )
+            .unwrap();
+        assert_eq!(initial.base_equip, expected.base_equip, "{}", case.case);
+        assert_eq!(initial.focus, expected.focus, "{}", case.case);
+        assert_eq!(case.entries.len(), 12);
+        let events = Stat::ALL
+            .into_iter()
+            .zip(case.entries)
+            .flat_map(|(stat, values)| {
+                values
+                    .into_iter()
+                    .map(move |(value, tenths)| event(stat, value, tenths))
+            })
+            .collect();
+        let effects = aggregate(&[Report {
+            events,
+            ..Report::default()
+        }])
+        .unwrap();
+        assert_eq!(
+            initial.with_effects(&effects).unwrap(),
+            expected,
+            "{}",
+            case.case
+        );
+    }
+}
