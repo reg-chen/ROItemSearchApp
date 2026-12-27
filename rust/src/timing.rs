@@ -1,6 +1,6 @@
 //! Skill timing calculations. Values are in milliseconds; display formatting
 //! is a separate concern.
-use crate::aggregation::{AggregateUnit, AggregatedEffects, EffectTotal};
+use crate::aggregation::{sum_python, AggregateUnit, AggregatedEffects, EffectTotal};
 use crate::effects::{Direction, Metric, SelectorKind};
 use crate::execute::ResolvedTarget;
 
@@ -22,21 +22,6 @@ fn sum_seconds(bucket: Option<&EffectTotal>) -> Result<f64, &'static str> {
         return Ok(0.0);
     };
     Ok(sum_python(bucket.timing_seconds()?))
-}
-
-fn sum_python(values: impl IntoIterator<Item = f64>) -> f64 {
-    let mut hi: f64 = 0.0;
-    let mut lo: f64 = 0.0;
-    for value in values {
-        let next = hi + value;
-        if hi.abs() >= value.abs() {
-            lo += (hi - next) + value;
-        } else {
-            lo += (value - next) + hi;
-        }
-        hi = next;
-    }
-    hi + lo
 }
 
 /// Flat amounts stack, then the strongest applicable percentage reduction

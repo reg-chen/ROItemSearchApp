@@ -170,7 +170,7 @@ impl LoadoutCatalog {
     /// Precompute main-item Stat values, run the existing two-pass Lua evaluator,
     /// then aggregate base Stat and dynamic stat effects in formal occurrence order.
     /// Seed learned/selected skills from the player input, not a previous result.
-    /// Raw HP/SP and DEF/MDEF participate as typed effects. Weapon data stays
+    /// Raw HP/SP, DEF/MDEF and projectile ATK participate as typed effects. Weapon data stays
     /// metadata; notes, skill buffs and attack triggers are not yet emitted.
     pub fn evaluate_character_stats(
         &self,

@@ -1,5 +1,7 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub mod aggregation;
+pub mod attack;
+pub mod combat_tables;
 pub mod effects;
 pub mod equipment;
 pub mod eval;

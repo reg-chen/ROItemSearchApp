@@ -278,11 +278,13 @@ impl ItemMetadata {
         let mut events = self.static_stats().events(item);
         if let Some(stats) = &self.stats {
             let layout = self.kind.layout().unwrap_or(ARMOR);
-            for (field, id) in [
-                (MaxHp, 109),
-                (MaxSp, 110),
-                (Defense, 45),
-                (MagicDefense, 47),
+            for (field, metric) in [
+                (MaxHp, Metric::Parameter(109)),
+                (MaxSp, Metric::Parameter(110)),
+                (Defense, Metric::Parameter(45)),
+                (MagicDefense, Metric::Parameter(47)),
+                (AmmoAtk, Metric::AmmoAtk),
+                (CannonballAtk, Metric::CannonballAtk),
             ] {
                 let value = self.value_in(layout, field).unwrap_or(0);
                 if value != 0 {
@@ -293,7 +295,7 @@ impl ItemMetadata {
                             source: "Stat".into(),
                         },
                         action: EvaluatedAction::Modify(ResolvedModifier {
-                            metric: Metric::Parameter(id),
+                            metric,
                             direction: Direction::Neutral,
                             target: ResolvedTarget::Global,
                             unit: Unit::Flat,

@@ -97,6 +97,8 @@ pub enum Metric {
     SkillCooldown,
     Experience,
     DropRate,
+    AmmoAtk,
+    CannonballAtk,
     MasteryAtk,
     KamuiAtk,
     GuideAttack,
