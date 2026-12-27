@@ -517,6 +517,28 @@ def reviewed_combo_skill_ingress(oracle, output, step, typed, legacy_entry):
     return correct
 
 
+def reviewed_negative_skill_sp_ingress(oracle, output, step, typed, legacy_entry):
+    """Frozen AddSkillSP emits a literal '+' before a negative operand.
+    Verify the exact malformed name key and signed value before projecting it.
+    Only the proven ordinary-equipment case is accepted; not combo ingress.
+    """
+    if step["opcode"] != "AddSkillSP" or len(step["value"]) != 2:
+        return None
+    skill, value = step["value"]
+    if type(skill) is not int or type(value) is not int or value >= 0:
+        return None
+    name = oracle.runtime.data.skill_map.get(skill)
+    if name is None or typed != ("SpConsumption", f"Selected(Skill, {skill})", "Neutral", "Flat"):
+        return None
+    label = f"技能【{name}】SP消耗"
+    if output != f"{label} +{value}" or legacy_entry != ((label + " +", ""), value):
+        return None
+    correct = oracle.numeric_entry(f"{label} {value}", False)
+    if correct != ((label, ""), value):
+        return None
+    return correct
+
+
 def compare(oracle, expected, actual, deviations):
     if "error" in actual:
         return difference("rust-error", None, actual["error"])
@@ -525,7 +547,7 @@ def compare(oracle, expected, actual, deviations):
     grants = {}
     collision_terms = defaultdict(list)
     collision_order = defaultdict(list)
-    ingress_repairs = defaultdict(Counter)
+    ingress_repairs = defaultdict(lambda: defaultdict(list))
     ingress_records = []
 
     def link(typed, legacy, site):
@@ -591,14 +613,18 @@ def compare(oracle, expected, actual, deviations):
                         return difference("legacy-numeric-ingress", output, typed, **site)
                     if exp["combo"]:
                         corrected = reviewed_combo_skill_ingress(oracle, output, step, typed, entry)
-                        if corrected is not None:
-                            ingress_repairs[program_index][output] += 1
-                            ingress_records.append({
-                                "category": "reviewed-legacy-combo-ingress",
-                                "legacy": entry[0], "legacy_value": entry[1],
-                                "correct_key": corrected[0], "correct_value": corrected[1],
-                                "typed": typed, "output": output, **site})
-                            entry = corrected
+                        category = "reviewed-legacy-combo-ingress"
+                    else:
+                        corrected = reviewed_negative_skill_sp_ingress(oracle, output, step, typed, entry)
+                        category = "reviewed-legacy-negative-skill-sp-ingress"
+                    if corrected is not None:
+                        ingress_repairs[program_index][output].append(corrected)
+                        ingress_records.append({
+                            "category": category,
+                            "legacy": entry[0], "legacy_value": entry[1],
+                            "correct_key": corrected[0], "correct_value": corrected[1],
+                            "typed": typed, "output": output, **site})
+                        entry = corrected
                     legacy, value = entry
                     mismatch = link(typed, legacy, site)
                     if mismatch:
@@ -642,12 +668,12 @@ def compare(oracle, expected, actual, deviations):
             if ingress_repairs[index][line]:
                 # Keep the true name-key output separately; replace only
                 # the exact traced malformed source line in the projection.
-                oracle.core.add_effect_lines(effect_dict, [line], f"套裝：{index}")
-                ingress_repairs[index][line] -= 1
+                key, value = ingress_repairs[index][line].pop(0)
+                effect_dict.setdefault(key, []).append((value, str(index)))
             else:
                 add(effect_dict, [line], str(index))
     if any(count for repairs in ingress_repairs.values() for count in repairs.values()):
-        return difference("combo-ingress-unmatched-source", None, dict(ingress_repairs))
+        return difference("reviewed-ingress-unmatched-source", None, dict(ingress_repairs))
     for entry in ingress_records:
         entry["legacy_bucket_terms"] = [value for value, _ in legacy_effect_dict[entry["legacy"]]]
         deviations.append(entry)

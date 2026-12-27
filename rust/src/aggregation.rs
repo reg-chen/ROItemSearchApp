@@ -207,6 +207,9 @@ pub fn aggregate(reports: &[Report]) -> Result<AggregatedEffects, String> {
             match &event.action {
                 EvaluatedAction::Flag(flag) => {
                     result.flags.insert(*flag);
+                    if let Some(skill) = flag.used_skill() {
+                        result.used_skills.insert(skill);
+                    }
                 }
                 EvaluatedAction::GrantSkill { skill, level } => {
                     let slot = result.granted_skills.entry(*skill).or_insert(*level);

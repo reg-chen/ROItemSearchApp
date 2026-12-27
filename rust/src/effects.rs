@@ -124,6 +124,16 @@ pub enum Flag {
     Investigate,
 }
 
+impl Flag {
+    /// Frozen SetInvestigate additionally marks skill 266 as used.
+    pub fn used_skill(self) -> Option<u32> {
+        match self {
+            Self::Investigate => Some(266),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pool {
     Hp,

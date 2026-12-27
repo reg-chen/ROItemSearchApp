@@ -124,3 +124,14 @@ fn overflow_does_not_wrap() {
     modifier.numerator = i128::MAX;
     assert!(aggregate(&[report]).is_err());
 }
+
+#[test]
+fn investigate_flag_registers_used_skill_without_duplicate_display() {
+    let mut context = Context::default();
+    let report = run("SetInvestigate()", &mut context);
+    assert!(context.used_skills.contains(&266));
+    assert_eq!(report.events.len(), 2);
+    let effects = aggregate(&[report]).unwrap();
+    assert!(effects.flags.contains(&Flag::Investigate));
+    assert!(effects.used_skills.contains(&266));
+}

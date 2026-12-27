@@ -2,7 +2,7 @@ import copy
 import unittest
 from types import SimpleNamespace
 
-from equipment_fuzz import Generator, allowed_jobs, assign_slots, level_allowed, minimize, reviewed_combo_skill_ingress, signature
+from equipment_fuzz import Generator, allowed_jobs, assign_slots, level_allowed, minimize, reviewed_combo_skill_ingress, reviewed_negative_skill_sp_ingress, signature
 
 
 class ShrinkTests(unittest.TestCase):
@@ -50,6 +50,22 @@ class ShrinkTests(unittest.TestCase):
         self.assertIsNone(reviewed_combo_skill_ingress(oracle, label + " +20%", {**step, "value": [1, 2485, 20]}, typed, bad))
         oracle.runtime.data.skill_map[2484] = "known"
         self.assertIsNone(reviewed_combo_skill_ingress(oracle, label + " +20%", step, typed, bad))
+
+    def test_negative_skill_sp_ingress_requires_exact_proof(self):
+        label = "技能【治療術】SP消耗"
+        oracle = SimpleNamespace(
+            runtime=SimpleNamespace(data=SimpleNamespace(skill_map={28: "治療術"})),
+            numeric_entry=lambda line, combo: ((label, ""), -45) if line == label + " -45" and not combo else None,
+        )
+        typed = ("SpConsumption", "Selected(Skill, 28)", "Neutral", "Flat")
+        step = {"opcode": "AddSkillSP", "value": [28, -45]}
+        bad = ((label + " +", ""), -45)
+        correct = ((label, ""), -45)
+        self.assertEqual(reviewed_negative_skill_sp_ingress(oracle, label + " +-45", step, typed, bad), correct)
+        self.assertIsNone(reviewed_negative_skill_sp_ingress(oracle, label + " +-45", step, typed, (bad[0], 45)))
+        self.assertIsNone(reviewed_negative_skill_sp_ingress(oracle, label + " +-45", {**step, "value": [28, 45]}, typed, bad))
+        self.assertIsNone(reviewed_negative_skill_sp_ingress(oracle, label + " +-45", {**step, "value": [29, -45]}, typed, bad))
+        self.assertIsNone(reviewed_negative_skill_sp_ingress(oracle, label + " -45", step, typed, bad))
 
     def test_placement_backtracks(self):
         self.assertEqual(assign_slots({1, 2}, {1: [4, 5], 2: [4]}), {4: 2, 5: 1})

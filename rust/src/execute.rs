@@ -105,7 +105,12 @@ pub fn evaluate_action(
                 divisor,
             })
         }
-        Action::Flag(flag) => EvaluatedAction::Flag(*flag),
+        Action::Flag(flag) => {
+            if let Some(skill) = flag.used_skill() {
+                context.used_skills.insert(skill);
+            }
+            EvaluatedAction::Flag(*flag)
+        }
         Action::GrantSkill { skill, level } => {
             let skill = selector(skill, context, scope)?;
             let level = amount(level, context, scope)?
