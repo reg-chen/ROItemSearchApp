@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let data = root.join("data");
     let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
     let mut host = Persistence::new(Some(

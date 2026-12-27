@@ -101,7 +101,7 @@ mod tests {
     use serde_json::{json, Value};
     fn fixture() -> Vec<u8> {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../../rust/fixtures/rrf_synthetic.json"))
+            serde_json::from_str(include_str!("../../../fixtures/rrf_synthetic.json"))
                 .unwrap();
         fixture["cases"][0]["bytes"]
             .as_array()

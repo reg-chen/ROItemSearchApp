@@ -8,6 +8,6 @@ The mechanical relocation from functional handoff commit `40834c90ff0ff1d8f1e1d3
 - `src/core/io/`: readers, formats, Lua, item and enchant sources, source placements, runtime catalog, search, rulesets and compatibility adapters.
 - `src/core/loadout.rs`: existing loadout orchestration.
 - `src/core/tools/`: query and replay application tools; raw RRF decoding stays within IO.
-- `data/{lua,json,binary}`: unchanged data assets; desktop shell/host/UI remain separate.
+- `data/{lua,json,binary}`: unchanged data assets; desktop shell/host/UI live in `desktop/` (inside `rust/`), separate from Core.
 
 Mixed-responsibility modules move intact to preserve current behavior. The crate-root paths and exported types remain explicit reexports, preserving existing consumers. All 28 moved/split payloads matched the original SHA-256 after normalizing only relative compile-time include paths (which resolve to the same files) and split-root wrapper lines; `cargo fmt --check` passed. The one-time preparation scripts remain in history (`dd05c5619cd77a1373f9426a6311d19073eff72c`), not in the post-migration runtime tree.

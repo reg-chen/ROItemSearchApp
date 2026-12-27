@@ -7,13 +7,13 @@ Tauri 2 is the native shell; the existing framework-free `ui/` remains the rende
 On Windows with Rust, the MSVC C++ build tools/Windows SDK and WebView2 Runtime installed:
 
 ```sh
-cargo run --locked --manifest-path desktop/src-tauri/Cargo.toml
+cargo run --locked --manifest-path rust/desktop/src-tauri/Cargo.toml
 ```
 
 On Linux the Tauri GTK 3 and WebKitGTK 4.1 development dependencies are required. This is a development native host; installer bundling is intentionally disabled. The previous static preview remains available:
 
 ```sh
-python -m http.server 8765 --bind 127.0.0.1 --directory desktop/ui
+python -m http.server 8765 --bind 127.0.0.1 --directory rust/desktop/ui
 ```
 
 The local bootstrap detects only Tauri's actual IPC bridge. Static preview does not simulate a backend. No npm bundle or downloaded browser script is needed.
@@ -30,10 +30,10 @@ Only selected native dialog paths enter the host services. Native sessions are b
 ## Local checks
 
 ```sh
-cargo test --locked --manifest-path desktop/host-core/Cargo.toml
-cargo clippy --locked --manifest-path desktop/host-core/Cargo.toml --all-targets -- -D warnings
-npm --prefix desktop test
-cargo check --locked --manifest-path desktop/src-tauri/Cargo.toml
+cargo test --locked --manifest-path rust/desktop/host-core/Cargo.toml
+cargo clippy --locked --manifest-path rust/desktop/host-core/Cargo.toml --all-targets -- -D warnings
+npm --prefix rust/desktop test
+cargo check --locked --manifest-path rust/desktop/src-tauri/Cargo.toml
 ```
 
 Portable service tests use actual catalog data and synthetic RRF, selected-path/size guards, exact large ID projections, old/native equipment fixtures, immutable session round trips and safe write failures. UI tests verify the command map, chooser cancellation and project isolation. These do not substitute for a real Windows WebView2 launch and file-chooser acceptance test.

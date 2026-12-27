@@ -215,7 +215,7 @@ mod tests {
     fn overlay_roundtrip_and_validation() {
         let dir = test_dir("skill-overlay");
         let file = dir.join("rules.json");
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data");
         let mut store = SkillStore::load(&data, file.clone()).unwrap();
         let key = store.rows()[0].id.clone();
         let official = store.official(&key).unwrap();

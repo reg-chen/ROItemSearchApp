@@ -7,13 +7,13 @@ The desktop uses a Tauri 2 native host and a framework-free, locally hosted fron
 From the repository root:
 
 ```sh
-python -m http.server 8765 --bind 127.0.0.1 --directory desktop/ui
+python -m http.server 8765 --bind 127.0.0.1 --directory rust/desktop/ui
 ```
 
 Open http://127.0.0.1:8765 in a browser. Python here is only a development static-file server, not an application runtime or calculation dependency. No network services, CDNs, external libraries, telemetry, updater, or fabricated calculation results are used.
 
 ```sh
-npm --prefix desktop test
+npm --prefix rust/desktop test
 ```
 
 ## Source structure
@@ -50,7 +50,7 @@ ui/
     locales/
 ```
 
-The state modules do not depend on DOM or on Core; views bind state to the browser. Presentation identifiers and labels do not determine calculation behavior. `app.js` is the composition entry, not a Core adapter. Tests live in `desktop/tests/`, and the preset generator stays in `desktop/scripts/`. Keep the existing static preview directory (`desktop/ui`) when wiring the native shell.
+The state modules do not depend on DOM or on Core; views bind state to the browser. Presentation identifiers and labels do not determine calculation behavior. `app.js` is the composition entry, not a Core adapter. Tests live in `desktop/tests/`, and the preset generator stays in `desktop/scripts/`. Keep the existing static preview directory (`rust/desktop/ui`) when wiring the native shell.
 
 ## Localization
 
@@ -58,7 +58,7 @@ The desktop uses a registry of stable display keys in `ui/presentation/locales/`
 
 ## Appearance
 
-All six original palettes are packaged from the authoritative repository `skins/*.json` files. Run `npm --prefix desktop run prepare-skins` after changes to those files; tests check that the generated asset matches. The frontend supports independent system/light/dark mode, local custom skin creation, preview, overwrite and deletion. Theme preferences and custom colors are local to the preview; native file import/export and migration of existing user skin files will be connected later.
+All six original palettes are packaged from the authoritative repository `skins/*.json` files. Run `npm --prefix rust/desktop run prepare-skins` after changes to those files; tests check that the generated asset matches. The frontend supports independent system/light/dark mode, local custom skin creation, preview, overwrite and deletion. Theme preferences and custom colors are local to the preview; native file import/export and migration of existing user skin files will be connected later.
 
 ## Comparison and rotation preview
 

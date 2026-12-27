@@ -176,7 +176,7 @@ mod tests {
     use crate::files::test_dir;
     #[test]
     fn queries_actual_catalog() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data");
         let service = CatalogService::load(&data).unwrap();
         for kind in [
             QueryKind::Enchant,

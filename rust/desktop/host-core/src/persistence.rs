@@ -60,7 +60,7 @@ impl PersistenceCatalogs {
     pub fn load_embedded_jobs(data: &Path) -> Result<Self, String> {
         Self::with_jobs(
             data,
-            include_bytes!("../../../rust/data/json/legacy_job_names.json"),
+            include_bytes!("../../../data/json/legacy_job_names.json"),
         )
     }
     fn with_jobs(data: &Path, jobs: &[u8]) -> Result<Self, String> {

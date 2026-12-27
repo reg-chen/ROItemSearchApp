@@ -26,6 +26,6 @@
   },
   "bundle": {
     "active": false,
-    "icon": ["../../ico/ROItemSearchApp.ico", "../../ico/ROItemSearchApp.png"]
+    "icon": ["../../../ico/ROItemSearchApp.ico", "../../../ico/ROItemSearchApp.png"]
   }
 }
