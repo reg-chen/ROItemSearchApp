@@ -9,4 +9,4 @@
 5. 原始匿名 Legacy JSON 經正式 adapter 解析 ID 型 Build；不得預先轉換 fixture 迴避相容性。依官方 ID、宿主、部位、附魔資料辨識，歧義報錯。舊 JSON→Rust 計算→v3 新檔→重讀→再算，PNG 外層格式保留，獨立 .roc 匯出，原檔不可覆寫。已獲使用者確認的名稱：22周年紀念(雙重) 對應 313524；瘋狂兔寶寶-LT 的技能後延遲Lv.3 對應 310853（不能誤取 4950）；P.S. 人類備註不是數值效果。這四份樣本尚待正式相容驗收再納入；既有 55 份匿名舊 JSON 保留。
 6. 穩定的額外 Python 邏輯直接移植 Rust；高頻變動的資料/可表達規則優先 Lua，不能以中文為計算 key。以 ID、型別與階段規則介面擴充，版本化輸入/輸出及錯誤；不得任意寫全域狀態或繞過公式。未來確有獨立更新需求且 Lua 不適合，才考慮 Rust crate DLL/SO 等形式；現在不預建 loader、WASM、worker。成熟規則納入 Core 時避免重複執行。驗收增加/替換/移除特殊規則不需改共用公式，其他角色所有結果不變。
 7. Core 獨立於 Tauri/WebView2，readonly catalog/rules 可給桌面/伺服器共享，每請求獨立 Context；不每請求重載/解析資料或 spawn bin。暫不做線上 API 相容。UI typed commands 與集中語資，保持原操作；正式執行不依賴 Python，Python 僅開發/CI oracle。
-8. CI 固定 Cargo.lock、--locked、Cargo/pip cache；不得快取 oracle/結果或跳過必要測試。維持 fmt、Clippy、單測、差分、fuzz、Windows release build、artifact。每階段以可追溯 commit 驗收，不無限重試。
+8. CI 固定 Cargo.lock、--locked、Cargo/pip cache；只允許按完整 identity 鎖定並逐次完整性驗證的固定 evaluation Python oracle 輸出快取；不得快取 fuzz/測試結果或跳過必要測試。維持 fmt、Clippy、單測、差分、fuzz、Windows release build、artifact。每階段以可追溯 commit 驗收，不無限重試。

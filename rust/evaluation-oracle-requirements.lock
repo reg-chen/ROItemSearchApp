@@ -1,0 +1,30 @@
+# Exact successful Windows evaluation environment from run 52104792796.
+# Install in a new venv with --no-deps, then pip check and verify every version.
+certifi==2026.11.20
+charset-normalizer==3.5.3
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+idna==3.22
+kiwisolver==1.5.1
+matplotlib==3.11.2
+mplcursors==0.7.1
+mpmath==1.3.0
+numpy==2.5.5
+packaging==26.4
+pandas==2.3.3
+pillow==13.0.0
+psutil==7.2.2
+pyparsing==3.3.4
+PySide6==6.9.0
+PySide6-Addons==6.9.0
+PySide6-Essentials==6.9.0
+python-dateutil==4.0.0
+python-dotenv==1.2.5
+pytz==2026.6
+PyYAML==6.0.3
+requests==2.34.2
+shiboken6==6.9.0
+sympy==1.13.3
+tzdata==2026.6
+urllib3==2.8.1

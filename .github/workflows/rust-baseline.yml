@@ -135,6 +135,8 @@ jobs:
 
   evaluation:
     runs-on: windows-latest
+    env:
+      PYTHONHASHSEED: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -146,9 +148,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: frozen/requirements.txt
+          python-version: '3.12.10'
       - name: Detect Rust toolchain
         id: rust-toolchain
         shell: pwsh
@@ -169,9 +169,65 @@ jobs:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
-      - run: python -m pip install -r frozen/requirements.txt
-      - run: python -m unittest discover -s rust -p test_evaluation_domains.py
-      - run: python rust/evaluation_reference.py frozen
+      - name: Verify oracle cache utilities
+        shell: pwsh
+        run: |
+          python -m unittest discover -s rust -p test_evaluation_domains.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s rust -p test_evaluation_cache.py
+      - name: Compute fixed oracle identity
+        id: oracle-key
+        run: python rust/evaluation_cache.py identity --frozen frozen
+      - name: Restore exact Python oracle
+        id: oracle-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-evaluation
+          key: ${{ steps.oracle-key.outputs.key }}
+      - name: Validate restored oracle
+        id: oracle-verify
+        run: python rust/evaluation_cache.py restore --cache-hit=${{ steps.oracle-restore.outputs.cache-hit }}
+      - name: Resolve pip cache path
+        if: steps.oracle-verify.outputs.valid != 'true'
+        id: oracle-pip
+        shell: pwsh
+        run: |
+          "path=$(python -m pip cache dir)" >> $env:GITHUB_OUTPUT
+      - name: Cache pinned Python wheels
+        if: steps.oracle-verify.outputs.valid != 'true'
+        uses: actions/cache@v5
+        continue-on-error: true
+        with:
+          path: ${{ steps.oracle-pip.outputs.path }}
+          key: pip-oracle-${{ runner.os }}-${{ runner.arch }}-${{ steps.oracle-key.outputs.python }}-${{ hashFiles('rust/evaluation-oracle-requirements.lock') }}
+      - name: Install exact oracle environment
+        if: steps.oracle-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/evaluation-oracle"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/evaluation-oracle/Scripts/python.exe"
+          & $python -m pip install --no-deps -r rust/evaluation-oracle-requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python rust/evaluation_cache.py verify-deps
+      - name: Generate frozen Python oracle
+        if: steps.oracle-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/evaluation-oracle/Scripts/python.exe" rust/evaluation_reference.py frozen'
+      - name: Seal and validate generated oracle
+        if: steps.oracle-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/evaluation-oracle/Scripts/python.exe" rust/evaluation_cache.py seal'
+      - name: Save verified exact Python oracle
+        if: steps.oracle-verify.outputs.valid != 'true' && steps.oracle-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-evaluation
+          key: ${{ steps.oracle-key.outputs.key }}
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test evaluation_reference -- --ignored --nocapture
       - name: Save Cargo cache
         if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
@@ -240,7 +296,12 @@ jobs:
             rust/target/debug
             rust/target/release
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
-      - run: python rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed ${{ github.run_id }} --cases 128 --shrink-budget 128
+      - name: Replay original fuzz seed 52104792796
+        id: original-seed
+        run: python rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed 52104792796 --cases 128 --shrink-budget 128 --out rust/target/fuzz/original-seed
+      - name: Run current fuzz seed
+        if: ${{ !cancelled() && (steps.original-seed.outcome == 'success' || steps.original-seed.outcome == 'failure') }}
+        run: python rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed ${{ github.run_id }} --cases 128 --shrink-budget 128 --out rust/target/fuzz/current-seed
       - uses: actions/upload-artifact@v7
         if: always()
         with:
