@@ -1,7 +1,7 @@
 //! Frozen character stat stages. Lua variable strings exist only at the evaluator
 //! boundary; all calculation and storage use stat IDs, not display names.
 use crate::aggregation::{AggregateUnit, AggregatedEffects};
-use crate::effects::{Direction, Metric, Sign, Unit};
+use crate::effects::{Direction, EffectOrigin, Metric, Sign, Unit};
 use crate::eval::{Context, Value};
 use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
 use serde::Deserialize;
@@ -49,7 +49,7 @@ impl Stat {
         [103, 104, 105, 106, 107, 108, 234, 235, 236, 237, 238, 239][self as usize]
     }
 
-    fn lua_symbol(self) -> &'static str {
+    pub(crate) fn lua_symbol(self) -> &'static str {
         [
             "STR", "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT",
         ][self as usize]
@@ -107,6 +107,10 @@ impl JobCatalog {
         self.0.get(&id)
     }
 
+    pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.0.keys().copied()
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
@@ -135,7 +139,7 @@ impl StaticStats {
                 let value = self.values.get(stat);
                 (value != 0).then(|| Event {
                     source: Source {
-                        item,
+                        origin: EffectOrigin::Item(item),
                         line: self.line,
                         source: "Stat".into(),
                     },

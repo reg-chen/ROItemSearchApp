@@ -1,0 +1,571 @@
+//! ID-based positive placement evidence. Adapters resolve source data once;
+//! calculation requests never guess legality from a localized display name.
+use crate::loadout::LoadoutCatalog;
+use crate::{Equipment, Id, ItemId};
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+
+/// Both socket vectors index the same four physical positions (not compact
+/// arrays of cards and enchants). This agrees with the v3/preset IO contract.
+pub const PHYSICAL_SOCKETS: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Player {
+    pub job_id: u32,
+    pub base_level: u16,
+}
+
+/// Explicit positive job evidence. An empty job set is not unrestricted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Jobs {
+    Any,
+    Only(HashSet<u32>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Requirements {
+    pub jobs: Jobs,
+    pub minimum_base_level: u16,
+}
+
+impl Requirements {
+    fn check(&self, player: Player) -> Result<(), Violation> {
+        if matches!(&self.jobs, Jobs::Only(ids) if !ids.contains(&player.job_id)) {
+            return Err(Violation::WrongJob(player.job_id));
+        }
+        if player.base_level < self.minimum_base_level {
+            return Err(Violation::BaseLevel {
+                actual: player.base_level,
+                minimum: self.minimum_base_level,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// One allowed occurrence. In particular a left-hand weapon has a different
+/// card target from a shield; the source loader must supply that evidence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placement {
+    pub slot: u16,
+    pub requirements: Requirements,
+    pub card_target: u16,
+    pub exclusive_slots: HashSet<u16>,
+    pub required_slots: HashSet<u16>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EquipmentRule {
+    pub item: ItemId,
+    pub placements: Vec<Placement>,
+    pub card_sockets: u8,
+    pub max_refine: u8,
+    pub max_grade: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardRule {
+    pub item: ItemId,
+    pub targets: HashSet<u16>,
+    pub requirements: Requirements,
+}
+
+/// Positive, exact host/socket evidence for an enchant or costume stone.
+/// The iteminfo kind/description alone cannot prove this relationship.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnchantRule {
+    pub host: ItemId,
+    pub socket: u8,
+    pub item: ItemId,
+    pub requirements: Requirements,
+}
+
+/// Some frozen costume slots have slot-scoped enchant policies, independent
+/// of a particular costume host. They must not be confused with physical
+/// card holes or with ordinary host-bound enchant routes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlotEnchantRule {
+    pub slot: u16,
+    pub item: ItemId,
+    pub requirements: Requirements,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attachment {
+    Card,
+    Enchant,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Violation {
+    UnknownJob(u32),
+    InvalidBaseLevel,
+    UnknownEquipment,
+    UnknownCard,
+    UnverifiedEnchant,
+    MissingProgram(String),
+    WrongSlot(u16),
+    WrongJob(u32),
+    BaseLevel { actual: u16, minimum: u16 },
+    Refine { actual: u8, maximum: u8 },
+    Grade { actual: u8, maximum: u8 },
+    TooManySockets,
+    WrongSocket(u8),
+    WrongCardTarget(u16),
+    OverlappingSocket(u8),
+    DuplicateSlot,
+    ExclusiveSlot(u16),
+    RequiredSlot(u16),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegalityError {
+    pub slot: u16,
+    pub item: Option<ItemId>,
+    pub socket: Option<u8>,
+    pub violation: Violation,
+}
+
+impl fmt::Display for LegalityError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "slot {} item {:?} socket {:?}: {:?}",
+            self.slot, self.item, self.socket, self.violation
+        )
+    }
+}
+
+impl std::error::Error for LegalityError {}
+
+/// Immutable after construction. Evidence can come from an official ruleset
+/// reader or a registered custom item (when Core also has its program).
+pub struct PlacementCatalog {
+    jobs: HashSet<u32>,
+    equipment: HashMap<ItemId, EquipmentRule>,
+    cards: HashMap<ItemId, CardRule>,
+    enchants: HashMap<(ItemId, u8, ItemId), Requirements>,
+    slot_enchants: HashMap<(u16, ItemId), Requirements>,
+}
+
+/// Only a successful full-loadout check can create this borrow. The later
+/// Build facade can accept it without trusting UI or legacy import flags.
+pub struct ValidatedLoadout<'a> {
+    gear: &'a [Equipment],
+    player: Player,
+    programs: &'a LoadoutCatalog,
+    rules: &'a PlacementCatalog,
+}
+
+impl<'a> ValidatedLoadout<'a> {
+    pub fn gear(&self) -> &'a [Equipment] {
+        self.gear
+    }
+    pub fn player(&self) -> Player {
+        self.player
+    }
+    pub fn programs(&self) -> &LoadoutCatalog {
+        self.programs
+    }
+    pub fn rules(&self) -> &PlacementCatalog {
+        self.rules
+    }
+}
+
+impl PlacementCatalog {
+    pub fn new(
+        jobs: HashSet<u32>,
+        equipment: Vec<EquipmentRule>,
+        cards: Vec<CardRule>,
+        enchants: Vec<EnchantRule>,
+    ) -> Result<Self, String> {
+        let check_requirements = |requirements: &Requirements| {
+            if matches!(&requirements.jobs, Jobs::Only(ids) if !ids.is_subset(&jobs)) {
+                Err("placement rule references unknown job")
+            } else {
+                Ok(())
+            }
+        };
+        let mut hosts = HashMap::new();
+        for rule in equipment {
+            let mut slots = HashSet::new();
+            if rule.placements.is_empty()
+                || usize::from(rule.card_sockets) > PHYSICAL_SOCKETS
+                || rule.max_refine > 20
+                || rule.max_grade > 4
+            {
+                return Err(format!("invalid equipment rule {:?}", rule.item));
+            }
+            for placement in &rule.placements {
+                if placement.slot == 0
+                    || placement.card_target == 0
+                    || placement.exclusive_slots.contains(&0)
+                    || placement.exclusive_slots.contains(&placement.slot)
+                    || placement.required_slots.contains(&0)
+                    || placement.required_slots.contains(&placement.slot)
+                    || !placement
+                        .exclusive_slots
+                        .is_disjoint(&placement.required_slots)
+                    || !slots.insert(placement.slot)
+                {
+                    return Err(format!("invalid/duplicate placement {:?}", rule.item));
+                }
+                check_requirements(&placement.requirements)?;
+            }
+            if hosts.insert(rule.item.clone(), rule).is_some() {
+                return Err("duplicate equipment rule".into());
+            }
+        }
+        let mut card_index = HashMap::new();
+        for rule in cards {
+            if rule.targets.is_empty() || rule.targets.contains(&0) {
+                return Err(format!("invalid card targets {:?}", rule.item));
+            }
+            check_requirements(&rule.requirements)?;
+            if hosts.contains_key(&rule.item)
+                || card_index.insert(rule.item.clone(), rule).is_some()
+            {
+                return Err("conflicting or duplicate card rule".into());
+            }
+        }
+        let mut routes = HashMap::new();
+        for rule in enchants {
+            let host = hosts
+                .get(&rule.host)
+                .ok_or("enchant references unknown host")?;
+            if usize::from(rule.socket) >= PHYSICAL_SOCKETS
+                || rule.socket < host.card_sockets
+                || hosts.contains_key(&rule.item)
+            {
+                return Err(format!(
+                    "invalid enchant route {:?} socket {}",
+                    rule.host, rule.socket
+                ));
+            }
+            check_requirements(&rule.requirements)?;
+            if routes
+                .insert((rule.host, rule.socket, rule.item), rule.requirements)
+                .is_some()
+            {
+                return Err("duplicate enchant route".into());
+            }
+        }
+        Ok(Self {
+            jobs,
+            equipment: hosts,
+            cards: card_index,
+            enchants: routes,
+            slot_enchants: HashMap::new(),
+        })
+    }
+
+    /// Register source-authorized slot-scoped enchant rules. This deliberately
+    /// requires a distinct source, never a missing host as a fallback.
+    pub fn with_slot_enchants(mut self, rules: Vec<SlotEnchantRule>) -> Result<Self, String> {
+        for rule in rules {
+            if rule.slot == 0
+                || self.equipment.contains_key(&rule.item)
+                || matches!(&rule.requirements.jobs, Jobs::Only(ids) if !ids.is_subset(&self.jobs))
+            {
+                return Err("invalid slot-scoped enchant rule".into());
+            }
+            if self
+                .slot_enchants
+                .insert((rule.slot, rule.item), rule.requirements)
+                .is_some()
+            {
+                return Err("duplicate slot-scoped enchant rule".into());
+            }
+        }
+        Ok(self)
+    }
+
+    pub fn equipment_count(&self) -> usize {
+        self.equipment.len()
+    }
+    pub fn card_count(&self) -> usize {
+        self.cards.len()
+    }
+    pub fn enchant_count(&self) -> usize {
+        self.enchants.len()
+    }
+    pub fn slot_enchant_count(&self) -> usize {
+        self.slot_enchants.len()
+    }
+    pub fn card_sockets(&self, item: &ItemId) -> Option<u8> {
+        self.equipment.get(item).map(|rule| rule.card_sockets)
+    }
+
+    /// Candidate in a source-authorized special slot, also usable without a
+    /// costume host. Only the explicit slot rule can establish eligibility.
+    pub fn slot_enchant_candidate(
+        &self,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        item: &ItemId,
+    ) -> Result<(), Violation> {
+        if !self.jobs.contains(&player.job_id) {
+            return Err(Violation::UnknownJob(player.job_id));
+        }
+        if player.base_level == 0 {
+            return Err(Violation::InvalidBaseLevel);
+        }
+        if usize::from(socket) >= PHYSICAL_SOCKETS {
+            return Err(Violation::WrongSocket(socket));
+        }
+        self.slot_enchants
+            .get(&(slot, item.clone()))
+            .ok_or(Violation::UnverifiedEnchant)?
+            .check(player)
+    }
+
+    pub fn validate_slot_enchant(
+        &self,
+        catalog: &LoadoutCatalog,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        item: &ItemId,
+    ) -> Result<(), LegalityError> {
+        self.slot_enchant_candidate(player, slot, socket, item)
+            .and_then(|()| Self::program(catalog, item))
+            .map_err(|violation| LegalityError {
+                slot,
+                item: Some(item.clone()),
+                socket: Some(socket),
+                violation,
+            })
+    }
+
+    fn placement(
+        &self,
+        player: Player,
+        slot: u16,
+        item: &ItemId,
+    ) -> Result<(&EquipmentRule, &Placement), Violation> {
+        if !self.jobs.contains(&player.job_id) {
+            return Err(Violation::UnknownJob(player.job_id));
+        }
+        if player.base_level == 0 {
+            return Err(Violation::InvalidBaseLevel);
+        }
+        let rule = self
+            .equipment
+            .get(item)
+            .ok_or(Violation::UnknownEquipment)?;
+        let placement = rule
+            .placements
+            .iter()
+            .find(|p| p.slot == slot)
+            .ok_or(Violation::WrongSlot(slot))?;
+        placement.requirements.check(player)?;
+        Ok((rule, placement))
+    }
+
+    /// Same candidate check for legacy name disambiguation, item search and
+    /// final Build validation. No string or fuzzy-name comparison.
+    pub fn equipment_candidate(
+        &self,
+        player: Player,
+        slot: u16,
+        item: &ItemId,
+    ) -> Result<(), Violation> {
+        self.placement(player, slot, item).map(|_| ())
+    }
+
+    pub fn attachment_candidate(
+        &self,
+        player: Player,
+        slot: u16,
+        host: &ItemId,
+        socket: u8,
+        kind: Attachment,
+        item: &ItemId,
+    ) -> Result<(), Violation> {
+        let (rule, placement) = self.placement(player, slot, host)?;
+        if usize::from(socket) >= PHYSICAL_SOCKETS {
+            return Err(Violation::WrongSocket(socket));
+        }
+        match kind {
+            Attachment::Card => {
+                if socket >= rule.card_sockets {
+                    return Err(Violation::WrongSocket(socket));
+                }
+                let card = self.cards.get(item).ok_or(Violation::UnknownCard)?;
+                if !card.targets.contains(&placement.card_target) {
+                    return Err(Violation::WrongCardTarget(placement.card_target));
+                }
+                card.requirements.check(player)
+            }
+            Attachment::Enchant => {
+                if socket < rule.card_sockets {
+                    return Err(Violation::WrongSocket(socket));
+                }
+                if let Some(requirements) = self.enchants.get(&(host.clone(), socket, item.clone()))
+                {
+                    requirements.check(player)
+                } else {
+                    self.slot_enchant_candidate(player, slot, socket, item)
+                }
+            }
+        }
+    }
+
+    fn program(catalog: &LoadoutCatalog, item: &ItemId) -> Result<(), Violation> {
+        match item.0 {
+            Id::Official(id) => catalog
+                .item_metadata(id.get())
+                .map(|_| ())
+                .map_err(Violation::MissingProgram),
+            Id::Custom(_) => Err(Violation::MissingProgram(
+                "custom item program not registered".into(),
+            )),
+        }
+    }
+
+    /// Formal check for single-equipment import. A catalog membership check
+    /// alone is not legality, and successful placement does not invent effects
+    /// for a rule with no corresponding executable program.
+    pub fn validate_piece(
+        &self,
+        catalog: &LoadoutCatalog,
+        player: Player,
+        piece: &Equipment,
+    ) -> Result<(), LegalityError> {
+        let error = |item: &ItemId, socket, violation| LegalityError {
+            slot: piece.slot,
+            item: Some(item.clone()),
+            socket,
+            violation,
+        };
+        let (rule, _) = self
+            .placement(player, piece.slot, &piece.item)
+            .map_err(|v| error(&piece.item, None, v))?;
+        Self::program(catalog, &piece.item).map_err(|v| error(&piece.item, None, v))?;
+        if piece.refine > rule.max_refine {
+            return Err(error(
+                &piece.item,
+                None,
+                Violation::Refine {
+                    actual: piece.refine,
+                    maximum: rule.max_refine,
+                },
+            ));
+        }
+        if piece.grade > rule.max_grade {
+            return Err(error(
+                &piece.item,
+                None,
+                Violation::Grade {
+                    actual: piece.grade,
+                    maximum: rule.max_grade,
+                },
+            ));
+        }
+        if piece.cards.len() > PHYSICAL_SOCKETS || piece.enchants.len() > PHYSICAL_SOCKETS {
+            return Err(error(&piece.item, None, Violation::TooManySockets));
+        }
+        for socket in 0..PHYSICAL_SOCKETS {
+            let card = piece.cards.get(socket).and_then(Option::as_ref);
+            let enchant = piece.enchants.get(socket).and_then(Option::as_ref);
+            let socket = socket as u8;
+            let (kind, item) = match (card, enchant) {
+                (Some(item), None) => (Attachment::Card, item),
+                (None, Some(item)) => (Attachment::Enchant, item),
+                (Some(item), Some(_)) => {
+                    return Err(error(
+                        item,
+                        Some(socket),
+                        Violation::OverlappingSocket(socket),
+                    ))
+                }
+                (None, None) => continue,
+            };
+            self.attachment_candidate(player, piece.slot, &piece.item, socket, kind, item)
+                .and_then(|()| Self::program(catalog, item))
+                .map_err(|v| error(item, Some(socket), v))?;
+        }
+        Ok(())
+    }
+
+    /// A request must have validated equipment, including conflicts between
+    /// occurrences such as a two-handed weapon and a second hand item.
+    pub fn validate_loadout<'a>(
+        &'a self,
+        catalog: &'a LoadoutCatalog,
+        player: Player,
+        gear: &'a [Equipment],
+    ) -> Result<ValidatedLoadout<'a>, LegalityError> {
+        if !self.jobs.contains(&player.job_id) {
+            return Err(LegalityError {
+                slot: 0,
+                item: None,
+                socket: None,
+                violation: Violation::UnknownJob(player.job_id),
+            });
+        }
+        if player.base_level == 0 {
+            return Err(LegalityError {
+                slot: 0,
+                item: None,
+                socket: None,
+                violation: Violation::InvalidBaseLevel,
+            });
+        }
+        let mut slots = HashSet::new();
+        for piece in gear {
+            self.validate_piece(catalog, player, piece)?;
+            if !slots.insert(piece.slot) {
+                return Err(LegalityError {
+                    slot: piece.slot,
+                    item: Some(piece.item.clone()),
+                    socket: None,
+                    violation: Violation::DuplicateSlot,
+                });
+            }
+        }
+        for piece in gear {
+            let (_, placement) =
+                self.placement(player, piece.slot, &piece.item)
+                    .map_err(|violation| LegalityError {
+                        slot: piece.slot,
+                        item: Some(piece.item.clone()),
+                        socket: None,
+                        violation,
+                    })?;
+            if let Some(&slot) = placement
+                .exclusive_slots
+                .iter()
+                .filter(|s| slots.contains(s))
+                .min()
+            {
+                return Err(LegalityError {
+                    slot: piece.slot,
+                    item: Some(piece.item.clone()),
+                    socket: None,
+                    violation: Violation::ExclusiveSlot(slot),
+                });
+            }
+            if let Some(&slot) = placement
+                .required_slots
+                .iter()
+                .filter(|s| !slots.contains(s))
+                .min()
+            {
+                return Err(LegalityError {
+                    slot: piece.slot,
+                    item: Some(piece.item.clone()),
+                    socket: None,
+                    violation: Violation::RequiredSlot(slot),
+                });
+            }
+        }
+        Ok(ValidatedLoadout {
+            gear,
+            player,
+            programs: catalog,
+            rules: self,
+        })
+    }
+}

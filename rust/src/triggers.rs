@@ -23,7 +23,7 @@ fn integer(expr: &Expr) -> bool {
 
 fn trigger_amount(expr: &Expr) -> bool {
     match expr {
-        Expr::Placeholder(_) => true,
+        Expr::Placeholder(name) => matches!(name.as_str(), "refine" | "weapon" | "above6"),
         Expr::Binary(Op::Add | Op::Mul, left, right) => {
             trigger_amount(left) && trigger_amount(right)
         }

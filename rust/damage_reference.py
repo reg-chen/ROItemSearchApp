@@ -158,6 +158,7 @@ def capture(core):
                                                 "total_damage_min", "total_damage", "times")}
                 expected["steps"] = steps
                 records.append(dict(
+                    label=arg["label"], round=arg["round"],
                     skill=dict(skill_id=core._stage17_int(loc["row"]["ID"]), kind=kind,
                         ranged=loc["base"]["ranged"], delayed_ranged=loc["base"]["delayed_ranged"],
                         skill_cannon=loc["base"]["skill_cannon"], critical_hit=loc["base"]["critical_hit"],
@@ -258,7 +259,9 @@ def main():
             result = core.calculate_stage17_damage(request=req, data=data, context=ctx,
                 effect_result=SimpleNamespace(legacy_effect_dict=e), data_dir=data_dir, damage=payload)
         assert len(base)==1 and len(trace)==len(result["raw_segments"]), (name,len(trace))
-        cases.append(dict(name=name, inputs=base[0]["inputs"], base=base[0]["expected"], segments=trace))
+        cases.append(dict(name=name, inputs=base[0]["inputs"], base=base[0]["expected"], segments=trace,
+            skill_context=base[0]["skill_context"], formula_source=result["skill"]["formula_source"],
+            total_damage=result["total_damage"], total_damage_min=result["total_damage_min"]))
     all_specials = {k: True for k in SPECIAL}
     for id in (379, 14, 2008, 5256, 2261, 2477, 2212, 5415, 6508):
         for weapon in (1,11,16):

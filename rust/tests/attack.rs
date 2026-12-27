@@ -37,7 +37,7 @@ struct Case {
 impl Case {
     fn effects(&self) -> AggregatedEffects {
         let source = Source {
-            item: NonZeroU64::MIN,
+            origin: ro_core::effects::EffectOrigin::Item(NonZeroU64::MIN),
             line: 1,
             source: "frozen Stage17 projection".into(),
         };

@@ -1,6 +1,6 @@
 //! Single typed interpretation of item Type/Stat declarations. Catalog loading
 //! parses once; both Lua query metadata and character-stat effects use this data.
-use crate::effects::{Direction, Metric, Sign, Unit};
+use crate::effects::{Direction, EffectOrigin, Metric, Sign, Unit};
 use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
 use crate::stats::{Stat, StatVector, StaticStats};
 use regex::Regex;
@@ -104,7 +104,7 @@ const RANGED: &[ItemField] = &[
 ];
 
 impl ItemKind {
-    fn from_name(name: &str) -> Self {
+    pub(crate) fn from_name(name: &str) -> Self {
         match name {
             "armor" => Self::Armor,
             "Mweapon" => Self::MeleeWeapon,
@@ -208,6 +208,15 @@ fn declaration<'a>(
 }
 
 impl ItemMetadata {
+    /// Structured metadata has no Lua source line; line zero identifies a
+    /// stat array supplied by a declarative data source.
+    pub(crate) fn from_values(kind: ItemKind, values: Option<Vec<Option<i128>>>) -> Self {
+        Self {
+            kind,
+            stats: values.map(|values| StatArray { line: 0, values }),
+        }
+    }
+
     pub fn parse(block: &str) -> Result<Self, MetadataError> {
         let kind = declaration(block, &TYPE_DECL, &TYPE_VALUE, Declaration::Type)?
             .map(|(_, name)| ItemKind::from_name(name))
@@ -290,7 +299,7 @@ impl ItemMetadata {
                 if value != 0 {
                     events.push(Event {
                         source: Source {
-                            item,
+                            origin: EffectOrigin::Item(item),
                             line: stats.line,
                             source: "Stat".into(),
                         },

@@ -25,7 +25,7 @@
         },
         "buff_entries": {
           "path": "buff_entries.json",
-          "sha256": "32de0a0b9cf1c2f1077ba97eba4ade978dee239b3226df130cf17b9578cc5202"
+          "sha256": "096711615873d2a17ec08e71e9e5375c3bfac13226282964ddfa9358d8fc9e39"
         },
         "attack_triggers": {
           "path": "attack_triggers.json",

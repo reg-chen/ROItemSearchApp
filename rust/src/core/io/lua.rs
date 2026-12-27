@@ -71,9 +71,10 @@ enum Token {
     Comma,
 }
 
-fn tokenize(source: &str) -> Result<Vec<Token>, String> {
-    if source.len() > 2048 {
-        return Err("expression exceeds 2048 bytes".into());
+fn tokenize(source: &str, formula: bool) -> Result<Vec<Token>, String> {
+    let limit = if formula { 4096 } else { 2048 };
+    if source.len() > limit {
+        return Err(format!("expression exceeds {limit} bytes"));
     }
     let mut rest = source;
     let mut tokens = Vec::new();
@@ -87,14 +88,23 @@ fn tokenize(source: &str) -> Result<Vec<Token>, String> {
         let token = if first.is_ascii_digit()
             || (first == b'.' && bytes.get(1).is_some_and(u8::is_ascii_digit))
         {
-            let mut end = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
-            if bytes.get(end) == Some(&b'.') {
-                end += 1;
-                end += bytes[end..]
-                    .iter()
-                    .take_while(|b| b.is_ascii_digit())
-                    .count();
-            }
+            let end = if formula {
+                static NUMBER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+                    regex::Regex::new(
+                    r"^(?:0[xX](?:_?[0-9a-fA-F])+|0[bB](?:_?[01])+|0[oO](?:_?[0-7])+|(?:(?:[0-9](?:_?[0-9])*)?\.[0-9](?:_?[0-9])*|[0-9](?:_?[0-9])*\.(?:[0-9](?:_?[0-9])*)?|[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?)").unwrap()
+                });
+                NUMBER.find(rest).ok_or("invalid number")?.end()
+            } else {
+                let mut end = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+                if bytes.get(end) == Some(&b'.') {
+                    end += 1;
+                    end += bytes[end..]
+                        .iter()
+                        .take_while(|b| b.is_ascii_digit())
+                        .count();
+                }
+                end
+            };
             let number = rest[..end].to_owned();
             rest = &rest[end..];
             Token::Number(number)
@@ -145,8 +155,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, String> {
             token
         };
         tokens.push(token);
-        if tokens.len() > 256 {
-            return Err("expression exceeds 256 tokens".into());
+        if tokens.len() > if formula { 1024 } else { 256 } {
+            return Err("expression token limit exceeded".into());
         }
     }
     Ok(tokens)
@@ -223,7 +233,15 @@ impl Parser {
 
 impl Expr {
     pub fn parse(source: &str) -> Result<Self, String> {
-        let mut tokens = tokenize(source)?.into_iter();
+        Self::parse_dialect(source, false)
+    }
+
+    pub(crate) fn parse_formula(source: &str) -> Result<Self, String> {
+        Self::parse_dialect(source, true)
+    }
+
+    fn parse_dialect(source: &str, formula: bool) -> Result<Self, String> {
+        let mut tokens = tokenize(source, formula)?.into_iter();
         let next = tokens.next();
         let mut parser = Parser { tokens, next };
         let expression = parser.expression(1)?;

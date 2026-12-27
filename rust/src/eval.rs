@@ -27,7 +27,7 @@ impl Value {
         }
     }
 
-    fn float(self) -> f64 {
+    pub(crate) fn float(self) -> f64 {
         match self {
             Self::Int(n) => n as f64,
             Self::Float(n) => n,
@@ -143,7 +143,7 @@ fn compare(a: Value, b: Value) -> Result<Ordering, String> {
     }
 }
 
-fn binary(op: Op, a: Value, b: Value) -> Result<Value, String> {
+pub(crate) fn binary(op: Op, a: Value, b: Value) -> Result<Value, String> {
     if matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge) {
         let ord = compare(a, b)?;
         return Ok(Value::Bool(match op {
@@ -239,6 +239,8 @@ pub struct Context {
     pub weapon_matk: HashMap<u32, i128>,
     pub slot_items: HashMap<u32, u64>,
     pub enabled_skills: HashMap<u32, i128>,
+    /// Insertion order of enabled skills for passive-buff evaluation.
+    pub enabled_skill_order: Vec<u32>,
     pub used_skills: HashSet<u32>,
     pub pure_jobs: HashSet<u32>,
     pub job_group2: Option<i128>,
@@ -247,12 +249,37 @@ pub struct Context {
 }
 
 impl Context {
+    /// Update the per-calculation grant state without losing insertion order.
+    pub fn grant_skill(&mut self, skill: u32, level: i128) {
+        if !self.enabled_skills.contains_key(&skill) {
+            self.enabled_skill_order.push(skill);
+        }
+        self.enabled_skills.insert(skill, level);
+    }
+
+    /// Optionally provide the ordered learned-skill IDs from a native build.
+    /// Must describe exactly the current input keys, with no duplicates.
+    pub fn set_skill_order(&mut self, order: &[u32]) -> Result<(), String> {
+        let unique: HashSet<_> = order.iter().copied().collect();
+        if unique.len() != order.len()
+            || unique.len() != self.enabled_skills.len()
+            || !unique.iter().all(|id| self.enabled_skills.contains_key(id))
+        {
+            return Err("invalid learned skill order".into());
+        }
+        self.enabled_skill_order = order.to_vec();
+        Ok(())
+    }
+
     /// Start a new calculation from the immutable input snapshot. Nothing
     /// derived from the previous request (including skill state) survives.
     pub fn reset(&mut self, inputs: &ContextInputs) {
+        let mut enabled_skill_order: Vec<_> = inputs.learned_skills.keys().copied().collect();
+        enabled_skill_order.sort_unstable();
         *self = Self {
             get_values: inputs.get_values.clone(),
             enabled_skills: inputs.learned_skills.clone(),
+            enabled_skill_order,
             used_skills: inputs.used_skills.clone(),
             pure_jobs: inputs.pure_jobs.clone(),
             job_group2: inputs.job_group2,
@@ -483,7 +510,7 @@ impl Normalize<'_> {
             "GetItemIDLocation" => Ok(Value::Int(i128::from(
                 context.slot_items.get(&one_id()?).copied().unwrap_or(0),
             ))),
-            "GetSkillLevel" => Ok(Value::Int(
+            "GetSkillLevel" | "GSklv" => Ok(Value::Int(
                 context.enabled_skills.get(&one_id()?).copied().unwrap_or(0),
             )),
             "GUSklv" => Ok(Value::Int(i128::from(u8::from(

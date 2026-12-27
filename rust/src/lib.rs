@@ -1,25 +1,34 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub mod aggregation;
 pub mod attack;
+pub mod buffs;
 pub mod combat_tables;
 pub mod core;
 pub mod damage;
 pub mod effects;
+pub mod enchant_source;
 pub mod equipment;
 pub mod eval;
 pub mod execute;
 pub use core::io;
+pub mod item_info;
 pub mod item_metadata;
+pub mod legality;
 pub mod loadout;
 pub mod monster;
+pub mod official_placement;
 pub use core::replay;
-// Keep existing Core AST imports working until its final facade is integrated.
+pub(crate) use io::query_tables;
+pub mod rune_rules;
 pub use io::lua as script;
+pub mod skill_formula;
+pub mod skill_rules;
 pub mod skill_tree;
 pub mod skills;
 pub mod stats;
 pub mod status;
 pub mod timing;
+pub mod trigger_rules;
 pub mod triggers;
 
 use std::num::{NonZeroU32, NonZeroU64};
@@ -41,6 +50,7 @@ pub struct SkillId(pub Id);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MonsterId(pub Id);
 
+#[derive(Clone)]
 pub struct Equipment {
     pub slot: u16,
     pub item: ItemId,

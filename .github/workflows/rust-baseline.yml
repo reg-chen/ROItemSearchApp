@@ -69,6 +69,8 @@ jobs:
             rust/data/json/
             rust/data/lua/custom/
             rust/data/binary/
+            data/equipment_slot_rules.json
+            data/skillbuff.lua
           if-no-files-found: error
       - run: cargo fmt --check
         if: always()
@@ -120,6 +122,18 @@ jobs:
       - run: python rust/status_reference.py frozen
       - run: python rust/attack_reference.py frozen
       - run: python rust/damage_reference.py frozen
+      - run: python rust/formula_reference.py frozen
+      - run: python rust/buff_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test buffs -- --ignored --nocapture
+      - run: python rust/placement_source_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test official_placement -- --ignored --nocapture
+      - run: python rust/rune_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test rune_rules -- --ignored --nocapture
+      - run: python rust/legality_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test legality -- --ignored --nocapture
+      - run: python rust/trigger_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test trigger_rules -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_rules -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test damage -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test attack -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test status -- --ignored --nocapture

@@ -44,7 +44,7 @@ fn gear() -> [Equipment; 2] {
 fn event(stat: Stat, raw: i128, tenths: bool) -> Event {
     Event {
         source: Source {
-            item: NonZeroU64::MIN,
+            origin: ro_core::effects::EffectOrigin::Item(NonZeroU64::MIN),
             line: 1,
             source: "test".into(),
         },

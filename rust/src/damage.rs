@@ -42,7 +42,7 @@ pub struct TargetDamage {
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct SkillSegmentInput {
-    pub skill_id: u32,
+    pub skill_id: Option<u32>,
     pub kind: AttackKind,
     pub ranged: bool,
     pub delayed_ranged: bool,
@@ -395,8 +395,12 @@ pub fn calculate_damage_segment(
             0.0
         }
     };
-    let skill_equip = skill_bonus(effects, D::SkillEquipment, skill.skill_id);
-    let skill_passive = skill_bonus(effects, D::SkillPassive, skill.skill_id);
+    let skill_equip = skill
+        .skill_id
+        .map_or(0.0, |id| skill_bonus(effects, D::SkillEquipment, id));
+    let skill_passive = skill
+        .skill_id
+        .map_or(0.0, |id| skill_bonus(effects, D::SkillPassive, id));
     let flat = |metric| {
         effects.formula_sum(
             metric,

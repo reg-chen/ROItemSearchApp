@@ -282,6 +282,14 @@ def parse_buffs(source, skills):
             "exclusive_groups": entry["exclusive"].split(",") if "exclusive" in entry else [],
             "effect_lines": entry["code"],
         }
+        # The validated Core baseline repairs two truncated math.floor calls
+        # for this exact stable buff ID. Do not mutate the frozen source.
+        if row["id"] == "custom:b7feb9c47b245e509323507a1512781c":
+            fixes = {
+                "AddExtParam(0,106,10 + math.floor(temp)": "AddExtParam(0,106,10 + math.floor(temp))",
+                "AddExtParam(0,107,10 + math.floor(temp)": "AddExtParam(0,107,10 + math.floor(temp))",
+            }
+            row["effect_lines"] = [fixes.get(line, line) for line in row["effect_lines"]]
         rows.append(row)
     if len(rows) != 205 or len({r["id"] for r in rows}) != len(rows):
         raise ValueError("duplicate or missing buff entries")
