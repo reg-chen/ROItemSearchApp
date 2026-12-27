@@ -2,7 +2,7 @@
 use ro_core::aggregation::{aggregate, AggregateUnit, EffectKey};
 use ro_core::effects::{Metric, Sign, Unit};
 use ro_core::equipment::twro_blocks;
-use ro_core::eval::{Context, Value};
+use ro_core::eval::{Context, ContextInputs, Value};
 use ro_core::execute::{EvaluatedAction, Report, ResolvedTarget, TraceValue};
 use ro_core::loadout::{LoadoutCatalog, Pass};
 use ro_core::{Equipment, Id, ItemId};
@@ -147,7 +147,7 @@ fn pass(pass: &Pass) -> Vec<Json> {
 
 fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
     let gear: Vec<Equipment> = case.equipment.into_iter().map(Equipment::from).collect();
-    let mut context = Context {
+    let inputs = ContextInputs {
         get_values: case
             .get_values
             .into_iter()
@@ -155,17 +155,17 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
             .collect(),
         premium_pc_cafe: case.variables.get("premium_pc_cafe").copied().unwrap_or(0),
         job_group2: case.variables.get("job_group2").copied(),
-        variables: case
+        seed_variables: case
             .variables
             .into_iter()
             .map(|(id, value)| (id, Value::Int(value)))
             .collect(),
-        enabled_skills: case.enabled_skills,
+        learned_skills: case.enabled_skills,
         used_skills: case.used_skills,
         pure_jobs: case.pure_jobs,
-        ..Context::default()
     };
-    let result = catalog.evaluate(&gear, &mut context, true)?;
+    let mut context = Context::default();
+    let result = catalog.evaluate(&gear, &inputs, &mut context, true)?;
     let totals = match aggregate(&result.effects.reports) {
         Ok(effects) => {
             let mut totals = Vec::new();

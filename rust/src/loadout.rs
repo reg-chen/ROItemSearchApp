@@ -3,7 +3,7 @@
 use crate::aggregation::aggregate;
 use crate::effects::{lower_equipment, EquipmentInstruction};
 use crate::equipment::{equip_script, Sets};
-use crate::eval::{Context, GradeInput, Value};
+use crate::eval::{Context, ContextInputs, GradeInput, Value};
 use crate::execute::{execute_equipment, execute_equipment_traced, Report};
 use crate::stats::{CharacterStatInputs, JobCatalog, StatBreakdown, StatVector, StaticStats};
 use crate::{Equipment, Id, ItemId};
@@ -59,18 +59,20 @@ pub struct Invocation {
     pub combo: bool,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Pass {
     pub invocations: Vec<Invocation>,
     pub reports: Vec<Report>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct LoadoutResult {
     pub prepass: Pass,
     pub effects: Pass,
 }
 
 /// Equipment-stage character result, before selected/passive buffs or notes.
+#[derive(Debug, PartialEq, Eq)]
 pub struct CharacterStatResult {
     pub initial: StatBreakdown,
     pub final_stats: StatBreakdown,
@@ -165,7 +167,7 @@ impl LoadoutCatalog {
 
     /// Precompute main-item Stat values, run the existing two-pass Lua evaluator,
     /// then aggregate base Stat and dynamic stat effects in formal occurrence order.
-    /// Caller-provided skill state is preserved until the skill/buff stages are wired.
+    /// Seed learned/selected skills from the player input, not a previous result.
     /// Non-stat static metadata, equipment notes and attack triggers are not emitted
     /// by this stat-specific entry point.
     pub fn evaluate_character_stats(
@@ -173,9 +175,11 @@ impl LoadoutCatalog {
         gear: &[Equipment],
         inputs: CharacterStatInputs,
         jobs: &JobCatalog,
+        context_inputs: &ContextInputs,
         context: &mut Context,
         traced: bool,
     ) -> Result<CharacterStatResult, String> {
+        context.reset(context_inputs);
         let initial = self.initial_character_stats(gear, inputs, jobs)?;
         let job = jobs
             .get(inputs.job_id)
@@ -187,7 +191,7 @@ impl LoadoutCatalog {
         context.pure_jobs = job.pure_jobs.iter().copied().collect();
         context.job_group2 = None;
 
-        let mut loadout = self.evaluate(gear, context, traced)?;
+        let mut loadout = self.evaluate_passes(gear, context, traced)?;
         for (invocation, report) in loadout
             .effects
             .invocations
@@ -217,17 +221,23 @@ impl LoadoutCatalog {
     pub fn evaluate(
         &self,
         gear: &[Equipment],
+        inputs: &ContextInputs,
+        context: &mut Context,
+        traced: bool,
+    ) -> Result<LoadoutResult, String> {
+        context.reset(inputs);
+        self.evaluate_passes(gear, context, traced)
+    }
+
+    /// Only called within one calculation, after input/stat seeding.
+    fn evaluate_passes(
+        &self,
+        gear: &[Equipment],
         context: &mut Context,
         traced: bool,
     ) -> Result<LoadoutResult, String> {
         let mut slots = HashSet::new();
         let mut plan = Vec::new();
-        context.refine.clear();
-        context.slot_grades.clear();
-        context.slot_items.clear();
-        context.weapon_levels.clear();
-        context.armor_levels.clear();
-        context.weapon_classes.clear();
         for piece in gear {
             if !slots.insert(piece.slot) {
                 return Err(format!("duplicate slot {}", piece.slot));
@@ -290,6 +300,7 @@ impl LoadoutCatalog {
                 traced,
             )?;
         }
+        context.current_slot = None;
         Ok(LoadoutResult { prepass, effects })
     }
 }

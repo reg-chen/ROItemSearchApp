@@ -1,6 +1,6 @@
 use ro_core::aggregation::aggregate;
 use ro_core::effects::{Direction, Metric, Sign, Unit};
-use ro_core::eval::{Context, Value};
+use ro_core::eval::{Context, ContextInputs, Value};
 use ro_core::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget, Source};
 use ro_core::loadout::LoadoutCatalog;
 use ro_core::stats::{
@@ -182,6 +182,7 @@ fn frozen_stat_reference() {
                     include_job_bonus: stage.include,
                 },
                 &jobs,
+                &ContextInputs::default(),
                 &mut context,
                 true,
             )
@@ -257,5 +258,73 @@ fn frozen_stat_reference() {
             "{}",
             case.case
         );
+    }
+}
+
+#[test]
+fn character_stat_recalculation_matches_fresh_context_on_job_and_gear_switch() {
+    let blocks = HashMap::from([
+        (1, "Type = \"armor\", Stat = {0,5,0,0,0,0,0,0,0,0,1}\nOnStartEquip = function()\nEnableSkill(5227, 5)\nSetInvestigate()\nAddExtParam(1, 103, total_STR)\nend".into()),
+        (2, "OnStartEquip = function()\nAddExtParam(1, 103, GetSkillLevel(5227))\nend".into()),
+    ]);
+    let catalog = LoadoutCatalog::read(&blocks).unwrap();
+    let jobs = JobCatalog::frozen().unwrap();
+    let pieces = [
+        Equipment {
+            slot: 10,
+            item: item(1),
+            refine: 0,
+            grade: 0,
+            cards: vec![],
+            enchants: vec![],
+        },
+        Equipment {
+            slot: 2,
+            item: item(2),
+            refine: 0,
+            grade: 0,
+            cards: vec![],
+            enchants: vec![],
+        },
+    ];
+    let context_inputs = ContextInputs {
+        learned_skills: HashMap::from([(28, 1)]),
+        ..ContextInputs::default()
+    };
+    let mut reused = Context::default();
+    for (gear, job_id, base, include_job_bonus) in [
+        (&pieces[..], 4255, StatVector([50; 12]), true),
+        (&pieces[1..], 4255, StatVector([50; 12]), true),
+        (&pieces[..0], 4252, StatVector([20; 12]), false),
+        (&pieces[..], 4252, StatVector([70; 12]), true),
+    ] {
+        let inputs = CharacterStatInputs {
+            job_id,
+            base,
+            include_job_bonus,
+        };
+        let mut fresh = Context::default();
+        let actual = catalog
+            .evaluate_character_stats(gear, inputs, &jobs, &context_inputs, &mut reused, true)
+            .unwrap();
+        let expected = catalog
+            .evaluate_character_stats(gear, inputs, &jobs, &context_inputs, &mut fresh, true)
+            .unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(reused, fresh);
+        assert_eq!(
+            reused.pure_jobs,
+            jobs.get(job_id)
+                .unwrap()
+                .pure_jobs
+                .iter()
+                .copied()
+                .collect()
+        );
+        if gear.len() < 2 {
+            assert_eq!(actual.initial.base_equip, StatVector::default());
+            assert!(!reused.enabled_skills.contains_key(&5227));
+            assert!(!reused.used_skills.contains(&266));
+        }
     }
 }

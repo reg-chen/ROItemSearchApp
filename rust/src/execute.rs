@@ -203,7 +203,7 @@ pub struct Diagnostic {
     pub error: String,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub events: Vec<Event>,
     pub diagnostics: Vec<Diagnostic>,
