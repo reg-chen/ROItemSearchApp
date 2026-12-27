@@ -1,7 +1,7 @@
-import {newQueryState,replaceTargets,selectTarget,replaceRoutes,selectRoute,selectRow,queryRequest,detailRequest,clearLog,unavailableQueryAdapter} from '../state/query-tools.js';
+import {newQueryState,replaceTargets,selectTarget,replaceRoutes,selectRoute,selectRow,queryRequest,routesRequest,detailRequest,clearLog,unavailableQueryAdapter} from '../state/query-tools.js';
 
 const specs={
-  enchant:{headers:['q.grade','q.enchantment','q.rate','q.action'],materials:true,log:true},
+  enchant:{headers:['q.grade','q.enchantment','q.rate'],materials:true,log:true},
   lapine:{headers:['q.group','q.groupRate','q.option','q.withinRate'],materials:false,log:true},
   reform:{headers:['q.condition','q.content'],materials:true},
   rune:{headers:['q.category','q.material','q.id','q.quantity']}
@@ -62,10 +62,10 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
       ...(detail?.summary?[el('p',{text:detail.summary})]:[]),
       ...(spec.log?[el('div',{class:'analysis-controls'},actions())]:[]),
       table(spec.headers,detail?.rows??[],kind==='enchant'||kind==='rune'),
-      ...(spec.materials?[label(kind==='enchant'?'q.enchantMaterials':'q.materials'),table(['q.material','q.quantity'],detail?.rows?.find(x=>x.id===state.rowId)?.materials??detail?.materials??[])]:[]),
+      ...(spec.materials||detail?.materials?.length?[label(kind==='enchant'?'q.enchantMaterials':'q.materials'),table(['q.material','q.quantity'],detail?.rows?.find(x=>x.id===state.rowId)?.materials??detail?.materials??[])]:[]),
       ...(kind==='enchant'?[label('q.resetMaterials'),table(['q.material','q.quantity'],detail?.resetMaterials??[])]:[]),
       ...(detail?.description?[el('p',{class:'query-description',text:detail.description})]:[]),
-      ...(!enabled?[notice('q.corePending')]:state.busy?[notice('q.loading')]:state.error?[notice('q.failed')]:!detail?[notice('q.selectTarget')]:[])
+      ...(!enabled?[notice('q.corePending')]:state.busy?[notice('q.loading')]:state.error?[notice('q.failed')]:!detail?[notice(state.targetId&&!state.routeId?'q.noMatches':'q.selectTarget')]:[])
     );
     if(spec.log)log.replaceChildren(label('q.log'),button(t('q.clearLog'),()=>{clearLog(state);renderDetail();},!state.log.length),
       state.log.length?el('pre',{text:state.log.join('\n')}):notice('q.noLog'));
@@ -84,14 +84,14 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     if(!enabled||!state.targetId){renderDetail();return;}
     state.busy=true;state.detail=null;renderDetail();
     try{
-      const routes=await adapter.listRoutes(detailRequest(state));if(ticket!==version)return;
+      const routes=await adapter.listRoutes(routesRequest(state));if(ticket!==version)return;
       replaceRoutes(state,routes);
       state.busy=false;await refreshDetail();
     }catch{if(ticket===version){state.busy=false;state.error=true;renderDetail();}}
   }
   async function refreshDetail(){
     const ticket=++version;state.error=false;
-    if(!enabled||!state.targetId){renderDetail();return;}
+    if(!enabled||!state.targetId||!state.routeId){state.busy=false;state.detail=null;state.rowId=null;renderDetail();return;}
     state.busy=true;renderDetail();
     try{
       const detail=await adapter.loadDetail(detailRequest(state));if(ticket!==version)return;

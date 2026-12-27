@@ -149,7 +149,8 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter})
       const graph=replayChart(view?.chartGeometry);if(graph)nodes.push(graph);
       if(view?.chartRows)nodes.push(table(view.chartHeaders??['replay.time','replay.name','replay.damage'],view.chartRows));
     }
-    if(view?.unsupported)nodes.push(notice('replay.unsupported'));
+    if(s.metadata?.partial)nodes.push(notice('replay.partial'));
+    if(view?.unsupported||view?.packetDetail?.unsupported)nodes.push(notice('replay.unsupported'));
     const rows=Array.isArray(view?.rows)?view.rows:[];
     nodes.push(table(headers[s.tab],rows,s.tab==='packets'&&can('packetDetail')?packet:null));
     if(view?.hasPrevious||view?.hasNext)nodes.push(row([b('replay.previous',()=>{s.page=Math.max(0,s.page-1);void request();},!view.hasPrevious),b('replay.next',()=>{s.page++;void request();},!view.hasNext)]));

@@ -30,5 +30,6 @@ export function selectRow(state,id){
   state.rowId=id;return true;
 }
 export function queryRequest(state){return {kind:state.kind,query:state.query,showAll:state.kind==='lapine'&&state.showAll};}
+export function routesRequest(state){return {kind:state.kind,targetId:state.targetId,showAll:state.kind==='lapine'&&state.showAll};}
 export function detailRequest(state){return {kind:state.kind,targetId:state.targetId,routeId:state.routeId};}
 export function clearLog(state){state.log=[];}

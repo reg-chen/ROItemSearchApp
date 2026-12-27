@@ -5,9 +5,9 @@
 The default adapter has no actions. The file and native auxiliary controls remain disabled, the data views empty, and the pending status visible. This is intentional, not a successful parse. No RRF or Python parser runs in JS.
 
 Adapter contract (proposed desktop application port, not existing IPC):
-- `open()` local native file chooser + RRF decode; returns null if cancelled or metadata `{id,name,startMs,endMs,sources:[{id,name}],targets:[{id,name}]}` with integer millisecond bounds.
+- `open()` local native file chooser + RRF decode; returns null if cancelled or metadata `{id,name,startMs,endMs,sources:[{id,name}],targets:[{id,name}],partial?}` with integer millisecond bounds.
 - `query({file,tab,chart,source,target,startMs,endMs,cursorMs,page,pageSize,options})` returns `{rows:[{id,cells}],hasPrevious,hasNext,summary?,chartHeaders?,chartRows?,chartGeometry?,unsupported?}`. Rows use display-ready values (large integers as decimal strings), exact column order defined by replay-tool.js; null is unknown, never zero. All grouping, filters, HP/status attribution, chart buckets and rates calculated by Rust. A null cursor means full selected range. Packet rows and historical damage rows paginated at source.
-- Optional `refresh({file,latest})` returns updated metadata or null; incremental algorithm lives in Rust. `close(file)` releases local session; `packetDetail({file,id})` returns `{rows:[{id,cells}]}`.
+- Optional `refresh({file,latest})` returns updated metadata or null; incremental algorithm lives in Rust. `close(file)` releases local session; `packetDetail({file,id})` returns `{rows:[{id,cells}],unsupported?}`. The published Rust viewer accepts a packet index; the host resolves the supplied opaque packet ID to that index. Partial replay metadata and unsupported packet detail are displayed explicitly.
 - Optional `monsterInfo(query)`, `minimap(query)`, `hud(query)`, `screenshot(query)` invoke separate application-owned UI integrations; disabled until implemented. No fabricated mini-map/drop/death rows, no pseudo-success.
 - Future application module under core/tools/replay calls core/io RRF decoding and existing core/replay source/status functions, with presentation-only bridge consuming results. No sim Core change.
 

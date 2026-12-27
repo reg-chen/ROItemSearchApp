@@ -6,8 +6,8 @@ export function createQueryAdapter(transport){
   const adapter={
     available:true,
     listTargets:request=>transport.targets({kind:request.kind,query:request.query,showAll:request.showAll}),
-    listRoutes:request=>transport.routes({kind:request.kind,targetId:request.targetId}),
-    loadDetail:request=>transport.detail({kind:request.kind,targetId:request.targetId,routeId:request.routeId})
+    listRoutes:request=>transport.routes({kind:request.kind,targetId:request.targetId,showAll:request.kind==='lapine'&&request.showAll===true}),
+    loadDetail:request=>request.targetId&&request.routeId?transport.detail({kind:request.kind,targetId:request.targetId,routeId:request.routeId}):null
   };
   if(typeof transport.action==='function')adapter.performAction=request=>transport.action(request);
   return Object.freeze(adapter);
