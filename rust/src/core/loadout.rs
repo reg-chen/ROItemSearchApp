@@ -921,19 +921,19 @@ mod override_tests {
 
     #[test]
     fn split_overrides_match_every_frozen_program_and_metadata() {
-        let official = include_str!("../../data/EquipmentProperties.lua");
+        let official = include_str!("../../../data/EquipmentProperties.lua");
         let old = LoadoutCatalog::read(
             &twro_blocks(
                 official,
-                include_str!("../../data/USER_EquipmentProperties.lua"),
+                include_str!("../../../data/USER_EquipmentProperties.lua"),
             )
             .unwrap(),
         )
         .unwrap();
         let new = LoadoutCatalog::read_with_overrides(
             official,
-            include_bytes!("../data/json/equipment_overrides.json"),
-            include_str!("../data/lua/custom/equipment_overrides.lua"),
+            include_bytes!("../../data/json/equipment_overrides.json"),
+            include_str!("../../data/lua/custom/equipment_overrides.lua"),
         )
         .unwrap();
         assert_eq!(old.sets, new.sets);

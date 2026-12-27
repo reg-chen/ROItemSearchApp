@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 type Aliases = HashMap<String, HashMap<String, i64>>;
 
 static ALIASES: LazyLock<Aliases> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../fixtures/monster_aliases.json")).unwrap()
+    serde_json::from_str(include_str!("../../../fixtures/monster_aliases.json")).unwrap()
 });
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
