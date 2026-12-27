@@ -24,6 +24,7 @@ ui/
   app.js               # application composition, workspace view and events
   state/               # browser-independent draft, layout and appearance models
     workspace.js
+    equipment-preset.js
     layout.js
     theme-model.js
     analysis-drafts.js
@@ -31,8 +32,10 @@ ui/
     replay-tool.js
   adapters/            # injectable host transport; no domain implementation
     query-tools.js
+    equipment-preset.js
   views/               # DOM controls and independent tool dialogs
     appearance.js
+    equipment-preset.js
     analysis-tools.js
     query-tools.js
     replay-tool.js
@@ -73,6 +76,12 @@ The Tools menu also opens the independently implemented replay viewer; see [REPL
 The Tools menu includes enchantment, random-option enchantment (Lapine), reform and rune/tablet material lookup. Each opens an independent dialog with searchable target selection, route/slot tabs where applicable, and its original result/material/probability headings. Lapine has the show-all toggle and profile-management controls; enchantment and Lapine have session logs and explicit random/action controls. The preview has no actual catalog or action transport, so no results are fabricated and actions remain disabled. UI selections use opaque IDs supplied by the host rather than translated labels or JS numeric conversions.
 
 `ui/adapters/query-tools.js` maps the host's typed Core tool transport (targets/routes/detail, optional action; Lapine showAll is forwarded for both targets and routes) to the view. The host supplies typed transport functions through `setQueryTransport` in the app entry after loading the Core catalog; this injects the adapter into each opened tool. For view projection, target/route objects use `{id,label}`, optional enchant route groups use `groupId/groupLabel`, and detail uses named display fields plus stable `rows[].id`, `rows[].cells`, optional row-specific materials, material/reset tables and explicit action capability flags. No detail is requested without a stable selected route; Lapine reform-extension materials are shown when returned. The actual Rust typed tool API owns ID resolution, parsing, material calculations, eligibility, probability profiles/rolls and changes to the build. The static frontend does not read Lua or JSON game datasets, change equipment or store profiles itself.
+
+## Single-equipment files
+
+Equipment, shadow and costume slots have a note field and independent Import / Export controls; the rune, pet and skill pseudo-slots have different Core semantics and are excluded from this equipment codec. The import dialog captures the existing project and slot before opening the local file chooser, strictly decodes UTF-8 and sends the original JSON text to the Rust-backed transport, previews the verified IDs and positions, and requires explicit confirmation. A stale slot/project, invalid input or unsupported placement cannot modify the draft. A successful replacement is a single undoable edit; no other equipment, character values or other project's data is changed. Export sends the selected slot projection to Rust and downloads the exact standalone versioned JSON returned, not full CharacterBuild v3.
+
+`setEquipmentTransport` accepts host functions `decode({slot,text}) -> {slot,itemId,refine,grade,cards,enchants,note}` and `encode({slot,piece}) -> text`. The host projects official IDs into exact decimal strings, invokes the Rust standalone IO codec (including catalog and placement validation), and never parses file numeric IDs in the browser. Custom IDs remain unsupported without a Core catalog policy. The local static preview shows the controls but cannot read/write equipment JSON until that host is connected. File download uses the browser, not a temporary directory or a custom disk path.
 
 ## Scope and boundaries
 

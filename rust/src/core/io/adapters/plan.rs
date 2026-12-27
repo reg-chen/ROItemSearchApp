@@ -6,7 +6,7 @@ use super::names::{NameIndex, NameResult};
 use crate::io::legacy_json::LegacyInput;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const PARTS: &[(u16, &str)] = &[
+pub(crate) const PARTS: &[(u16, &str)] = &[
     (10, "頭上"),
     (11, "頭中"),
     (12, "頭下"),
@@ -65,6 +65,31 @@ pub struct Catalogs<'a> {
     pub enchant_routes: Option<&'a EnchantRoutes>,
 }
 
+/// Shared name resolution for project and equipment preset migration, including
+/// positive enchant-route evidence only when the scoped lookup is ambiguous.
+pub(crate) fn resolve_scoped_name(
+    index: &NameIndex,
+    enchant_routes: Option<&EnchantRoutes>,
+    scope: &Scope,
+    name: &str,
+    eligible: impl Fn(&Scope, u64) -> bool,
+) -> (NameResult, NameResult) {
+    let original = index.resolve(name, |_| true);
+    let mut result = index.resolve(name, |id| eligible(scope, id));
+    if let (
+        Some(routes),
+        Scope::Attachment {
+            socket,
+            host: Some(host),
+            ..
+        },
+    ) = (enchant_routes, scope)
+    {
+        result = routes.narrow(index, *host, *socket, result);
+    }
+    (original, result)
+}
+
 /// The predicate is supplied by Core's verified catalog/slot/host rules.
 /// Passing a permissive predicate produces an audit only; never treat it
 /// as validated equipment legality.
@@ -98,19 +123,8 @@ pub fn inspect_names_with_choices(
         }
     };
     let mut decide = |path: String, original: String, scope: Scope, index: &NameIndex| {
-        let original_candidates = index.resolve(&original, |_| true);
-        let mut result = index.resolve(&original, |id| eligible(&scope, id));
-        if let (
-            Some(routes),
-            Scope::Attachment {
-                socket,
-                host: Some(host),
-                ..
-            },
-        ) = (catalogs.enchant_routes, &scope)
-        {
-            result = routes.narrow(index, *host, *socket, result);
-        }
+        let (original_candidates, mut result) =
+            resolve_scoped_name(index, catalogs.enchant_routes, &scope, &original, &eligible);
         if let Some(&choice) = choices.get(&path) {
             let permitted = match &result {
                 NameResult::Unique(id) => *id == choice,

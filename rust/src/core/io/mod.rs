@@ -1,5 +1,6 @@
 //! External data formats and wire adapters; domain computation lives outside.
 pub mod adapters;
+pub mod equipment_json;
 pub mod legacy_json;
 pub mod lua;
 pub mod png;

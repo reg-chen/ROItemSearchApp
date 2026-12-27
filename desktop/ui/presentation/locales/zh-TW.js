@@ -269,5 +269,20 @@ export default {
   "q.apply": "套用附魔",
   "q.randomLapine": "隨機附魔",
   "q.editProbability": "建立／編輯機率表",
-  "q.reload": "重新載入"
+  "q.reload": "重新載入",
+  "preset.import": "匯入裝備",
+  "preset.export": "匯出裝備",
+  "preset.note": "備註",
+  "preset.target": "專案 {project}／部位：{slot}",
+  "preset.choose": "選擇單一裝備 JSON",
+  "preset.apply": "套用並覆蓋此部位",
+  "preset.download": "下載單一裝備 JSON",
+  "preset.pending": "等待原生 IO 介面連接；目前不能讀寫裝備 JSON。",
+  "preset.reading": "正在驗證裝備檔…",
+  "preset.confirm": "驗證完成。確認後只覆蓋此部位，可復原。",
+  "preset.invalid": "裝備資料無效、部位不符或讀寫失敗；未套用任何變更。",
+  "preset.changed": "目標專案或部位已有變更，請重新開啟工具。",
+  "preset.writing": "正在驗證並產生裝備檔…",
+  "preset.exported": "裝備 JSON 已交給瀏覽器下載。",
+  "preset.exportInfo": "匯出獨立版本化裝備 JSON，包含物品 ID、精煉、階級、卡片／附魔位置與備註，不包含整個角色專案。"
 };

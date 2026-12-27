@@ -16,7 +16,7 @@ export function parseOfficialId(value) {
   return raw;
 }
 export function emptyEquipment() {
-  return {itemId:null, refine:0, grade:0, cards:[null,null,null,null], enchants:[null,null,null,null]};
+  return {itemId:null, refine:0, grade:0, cards:[null,null,null,null], enchants:[null,null,null,null], note:''};
 }
 export function newWorkspace() {
   return {projects:[{id:1,name:1,draft:newDraft(),past:[],future:[]}],active:1,next:2};

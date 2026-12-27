@@ -60,6 +60,27 @@ pub struct StoredEquipment {
     pub enchants: Vec<Option<StoredId>>,
 }
 
+impl StoredEquipment {
+    /// Shared syntactic checks for project and standalone equipment persistence.
+    pub(crate) fn validate(&self, path: &str) -> Result<(), String> {
+        if self.slot == 0 {
+            return Err(format!("invalid or duplicate slot at {path}"));
+        }
+        if self.refine > 20 || self.grade > 4 {
+            return Err(format!("invalid refine or grade at {path}"));
+        }
+        self.item.validate(u64::MAX, &format!("{path}.item"))?;
+        for (field, ids) in [("cards", &self.cards), ("enchants", &self.enchants)] {
+            for (slot, item) in ids.iter().enumerate() {
+                if let Some(id) = item {
+                    id.validate(u64::MAX, &format!("{path}.{field}[{slot}]"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeProject {
@@ -103,20 +124,10 @@ impl NativeProject {
         let mut slots = HashSet::new();
         for (index, piece) in self.equipment.iter().enumerate() {
             let path = format!("equipment[{index}]");
-            if piece.slot == 0 || !slots.insert(piece.slot) {
+            if !slots.insert(piece.slot) {
                 return Err(format!("invalid or duplicate slot at {path}"));
             }
-            if piece.refine > 20 || piece.grade > 4 {
-                return Err(format!("invalid refine or grade at {path}"));
-            }
-            piece.item.validate(u64::MAX, &format!("{path}.item"))?;
-            for (field, ids) in [("cards", &piece.cards), ("enchants", &piece.enchants)] {
-                for (slot, item) in ids.iter().enumerate() {
-                    if let Some(id) = item {
-                        id.validate(u64::MAX, &format!("{path}.{field}[{slot}]"))?;
-                    }
-                }
-            }
+            piece.validate(&path)?;
         }
         let mut skills = HashSet::new();
         for (index, (id, _)) in self.skills.iter().enumerate() {

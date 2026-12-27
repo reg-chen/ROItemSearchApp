@@ -269,5 +269,20 @@ export default {
   "q.apply": "Apply enchantment",
   "q.randomLapine": "Random enchantment",
   "q.editProbability": "Create / edit probability table",
-  "q.reload": "Reload"
+  "q.reload": "Reload",
+  "preset.import": "Import equipment",
+  "preset.export": "Export equipment",
+  "preset.note": "Note",
+  "preset.target": "Project {project} / slot: {slot}",
+  "preset.choose": "Choose an equipment JSON file",
+  "preset.apply": "Apply and replace this slot",
+  "preset.download": "Download equipment JSON",
+  "preset.pending": "Waiting for native IO integration; equipment JSON is unavailable.",
+  "preset.reading": "Validating equipment file…",
+  "preset.confirm": "Validated. Confirm to replace only this slot; undo is available.",
+  "preset.invalid": "Invalid equipment, incompatible slot or IO error; no changes applied.",
+  "preset.changed": "The target project or equipment slot changed. Reopen the tool.",
+  "preset.writing": "Validating and encoding equipment…",
+  "preset.exported": "Equipment JSON sent to browser download.",
+  "preset.exportInfo": "Exports a standalone versioned equipment JSON with item ID, refine, grade, card/enchantment positions and note, not the full character project."
 };

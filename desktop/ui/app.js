@@ -1,3 +1,5 @@
+import {createEquipmentTransport,unavailableEquipmentTransport} from './adapters/equipment-preset.js';
+import {openEquipmentPreset} from './views/equipment-preset.js';
 import {catalog} from './presentation/catalog.js';
 import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
 import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './state/workspace.js';
@@ -18,10 +20,12 @@ const t=(key,params)=>translate(locale,key,params);
 const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
 const analysisSessions=new Map();
-let queryAdapter=unavailableQueryAdapter,replayAdapter=emptyReplayAdapter;
+let queryAdapter=unavailableQueryAdapter,replayAdapter=emptyReplayAdapter,equipmentAdapter=unavailableEquipmentTransport;
 // Native desktop composition supplies the real Core transport; static preview leaves it absent.
 export function setQueryTransport(transport){queryAdapter=transport?createQueryAdapter(transport):unavailableQueryAdapter;}
 export function setReplayAdapter(adapter){replayAdapter=adapter??emptyReplayAdapter;}
+export function setEquipmentTransport(transport){equipmentAdapter=transport?createEquipmentTransport(transport):unavailableEquipmentTransport;renderPanels();}
+function openPreset(mode,slot){openEquipmentPreset(mode,{project:current(workspace),slot,element,t,button,adapter:equipmentAdapter,isActive:project=>current(workspace)===project,onChanged:renderAll});}
 function openTool(kind){const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
 const LAYOUT_KEY='ro-desktop-layout-v1';
 let layout=defaultLayout();
@@ -154,7 +158,8 @@ function equipment(){
         numberField(t('refine'),piece.refine,v=>patch(id,x=>x.refine=v),0,20),
         element('label',{class:'field'},[element('span',{text:t('grade')}),grade])
       ]));
-      if(slotGroup==='equipment'||slotGroup==='shadow'||slotGroup==='costume'){
+      const supportsPreset=slotGroup==='equipment'||slotGroup==='shadow'||slotGroup==='costume';
+      if(supportsPreset){
         detail.append(element('div',{class:'attach'},Array.from({length:4},(_,i)=>{
           const kind=piece.enchants[i]!==null?'enchants':'cards';
           const type=element('select',{'aria-label':t('attachmentLabel',{index:i+1})},[element('option',{value:'cards',text:t('card')}),element('option',{value:'enchants',text:t('enchant')})]);
@@ -164,7 +169,14 @@ function equipment(){
           return element('div',{class:'attachment'},[type,field]);
         })));
       }
-      detail.append(button(t('clear'),()=>commit(x=>delete x.equipment[id],true)));
+      const note=element('textarea',{'aria-label':t('preset.note'),rows:2,onchange:e=>patch(id,x=>x.note=e.target.value)});
+      note.value=piece.note??'';
+      detail.append(element('label',{class:'field'},[element('span',{text:t('preset.note')}),note]),
+        element('div',{class:'preset-actions'},[
+          ...(supportsPreset?[button(t('preset.import'),()=>openPreset('import',id)),
+            button(t('preset.export'),()=>openPreset('export',id),!piece.itemId)]:[]),
+          button(t('clear'),()=>commit(x=>delete x.equipment[id],true))
+        ]));
       result.push(detail);
     }
   }
