@@ -20,14 +20,14 @@
 }
 ```
 
-- Legacy adapter 接收 v0 平面、v1、v2，匯出預設 v2，依要求產生無 metadata 的舊格式。PNG 沿用 ROItemSearchProject iTXt、UTF-8、外層 version 1 與 project，驗 CRC。外層版本與角色版本獨立。
-- Web 相容邊界以凍結的 ro_core.py 為準。normalize_character_build_payload 預設省略 metadata 並保留 combat，calculate_character_build(build, *, runtime, ...) 由服務端注入 runtime，沿用舊欄位、警告、空值與錯誤語意。Stage17DamageRequest 僅供核心內部使用。切換前與作者逐條核對 HTTP 路由、狀態碼、錯誤 body 與實際請求回應，錄製匿名樣本並在雙版本重放，通過後才切換。
+- **舊 JSON 單向匯入**。接受無版本平面檔與 v1、v2。保留來源檔，解析名稱並確認 ID 後另存原生 v3。移除舊 JSON 匯出需求。PNG 讀取共用角色遷移流程，新圖片內嵌 v3，外層容器維持原版。
+- **保留第三方 .roc 匯出**。Tauri 的「匯出 .roc」沿用 ItemSearchApp.py 的 add_effects_from_variables，從原模板複製 Equip、Status、SkillOption、Weapon、SubWeapon 等欄位並套用原始映射，保留未修改欄位。以 UTF-8 JSON、標準 Base64 寫出。固定同一角色與模板，解碼後逐欄比對原版輸出。獨立於角色存檔版本。
 - 在 rust/ 執行 cargo test。Python 3.12 安裝基準 requirements.txt 後執行 python verify.py <基準 checkout 路徑>。fixtures/armor.csv 每列為精煉、防具等級、DEF 十倍值、RES。以原版核對所有 63 列。最小 v2 JSON 搭配原版 PNG 寫入器及空白封面產生測試檔。套裝 2000005198 對照關閉與啟用「突破規矩」時龍捲風暴加成空陣列與 [84]。完整角色輸出、實際桌面 PNG 與各職業樣本仍待收集。
 
 ## 移植順序與驗收
 
 1. 解析 Lua 為來源、條件、效果代碼、目標、單位與數值運算樹。裝備含套裝、精煉、階級、卡片及附魔。技能依職業樹驗證等級、增益及觸發。敵人依 ID 載入屬性、種族、體型與抗性。未知語法保留位置並回報。
 2. 依來源聚合效果，逐段比較素質、攻速、詠唱、乘區與傷害。逐公式固定 Python 負數整除、截斷、round 位數與運算順序。RRF 解析與傷害統計另建模組。
-3. 分開實作 v3 讀寫及舊版轉接。驗收 JSON 和 PNG 雙向往返、重名、缺漏、損毀及未來版本拒讀，並重放 Web 契約。
+3. 實作 v3 讀寫、舊 JSON 匯入、PNG 嵌入與第三方 .roc 匯出。驗收舊 JSON → v3 → 重讀、重名、缺漏、損毀、未來版本拒讀與 .roc 對照。線上版 API 相容已排除。
 4. **桌面採 Tauri 2**。WebView 處理操作與顯示，透過 typed invoke 呼叫薄層 commands，傳入版本化資料與 ID，回傳結果或欄位錯誤。Rust 核心獨立於 Tauri。中文標籤由集中語系表依 ID 或公式代碼取得。沿用桌面操作流程，逐項驗收配裝、技能觸發、比較、圖片專案與重播。使用單一前端。
 5. 每個模組接入差分測試後才替換。Windows Actions 檢查 fmt、Clippy、測試、release 編譯及測試產物。UI 接入後增建 Tauri 安裝包測試。徵集匿名職業 JSON 時記錄版本、區服、職業、技能、目標與開關，逐欄比較相同資料下的 Python 與 Rust 輸出，差異須可追溯到公式及案例。
