@@ -1,4 +1,4 @@
-//! Reusable Core library services. Calculation/entity/effect domains will be
-//! placed beside IO/replay once the active calculation branch is integrated.
+//! Reusable Core library services.
 pub mod io;
-pub mod replay;
+pub mod tools;
+pub use tools::replay;

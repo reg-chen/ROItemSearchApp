@@ -2,26 +2,8 @@
 //! tables. This is a name-migration aid, not a full enchant simulator or a
 //! replacement for Core's equipment legality checks.
 use super::names::{NameIndex, NameResult};
-use regex::Regex;
+use crate::core::tools::{enchant, item_db};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
-
-static ITEM_DB: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\["([^"]+)"\]\s*=\s*(\d+)"#).unwrap());
-static TABLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"Table\[(\d+)\]\s*=\s*CreateEnchantInfo\(\s*\)").unwrap());
-static TARGET: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"AddTargetItem(?:_Duplicate)?\(\s*"([^"]+)"\s*\)"#).unwrap());
-static RANDOM: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\.Slot\[(\d+)\]:SetEnchant\(\s*\d+\s*,\s*"([^"]+)""#).unwrap());
-static PERFECT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\.Slot\[(\d+)\]:AddPerfectEnchant\(\s*"([^"]+)""#).unwrap());
-static UPGRADE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"\.Slot\[(\d+)\]:Add(?:Perfect|Random)?UpgradeEnchant\(\s*"([^"]+)"\s*,\s*"([^"]+)""#,
-    )
-    .unwrap()
-});
 
 #[derive(Default, Debug)]
 pub struct EnchantRoutes {
@@ -30,43 +12,23 @@ pub struct EnchantRoutes {
 }
 
 impl EnchantRoutes {
-    pub fn read(item_db: &str, enchant_list: &str) -> Result<Self, String> {
-        let mut codes: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
-        for item in ITEM_DB.captures_iter(item_db) {
-            let id = item[2].parse::<u64>().map_err(|e| e.to_string())?;
-            if id > 0 {
-                codes.entry(item[1].into()).or_default().insert(id);
-            }
-        }
+    pub fn read(item_db_source: &str, enchant_list: &str) -> Result<Self, String> {
+        let codes = item_db(item_db_source)?;
         let mut result = Self::default();
-        let mut tables = TABLE.captures_iter(enchant_list).peekable();
-        while let Some(table) = tables.next() {
-            let start = table.get(0).unwrap().end();
-            let end = tables
-                .peek()
-                .map_or(enchant_list.len(), |m| m.get(0).unwrap().start());
-            let body = &enchant_list[start..end];
-            let hosts: BTreeSet<u64> = TARGET
-                .captures_iter(body)
-                .filter_map(|m| codes.get(&m[1]))
+        for table in enchant::parse_occurrences(enchant_list)? {
+            let hosts: BTreeSet<u64> = table
+                .targets
+                .iter()
+                .filter_map(|code| codes.get(code))
                 .flatten()
                 .copied()
                 .collect();
-            let mut socket_codes: BTreeMap<u8, BTreeSet<String>> = BTreeMap::new();
-            for pattern in [&*RANDOM, &*PERFECT, &*UPGRADE] {
-                for row in pattern.captures_iter(body) {
-                    let socket = row[1].parse::<u8>().map_err(|e| e.to_string())?;
-                    let stored = socket_codes.entry(socket).or_default();
-                    stored.insert(row[2].into());
-                    if let Some(destination) = row.get(3) {
-                        stored.insert(destination.as_str().into());
-                    }
-                }
-            }
-            for (socket, names) in socket_codes {
-                let enchant_ids: BTreeSet<_> = names
+            for (socket, slot) in table.slots {
+                let enchant_ids: BTreeSet<_> = slot
+                    .rows
                     .iter()
-                    .filter_map(|name| codes.get(name))
+                    .flat_map(|row| std::iter::once(&row.output).chain(row.from.iter()))
+                    .filter_map(|code| codes.get(code))
                     .flatten()
                     .copied()
                     .collect();

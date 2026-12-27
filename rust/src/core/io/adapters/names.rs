@@ -8,6 +8,8 @@ static ENTRY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^\s*\[(\d+)\]\s*=\s*\{").unwrap());
 static NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\bidentifiedDisplayName\s*=\s*"([^"]+)""#).unwrap());
+static RESOURCE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"\bidentifiedResourceName\s*=\s*"([^"]+)""#).unwrap());
 static SLOTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bslotCount\s*=\s*(\d+)").unwrap());
 static ID_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.*?)\s+\(ID:(\d+)\)$").unwrap());
@@ -25,11 +27,12 @@ pub struct NameIndex {
     by_id: BTreeMap<u64, BTreeSet<String>>,
     by_name: BTreeMap<String, BTreeSet<u64>>,
     socket_counts: BTreeMap<u64, u32>,
+    resources: BTreeMap<String, BTreeSet<u64>>,
 }
 
 impl NameIndex {
     pub fn from_iteminfo(base: &str, overrides: &str) -> Result<Self, String> {
-        fn parse(source: &str) -> Result<BTreeMap<u64, (String, u32)>, String> {
+        fn parse(source: &str) -> Result<BTreeMap<u64, (String, u32, String)>, String> {
             let source = source.trim_start_matches('\u{feff}');
             let mut entries = ENTRY.captures_iter(source).peekable();
             let mut result = BTreeMap::new();
@@ -52,7 +55,11 @@ impl NameIndex {
                         } else {
                             name.into()
                         };
-                        result.insert(id, (display, count));
+                        let resource = RESOURCE
+                            .captures(body)
+                            .map(|r| r[1].trim().to_owned())
+                            .unwrap_or_default();
+                        result.insert(id, (display, count, resource));
                     }
                 }
             }
@@ -61,11 +68,21 @@ impl NameIndex {
         let mut items = parse(base)?;
         items.extend(parse(overrides)?);
         let mut index = Self::default();
-        for (id, (name, count)) in items {
+        for (id, (name, count, resource)) in items {
+            if !resource.is_empty() {
+                index.resources.entry(resource).or_default().insert(id);
+            }
             index.add_alias(id, &name)?;
             index.socket_counts.insert(id, count);
         }
         Ok(index)
+    }
+
+    pub fn resource_ids(&self, resource: &str) -> impl Iterator<Item = u64> + '_ {
+        self.resources.get(resource).into_iter().flatten().copied()
+    }
+    pub fn display_name(&self, id: u64) -> Option<&str> {
+        self.by_id.get(&id)?.iter().next().map(String::as_str)
     }
 
     pub fn socket_count(&self, id: u64) -> Option<u32> {

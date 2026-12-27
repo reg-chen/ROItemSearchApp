@@ -71,3 +71,4 @@ mod tests {
         assert_eq!(unknown.metadata["newer_flag"], true);
     }
 }
+pub(crate) mod query_tables;
