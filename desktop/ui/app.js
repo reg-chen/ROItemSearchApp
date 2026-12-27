@@ -1,0 +1,298 @@
+import {catalog} from './presentation/catalog.js';
+import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
+import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,emptyEquipment,parseOfficialId} from './state/workspace.js';
+import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './state/layout.js';
+import {analysisSession} from './state/analysis-drafts.js';
+import {openAnalysisTool} from './views/analysis-tools.js';
+import {openQueryTool} from './views/query-tools.js';
+import {openReplayTool} from './views/replay-tool.js';
+import {emptyReplayAdapter} from './state/replay-tool.js';
+import {createQueryAdapter} from './adapters/query-tools.js';
+import {unavailableQueryAdapter} from './state/query-tools.js';
+import {appearanceControls} from './views/appearance.js';
+
+const LOCALE_KEY='ro-desktop-locale-v1';
+let locale=DEFAULT_LOCALE;
+try{locale=normalizeLocale(localStorage.getItem(LOCALE_KEY));}catch{/* Optional browser preferences. */}
+const t=(key,params)=>translate(locale,key,params);
+const $=id=>document.getElementById(id);
+const workspace=newWorkspace();
+const analysisSessions=new Map();
+let queryAdapter=unavailableQueryAdapter,replayAdapter=emptyReplayAdapter;
+// Native desktop composition supplies the real Core transport; static preview leaves it absent.
+export function setQueryTransport(transport){queryAdapter=transport?createQueryAdapter(transport):unavailableQueryAdapter;}
+export function setReplayAdapter(adapter){replayAdapter=adapter??emptyReplayAdapter;}
+function openTool(kind){const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
+const LAYOUT_KEY='ro-desktop-layout-v1';
+let layout=defaultLayout();
+try{layout=restoreLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY)));}catch{/* Preview also works if storage is unavailable. */}
+const persistLayout=()=>{try{localStorage.setItem(LAYOUT_KEY,JSON.stringify({version:1,...layout}));}catch{/* Layout preferences only; no project data. */}};
+const resultTabs=new Set(['current_effect','set_effect','total_effect','damage','defense']);
+const scrollByTab=new Map();
+let draggedTab=null;
+let selectedSlot=10;
+const expanded=new Set([10]);
+
+function element(tag,props={},children=[]) {
+  const node=document.createElement(tag);
+  for(const [key,val] of Object.entries(props)) {
+    if(key==='text') node.textContent=val;
+    else if(key==='class') node.className=val;
+    else if(key.startsWith('on')) node.addEventListener(key.slice(2),val);
+    else if(key==='value') node.value=val;
+    else if(key==='checked'||key==='disabled'||key==='open') node[key]=val;
+    else node.setAttribute(key,val);
+  }
+  node.append(...children);
+  return node;
+}
+const button=(label,action,disabled=false)=>element('button',{type:'button',text:label,onclick:action,disabled});
+const title=key=>element('h2',{text:t(key)});
+const heading=key=>element('h3',{text:t(key)});
+function commit(edit,rerender=false) {
+  if(applyEdit(current(workspace),edit)) {
+    if(rerender) renderPanels();
+    renderToolbar();renderProjects();renderStatus();
+  }
+}
+function numberField(label,value,onChange,min=0,max=999999999) {
+  return element('label',{class:'field'},[
+    element('span',{text:label}),
+    element('input',{type:'number',min,max,step:1,value:value??'',onchange:e=>{
+      const x=e.target; if(x.validity.valid) onChange(x.value===''?null:Number(x.value));
+    }})
+  ]);
+}
+function idField(label,value,onChange) {
+  return element('label',{class:'field'},[
+    element('span',{text:label}),
+    element('input',{type:'text',inputmode:'numeric',value:value??'',oninput:e=>e.target.setCustomValidity(''),onchange:e=>{
+      try{onChange(parseOfficialId(e.target.value));}catch{e.target.setCustomValidity(t('invalidOfficialId')); e.target.reportValidity();}
+    }})
+  ]);
+}
+function check(label,checked,change,disabled=false){
+  return element('label',{class:'check'},[element('input',{type:'checkbox',checked,disabled,onchange:e=>change(e.target.checked)}),document.createTextNode(label)]);
+}
+function notice(){
+  return element('div',{class:'notice'},[element('strong',{text:t('pending')}),document.createTextNode(t('pendingDetail'))]);
+}
+function toolsMenu(){
+  const menu=element('details',{class:'tools-menu'}),open=callback=>{menu.open=false;callback();};
+  const entries=[
+    ['replay.title',()=>openReplayTool({element,t,button,adapter:replayAdapter})],
+    ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>openQueryTool(kind,{element,t,button,adapter:queryAdapter})]),
+    ['tool.compare',()=>openTool('tool.compare')],
+    ['tool.rotation',()=>openTool('tool.rotation')]
+  ];
+  menu.append(element('summary',{text:t('toolsMenu')}),element('div',{class:'tools-menu-list'},entries.map(([key,callback])=>button(t(key),()=>open(callback)))));
+  return menu;
+}
+function renderToolbar(){
+  const p=current(workspace);
+  $('toolbar').replaceChildren(element('span',{class:'brand',text:t('title')}),
+    button(t('new'),()=>{addProject(workspace);renderAll();}),
+    button(t('duplicate'),()=>{addProject(workspace,true);renderAll();}),
+    button(t('undo'),()=>{if(undo(p))renderAll();},!p.past.length),
+    button(t('redo'),()=>{if(redo(p))renderAll();},!p.future.length),
+    button(t('open'),()=>{},true),button(t('save'),()=>{},true),
+    toolsMenu(),
+    button(t('tool.compare'),()=>openTool('tool.compare')),
+    button(t('tool.rotation'),()=>openTool('tool.rotation')),
+    element('div',{class:'toolbar-end'},[
+      element('span',{class:'badge',text:t('preview')}),
+      ...appearanceControls(element,t,button,renderToolbar),
+      languageControl(),
+      button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();})
+    ]));
+}
+function languageControl(){
+  const select=element('select',{'aria-label':t('language'),onchange:e=>{locale=normalizeLocale(e.target.value);try{localStorage.setItem(LOCALE_KEY,locale);}catch{/* Optional browser preferences. */}renderAll();}},Object.entries(locales).map(([id,spec])=>element('option',{value:id,text:spec.name})));
+  select.value=locale;return select;
+}
+function renderProjects(){
+  $('projects').replaceChildren(...workspace.projects.map(p=>element('div',{class:'project'+(p.id===workspace.active?' active':'')},[
+    button(t('projectLabel',{name:p.name}),()=>{workspace.active=p.id;renderAll();}),
+    element('button',{type:'button',class:'close',text:'×','aria-label':t('closeProjectLabel',{name:p.name}),disabled:workspace.projects.length<=1,onclick:()=>{if(closeProject(workspace,p.id))analysisSessions.delete(p.id);renderAll();}})
+  ])));
+}
+function character(){
+  const d=current(workspace).draft;
+  const statGroup=(codes)=>element('div',{class:'stats'},codes.map(code=>element('label',{class:'stat'},[
+    element('span',{text:code}),element('input',{type:'number',min:0,max:999,step:1,value:d.stats[code],onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')commit(x=>x.stats[code]=Number(e.target.value));}}),
+    element('output',{text:'—',title:t('total')})
+  ])));
+  const jobs=element('select',{'aria-label':t('job'),onchange:e=>commit(x=>x.jobId=Number(e.target.value))},catalog.jobs.map(id=>element('option',{value:id,text:id?t('job.'+id):t('selectJob')})));
+  jobs.value=String(d.jobId);
+  return [title('character'),element('label',{class:'field'},[element('span',{text:t('job')}),jobs]),
+    element('div',{class:'grid2'},[numberField(t('baseLevel'),d.baseLevel,v=>commit(x=>x.baseLevel=v),1,999),numberField(t('jobLevel'),d.jobLevel,v=>commit(x=>x.jobLevel=v),1,999)]),
+    check(t('includeJobBonus'),d.includeJobBonus,v=>commit(x=>x.includeJobBonus=v)),heading('basicStats'),statGroup(STAT_CODES.slice(0,6)),
+    heading('traitStats'),statGroup(STAT_CODES.slice(6)),heading('pools'),
+    element('div',{class:'grid2'},[numberField('MHP',d.mhp,v=>commit(x=>x.mhp=v)),numberField('MSP',d.msp,v=>commit(x=>x.msp=v))]),
+    ...['hpPercent','spPercent'].map(key=>element('label',{class:'row'},[
+      element('span',{text:key==='hpPercent'?'HP':'SP'}),
+      element('input',{type:'range',min:0,max:100,value:d[key],oninput:e=>e.target.nextElementSibling.value=e.target.value+'%',onchange:e=>commit(x=>x[key]=Number(e.target.value))}),
+      element('output',{text:d[key]+'%'})
+    ])),element('p',{class:'muted',text:t('inputOnly')})];
+}
+function equipment(){
+  const d=current(workspace).draft;
+  const patch=(id,update,rerender=false)=>commit(x=>{x.equipment[id]??=emptyEquipment();update(x.equipment[id]);},rerender);
+  const result=[title('equipment')];
+  for(const group of new Set(catalog.slots.map(s=>s.group))){
+    result.push(heading(group+'_group'));
+    for(const {id,group:slotGroup} of catalog.slots.filter(s=>s.group===group)){
+      const piece=d.equipment[id]??emptyEquipment();
+      const detail=element('details',{class:'card'+(selectedSlot===id?' selected':''),open:expanded.has(id),ontoggle:e=>{
+        if(e.target.open)expanded.add(id);else expanded.delete(id);
+      }},[element('summary',{},[element('span',{text:t('slot.'+id)}),element('small',{text:piece.itemId?'#'+piece.itemId:t('empty')})])]);
+      detail.querySelector('summary').addEventListener('click',()=>{selectedSlot=id;const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);});
+      const grade=element('select',{'aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));
+      grade.value=String(piece.grade);
+      detail.append(element('div',{class:'slot-grid'},[
+        idField(t('itemId'),piece.itemId,v=>patch(id,x=>x.itemId=v,true)),
+        numberField(t('refine'),piece.refine,v=>patch(id,x=>x.refine=v),0,20),
+        element('label',{class:'field'},[element('span',{text:t('grade')}),grade])
+      ]));
+      if(slotGroup==='equipment'||slotGroup==='shadow'||slotGroup==='costume'){
+        detail.append(element('div',{class:'attach'},Array.from({length:4},(_,i)=>{
+          const kind=piece.enchants[i]!==null?'enchants':'cards';
+          const type=element('select',{'aria-label':t('attachmentLabel',{index:i+1})},[element('option',{value:'cards',text:t('card')}),element('option',{value:'enchants',text:t('enchant')})]);
+          type.value=kind;
+          const field=idField(t('attachmentLabel',{index:i+1}),piece[kind][i],v=>patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=v;}));
+          type.addEventListener('change',()=>{const value=field.querySelector('input').value;try{const parsed=parseOfficialId(value);patch(id,x=>{x.cards[i]=null;x.enchants[i]=null;x[type.value][i]=parsed;});}catch{/* Invalid input remains a draft field. */}});
+          return element('div',{class:'attachment'},[type,field]);
+        })));
+      }
+      detail.append(button(t('clear'),()=>commit(x=>delete x.equipment[id],true)));
+      result.push(detail);
+    }
+  }
+  return result;
+}
+function search(){
+  const d=current(workspace).draft;
+  return [title('search'),element('div',{class:'row'},[element('span',{class:'muted',text:t('selectedSlot')}),element('strong',{text:t('slot.'+selectedSlot)})]),
+    element('div',{class:'search'},[element('input',{type:'search',placeholder:t('searchHint'),disabled:true}),button(t('search'),()=>{},true)]),
+    check(t('force'),d.force,v=>commit(x=>x.force=v)),
+    heading('result'),element('div',{class:'empty',text:t('searchEmpty')}),notice()];
+}
+function results(key){
+  const headings=key==='damage'?['totalDamage','singleDamage','hits','dps']:key==='total_effect'?['ATK','MATK','ASPD','CRI','DEF','MDEF','RES','MRES']:[];
+  return [title(key),...(key==='damage'?[button(t('tool.rotation'),()=>openTool('tool.rotation'))]:[]),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
+    element('div',{class:'empty',text:t('noResult')}),notice()];
+}
+function moveAndRender(id,column,before=null){
+  const selected=tabColumn(layout,id);
+  if(!moveTab(layout,id,column,before))return;
+  persistLayout();
+  renderPanel(selected);
+  if(column!==selected)renderPanel(column);
+  $(column).querySelector('[data-tab-id="'+id+'"]')?.focus();
+}
+function tabButton(id,column,key){
+  const node=element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
+    id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id),
+    title:t('moveTabHint'),onclick:()=>{layout.active[column]=id;persistLayout();renderPanel(column);$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
+  node.addEventListener('dragstart',e=>{
+    draggedTab=id;e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',id);
+    node.classList.add('dragging');
+  });
+  node.addEventListener('dragend',()=>{draggedTab=null;clearDropHints();node.classList.remove('dragging');});
+  // Keyboard users can move a focused tab to the preceding/following column,
+  // or reorder in-place (Ctrl+Shift+Up/Down).
+  node.addEventListener('keydown',e=>{
+    if(!e.ctrlKey||!e.shiftKey||!e.key.startsWith('Arrow'))return;
+    e.preventDefault();
+    const i=COLUMN_IDS.indexOf(column),ids=layout.tabs[column],j=ids.indexOf(id);
+    if(e.key==='ArrowLeft'&&i>0)moveAndRender(id,COLUMN_IDS[i-1]);
+    else if(e.key==='ArrowRight'&&i<COLUMN_IDS.length-1)moveAndRender(id,COLUMN_IDS[i+1]);
+    else if(e.key==='ArrowUp'&&j>0)moveAndRender(id,column,ids[j-1]);
+    else if(e.key==='ArrowDown'&&j<ids.length-1)moveAndRender(id,column,ids[j+2]??null);
+  });
+  return node;
+}
+function clearDropHints(){
+  for(const el of document.querySelectorAll('.drop-before,.drop-after,.drop-target'))el.classList.remove('drop-before','drop-after','drop-target');
+}
+function dropPosition(event,column){
+  const target=event.target.closest('[data-tab-id]');
+  if(!target)return {before:null,target:null,after:false};
+  const id=target.dataset.tabId;
+  const rect=target.getBoundingClientRect();
+  const after=event.clientX>rect.left+rect.width/2;
+  const ids=layout.tabs[column];
+  return {before:after?ids[ids.indexOf(id)+1]??null:id,target,after};
+}
+function renderPanel(column){
+  const key=layout.active[column];
+  const oldBody=$(column).querySelector('.panel-body');
+  if(oldBody?.dataset.tab)scrollByTab.set(oldBody.dataset.tab,oldBody.scrollTop);
+  const content=key==='character'?character():key==='equipment'?equipment():key==='search'?search():resultTabs.has(key)?results(key):key?[title(key),notice()]:[element('div',{class:'empty',text:t('emptyColumn')})];
+  const bar=element('div',{class:'tabs',role:'tablist','aria-label':t('workspaceTabs')},layout.tabs[column].map(id=>tabButton(id,column,key)));
+  if(!key)bar.append(element('span',{class:'empty-tab-hint',text:t('dropTabHere')}));
+  $(column).replaceChildren(bar,element('div',{class:'panel-body',role:'tabpanel','data-tab':key??'',id:key?'panel-'+key:'panel-empty-'+column,...(key?{'aria-labelledby':'tab-'+key}:{})},content));
+  $(column).querySelector('.panel-body').scrollTop=scrollByTab.get(key)??0;
+}
+function renderPanels(){for(const column of COLUMN_IDS)renderPanel(column);}
+for(const column of COLUMN_IDS){
+  const pane=$(column);
+  pane.addEventListener('dragover',e=>{
+    if(!draggedTab)return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';
+    clearDropHints();const {target,after}=dropPosition(e,column);
+    if(target)target.classList.add(after?'drop-after':'drop-before');
+    else pane.classList.add('drop-target');
+  });
+  pane.addEventListener('dragleave',e=>{if(!pane.contains(e.relatedTarget))clearDropHints();});
+  pane.addEventListener('drop',e=>{
+    if(!draggedTab)return;
+    e.preventDefault();
+    const id=draggedTab;draggedTab=null;clearDropHints();
+    moveAndRender(id,column,dropPosition(e,column).before);
+  });
+}
+function renderStatus(){
+  const n=Object.values(current(workspace).draft.equipment).filter(x=>x.itemId!==null).length;
+  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{text:t('pending')}));
+}
+function renderAll(){
+  document.documentElement.lang=locale;document.title=t('title');
+  $('projects').setAttribute('aria-label',t('projectsLabel'));
+  document.querySelector('[data-divider="0"]').setAttribute('aria-label',t('resizeLeft'));
+  document.querySelector('[data-divider="1"]').setAttribute('aria-label',t('resizeRight'));
+  renderToolbar();renderProjects();renderPanels();renderStatus();
+}
+function resize(){
+  const widths=layout.widths;
+  $('workspace').style.gridTemplateColumns=`minmax(230px,${widths[0]}fr) 8px minmax(260px,${widths[1]}fr) 8px minmax(230px,${widths[2]}fr)`;
+  for(const splitter of document.querySelectorAll('.splitter')){
+    const index=Number(splitter.dataset.divider);
+    const actual=COLUMN_IDS.map(column=>$(column).getBoundingClientRect().width);
+    splitter.setAttribute('aria-valuenow',String(Math.round(actual.slice(0,index+1).reduce((a,b)=>a+b,0)/actual.reduce((a,b)=>a+b,0)*100)));
+  }
+}
+function moveDivider(index,delta){
+  const widths=COLUMN_IDS.map(column=>$(column).getBoundingClientRect().width);
+  const next=resizeDivider(widths,index,delta);
+  if(next){layout.widths=next;resize();}
+}
+for(const splitter of document.querySelectorAll('.splitter')){
+  const index=Number(splitter.dataset.divider);
+  let previous=null;
+  splitter.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    previous=e.clientX;splitter.setPointerCapture(e.pointerId);
+  });
+  splitter.addEventListener('pointermove',e=>{if(previous!==null){moveDivider(index,e.clientX-previous);previous=e.clientX;}});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter.addEventListener(event,()=>{if(previous!==null){previous=null;persistLayout();}});
+  splitter.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();moveDivider(index,e.key==='ArrowLeft'?-16:16);persistLayout();}});
+}
+window.addEventListener('resize',resize);
+document.addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  if(e.key.toLowerCase()==='z'){e.preventDefault();if((e.shiftKey?redo:undo)(current(workspace)))renderAll();}
+});
+renderAll();
+resize();
