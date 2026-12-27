@@ -19,3 +19,38 @@ Directly inspected all 55 anonymous raw legacy files: 2,444 name fields, 217 amb
 The documented v3 draft does not define the complete representation of selected damage skill and overrides, learned/enabled/passive skill separation, per-slot Lua effect notes versus human notes, buffs/trigger state, target overrides, special rune/pet/skill slots and other combat controls. It is unsafe to silently discard or reinterpret them. migrate_representable reports their field paths and refuses to save. Once Core provides the authoritative expanded v3 contract, extend this adapter and run all raw legacy projects through full ID conversion → actual Rust calculation → native v3 encode/reload → recalculation and compare to frozen oracle, including expected slot rejections. Existing ROC encoding remains; template field mapping still requires frozen projection and independent fixture comparison.
 
 No game formula, existing oracle, baseline workflow, or application UI changed by this branch. No new Cargo dependency.
+
+## ROC third-party adapter
+
+`legacy::roc::export(template, projection, codes)` accepts a typed transport
+projection independently of native v3. The caller uses the final stat/effect
+calculation result, not a second calculator. In particular, the flat armor
+ATK/MATK values exclude weapon ATK/MATK, the base stats exclude equipment/job
+bonuses, selected-skill equipment damage is the selected official skill ID
+bucket, targeted enemy race/size/class/element effects (and any all-target
+bucket) must already be resolved by Core, and the weapon size factors are
+percentages before the target-specific formula. The projected numeric inputs
+are optional only to mirror omitted variables in the frozen desktop exporter;
+the future Core facade must populate the complete supported projection.
+
+The adapter covers the original 41 ordered equipment effects, character
+status, skill option, selected skill code, main-hand and off-hand mappings.
+Job codes derive from the frozen job ID table and skill codes from the original
+CSV; no Chinese display name is used for identity. Missing/unknown official
+codes are errors when the template consumes them. Custom IDs without an
+external calculator code cannot be guessed. The adapter keeps unrelated
+template keys and existing effects and emits standard padded base64 of
+UTF-8 JSON (decoded JSON equivalent to the original; whitespace/object order
+need not match the Python serializer). It performs no file I/O; saving a new
+.roc path belongs to the desktop file service. Original nonzero effects in
+an absent/malformed effectlist are explicitly rejected rather than silently
+lost; malformed optional sections also receive a clear error.
+
+`rust/generate_roc_reference.py <frozen checkout>` extracts and runs the
+original `add_effects_from_variables` method and dictionary assignments in
+isolation with synthetic inputs and a noninteractive file dialog. Four
+checked-in cases compare decoded exports to Rust, including negatives,
+fractions, zero omission, preserving unknown fields, omitted branches and
+asymmetric weapon nested-key behavior. This proves template mapping parity,
+not full character calculation/export parity: final v3/Core facade projection
+and real-project reference checks remain to be integrated.

@@ -5,6 +5,7 @@ pub mod names;
 pub mod native;
 pub mod plan;
 pub mod png;
+pub mod roc;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{Map, Value};
