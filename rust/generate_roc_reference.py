@@ -145,6 +145,6 @@ payload = [{"name": name, "template": template, "projection": projection,
             "expected": run(template, projection)} for name, template, projection in cases]
 (ROOT / "rust/fixtures/roc_reference.json").write_text(
     json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-(ROOT / "rust/data/roc_job_codes.json").write_text(
+(ROOT / "rust/data/json/roc_job_codes.json").write_text(
     json.dumps([{"id": key, "roc_code": value["id"]} for key, value in sorted(JOBS.items())], indent=2) + "\n",
     encoding="utf-8")

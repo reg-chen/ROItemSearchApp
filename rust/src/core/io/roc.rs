@@ -390,16 +390,25 @@ mod tests {
 
     fn codes() -> RocCodes {
         RocCodes::read(
-            include_str!("../../data/roc_job_codes.json"),
-            include_bytes!("../../../data/skillneme.csv"),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/data/json/roc_job_codes.json"
+            )),
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../data/skillneme.csv"
+            )),
         )
         .unwrap()
     }
 
     #[test]
     fn frozen_desktop_export_projection_and_base64() {
-        let fixtures: Value =
-            serde_json::from_str(include_str!("../../fixtures/roc_reference.json")).unwrap();
+        let fixtures: Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fixtures/roc_reference.json"
+        )))
+        .unwrap();
         let codes = codes();
         for case in fixtures.as_array().unwrap() {
             let template = case["template"].as_object().unwrap();

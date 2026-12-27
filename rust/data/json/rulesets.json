@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "default_ruleset_id": "twro-frozen-699d06cb",
+  "profiles": [
+    {
+      "id": "twro-frozen-699d06cb",
+      "region": "TWRO",
+      "revision": "699d06cb35eac5f1b1651f56493b8877d01a3273",
+      "catalogs": {
+        "combat_tables": {
+          "path": "combat_tables.json",
+          "sha256": "e23891e1e67556e8472fc0652737fcef7d20e5877c82be56c458f32fecb21315"
+        },
+        "jobs": {
+          "path": "jobs.json",
+          "sha256": "4a269d2ef9c302c4475035618750b589a5bfbc2cd4ed10f0c1ce5a927b6e90d0"
+        },
+        "job_status": {
+          "path": "job_status.json",
+          "sha256": "7b8bc3a594b26c0aa1cc45ebe26e9bd2033b47602a1324ed7e1c6e7e50add1c3"
+        },
+        "skill_triggers": {
+          "path": "skill_triggers.json",
+          "sha256": "9be93c77e77ac5ad75c10aaadcabbbae4a296fa7c20122bb293d16672a067290"
+        },
+        "buff_entries": {
+          "path": "buff_entries.json",
+          "sha256": "32de0a0b9cf1c2f1077ba97eba4ade978dee239b3226df130cf17b9578cc5202"
+        },
+        "attack_triggers": {
+          "path": "attack_triggers.json",
+          "sha256": "141755f4ab847bcd8fd623bcebffa7643baf8546bae26e618726d76f7af24da8"
+        },
+        "equipment_overrides": {
+          "path": "equipment_overrides.json",
+          "sha256": "3cffe3332e0887b08f2174238583670547e8d1343b0fbec989c8c0a5a166f2c2"
+        }
+      },
+      "migration_sources": [
+        {
+          "path": "data/USER_SkillTriggers.lua",
+          "sha256": "12c6320184f0a81a04c7cfc10aa6273d2eaaf221b153c5e800603a97860a7c9e"
+        },
+        {
+          "path": "data/USER_AttackTriggers.lua",
+          "sha256": "531a81d923b54948a7aef63b4bd2165e29b38be14a170ba9c8098b2cc12b8d3d"
+        },
+        {
+          "path": "data/USER_EquipmentProperties.lua",
+          "sha256": "90631280b3d5456654d51ae74b599c064103d2c183a69d1c936e8f6634fa0fa3"
+        },
+        {
+          "path": "data/USER_iteminfo_new.lua",
+          "sha256": "1786645228752ea022ff51f97167c0c401f4f60c487527d7050f605cf0482d0e"
+        },
+        {
+          "path": "data/skillneme.csv",
+          "sha256": "add7e627a875f0285051de91c6fe7b179c655d43f03c816c88fcb4ca4664b358"
+        },
+        {
+          "path": "data/all_skill_entries.py",
+          "sha256": "f4f2991abc49196da4b31f650c423c059ea2c98d5a5725bdac7e23ef6573ff6b"
+        },
+        {
+          "path": "data/job_dict.py",
+          "sha256": "bcc25f4deaee7b65e00f324e808c4716ef10d057b09d6dba0fafb9bad4143945"
+        }
+      ],
+      "custom_lua": [
+        {
+          "path": "lua/custom/equipment_overrides.lua",
+          "sha256": "60e6eb800dcc03c07cb4525187f5e9b0a5f6e3e068c7645121f91a484ee8b927"
+        }
+      ],
+      "original_client_sources": [
+        {
+          "repository_path": "data/EquipmentProperties.lua",
+          "runtime_path": "lua/official/EquipmentProperties.lua",
+          "sha256": "c98d6b04e5dc58e46fb53d78b46960f2a79227fbb61f092582e5e20071b53752"
+        },
+        {
+          "repository_path": "data/iteminfo_new.lua",
+          "runtime_path": "lua/official/iteminfo_new.lua",
+          "sha256": "4b6bd46c1058df453e3613c56a6295f538f01f63932fbaf2d989462fcd4b38fb"
+        },
+        {
+          "repository_path": "data/ItemDBNameTbl.lua",
+          "runtime_path": "lua/official/ItemDBNameTbl.lua",
+          "sha256": "413a4fcefcb0e706b00886a2fb3e3b6df46f8ff5048449c68dbf5f071892d8e5"
+        },
+        {
+          "repository_path": "data/EnchantList.lua",
+          "runtime_path": "lua/official/EnchantList.lua",
+          "sha256": "bc5f430d8327649146d32213c7a984f79871847e0b41ecf24e08978a8800cb4b"
+        },
+        {
+          "repository_path": "data/EnchantName.lua",
+          "runtime_path": "lua/official/EnchantName.lua",
+          "sha256": "da9aa82a1cbedc012ae1e4767a3079f875179aa80dc88eef452338068fa2aec8"
+        },
+        {
+          "repository_path": "data/AddRandomOptionNameTable.lua",
+          "runtime_path": "lua/official/AddRandomOptionNameTable.lua",
+          "sha256": "4fecdd5d27bf91fdd38dde2a3585e86edde1202a6ac2ea9ddf5dd46121534309"
+        },
+        {
+          "repository_path": "data/ItemReformSystem.lua",
+          "runtime_path": "lua/official/ItemReformSystem.lua",
+          "sha256": "46338962767c95a4430fc601a3d6d775efe2cec253c483eb4b89c822964ae076"
+        },
+        {
+          "repository_path": "data/EFSTIDs.lua",
+          "runtime_path": "lua/official/EFSTIDs.lua",
+          "sha256": "e7997b1b2892b6e22cf8448c4c78955cb9ae03d89a4e82fec056ab2ad3e26366"
+        },
+        {
+          "repository_path": "data/enumvar.lua",
+          "runtime_path": "lua/official/enumvar.lua",
+          "sha256": "49f034342690a4142e7b3dcc23e26f7a79d50475c1fa0c285cafb5f05e6b8261"
+        },
+        {
+          "repository_path": "data/SkillDescript.lub",
+          "runtime_path": "lua/official/SkillDescript.lub",
+          "sha256": "0b5d1ed842e34ea13ced3a5d55c6c764a9749904eb2b5d608bbc269dcb947a6c"
+        },
+        {
+          "repository_path": "data/SkillInfoList.lub",
+          "runtime_path": "lua/official/SkillInfoList.lub",
+          "sha256": "0bc334754db7db2aa4d8afca3f83e81ef77b6350b20744f35616b146a6d3c6a1"
+        },
+        {
+          "repository_path": "data/lapineupgradebox.lub",
+          "runtime_path": "lua/official/lapineupgradebox.lub",
+          "sha256": "3b3a80c5cf42d762bbb0ed193186a8d54088485d725bd3036ae3660c917dea0d"
+        },
+        {
+          "repository_path": "data/navi_map_tw.lub",
+          "runtime_path": "lua/official/navi_map_tw.lub",
+          "sha256": "f268cfdcbf0097df0273230145c7d845a5d0028bb32a4dbec82419a9c78fa15f"
+        },
+        {
+          "repository_path": "data/navi_mob_tw.lub",
+          "runtime_path": "lua/official/navi_mob_tw.lub",
+          "sha256": "7d484227ed68a83ca662e293bccbb573c03554eecf41ae0e1c8e4bb1c7a5682e"
+        },
+        {
+          "repository_path": "data/packageitem.lua",
+          "runtime_path": "lua/official/packageitem.lua",
+          "sha256": "e40eabcb509714f55fada6cbf3acce0493a9fab90319285d0996b3bef7052326"
+        },
+        {
+          "repository_path": "data/runeSystem_table.lua",
+          "runtime_path": "lua/official/runeSystem_table.lua",
+          "sha256": "6b502be5e3ee3596301f798e7332674542235f38f4b46f54e1c56d314802ac34"
+        },
+        {
+          "repository_path": "data/rune_desc.lua",
+          "runtime_path": "lua/official/rune_desc.lua",
+          "sha256": "62ce6fe9b8601fa89e229087639779a79ba3df3ba4d128706f5df4b43ac598a7"
+        },
+        {
+          "repository_path": "data/rune_info.lua",
+          "runtime_path": "lua/official/rune_info.lua",
+          "sha256": "f77cf60afb3896b963563620cce07e4ad4da5d86553fd7a5048c235620b3e613"
+        },
+        {
+          "repository_path": "data/runeset_desc.lua",
+          "runtime_path": "lua/official/runeset_desc.lua",
+          "sha256": "9e82133c2a6f0ee7984b126ea1785510044725ebfb1fddf8934b2152136f9e99"
+        },
+        {
+          "repository_path": "data/runeset_info.lua",
+          "runtime_path": "lua/official/runeset_info.lua",
+          "sha256": "447b90d22bda455801c0d8a59adbd9b8a18cd3678ee568fec3646456256b17dc"
+        },
+        {
+          "repository_path": "data/runesystemid.lua",
+          "runtime_path": "lua/official/runesystemid.lua",
+          "sha256": "3bfcbfa795ff0013b035a05fda5115c7a568aa32d2c0be23fb197406f04fbc03"
+        },
+        {
+          "repository_path": "data/skillbuff.lua",
+          "runtime_path": "lua/official/skillbuff.lua",
+          "sha256": "225fdddfb137a7a6d0cd006e1cf2b98c13e2270ef3de5c3646f75de19a52d88f"
+        },
+        {
+          "repository_path": "data/skilldelaylist.lua",
+          "runtime_path": "lua/official/skilldelaylist.lua",
+          "sha256": "221ac8b7ee5b607660205403827272ced1b469e2c642725060af17f2ba61370d"
+        },
+        {
+          "repository_path": "data/skilltreeview.lub",
+          "runtime_path": "lua/official/skilltreeview.lub",
+          "sha256": "661a76c9a04d45ff916296762c1c00a00e063713fca7bb6d874c5c96affc789f"
+        },
+        {
+          "repository_path": "data/stateiconinfo.lua",
+          "runtime_path": "lua/official/stateiconinfo.lua",
+          "sha256": "db6c7d7ff50eeb6b267500a8c3d503bf0cdb85ebe1a8eaf19cd4771fc9a32712"
+        }
+      ]
+    }
+  ]
+}

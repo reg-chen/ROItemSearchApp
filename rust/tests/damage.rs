@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 use std::sync::LazyLock;
 static TABLES: LazyLock<CombatTables> =
-    LazyLock::new(|| CombatTables::read(include_str!("../data/combat_tables.json")).unwrap());
+    LazyLock::new(|| CombatTables::read(include_str!("../data/json/combat_tables.json")).unwrap());
 
 #[derive(Deserialize)]
 struct Term {

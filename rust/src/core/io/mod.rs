@@ -6,6 +6,7 @@ pub mod png;
 pub mod project_json;
 pub mod roc;
 pub mod rrf;
+pub mod rulesets;
 
 use legacy_json::{import_json, LegacyInput, META};
 use serde_json::Value;
@@ -45,12 +46,22 @@ mod tests {
     #[test]
     fn project_png_written_by_frozen_python_dispatches_to_legacy_reader() {
         let bytes = STANDARD
-            .decode(include_str!("../../fixtures/legacy_project_png.b64").trim())
+            .decode(
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/fixtures/legacy_project_png.b64"
+                ))
+                .trim(),
+            )
             .unwrap();
         let ReadProject::Legacy(image) = read_project(&bytes).unwrap() else {
             panic!("expected legacy PNG");
         };
-        let original = import_json(include_bytes!("../../fixtures/build.json")).unwrap();
+        let original = import_json(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fixtures/build.json"
+        )))
+        .unwrap();
         assert_eq!(image.source_version, original.source_version);
         assert_eq!(image.fields, original.fields);
         assert_eq!(image.combat, original.combat);

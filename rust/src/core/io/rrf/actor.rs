@@ -3,10 +3,14 @@ use super::RawPacket;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-const CP950: &[u8; 65536] =
-    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/rrf_cp950.bin"));
-const BIG5: &[u8; 65536] =
-    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/rrf_big5.bin"));
+const CP950: &[u8; 65536] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/data/binary/rrf_cp950.bin"
+));
+const BIG5: &[u8; 65536] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/data/binary/rrf_big5.bin"
+));
 
 fn legacy_decode(raw: &[u8], table: &[u8], replace: bool) -> Option<String> {
     let mut out = String::new();

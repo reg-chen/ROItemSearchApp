@@ -2,7 +2,7 @@
 from pathlib import Path
 import struct
 
-dest = Path(__file__).parent / "data"
+dest = Path(__file__).parent / "data" / "binary"
 for encoding in ("cp950", "big5"):
     values = []
     for code in range(0x8000, 0x10000):

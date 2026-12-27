@@ -148,7 +148,7 @@ struct Reference {
 fn frozen_status_stages() {
     let reference: Reference =
         serde_json::from_slice(&std::fs::read("target/reference/status.json").unwrap()).unwrap();
-    let catalog = JobStatusCatalog::read(include_str!("../data/job_status.json")).unwrap();
+    let catalog = JobStatusCatalog::read(include_str!("../data/json/job_status.json")).unwrap();
     assert_eq!(reference.pools.len(), 21 * 77);
     for (job, level, hp, sp) in reference.pools {
         assert_eq!(
@@ -163,7 +163,7 @@ fn frozen_status_stages() {
         case.check(&catalog, &case.stats(), &case.aggregate());
     }
 
-    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/json/jobs.json")).unwrap();
     let loadouts = LoadoutCatalog::read(&reference.blocks).unwrap();
     assert_eq!(reference.integrated.len(), 6);
     // Reuse a context deliberately across shield/dual/(no off hand), job
@@ -235,7 +235,7 @@ fn frozen_status_stages() {
 
 #[test]
 fn status_catalog_and_absent_aspd_table() {
-    let jobs = JobStatusCatalog::read(include_str!("../data/job_status.json")).unwrap();
+    let jobs = JobStatusCatalog::read(include_str!("../data/json/job_status.json")).unwrap();
     let zero = StatVector::default();
     let stats = StatBreakdown::new(zero, zero, zero, zero).unwrap();
     let inputs = StatusInputs {

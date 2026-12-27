@@ -57,7 +57,7 @@ mod tests {
     use serde_json::json;
     #[test]
     fn import_old_versions_without_dropping_unknown_fields() {
-        let sample = include_bytes!("../../fixtures/build.json");
+        let sample = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/build.json"));
         let current = import_json(sample).unwrap();
         assert_eq!(current.source_version, 2);
         let flat = import_json(b"\xef\xbb\xbf{\"unknown\":42}").unwrap();

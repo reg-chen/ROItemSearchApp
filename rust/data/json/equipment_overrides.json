@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "item_id": 13200,
+      "kind": "ammo",
+      "stat": [
+        0,
+        25
+      ],
+      "combo_ids": []
+    },
+    {
+      "item_id": 18000,
+      "kind": "Cannonball",
+      "stat": [
+        0,
+        100
+      ],
+      "combo_ids": []
+    },
+    {
+      "item_id": 18001,
+      "kind": "Cannonball",
+      "stat": [
+        6,
+        120
+      ]
+    },
+    {
+      "item_id": 18002,
+      "kind": "Cannonball",
+      "stat": [
+        7,
+        120
+      ]
+    },
+    {
+      "item_id": 18003,
+      "kind": "Cannonball",
+      "stat": [
+        8,
+        120
+      ]
+    },
+    {
+      "item_id": 18004,
+      "kind": "Cannonball",
+      "stat": [
+        0,
+        250
+      ]
+    },
+    {
+      "item_id": 18005,
+      "kind": "Cannonball",
+      "stat": [
+        1,
+        120
+      ]
+    },
+    {
+      "item_id": 18006,
+      "kind": "Cannonball",
+      "stat": [
+        4,
+        120
+      ]
+    },
+    {
+      "item_id": 18007,
+      "kind": "Cannonball",
+      "stat": [
+        2,
+        120
+      ]
+    },
+    {
+      "item_id": 18008,
+      "kind": "Cannonball",
+      "stat": [
+        3,
+        120
+      ]
+    },
+    {
+      "item_id": 18009,
+      "kind": "Cannonball",
+      "stat": [
+        5,
+        120
+      ],
+      "combo_ids": []
+    },
+    {
+      "item_id": 13250,
+      "kind": "ammo",
+      "stat": [
+        0,
+        10
+      ]
+    },
+    {
+      "item_id": 13251,
+      "kind": "ammo",
+      "stat": [
+        0,
+        30
+      ]
+    },
+    {
+      "item_id": 13252,
+      "kind": "ammo",
+      "stat": [
+        0,
+        45
+      ]
+    },
+    {
+      "item_id": 13253,
+      "kind": "ammo",
+      "stat": [
+        0,
+        70
+      ]
+    },
+    {
+      "item_id": 13254,
+      "kind": "ammo",
+      "stat": [
+        0,
+        100
+      ]
+    },
+    {
+      "item_id": 13255,
+      "kind": "ammo",
+      "stat": [
+        1,
+        30
+      ]
+    },
+    {
+      "item_id": 13256,
+      "kind": "ammo",
+      "stat": [
+        2,
+        30
+      ]
+    },
+    {
+      "item_id": 13257,
+      "kind": "ammo",
+      "stat": [
+        4,
+        30
+      ]
+    },
+    {
+      "item_id": 13258,
+      "kind": "ammo",
+      "stat": [
+        3,
+        30
+      ]
+    },
+    {
+      "item_id": 13259,
+      "kind": "ammo",
+      "stat": [
+        5,
+        30
+      ]
+    },
+    {
+      "item_id": 13294,
+      "kind": "ammo",
+      "stat": [
+        0,
+        50
+      ]
+    },
+    {
+      "item_id": 1220001,
+      "kind": "ammo",
+      "stat": [
+        0,
+        30
+      ]
+    },
+    {
+      "item_id": 1220002,
+      "kind": "ammo",
+      "stat": [
+        8,
+        30
+      ]
+    },
+    {
+      "item_id": 1220003,
+      "kind": "ammo",
+      "stat": [
+        7,
+        30
+      ]
+    },
+    {
+      "item_id": 1220004,
+      "kind": "ammo",
+      "stat": [
+        6,
+        30
+      ]
+    }
+  ],
+  "retain_lua_items": [
+    {
+      "item_id": 410211,
+      "reason": "contains_equipment_program"
+    },
+    {
+      "item_id": 9999999999,
+      "reason": "empty_legacy_placeholder"
+    }
+  ]
+}

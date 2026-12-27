@@ -2,16 +2,17 @@
 pub mod aggregation;
 pub mod attack;
 pub mod combat_tables;
+pub mod core;
 pub mod damage;
 pub mod effects;
 pub mod equipment;
 pub mod eval;
 pub mod execute;
-pub mod io;
+pub use core::io;
 pub mod item_metadata;
 pub mod loadout;
 pub mod monster;
-pub mod replay;
+pub use core::replay;
 // Keep existing Core AST imports working until its final facade is integrated.
 pub use io::lua as script;
 pub mod skill_tree;

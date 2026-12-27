@@ -5,7 +5,7 @@ branches. The previous branches can be removed after the merge is verified;
 the new merge commit has both branch tips as parents. It does not include
 the desktop UI branch or change the updater.
 
-## Modules
+## Modules (under rust/src/core)
 
 - io/lua.rs: existing Lua AST and syntax parser moved byte-for-byte from
   script.rs (the script re-export is temporarily retained for the active
@@ -29,7 +29,7 @@ the desktop UI branch or change the updater.
   This is the replay domain, not a desktop viewer. Desktop viewer/UI lives
   on refactor/rust-ui and must consume this domain rather than duplicate it.
 
-The older entry modules legacy and rrf are removed. Project dispatch is
+The older entry modules legacy and rrf are removed. The short crate-level io/replay paths are temporary re-exports. Canonical paths are core::io and core::replay. Project dispatch is
 io::read_project; individual codecs live under io directly. The old script
 name is just a re-export of io::lua, not a second parser. When finalizing the
 Core branch, move the remaining raw data loaders/AST parsing call sites into
@@ -38,3 +38,5 @@ the existing Core typed formula APIs, shared read-only catalogs and
 per-request state. This merge is not a claim of complete real-file parity:
 see LEGACY_MIGRATION.md and RRF_MIGRATION.md for pending frontend/facade,
 actual recording and full-character verification.
+
+Data assets follow rust/data/json, rust/data/lua and rust/data/binary; see DATA_MIGRATION.md. The original client sources are single-source at the old root until the data updater/loader can switch paths together.

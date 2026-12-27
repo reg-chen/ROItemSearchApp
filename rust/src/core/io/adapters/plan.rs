@@ -220,7 +220,7 @@ mod tests {
         .unwrap();
         let jobs = job_names(include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/data/legacy_job_names.json"
+            "/data/json/legacy_job_names.json"
         )))
         .unwrap();
         let skills = skill_names(&fs::read(data.join("skillneme.csv")).unwrap()).unwrap();
