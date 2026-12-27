@@ -5,7 +5,7 @@ export function newDraft() {
     jobId: 0, baseLevel: 275, jobLevel: 60, includeJobBonus: true,
     stats: Object.fromEntries(STAT_CODES.map((code,i)=>[code,i<6?1:0])),
     mhp: null, msp: null, hpPercent: 100, spPercent: 100,
-    equipment: {}, slotEnchants: [], skills: [], attackSkill:null, attackLevel:null, force: false
+    equipment: {}, slotEnchants: [], skills: [], attackSkill:null, attackLevel:null, force: false, region:'TWRO', rune:null, pet:null, selectedBuffs:[],attackSelections:[],dynamicSkills:[],formulaOverride:null,combatSettings:{},targetId:null
   };
 }
 export function parseOfficialId(value) {

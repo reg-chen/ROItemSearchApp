@@ -10,12 +10,21 @@ export function createNativeHost(invoke){
     status:()=>call('host_status'),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
+    newProject:()=>call('project_new'),
+    saveCurrent:(id,draft)=>call('project_save_current',{id,draft}),
+    exportPng:id=>call('project_export_png',{id}),
+    names:ids=>call('catalog_names',{ids}),
+    monsterNames:ids=>call('monster_names',{ids}),
+    runeChoices:()=>call('rune_choices'),
+    buffs:()=>call('buff_choices'),
+    triggers:draft=>call('available_attack_triggers',{draft}),
     diagnoseProject:()=>call('project_diagnose'),
     saveProject:(id,draft)=>call('project_save',{id,draft}),
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),
     search:request=>call('catalog_search',{request}),
+    itemSources:ids=>call('item_sources',{ids}),
     skills:Object.freeze({
       rows:()=>call('skill_rows'),
       official:id=>call('skill_official',{id}),
@@ -37,7 +46,7 @@ export function createNativeHost(invoke){
     equipment:Object.freeze({
       preview:request=>call('equipment_enhancement_preview',{request}),
       open:(slot,player)=>call('equipment_open',{slot,player}),
-      save:(slot,piece,player)=>call('equipment_save',{slot,piece,player})
+      save:(slot,piece,player,suggestedName)=>call('equipment_save',{slot,piece,player,...(suggestedName?{suggestedName}:{})})
     })
   });
 }

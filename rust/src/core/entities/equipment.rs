@@ -93,6 +93,20 @@ impl Sets {
         Ok(sets)
     }
 
+    /// Referenced source set and required member IDs. A missing definition
+    /// is distinct from a valid empty member list.
+    pub(crate) fn referenced(
+        &self,
+        item: u64,
+    ) -> impl Iterator<Item = (u64, Option<&HashSet<u64>>)> + '_ {
+        self.references
+            .get(&item)
+            .into_iter()
+            .flatten()
+            .copied()
+            .map(|id| (id, self.requirements.get(&id)))
+    }
+
     pub fn active<'a>(&self, gear: &'a [Equipment]) -> Vec<Activation<'a>> {
         let owners = item_owners(gear);
         let mut sources: Vec<_> = owners.into_iter().collect();

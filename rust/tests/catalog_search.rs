@@ -28,6 +28,69 @@ fn actual_source_search_and_placement() {
         assert_eq!(result.rows[0].id, id);
         assert_eq!(result.rows[0].eligible, Some(expected));
     }
+    for (id, socket, expected) in [("4058", 0, "card"), ("310853", 3, "enchant")] {
+        let rows=search(serde_json::json!({"kind":"attachment","query":id,"hostId":"460020","slot":3,"socket":socket,"eligibleOnly":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+        assert_eq!(rows.rows[0].id, id);
+        assert_eq!(
+            serde_json::to_value(&rows.rows[0]).unwrap()["kind"],
+            expected
+        );
+        assert_eq!(rows.rows[0].eligible, Some(true));
+    }
+    let all=search(serde_json::json!({"kind":"equipment","query":"501","allItems":true,"slot":7,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+    assert_eq!(all.rows[0].id, "501");
+    assert_eq!(all.rows[0].eligible, Some(false));
+    assert_eq!(
+        serde_json::to_value(&all.rows[0]).unwrap()["kind"],
+        "unknown"
+    );
+    let all=search(serde_json::json!({"kind":"equipment","query":"4058","allItems":true,"slot":7,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+    assert_eq!(all.rows[0].id, "4058");
+    assert_eq!(all.rows[0].eligible, Some(false));
+    let sources = c
+        .item_sources(&[
+            "490976".into(),
+            "490508".into(),
+            "4058".into(),
+            "18446744073709551615".into(),
+        ])
+        .unwrap();
+    assert_eq!(sources.evaluation_status, "source_only");
+    let medal = sources.items.iter().find(|r| r.id == "490976").unwrap();
+    assert!(medal.name.as_deref().unwrap().contains("凱渥寶樂格勳章"));
+    assert!(medal
+        .raw_program
+        .iter()
+        .any(|l| l.contains("GetRefineLevel")));
+    let set = sources.sets.iter().find(|s| s.id == "2000004883").unwrap();
+    assert!(set.source_complete && set.all_members_present);
+    assert_eq!(
+        set.members
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["490508", "490976"]
+    );
+    assert!(!set.raw_program.is_empty());
+    assert_eq!(
+        sources
+            .items
+            .iter()
+            .find(|r| r.id == "18446744073709551615")
+            .unwrap()
+            .program_state,
+        "missing"
+    );
+    assert!(c.item_sources(&vec!["1".into(); 65]).is_err());
+    assert!(
+        !c.item_sources(&["490976".into()])
+            .unwrap()
+            .sets
+            .iter()
+            .find(|r| r.id == "2000004883")
+            .unwrap()
+            .all_members_present
+    );
     let skill=search(serde_json::json!({"kind":"skill","query":"WL_CHAINLIGHTNING","player":{"jobId":4255,"baseLevel":260}})).unwrap();
     assert_eq!(skill.rows[0].id, "2214");
     assert_eq!(skill.rows[0].level, Some(5));

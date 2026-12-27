@@ -419,6 +419,18 @@ impl LoadoutCatalog {
             .map_err(|err| format!("item {id}: {err}"))
     }
 
+    /// Read-only original statement sources, preserving conditions and order.
+    /// No execution or numerical claim is made by this view.
+    pub(crate) fn item_source(&self, id: u64) -> Result<&[EquipmentInstruction], String> {
+        Ok(&self.program(id)?.instructions)
+    }
+    pub(crate) fn referenced_sets(
+        &self,
+        id: u64,
+    ) -> impl Iterator<Item = (u64, Option<&HashSet<u64>>)> + '_ {
+        self.sets.referenced(id)
+    }
+
     fn run(
         &self,
         pass: &mut Pass,

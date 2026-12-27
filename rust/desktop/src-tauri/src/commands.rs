@@ -1,7 +1,7 @@
 // Native entry adapter only: file/folder paths come from OS dialogs, never IPC.
 use ro_core::core::io::adapters::plan::Scope;
 use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
-use ro_core::core::io::runtime_catalog::{JobTreeView, RuntimeCatalog};
+use ro_core::core::io::runtime_catalog::JobTreeView;
 use ro_core::core::tools::{
     replay::viewer::{Metadata, Query, View},
     Detail, QueryKind, Route, Target,
@@ -12,10 +12,11 @@ use ro_host_core::{
     catalog::CatalogService,
     persistence::{
         Draft, EffectiveEnhancementView, Eligibility, EquipmentDraft, LegacyDiagnostic,
-        Persistence, PersistenceCatalogs, ProjectSession,
+        Persistence, ProjectSession,
     },
     replay::ReplayService,
     skill_store::{SkillRow, SkillStore},
+    startup::{portable_data_dir, LoadedData},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -26,6 +27,8 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 pub struct HostState {
+    startup_attempted: Mutex<bool>,
+    startup_error: Mutex<Option<String>>,
     catalog: Mutex<Option<CatalogService>>,
     skills: Mutex<Option<SkillStore>>,
     persistence: Mutex<Persistence>,
@@ -36,6 +39,8 @@ pub struct HostState {
 impl Default for HostState {
     fn default() -> Self {
         Self {
+            startup_attempted: Mutex::new(false),
+            startup_error: Mutex::new(None),
             catalog: Mutex::new(None),
             skills: Mutex::new(None),
             persistence: Mutex::new(Persistence::new(None)),
@@ -55,6 +60,7 @@ impl HostState {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostStatus {
+    startup_error: Option<String>,
     catalog_ready: bool,
     skills_ready: bool,
     replay_ready: bool,
@@ -74,6 +80,7 @@ fn status(state: &HostState) -> Result<HostStatus, String> {
     let runtime_ready = persistence.runtime().is_some();
     drop(persistence);
     Ok(HostStatus {
+        startup_error: lock(&state.startup_error)?.clone(),
         catalog_ready: lock(&state.catalog)?.is_some(),
         skills_ready: lock(&state.skills)?.is_some(),
         replay_ready: true,
@@ -97,9 +104,46 @@ fn selected(path: Option<FilePath>) -> Result<Option<PathBuf>, String> {
         .transpose()
 }
 
+fn load_data(app: &AppHandle, state: &HostState, path: &std::path::Path) -> Result<(), String> {
+    let overlay = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("skill-rules.json");
+    let data = LoadedData::load(path, overlay)?;
+    // Acquire all service locks before committing the fully loaded snapshot.
+    let mut persistence = lock(&state.persistence)?;
+    let mut catalog = lock(&state.catalog)?;
+    let mut skills = lock(&state.skills)?;
+    persistence.replace_catalogs(data.persistence_catalogs);
+    persistence.replace_runtime(Some(data.runtime));
+    *catalog = Some(data.catalog);
+    *skills = Some(data.skills);
+    *lock(&state.startup_error)? = data.legacy_error;
+    Ok(())
+}
+
 #[tauri::command]
-pub fn host_status(state: State<'_, HostState>) -> Result<HostStatus, String> {
-    status(&state)
+pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let mut attempted = lock(&state.startup_attempted)?;
+        if !*attempted {
+            *attempted = true;
+            let result = std::env::current_exe()
+                .map_err(|e| e.to_string())
+                .and_then(|exe| portable_data_dir(&exe))
+                .and_then(|path| match path {
+                    Some(path) => load_data(&app, &state, &path),
+                    None => Ok(()),
+                });
+            if let Err(e) = result {
+                *lock(&state.startup_error)? = Some(e);
+            }
+        }
+        status(&state)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -115,30 +159,30 @@ pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<Se
     .await
 }
 #[tauri::command]
+pub async fn item_sources(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<ro_core::core::io::item_sources::ItemSources, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?
+            .item_sources(&ids)
+    })
+    .await
+}
+#[tauri::command]
 pub async fn catalog_select(app: AppHandle) -> Result<Option<HostStatus>, String> {
     worker(move || {
         let Some(path) = selected(app.dialog().file().blocking_pick_folder())? else {
             return Ok(None);
         };
-        let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&path)?);
-        let catalog = CatalogService::load_with_runtime(&path, &runtime)?;
-        let overlay = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("skill-rules.json");
-        let skills = SkillStore::load(&path, overlay)?;
-        // Legacy name migration is independent of read-only tools. A missing
-        // optional legacy source does not make the read-only catalog unusable.
-        let persistence_catalogs = PersistenceCatalogs::load_embedded_jobs(&path).ok();
         let state = app.state::<HostState>();
-        {
-            let mut persistence = lock(&state.persistence)?;
-            persistence.replace_catalogs(persistence_catalogs);
-            persistence.replace_runtime(Some(runtime));
-        }
-        *lock(&state.catalog)? = Some(catalog);
-        *lock(&state.skills)? = Some(skills);
+        let mut attempted = lock(&state.startup_attempted)?;
+        load_data(&app, &state, &path)?;
+        *attempted = true;
         status(&state).map(Some)
     })
     .await
@@ -204,6 +248,106 @@ pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<De
         with_catalog(&app, |c| {
             c.detail(request.kind, &request.target_id, &request.route_id)
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn project_new(state: State<'_, HostState>) -> Result<ProjectSession, String> {
+    lock(&state.persistence)?.new_project()
+}
+#[tauri::command]
+pub async fn project_save_current(
+    app: AppHandle,
+    id: String,
+    draft: Draft,
+) -> Result<ProjectSession, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.save_current(&id, &draft, state.eligibility())?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_names(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.item_names(&ids)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn monster_names(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.monster_names(&ids)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn rune_choices(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.rune_choices()?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn buff_choices(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.buff_choices()?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn available_attack_triggers(
+    app: AppHandle,
+    draft: Draft,
+) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.available_attack_triggers(&draft)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>, String> {
+    worker(move || {
+        let Some(cover) = selected(
+            app.dialog()
+                .file()
+                .add_filter("PNG cover", &["png"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let Some(output) = selected(
+            app.dialog()
+                .file()
+                .add_filter("RO project PNG", &["png"])
+                .set_file_name("character.png")
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        lock(&state.persistence)?.export_png(&id, &cover, &output)?;
+        Ok(Some(()))
     })
     .await
 }
@@ -335,6 +479,7 @@ pub async fn equipment_save(
     slot: u16,
     piece: EquipmentDraft,
     player: PlayerRequest,
+    suggested_name: Option<String>,
 ) -> Result<bool, String> {
     worker(move || {
         let state = app.state::<HostState>();
@@ -345,7 +490,10 @@ pub async fn equipment_save(
             app.dialog()
                 .file()
                 .add_filter("Equipment JSON", &["json"])
-                .set_file_name(format!("equipment-slot-{slot}.json"))
+                .set_file_name(ro_host_core::persistence::equipment_filename(
+                    slot,
+                    suggested_name.as_deref(),
+                ))
                 .blocking_save_file(),
         )?
         else {

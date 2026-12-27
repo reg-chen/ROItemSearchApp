@@ -1,7 +1,7 @@
-import {setNativeSnapshot,enhancementPreviews,occupiedSlot} from './state/native-project.js';
+import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from './state/native-project.js';
 import {preservationSummary,slotPreservationView,migrationReasonLabel,effectiveEnhancementView,activeSlotEnchantView} from './views/native-project.js';
 import {searchSession,searchKindForSlot,clearSearch} from './state/catalog-search.js';
-import {catalogSearchView} from './views/catalog-search.js';
+import {workspaceSearchView} from './views/workspace-search.js';
 import {skillChoices} from './state/skill-choices.js';
 import {openSkillEditor} from './views/skill-editor.js';
 import {createEquipmentTransport,unavailableEquipmentTransport} from './adapters/equipment-preset.js';
@@ -27,19 +27,22 @@ const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
 const analysisSessions=new Map(),searchSessions=new Map();
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
+let buffRows=null,buffLoading=false;const triggerCache=new Map();
 const enhancementCache=enhancementPreviews();
 const treeCache=new Map();let customSkillRows=[];
 function syncHostStatus(status){
-  nativeStatus=status;treeCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
+  nativeStatus=status;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffRows=null;triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
+  if(status?.catalogReady&&nativeHost.runeChoices)nativeHost.runeChoices().then(rows=>{runeRows=rows;}).catch(()=>{});
   if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
   setEquipmentTransport(status?.equipmentReady?nativeHost.equipment:null);
 }
 export async function setNativeHost(host){
-  nativeHost=host;
-  try{syncHostStatus(await host.status());}
+  nativeHost=host;hostBusy=true;$('workspace').inert=true;$('projects').inert=true;renderToolbar();
+  try{hostMessage=t('catalog.loading');renderStatus();const status=await host.status();syncHostStatus(status);hostMessage=status.startupError??'';if(host.newProject){const project=current(workspace),snapshot=await host.newProject();if(snapshot){setNativeSnapshot(project,snapshot);if(snapshot.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}}}}
   catch(error){hostMessage=error.message;nativeStatus=null;}
+  finally{hostBusy=false;$('workspace').inert=false;$('projects').inert=false;}
   renderAll();
 }
 async function nativeOperation(action){
@@ -51,7 +54,7 @@ async function nativeOperation(action){
 }
 function selectCatalog(){return nativeOperation(async()=>{
   const status=await nativeHost.selectCatalog();
-  if(status){syncHostStatus(status);hostMessage=t(status.legacyCatalogReady?'native.catalogReady':'native.catalogReadOnly');}
+  if(status){syncHostStatus(status);hostMessage=status.startupError??t(status.legacyCatalogReady?'native.catalogReady':'native.catalogReadOnly');}
 });}
 function diagnoseNativeProject(){return nativeOperation(async()=>{
  const result=await nativeHost.diagnoseProject();if(!result)return;
@@ -76,9 +79,9 @@ function openNativeProject(){return nativeOperation(async()=>{
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   }
 });}
-function saveNativeProject(){return nativeOperation(async()=>{
+function saveNativeProject(as=false){return nativeOperation(async()=>{
   const project=current(workspace),draft=structuredClone(project.draft);
-  const result=await nativeHost.saveProject(project.nativeId??null,draft);
+  const result=(!as&&project.nativeCanSave&&project.nativeId&&nativeHost.saveCurrent)?await nativeHost.saveCurrent(project.nativeId,draft):await nativeHost.saveProject(project.nativeId??null,draft);
   if(!result)return;
   if(!workspace.projects.includes(project)){await nativeHost.closeProject(result.id);return;}
   const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
@@ -86,6 +89,7 @@ function saveNativeProject(){return nativeOperation(async()=>{
   if(previousId&&previousId!==result.id)await nativeHost.closeProject(previousId);
   hostMessage=unchanged?t(result.requiresReview?'native.savedReview':'native.saved'):t('native.savedSnapshot');
 });}
+function newNativeProject(){if(!nativeHost?.newProject)return;return nativeOperation(async()=>{const result=await nativeHost.newProject();if(!result)return;const project=addOpenedProject(workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);if(result.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}});}
 function duplicateCurrent(){
   const source=current(workspace);
   if(!source.nativeId){addProject(workspace,true);renderAll();return;}
@@ -116,8 +120,26 @@ const persistLayout=()=>{try{localStorage.setItem(LAYOUT_KEY,JSON.stringify({ver
 const resultTabs=new Set(['current_effect','set_effect','total_effect','damage','defense']);
 const scrollByTab=new Map();
 let draggedTab=null;
-let selectedSlot=10;
-const expanded=new Set([10]);
+let selectedSlot=10,selectedSocket=null,searchLocked=false;
+const names=new Map(),monsterNames=new Map(),presetNames=new Map();let namesEpoch=0,nameLoading=false,runeRows=[];
+let selectedPreview=null;const sourceCache=new Map();
+function itemName(id,placeholder=t('empty')){return id?names.get(String(id))??'#'+id:placeholder;}
+function updateNames(){
+  if(nameLoading||!nativeStatus?.catalogReady||!nativeHost?.names)return;
+  const d=current(workspace).draft,ids=new Set();
+  for(const p of Object.values(d.equipment??{})){if(p.itemId)ids.add(String(p.itemId));for(const id of [...(p.cards??[]),...(p.enchants??[])])if(id)ids.add(String(id));}
+  for(const row of d.slotEnchants??[])if(row.itemId)ids.add(String(row.itemId));
+  for(const p of [d.rune,d.pet])if(p?.itemId)ids.add(String(p.itemId));
+  if(d.targetId&&!monsterNames.has(d.targetId)&&nativeHost.monsterNames){const id=d.targetId;monsterNames.set(id,'#'+id);nativeHost.monsterNames([id]).then(rows=>{if(rows?.[id])monsterNames.set(id,rows[id]);const col=tabColumn(layout,'damage');if(layout.active[col]==='damage')renderPanel(col);}).catch(()=>{});}
+  const missing=[...ids].filter(id=>!names.has(id));if(!missing.length)return;
+  const epoch=namesEpoch;nameLoading=true;nativeHost.names(missing.slice(0,200)).then(rows=>{if(epoch!==namesEpoch)return;for(const id of missing.slice(0,200))names.set(id,rows?.[id]??'#'+id);renderPanel(tabColumn(layout,'equipment'));}).catch(()=>{}).finally(()=>{nameLoading=false;});
+}
+function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
+  selectedSlot=slot;selectedSocket=socket;searchLocked=true;const project=current(workspace),session=searchSession(searchSessions,project);session.includeOther=!!project.draft.force;session.kind=kind;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedId=null;session.preferredId=kind==='equipment'?project.draft.equipment[slot]?.itemId:kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;clearSearch(session);
+  const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanels();$(column).querySelector('input[type=search]')?.focus();
+}
+function unlockSearch(){searchLocked=false;selectedSocket=null;const session=searchSession(searchSessions,current(workspace));session.query='';session.preferredId=null;clearSearch(session);renderPanels();}
+function clearSearchField(){if(!searchLocked)return;const session=searchSession(searchSessions,current(workspace));commit(d=>{if(session.kind==='equipment')replaceEquipmentItem(d,selectedSlot,null);else if(['card','enchant','attachment'].includes(session.kind)){replaceEquipmentAttachment(d,selectedSlot,selectedSocket??0,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==selectedSlot||r.socket!==(selectedSocket??0));}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')d.targetId=null;},true);}
 
 function element(tag,props={},children=[]) {
   const node=document.createElement(tag);
@@ -139,7 +161,7 @@ function commit(edit,rerender=false) {
   if(applyEdit(current(workspace),edit)) {
     hostMessage='';
     if(rerender) renderPanels();
-    renderToolbar();renderProjects();renderStatus();
+    renderToolbar();renderProjects();renderStatus();updateNames();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab)tab.textContent=t(id)+' ('+(id==='buff'?current(workspace).draft.selectedBuffs?.length??0:current(workspace).draft.attackSelections?.length??0)+')';}
   }
 }
 function numberField(label,value,onChange,min=0,max=999999999) {
@@ -177,122 +199,118 @@ function toolsMenu(){
   menu.append(element('summary',{text:t('toolsMenu')}),element('div',{class:'tools-menu-list'},entries.map(([key,callback])=>button(t(key),()=>open(callback)))));
   return menu;
 }
+function menu(label,entries){
+  const node=element('details',{class:'tools-menu'});
+  node.append(element('summary',{text:label}),element('div',{class:'tools-menu-list'},entries.map(([text,action,disabled])=>button(text,()=>{node.open=false;action();},disabled))));
+  node.addEventListener('toggle',()=>{if(node.open)for(const sibling of $('toolbar').querySelectorAll('details[open]'))if(sibling!==node)sibling.open=false;});
+  return node;
+}
 function renderToolbar(){
   const p=current(workspace);
-  $('toolbar').replaceChildren(element('span',{class:'brand',text:t('title')}),
-    button(t('new'),()=>{addProject(workspace);renderAll();},hostBusy),
-    button(t('duplicate'),duplicateCurrent,hostBusy),
-    button(t('undo'),()=>{if(undo(p)){hostMessage='';renderAll();}},!p.past.length||hostBusy),
-    button(t('redo'),()=>{if(redo(p)){hostMessage='';renderAll();}},!p.future.length||hostBusy),
-    button(t('open'),openNativeProject,!nativeStatus||hostBusy),
-    ...(nativeHost?[button(t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy)]:[]),button(t('save'),saveNativeProject,!nativeStatus||hostBusy),
-    ...(nativeHost?[button(t('native.catalog'),selectCatalog,hostBusy)]:[]),
-    toolsMenu(),
-    button(t('tool.compare'),()=>openTool('tool.compare'),hostBusy),
-    button(t('tool.rotation'),()=>openTool('tool.rotation'),hostBusy),
-    element('div',{class:'toolbar-end'},[
-      element('span',{class:'badge',text:t(nativeStatus?'native.desktop':'preview')}),
-      ...appearanceControls(element,t,button,renderToolbar),
-      languageControl(),
-      button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();})
-    ]));
+  $('toolbar').replaceChildren(menu(t('workspace.file'),[
+    [t('open')+'  Ctrl+O',openNativeProject,!nativeStatus||hostBusy],
+    [t('workspace.importRrf')+' · '+t('workspace.notImplemented'),()=>{},true],
+    [t('save')+'  Ctrl+S',()=>saveNativeProject(),!nativeStatus||hostBusy],
+    [t('workspace.saveAs')+'  Ctrl+Shift+S',()=>saveNativeProject(true),!nativeStatus||hostBusy],
+    [t('workspace.exportRoc')+' · '+t('workspace.notImplemented'),()=>{},true],
+    [t('workspace.exportPng'),()=>nativeOperation(async()=>{const result=await nativeHost.exportPng(current(workspace).nativeId);if(result!==null)hostMessage=t('native.saved');}),!p.nativeCanSave||!snapshotMatches(p)||!nativeHost],
+    [t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]
+  ]),toolsMenu(),menu(t('workspace.settings'),[[t('editSkin'),()=>appearanceControls(element,t,button,renderToolbar)[2].click()],[t('language'),()=>{const box=element('dialog',{class:'skin-editor'});box.append(title('language'),languageControl(),button(t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[t('native.catalog'),selectCatalog,!nativeHost||hostBusy],[t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
+  menu(t('workspace.update'),[[t('workspace.notImplemented'),()=>{},true]]),
+  button(t('workspace.damageHistory'),()=>{},true),menu(t('workspace.debug'),[[t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]]),
+  element('div',{class:'toolbar-end'},[
+    ...appearanceControls(element,t,button,renderToolbar).slice(0,2),
+    button('↶ '+t('undo')+' '+p.past.length,()=>{if(undo(p)){hostMessage='';renderAll();}},!p.past.length||hostBusy),
+    button('↷ '+t('redo')+' '+p.future.length,()=>{if(redo(p)){hostMessage='';renderAll();}},!p.future.length||hostBusy)
+  ]));
 }
 function languageControl(){
   const select=element('select',{'aria-label':t('language'),onchange:e=>{locale=normalizeLocale(e.target.value);try{localStorage.setItem(LOCALE_KEY,locale);}catch{/* Optional browser preferences. */}renderAll();}},Object.entries(locales).map(([id,spec])=>element('option',{value:id,text:spec.name})));
   select.value=locale;return select;
 }
 function renderProjects(){
-  $('projects').replaceChildren(...workspace.projects.map(p=>element('div',{class:'project'+(p.id===workspace.active?' active':'')},[
-    button(t('projectLabel',{name:p.name}),()=>{workspace.active=p.id;hostMessage='';renderAll();}),
+  $('projects').replaceChildren(element('strong',{text:t('workspace.projects')}),element('div',{class:'project-items'},workspace.projects.map(p=>element('div',{class:'project'+(p.id===workspace.active?' active':'')},[
+    button(t('projectLabel',{name:p.name})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>{workspace.active=p.id;hostMessage='';selectedPreview=null;searchLocked=false;selectedSocket=null;renderAll();}),
     element('button',{type:'button',class:'close',text:'×','aria-label':t('closeProjectLabel',{name:p.name}),disabled:workspace.projects.length<=1||hostBusy,onclick:()=>closeCurrentProject(p)})
-  ])));
+  ]))),button('＋',newNativeProject,hostBusy),button(t('workspace.copy'),duplicateCurrent,hostBusy),button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}));
+}
+function skillTreeDialog(){
+  const project=current(workspace),job=project.draft.jobId;
+  if(!job||!nativeStatus?.catalogReady)return;
+  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('workspace.skillTable')});
+  const body=element('div',{class:'analysis-body'},[element('p',{text:t('catalog.loading')})]);
+  dialog.append(element('header',{class:'analysis-head'},[title('workspace.skillTable'),button(t('tool.close'),()=>dialog.close())]),body);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+  nativeHost.jobTree(job).then(tree=>{
+    if(!dialog.isConnected||current(workspace)!==project)return;
+    const rows=tree?.nodes??[];body.replaceChildren(element('p',{text:t('workspace.skillInputNote')}),element('div',{class:'analysis-table-wrap'},[element('table',{class:'analysis-table'},[
+      element('thead',{},[element('tr',{},['workspace.skillName','workspace.skillMax','workspace.skillLearned'].map(k=>element('th',{text:t(k)})))]),
+      element('tbody',{},rows.map(row=>{const id=row.id?String(row.id):null,level=project.draft.skills?.find(v=>v.id===id)?.level??0;return element('tr',{},[
+       element('td',{text:(row.name??row.code)+(id?' #'+id:' · '+t('catalog.unverified'))}),element('td',{text:String(row.maximum)}),
+       element('td',{},[element('input',{type:'number',min:0,max:row.maximum,step:1,value:level,disabled:!id,onchange:e=>{if(!e.target.validity.valid||!id)return;const val=Number(e.target.value);commit(d=>{d.skills=(d.skills??[]).filter(v=>v.id!==id);if(val)d.skills.push({id,level:val});});}})])
+      ]);}))])]),...(tree.gaps?.length?[element('p',{class:'notice',text:t('skills.treeGaps')})]:[]));
+  }).catch(error=>{body.textContent=error.message;});
 }
 function character(){
   const d=current(workspace).draft;
-  const statGroup=(codes)=>element('div',{class:'stats'},codes.map(code=>element('label',{class:'stat'},[
-    element('span',{text:code}),element('input',{type:'number',min:0,max:999,step:1,value:d.stats[code],onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')commit(x=>x.stats[code]=Number(e.target.value));}}),
-    element('output',{text:'—',title:t('total')})
-  ])));
-  const jobs=element('select',{'aria-label':t('job'),onchange:e=>commit(x=>x.jobId=Number(e.target.value),true)},catalog.jobs.map(id=>element('option',{value:id,text:id?t('job.'+id):t('selectJob')})));
+  const row=(label,input,tail=[])=>element('div',{class:'native-character-row'},[element('label',{text:label}),input,...tail]);
+  const numeric=(value,change,min=0,max=999)=>element('input',{type:'number',min,max,step:1,value:value??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}});
+  const jobs=element('select',{'aria-label':t('job'),onchange:e=>{const id=Number(e.target.value);commit(x=>{x.jobId=id;if(id&&x.baseLevel===0){x.baseLevel=275;x.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))if(x.stats[stat]===0)x.stats[stat]=1;}},true);}},catalog.jobs.map(id=>element('option',{value:id,text:id?t('job.'+id):t('selectJob')})));
   jobs.value=String(d.jobId);
-  return [title('character'),element('label',{class:'field'},[element('span',{text:t('job')}),jobs]),
-    element('div',{class:'grid2'},[numberField(t('baseLevel'),d.baseLevel,v=>commit(x=>x.baseLevel=v),1,999),numberField(t('jobLevel'),d.jobLevel,v=>commit(x=>x.jobLevel=v),1,999)]),
-    check(t('includeJobBonus'),d.includeJobBonus,v=>commit(x=>x.includeJobBonus=v)),heading('basicStats'),statGroup(STAT_CODES.slice(0,6)),
-    heading('traitStats'),statGroup(STAT_CODES.slice(6)),heading('pools'),
-    element('div',{class:'grid2'},[numberField('MHP',d.mhp,v=>commit(x=>x.mhp=v)),numberField('MSP',d.msp,v=>commit(x=>x.msp=v))]),
-    ...['hpPercent','spPercent'].map(key=>element('label',{class:'row'},[
-      element('span',{text:key==='hpPercent'?'HP':'SP'}),
-      element('input',{type:'range',min:0,max:100,value:d[key],oninput:e=>e.target.nextElementSibling.value=e.target.value+'%',onchange:e=>commit(x=>x[key]=Number(e.target.value))}),
-      element('output',{text:d[key]+'%'})
-    ])),element('p',{class:'muted',text:t('inputOnly')})];
+  const hpVisible=!!d.combatSettings?.hpsp_input_widget;
+  const combatFlag=(k,v)=>commit(x=>{x.combatSettings??={};x.combatSettings[k]=v;},true);
+  return [title('character'),
+    row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>commit(x=>x.baseLevel=v),0),[element('output',{text:t('workspace.statPoints')})]),
+    row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>commit(x=>x.jobLevel=v),0),[element('output',{text:t('workspace.jobReserved')})]),
+    row('JOB',jobs,[button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady),check('HPSP',hpVisible,v=>combatFlag('hpsp_input_widget',v))]),
+    ...STAT_CODES.map(code=>row(code,numeric(!d.jobId&&d.stats[code]===0&&STAT_CODES.slice(0,6).includes(code)?1:d.stats[code],v=>commit(x=>x.stats[code]=v)),[element('output',{text:'= ?'})])),
+    ...(hpVisible?[check(t('workspace.logoutHp'),!!d.combatSettings?.use_logout_hpsp,v=>combatFlag('use_logout_hpsp',v)),element('div',{class:'native-inline'},[numberField('MHP',d.mhp,v=>commit(x=>x.mhp=v)),numberField('MSP',d.msp,v=>commit(x=>x.msp=v))]),...['hpPercent','spPercent'].map(key=>element('label',{class:'row'},[element('span',{text:key==='hpPercent'?'HP':'SP'}),element('input',{type:'range',min:0,max:100,value:d[key],oninput:e=>e.target.nextElementSibling.value=e.target.value+'%',onchange:e=>commit(x=>x[key]=Number(e.target.value))}),element('output',{text:d[key]+'%'})]))]:[]),
+    element('div',{class:'native-stat-checks'},[check(t('workspace.mergeBonus'),false,()=>{},true),check(t('includeJobBonus'),d.includeJobBonus,v=>commit(x=>x.includeJobBonus=v))])
+  ];
 }
 function equipment(){
   const project=current(workspace),d=project.draft;
-  const patch=(id,update,rerender=false)=>commit(x=>{x.equipment[id]??=emptyEquipment();update(x.equipment[id]);},rerender);
-  const result=[title('equipment'),...preservationSummary(project,{element,t,button})];
-  for(const group of new Set(catalog.slots.map(s=>s.group))){
-    result.push(heading(group+'_group'));
-    for(const {id,group:slotGroup} of catalog.slots.filter(s=>s.group===group)){
-      const piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,enhancementCache);
-      const openSlotEnchantSearch=()=>{
-        selectedSlot=id;const session=searchSession(searchSessions,project);session.kind='enchant';session.slotOnly=true;
-        clearSearch(session);const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);
-      };
-      const independent=()=>activeSlotEnchantView(project,id,{element,t,button,onSearch:openSlotEnchantSearch,onRemove:socket=>commit(x=>{x.slotEnchants=(x.slotEnchants??[]).filter(row=>row.slot!==id||row.socket!==socket);},true)});
-
-      const detail=element('details',{class:'card'+(selectedSlot===id?' selected':''),open:expanded.has(id),ontoggle:e=>{
-        if(e.target.open)expanded.add(id);else expanded.delete(id);
-      }},[element('summary',{},[element('span',{text:t('slot.'+id)}),element('small',{text:occupied?t('native.occupiedBadge',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId}):piece.itemId?'#'+piece.itemId:t('empty')})])]);
-      if(occupied&&!piece.itemId){
-        detail.append(element('p',{class:'notice',text:t('native.occupiedDetail',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})}),...slotPreservationView(project,id,{element,t}),...independent());
-        result.push(detail);
-        continue;
+  const patch=(slot,update,rerender=false)=>commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
+  const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const ok=await nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},name);if(ok)hostMessage=t('native.saved');});
+  const nav=element('select',{'aria-label':t('workspace.quickPart'),onchange:e=>document.getElementById('equip-'+e.target.value)?.scrollIntoView({block:'start'})},[element('option',{value:'',text:t('workspace.quickPart')}),...catalog.slots.map(x=>element('option',{value:x.id,text:t('slot.'+x.id)}))]);
+  const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav]),...preservationSummary(project,{element,t,button})];
+  const nameBox=(label,id,action,active=false,disabled=false)=>element('button',{type:'button',class:'name-field'+(active?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,onclick:action,disabled});
+  for(const {id,group} of catalog.slots){
+    const supportsPreset=['equipment','shadow','costume'].includes(group),piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,enhancementCache);
+    const section=element('section',{class:'equipment-row',id:'equip-'+id},[element('div',{class:'equipment-row-title'},[element('strong',{text:t('slot.'+id)}),...(occupied?[element('small',{text:t('native.occupiedBadge',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})})]:[])])]);
+    const independent=()=>activeSlotEnchantView(project,id,{element,t,button,onSearch:()=>focusSearch(id,'enchant',0,true),onRemove:socket=>commit(x=>{x.slotEnchants=(x.slotEnchants??[]).filter(row=>row.slot!==id||row.socket!==socket);},true)});
+    if(occupied&&!piece.itemId){section.append(...slotPreservationView(project,id,{element,t}),...independent());result.push(section);continue;}
+    if(supportsPreset){
+      const key=project.id+':'+id,preset=element('input',{placeholder:t('workspace.presetName'),value:presetNames.get(key)??'',oninput:e=>presetNames.set(key,e.target.value)});
+      section.append(element('div',{class:'native-inline preset-strip'},[preset,button(t('save'),()=>savePreset(id,piece,preset.value),!piece.itemId||!nativeStatus?.equipmentReady),button(t('workspace.loadEquipment'),()=>openPreset('import',id),!nativeStatus?.equipmentReady)]));
+      const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:piece.refine,'aria-label':t('refine'),onchange:e=>{if(e.target.validity.valid)patch(id,x=>x.refine=Number(e.target.value),true);}});
+      const grade=element('select',{class:'short-grade','aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value),true)},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));grade.value=String(piece.grade);
+      section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.equipmentName'),piece.itemId,()=>focusSearch(id),searchLocked&&selectedSlot===id&&selectedSocket===null),button(t('clear'),()=>commit(x=>replaceEquipmentItem(x,id,null),true)),refine,grade]));
+      for(let i=0;i<4;i++){
+        const independentId=d.slotEnchants?.find(r=>r.slot===id&&r.socket===i)?.itemId,selected=piece.cards[i]??piece.enchants[i]??independentId;
+        section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.cardName',{index:i+1}),selected,()=>focusSearch(id,'attachment',i),searchLocked&&selectedSlot===id&&selectedSocket===i),...(piece.itemId||independentId?[button(t('enchant'),()=>focusSearch(id,'enchant',i,!!independentId))]:[]),button(t('clear'),()=>commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));
       }
-      if(occupied)detail.append(element('p',{class:'notice',text:t('native.occupiedConflict',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})}));
-      detail.querySelector('summary').addEventListener('click',()=>{selectedSlot=id;const session=searchSession(searchSessions,project);session.kind=searchKindForSlot(id);session.slotOnly=false;clearSearch(session);const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanel(column);});
-      const grade=element('select',{'aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value),true)},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));
-      grade.value=String(piece.grade);
-      detail.append(element('div',{class:'slot-grid'},[
-        idField(t('itemId'),piece.itemId,v=>commit(x=>replaceEquipmentItem(x,id,v),true)),
-        numberField(t('refine'),piece.refine,v=>{if(v!==null)patch(id,x=>x.refine=v,true);},0,20),
-        element('label',{class:'field'},[element('span',{text:t('grade')}),grade])
-      ]));
-      const supportsPreset=slotGroup==='equipment'||slotGroup==='shadow'||slotGroup==='costume';
-      if(supportsPreset)detail.append(...effectiveEnhancementView(project,id,{element,t,preview:nativeStatus?.equipmentReady?(p,slot)=>enhancementCache.get(p,slot,request=>nativeHost.equipment.preview(request),value=>{
-        if(current(workspace)===p&&(value.occupiedSlots.length||p.nativeMetadata?.occupiedSlots?.some(row=>row.hostSlot===slot))){const column=tabColumn(layout,'equipment');if(layout.active[column]==='equipment')renderPanel(column);}
-      }):null}));
-      if(supportsPreset){
-        detail.append(element('div',{class:'attach'},Array.from({length:4},(_,i)=>{
-          const kind=piece.enchants[i]!==null?'enchants':'cards';
-          const type=element('select',{'aria-label':t('attachmentLabel',{index:i+1})},[element('option',{value:'cards',text:t('card')}),element('option',{value:'enchants',text:t('enchant')})]);
-          type.value=kind;
-          const field=idField(t('attachmentLabel',{index:i+1}),piece[kind][i],v=>commit(x=>replaceEquipmentAttachment(x,id,i,type.value,v),true));
-          type.addEventListener('change',()=>{const value=field.querySelector('input').value;try{const parsed=parseOfficialId(value);commit(x=>replaceEquipmentAttachment(x,id,i,type.value,parsed),true);}catch{/* Invalid input remains a draft field. */}});
-          return element('div',{class:'attachment'},[type,field]);
-        })));
-      }
-      detail.append(...slotPreservationView(project,id,{element,t}));
-      if(slotGroup==='costume'||slotGroup==='shadow'||d.slotEnchants?.some(row=>row.slot===id))detail.append(...independent());
-      const note=element('textarea',{'aria-label':t('preset.note'),rows:2,onchange:e=>patch(id,x=>x.note=e.target.value)});
-      note.value=piece.note??'';
-      detail.append(element('label',{class:'field'},[element('span',{text:t('preset.note')}),note]),
-        element('div',{class:'preset-actions'},[
-          ...(supportsPreset?[button(t('preset.import'),()=>openPreset('import',id)),
-            button(t('preset.export'),()=>openPreset('export',id),!piece.itemId)]:[]),
-          button(t('clear'),()=>commit(x=>delete x.equipment[id],true))
-        ]));
-      result.push(detail);
-    }
+      const note=element('textarea',{'aria-label':t('preset.note'),rows:1,placeholder:t('workspace.option'),onchange:e=>patch(id,x=>x.note=e.target.value)});note.value=piece.note??'';
+      section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
+      section.append(...effectiveEnhancementView(project,id,{element,t,preview:nativeStatus?.equipmentReady?(p,slot)=>enhancementCache.get(p,slot,request=>nativeHost.equipment.preview(request),value=>{
+        if(current(workspace)===p&&(value.occupiedSlots.length||p.nativeMetadata?.occupiedSlots?.some(row=>row.hostSlot===slot))){const col=tabColumn(layout,'equipment');if(layout.active[col]==='equipment')renderPanel(col);}
+      }):null}),...slotPreservationView(project,id,{element,t}));
+    }else if(group==='rune'||group==='pet'){
+      const value=group==='rune'?d.rune:d.pet;
+      section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.'+group+'Name'),value?.itemId,()=>focusSearch(id,group),searchLocked&&selectedSlot===id),button(t('clear'),()=>commit(x=>x[group]=null,true))]));
+      if(value){const controls=group==='rune'?[['refine',0,20],['groups',0,runeRows.find(r=>r.itemId===value.itemId)?.maxGroups??6]]:[['intimacy',0,4]];section.append(element('div',{class:'native-inline'},controls.map(([key,min,max])=>numberField(t('workspace.'+key),value[key],v=>{if(v!==null)commit(x=>x[group][key]=v);},min,max))));}
+    }else if(group==='skill')section.append(button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady));
+    if(occupied) section.append(element('p',{class:'notice',text:t('native.occupiedConflict',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})}));
+    result.push(section);
   }
   return result;
 }
 function search(){
  const project=current(workspace),session=searchSession(searchSessions,project);
- return catalogSearchView({element,t,button,project,slot:selectedSlot,session,ready:!!nativeStatus?.catalogReady,
-   invoke:request=>nativeHost.search(request),
-   onRender:()=>{const column=tabColumn(layout,'search');if(layout.active[column]==='search')renderPanel(column);},
-   onChanged:()=>{hostMessage='';renderAll();},
-   isCurrent:p=>current(workspace)===p
+ return workspaceSearchView({element,t,button,project,slot:selectedSlot,session,ready:!!nativeStatus?.catalogReady,locked:searchLocked,
+   invoke:request=>nativeHost.search(request),unlock:unlockSearch,clearField:clearSearchField,
+   onSelected:row=>{if(row){selectedPreview=row;if(session.kind==='monster')monsterNames.set(row.id,row.name);else names.set(row.id,row.name);refreshSourceView();}},
+   onForce:v=>commit(d=>d.force=v),onChanged:()=>{hostMessage='';renderAll();},isCurrent:p=>current(workspace)===p
  });
 }
 function damageSkillSelector(){
@@ -312,11 +330,106 @@ function damageSkillSelector(){
  select.value=selected??'';
  return [select,...(info?.error?[element('p',{class:'notice',text:info.error})]:[]),...(info?.tree?.gaps?.length?[element('p',{class:'notice',text:t('skills.treeGaps')})]:[])];
 }
-function results(key){
-  const headings=key==='damage'?['totalDamage','singleDamage','hits','dps']:key==='total_effect'?['ATK','MATK','ASPD','CRI','DEF','MDEF','RES','MRES']:[];
-  return [title(key),...(key==='damage'?[...damageSkillSelector(),button(t('tool.rotation'),()=>openTool('tool.rotation'))]:[]),...(headings.length?[element('div',{class:'metrics'},headings.map(k=>element('div',{class:'metric'},[element('span',{text:t(k)}),element('output',{text:'—'})])))]:[]),
-    element('div',{class:'empty',text:t('noResult')}),notice()];
+function buffs(){
+ const project=current(workspace),d=project.draft,body=element('div',{class:'workspace-choice-list'}),filter=element('input',{type:'search',placeholder:t('workspace.buffSearch'),'aria-label':t('workspace.buffSearch')});
+ function fill(){const query=filter.value.trim().toLocaleLowerCase();body.replaceChildren(...(buffRows??[]).filter(row=>(row.label+' '+row.category).toLocaleLowerCase().includes(query)).map(row=>{
+   const id=String(row.id),checked=(project.draft.selectedBuffs??[]).includes(id);
+   return check((row.category??'')+' '+row.label,checked,on=>{commit(x=>{const exclusive=new Set(row.exclusiveGroups??[]);x.selectedBuffs=(x.selectedBuffs??[]).filter(v=>v!==id&&(!on||!(buffRows.find(r=>String(r.id)===v)?.exclusiveGroups??[]).some(g=>exclusive.has(g))));if(on)x.selectedBuffs.push(id);});fill();},false);
+ }));}
+ filter.addEventListener('input',fill);
+ if(buffRows===null&&!buffLoading&&nativeStatus?.catalogReady&&nativeHost?.buffs){buffLoading=true;nativeHost.buffs().then(rows=>{buffRows=rows;fill();}).catch(error=>{body.textContent=error.message;}).finally(()=>{buffLoading=false;});}
+ fill();
+ return [filter,element('p',{class:'muted',text:t('workspace.buffPreview')}),body];
 }
+function triggerView(){
+ const p=current(workspace),d=p.draft,key=JSON.stringify(d.equipment),filter=element('input',{type:'search',placeholder:t('workspace.triggerSearch')}),body=element('div',{class:'workspace-choice-list'});
+ let record=triggerCache.get(p.id);
+ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ function fill(){const needle=filter.value.toLocaleLowerCase();if(!record?.rows){body.textContent=record?.error??t('catalog.loading');return;}body.replaceChildren(...record.rows.filter(row=>(row.display.label+' '+row.display.attackLabel+' '+row.display.description).toLocaleLowerCase().includes(needle)).map(row=>{
+   const selected=(p.draft.attackSelections??[]).some(v=>equal(v,row.selection));
+   const label=[t('slot.'+row.selection.slot),row.display.label,row.display.attackLabel,row.display.description].filter(Boolean).join(' · ');
+   return check(label,selected,on=>commit(x=>{x.attackSelections=(x.attackSelections??[]).filter(v=>!equal(v,row.selection));if(on)x.attackSelections.push(row.selection);}));
+ }));}
+ filter.addEventListener('input',fill);
+ if(record?.key!==key&&nativeStatus?.catalogReady&&nativeHost?.triggers){record={key};triggerCache.set(p.id,record);const expected=record;nativeHost.triggers(d).then(rows=>{if(triggerCache.get(p.id)!==expected)return;expected.rows=rows;fill();}).catch(error=>{expected.error=error.message;fill();});}
+ fill();return [filter,element('p',{class:'muted',text:t('workspace.triggerPreview')}),body];
+}
+function functionsView(){
+ const d=current(workspace).draft,piece=d.equipment[selectedSlot]??emptyEquipment();
+ const textarea=element('textarea',{class:'native-textbox workspace-function-input',rows:12,placeholder:t('workspace.option'),'aria-label':t('workspace.option'),onchange:e=>commit(x=>{x.equipment[selectedSlot]??=emptyEquipment();x.equipment[selectedSlot].note=e.target.value;})});
+ textarea.value=piece.note??'';
+ return [element('div',{class:'native-inline'},[element('strong',{text:t('slot.'+selectedSlot)}),button(t('clear'),()=>{commit(x=>{x.equipment[selectedSlot]??=emptyEquipment();x.equipment[selectedSlot].note='';},true);})]),element('label',{class:'field'},[element('span',{text:t('workspace.option')}),textarea]),element('p',{class:'muted',text:t('workspace.functionBoundary')})];
+}
+const targetCodes={size:['small','medium','large'],element:['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'],race:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class:['normal','boss']};
+function combatPatch(key,value,monster=false){
+ commit(x=>{x.combatSettings??={};if(monster){x.combatSettings.monster??={};x.combatSettings.monster[key]=value;}else x.combatSettings[key]=value;});
+}
+function targetControls(){
+ const d=current(workspace).draft,combat=d.combatSettings??{},monster=combat.monster??{},control=(key,list,monsterField=true)=>{const select=element('select',{'aria-label':t('workspace.'+key),onchange:e=>combatPatch(key,Number(e.target.value),monsterField)},list.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));select.value=String((monsterField?monster[key]:combat[key])??combat[key]??0);return element('label',{class:'field'},[element('span',{text:t('workspace.'+key)}),select]);};
+ return [element('div',{class:'native-inline target-controls'},[control('size',targetCodes.size),control('element',targetCodes.element),numberField(t('workspace.elementLevel'),monster.element_lv??combat.element_lv??1,v=>{if(v!==null)combatPatch('element_lv',v,true);},1,4),control('race',targetCodes.race),control('class',targetCodes.class)]),
+ element('div',{class:'target-stats'},['defc','def','mdefc','mdef','res','mres','luk'].map(key=>numberField(t('workspace.'+key),monster[key]??combat[key]??0,v=>{if(v!==null)combatPatch(key,v,true);})))];
+}
+function results(key){
+ const d=current(workspace).draft,controls=[];
+ if(key==='damage'||key==='defense'){
+   if(key==='damage'){
+     controls.push(element('div',{class:'native-inline'},[...damageSkillSelector(),numberField(t('workspace.skillLevel'),d.attackLevel,v=>{if(v!==null)commit(x=>x.attackLevel=v);},1,65535)]));
+     const attack=element('select',{'aria-label':t('workspace.attackElement'),onchange:e=>combatPatch('attack_element',Number(e.target.value))},targetCodes.element.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));attack.value=String(d.combatSettings?.attack_element??0);
+     const formula=element('input',{placeholder:t('workspace.selectOverride'),value:d.formulaOverride??'',onchange:e=>commit(x=>x.formulaOverride=e.target.value||null)});
+     controls.push(element('div',{class:'native-inline'},[element('label',{class:'field'},[element('span',{text:t('workspace.attackElement')}),attack]),element('label',{class:'field'},[element('span',{text:t('workspace.selectOverride')}),formula])]));
+     controls.push(element('div',{class:'native-inline'},[button(t('tool.compare'),()=>openTool('tool.compare')),button(t('tool.rotation'),()=>openTool('tool.rotation')),button(t('skills.title'),()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{})}))]));
+   }
+   controls.push(element('div',{class:'native-inline'},[button(t('workspace.monsterSearch'),()=>focusSearch(selectedSlot,'monster')),element('span',{text:d.targetId?(monsterNames.get(d.targetId)??'#'+d.targetId):t('workspace.noMonster')})]),...targetControls());
+   return [...controls,element('div',{class:'native-textbox results-text',text:t('workspace.notImplemented')})];
+ }
+ if(key==='total_effect'){
+   const rows=Object.entries(d.equipment).filter(([,p])=>p.itemId).map(([slot,p])=>t('slot.'+slot)+'  '+itemName(p.itemId)+'  +'+p.refine+' '+['N','D','C','B','A'][p.grade]+'\n'+[...p.cards,...p.enchants].filter(Boolean).map(id=>'  '+itemName(id)).join('\n'));
+   return [element('div',{class:'native-textbox results-text',id:'source-total-effect',text:rows.length?t('workspace.sourceSummary')+'\n'+rows.join('\n')+'\n\n'+t('workspace.aggregationPending'):''})];
+ }
+ return [element('div',{class:'native-textbox results-text',id:'source-'+key,text:''})];
+}
+function projectSourceIds(project){
+ const ids=[];
+ for(const piece of Object.values(project.draft.equipment??{}))if(piece.itemId){
+  ids.push(piece.itemId,...piece.cards.filter(Boolean),...piece.enchants.filter(Boolean));
+ }
+ for(const row of project.draft.slotEnchants??[])ids.push(row.itemId);
+ return [...new Set(ids.map(String))];
+}
+function sourceReport(ids,callback){
+ if(!ids.length){callback({items:[],sets:[]});return;}
+ if(!nativeStatus?.catalogReady||!nativeHost?.itemSources)return;
+ const key=JSON.stringify(ids.slice().sort()),old=sourceCache.get(key);
+ if(old?.data){callback(old.data);return;}
+ if(!old){
+   const record={data:null};sourceCache.set(key,record);
+   record.promise=nativeHost.itemSources(ids.slice(0,64)).then(data=>{if(ids.length>64)data={...data,truncated:true};record.data=data;if(sourceCache.size>40)sourceCache.delete(sourceCache.keys().next().value);return data;}).catch(error=>{sourceCache.delete(key);throw error;});
+ }
+ sourceCache.get(key)?.promise.then(callback).catch(()=>{});
+}
+function setText(set){return '#'+set.id+'  '+set.members.map(m=>(m.present?'✓ ':'○ ')+(m.name??'#'+m.id)).join(' + ')+'\n'+(set.sourceComplete?'':t('workspace.sourceMissing')+'\n')+set.rawProgram.join('\n');}
+function refreshSourceView(){
+ const row=selectedPreview,project=current(workspace);
+ const selected=document.getElementById('source-current_effect'),raw=document.getElementById('raw-item'),setList=document.getElementById('selected-set-list'),sets=document.getElementById('source-set_effect'),total=document.getElementById('source-total-effect');
+ if(row&&['equipment','card','enchant','unknown'].includes(row.kind??'equipment')&&(selected||raw||setList))sourceReport([row.id],data=>{
+   if(selectedPreview?.id!==row.id)return;
+   const item=data.items[0];
+   if(selected?.isConnected)selected.textContent=item?[item.name??'#'+row.id,t('workspace.sourceOnly'),...item.rawProgram,...(item.programState==='available'?[]:[t('workspace.sourceMissing')])].join('\n'):row.description.join('\n');
+   if(raw?.isConnected)raw.textContent=item?.rawProgram.join('\n')??'';
+   if(setList?.isConnected)setList.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+data.sets.map(setText).join('\n\n');
+ });
+ if(sets||total){const ids=projectSourceIds(project),expected=JSON.stringify(ids);sourceReport(ids,data=>{
+   if(current(workspace)!==project||JSON.stringify(projectSourceIds(project))!==expected)return;
+   if(sets?.isConnected)sets.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+(data.sets.length?t('workspace.sourceOnly')+'\n'+data.sets.map(setText).join('\n\n'):'');
+   if(total?.isConnected)total.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+(data.items.length?t('workspace.sourceOnly')+'\n'+data.items.map(item=>(item.name??'#'+item.id)+'\n'+item.rawProgram.join('\n')).join('\n\n')+'\n\n'+t('workspace.aggregationPending'):'');
+ });}
+}
+function castStatus(){
+ return element('div',{class:'native-cast'},[element('div',{class:'native-inline'},[element('span',{text:t('workspace.information')}),button(t('workspace.bar'),()=>{},true),button(t('workspace.text'),()=>{},true)]),element('p',{text:'固詠 / 變詠 —'}),element('p',{text:'共通延遲 / 技能冷卻 —'}),element('p',{text:'ASPD —'})]);
+}
+let showRawEffects=false;
+function rawView(){return element('section',{class:'native-effects'},[...(showRawEffects?[element('div',{class:'native-section-label',text:t('workspace.rawEffects')}),element('div',{class:'native-textbox',id:'raw-item',text:t('workspace.notImplemented')}),element('div',{class:'native-textbox',text:t('workspace.notImplemented')})]:[]),element('div',{class:'native-section-label',text:t('workspace.effectParse')})]);}
+function resultFilters(){return element('div',{class:'native-result-filters'},[check(t('workspace.hideRaw'),!showRawEffects,v=>{showRawEffects=!v;renderPanel('right');}),check(t('workspace.sources'),true,()=>{},true),check(t('workspace.hidePhysical'),false,()=>{},true),check(t('workspace.hideMagic'),false,()=>{},true),element('span',{text:t('workspace.reduction')+': —'})]);}
 function moveAndRender(id,column,before=null){
   const selected=tabColumn(layout,id);
   if(!moveTab(layout,id,column,before))return;
@@ -327,7 +440,7 @@ function moveAndRender(id,column,before=null){
 }
 function tabButton(id,column,key){
   const node=element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
-    id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id),
+    id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id)+(id==='buff'?' ('+(current(workspace).draft.selectedBuffs?.length??0)+')':id==='triggers'?' ('+(current(workspace).draft.attackSelections?.length??0)+')':''),
     title:t('moveTabHint'),onclick:()=>{layout.active[column]=id;persistLayout();renderPanel(column);$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
   node.addEventListener('dragstart',e=>{
     draggedTab=id;e.dataTransfer.effectAllowed='move';
@@ -364,11 +477,11 @@ function renderPanel(column){
   const key=layout.active[column];
   const oldBody=$(column).querySelector('.panel-body');
   if(oldBody?.dataset.tab)scrollByTab.set(oldBody.dataset.tab,oldBody.scrollTop);
-  const content=key==='character'?character():key==='equipment'?equipment():key==='search'?search():resultTabs.has(key)?results(key):key?[title(key),notice()]:[element('div',{class:'empty',text:t('emptyColumn')})];
+  const content=key==='character'?character():key==='equipment'?equipment():key==='search'?search():key==='buff'?buffs():key==='triggers'?triggerView():key==='function'?functionsView():resultTabs.has(key)?results(key):key?[title(key),notice()]:[element('div',{class:'empty',text:t('emptyColumn')})];
   const bar=element('div',{class:'tabs',role:'tablist','aria-label':t('workspaceTabs')},layout.tabs[column].map(id=>tabButton(id,column,key)));
   if(!key)bar.append(element('span',{class:'empty-tab-hint',text:t('dropTabHere')}));
-  $(column).replaceChildren(bar,element('div',{class:'panel-body',role:'tabpanel','data-tab':key??'',id:key?'panel-'+key:'panel-empty-'+column,...(key?{'aria-labelledby':'tab-'+key}:{})},content));
-  $(column).querySelector('.panel-body').scrollTop=scrollByTab.get(key)??0;
+  $(column).replaceChildren(...(column==='right'?[rawView()]:[]),bar,element('div',{class:'panel-body',role:'tabpanel','data-tab':key??'',id:key?'panel-'+key:'panel-empty-'+column,...(key?{'aria-labelledby':'tab-'+key}:{})},content),...(column==='left'?[castStatus()]:column==='right'?[resultFilters()]:[]));
+  $(column).querySelector('.panel-body').scrollTop=scrollByTab.get(key)??0;refreshSourceView();
 }
 function renderPanels(){for(const column of COLUMN_IDS)renderPanel(column);}
 for(const column of COLUMN_IDS){
@@ -391,18 +504,18 @@ for(const column of COLUMN_IDS){
 function renderStatus(){
   const project=current(workspace);
   const n=Object.values(project.draft.equipment).filter(x=>x.itemId!==null).length;
-  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{'aria-live':'polite',text:hostMessage||t(project.nativeMetadata?.requiresReview?'native.requiresReview':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':nativeStatus&&!nativeStatus.catalogReady?'native.catalogPending':'pending')}));
+  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{'aria-live':'polite',text:hostMessage||t(project.nativeMetadata?.requiresReview?'native.requiresReview':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':nativeStatus&&!nativeStatus.catalogReady?'native.catalogPending':nativeStatus?.catalogReady?'workspace.dataReady':'pending')}));
 }
 function renderAll(){
   document.documentElement.lang=locale;document.title=t('title');
   $('projects').setAttribute('aria-label',t('projectsLabel'));
   document.querySelector('[data-divider="0"]').setAttribute('aria-label',t('resizeLeft'));
   document.querySelector('[data-divider="1"]').setAttribute('aria-label',t('resizeRight'));
-  renderToolbar();renderProjects();renderPanels();renderStatus();
+  renderToolbar();renderProjects();renderPanels();renderStatus();updateNames();
 }
 function resize(){
   const widths=layout.widths;
-  $('workspace').style.gridTemplateColumns=`minmax(230px,${widths[0]}fr) 8px minmax(260px,${widths[1]}fr) 8px minmax(230px,${widths[2]}fr)`;
+  $('workspace').style.gridTemplateColumns=`minmax(290px,${widths[0]}fr) 7px minmax(300px,${widths[1]}fr) 7px minmax(300px,${widths[2]}fr)`;
   for(const splitter of document.querySelectorAll('.splitter')){
     const index=Number(splitter.dataset.divider);
     const actual=COLUMN_IDS.map(column=>$(column).getBoundingClientRect().width);
@@ -427,7 +540,10 @@ for(const splitter of document.querySelectorAll('.splitter')){
 }
 window.addEventListener('resize',resize);
 document.addEventListener('keydown',e=>{
-  if(hostBusy||!(e.ctrlKey||e.metaKey)||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  if(hostBusy||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+  if(e.key.toLowerCase()==='o'){e.preventDefault();openNativeProject();return;}
+  if(e.key.toLowerCase()==='s'){e.preventDefault();saveNativeProject(e.shiftKey);return;}
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
   if(e.key.toLowerCase()==='z'){e.preventDefault();if((e.shiftKey?redo:undo)(current(workspace))){hostMessage='';renderAll();}}
 });
 renderAll();

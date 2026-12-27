@@ -80,3 +80,5 @@ pub mod catalog_search;
 pub mod enchant_source;
 pub mod item_info;
 pub mod official_placement;
+
+pub mod item_sources;

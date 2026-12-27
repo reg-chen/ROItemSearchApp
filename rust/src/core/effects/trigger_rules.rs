@@ -417,8 +417,7 @@ enum AttachmentKind {
 struct AttackItem {
     item_id: NonZeroU64,
     kind: AttachmentKind,
-    #[serde(rename = "label")]
-    _label: String,
+    label: String,
     rules: Vec<AttackSpec>,
 }
 
@@ -426,12 +425,9 @@ struct AttackItem {
 #[serde(deny_unknown_fields)]
 struct AttackSpec {
     rule_code: TriggerId,
-    #[serde(rename = "attack_label")]
-    _attack_label: String,
-    #[serde(rename = "transform_label")]
-    _transform_label: String,
-    #[serde(rename = "description")]
-    _description: String,
+    attack_label: String,
+    transform_label: String,
+    description: String,
     seconds: Option<u32>,
     chance_pct: Option<f64>,
     requires_any_of: Vec<Vec<u64>>,
@@ -441,11 +437,29 @@ struct AttackSpec {
 
 struct AttackRule {
     item: NonZeroU64,
+    label: String,
+    attack_label: String,
+    transform_label: String,
+    description: String,
     kind: AttachmentKind,
     seconds: Option<u32>,
     chance_pct: Option<f64>,
     requires: Vec<Vec<u64>>,
     program: Vec<EquipmentInstruction>,
+}
+
+/// Exact source labels attached to an existing typed trigger ID.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttackDisplay<'a> {
+    pub id: TriggerId,
+    pub item_id: u64,
+    pub label: &'a str,
+    pub attack_label: &'a str,
+    pub transform_label: &'a str,
+    pub description: &'a str,
+    pub seconds: Option<u32>,
+    pub chance_pct: Option<f64>,
 }
 
 pub struct AttackTriggerCatalog {
@@ -517,6 +531,10 @@ impl AttackTriggerCatalog {
                     id,
                     AttackRule {
                         item: item.item_id,
+                        label: item.label.clone(),
+                        attack_label: spec.attack_label,
+                        transform_label: spec.transform_label,
+                        description: spec.description,
                         kind: item.kind,
                         seconds: spec.seconds,
                         chance_pct: spec.chance_pct,
@@ -539,6 +557,19 @@ impl AttackTriggerCatalog {
     }
     pub fn rule_ids(&self) -> impl Iterator<Item = TriggerId> + '_ {
         self.order.iter().copied()
+    }
+    pub fn display(&self, id: TriggerId) -> Option<AttackDisplay<'_>> {
+        let row = self.rules.get(&id)?;
+        Some(AttackDisplay {
+            id,
+            item_id: row.item.get(),
+            label: &row.label,
+            attack_label: &row.attack_label,
+            transform_label: &row.transform_label,
+            description: &row.description,
+            seconds: row.seconds,
+            chance_pct: row.chance_pct,
+        })
     }
     /// Items known to this catalog as card/enchant sources, including frozen
     /// trigger-only attachments with no ordinary equipment script.

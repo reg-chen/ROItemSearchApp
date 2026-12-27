@@ -115,17 +115,12 @@ fn invalid_edits_and_pending_policy_never_replace_original() {
     let before = fs::read(&path).unwrap();
     let mut service = Persistence::new(None);
     let opened = service.open_project(&path, None).unwrap();
-    let mut changed = vec![opened.draft.clone(); 4];
-    changed[0].force = true;
-    changed[1].include_job_bonus = false;
-    changed[2].hp_percent = 80;
-    changed[3].sp_percent = 60;
-    for edit in changed {
-        assert!(service
-            .save_project(&path, Some(&opened.id), &edit, None)
-            .is_err());
-        assert_eq!(fs::read(&path).unwrap(), before);
-    }
+    let mut changed = opened.draft.clone();
+    changed.hp_percent = -1;
+    assert!(service
+        .save_project(&path, Some(&opened.id), &changed, None)
+        .is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
     let mut edit = opened.draft.clone();
     edit.equipment.get_mut(&4).unwrap().note = "不可遺失".into();
     let note_path = temp.path("note.json");
@@ -767,4 +762,210 @@ fn real_wrong_shadow_glove_rows_reduce_to_one_physical_item() {
         host.release(&saved.id);
         host.release(&reopened.id);
     }
+}
+
+#[test]
+fn native_blank_editor_and_actual_combat_controls_roundtrip() {
+    let temp = Temp::new();
+    let path = temp.path("new.json");
+    let mut service = Persistence::new(None);
+    let session = service.new_project().unwrap();
+    assert!(!session.can_save);
+    assert!(!session.player_configured);
+    assert_eq!(session.draft.base_level, 0);
+    assert!(session.draft.stats.values().all(|&x| x == 0));
+    assert!(service
+        .save_current(&session.id, &session.draft, None)
+        .is_err());
+    let stored = service
+        .save_project(&path, Some(&session.id), &session.draft, None)
+        .unwrap();
+    assert!(stored.can_save);
+    assert!(get(&path)["stats"].as_object().unwrap().is_empty());
+    let mut draft = stored.draft.clone();
+    draft.hp_percent = 80;
+    draft.sp_percent = 33;
+    draft.include_job_bonus = false;
+    draft.force = true;
+    draft
+        .combat_settings
+        .insert("use_logout_hpsp".into(), json!(true));
+    draft
+        .combat_settings
+        .insert("damage_multiplier_percent".into(), json!(90));
+    // Serialize/deserialize the exact renderer/native DTO rather than shortcutting wire format.
+    let wire = serde_json::to_value(&draft).unwrap();
+    let edit: Draft = serde_json::from_value(wire).unwrap();
+    let updated = service.save_current(&stored.id, &edit, None).unwrap();
+    assert_eq!(updated.draft, draft);
+    let mut invalid = draft.clone();
+    invalid
+        .combat_settings
+        .insert("skill_weights".into(), json!({"中文身份":5}));
+    assert!(service.save_current(&updated.id, &invalid, None).is_err());
+    let read = service.open_project(&path, None).unwrap();
+    assert_eq!(read.draft, draft);
+    assert!(read.can_save);
+    assert!(!service.duplicate(&read.id).unwrap().can_save);
+    let raw = get(&path);
+    assert_eq!(raw["_roitemsearch_combat"]["hp_percent"], 80);
+    assert_eq!(raw["_roitemsearch_combat"]["editor_force_search"], true);
+}
+
+#[test]
+fn real_catalog_auxiliary_editor_fields_and_png_roundtrip() {
+    use ro_core::core::io::{official_placement::SourceKind, runtime_catalog::RuntimeCatalog};
+    use ro_host_core::persistence::{PetDraft, RuneDraft};
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let pet = runtime
+        .placements
+        .search_kinds
+        .iter()
+        .find(|(_, k)| k.contains(&SourceKind::Pet))
+        .unwrap()
+        .0
+        .to_string();
+    let buff = String::from(runtime.buffs.selected_ids().next().unwrap());
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let path = temp.path("actual.json");
+    let created = host.new_project().unwrap();
+    let mut d = created.draft;
+    d.job_id = 4255;
+    d.base_level = 160;
+    d.job_level = 50;
+    d.rune = Some(RuneDraft {
+        item_id: "1260024".into(),
+        groups: 2,
+        refine: 9,
+    });
+    d.pet = Some(PetDraft {
+        item_id: pet.clone(),
+        intimacy: 4,
+    });
+    d.selected_buffs = vec![buff];
+    d.skills = vec![ro_host_core::persistence::LearnedSkillDraft {
+        id: "382".into(),
+        level: 3,
+    }];
+    d.attack_skill = Some("382".into());
+    d.attack_level = Some(3);
+    d.formula_override = Some("100+5".into());
+    d.dynamic_skills = vec![382];
+    d.target_id = Some("21064".into());
+    let wire = serde_json::to_string(&d).unwrap();
+    let d: Draft = serde_json::from_str(&wire).unwrap();
+    let saved = host
+        .save_project(&path, Some(&created.id), &d, None)
+        .unwrap();
+    let loaded = host.open_project(&path, None).unwrap();
+    assert_eq!(saved.draft, loaded.draft);
+    assert_eq!(loaded.draft, d);
+    assert!(host.item_names(&["1260024".into(), pet]).unwrap().len() == 2);
+    assert!(!host.buff_choices().unwrap().is_empty());
+    assert!(host
+        .monster_names(&["21064".into()])
+        .unwrap()
+        .contains_key("21064"));
+    assert!(host
+        .rune_choices()
+        .unwrap()
+        .iter()
+        .any(|r| r["itemId"] == "1260024" && r["maxGroups"] == 6));
+    assert!(host.available_attack_triggers(&d).unwrap().is_empty());
+    let mut bad = d.clone();
+    bad.rune.as_mut().unwrap().groups = 7;
+    assert!(host.save_current(&loaded.id, &bad, None).is_err());
+    assert_eq!(host.open_project(&path, None).unwrap().draft, d);
+    // Pixel-only valid PNG cover: independently generated fixture bytes.
+    let cover = temp.path("cover.png");
+    let export = temp.path("character.png");
+    fs::write(
+        &cover,
+        [
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 4, 0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15,
+            0, 1, 5, 1, 1, 39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ],
+    )
+    .unwrap();
+    host.export_png(&loaded.id, &cover, &export).unwrap();
+    let from_png = host.open_project(&export, None).unwrap();
+    assert_eq!(from_png.draft, d);
+    assert!(!from_png.can_save);
+}
+
+#[test]
+fn original_monster_lookup_id_is_projected_without_guessing_stats() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let temp = Temp::new();
+    for (case, id) in [(28, "3503"), (33, "21981"), (51, "20994")] {
+        let original = root.join(format!("rust/fixtures/real_builds/case-{case:03}.json"));
+        let read = host.open_project(&original, None).unwrap();
+        assert_eq!(read.draft.target_id.as_deref(), Some(id));
+        let path = temp.path(&format!("{case}.json"));
+        let saved = host
+            .save_project(&path, Some(&read.id), &read.draft, None)
+            .unwrap();
+        assert_eq!(host.open_project(&path, None).unwrap().draft, saved.draft);
+        assert_eq!(get(&path)["target"], id.parse::<u32>().unwrap());
+    }
+}
+
+#[test]
+fn filename_suggestion_never_selects_a_path() {
+    use ro_host_core::persistence::equipment_filename as f;
+    assert_eq!(
+        f(4, Some("右手(武器)_黯淡可波")),
+        "右手(武器)_黯淡可波.json"
+    );
+    assert_eq!(f(4, Some("..\\bad")), "equipment-slot-4.json");
+    assert_eq!(f(4, Some("CON.json")), "equipment-slot-4.json");
+    assert_eq!(f(4, Some("a:b.JSON")), "a_b.json");
+}
+
+#[test]
+fn existing_actual_attack_trigger_selection_roundtrips_and_rejects_duplicate() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let original = root.join("rust/fixtures/real_builds/case-054.json");
+    let opened = host.open_project(&original, None).unwrap();
+    let rows = host.available_attack_triggers(&opened.draft).unwrap();
+    let row = rows
+        .iter()
+        .find(|v| v["display"]["itemId"] == 470073)
+        .expect("real selected boots trigger");
+    let trigger: ro_core::trigger_rules::AttackSelection =
+        serde_json::from_value(row["selection"].clone()).unwrap();
+    let mut draft = opened.draft.clone();
+    draft.attack_selections = vec![trigger];
+    let temp = Temp::new();
+    let path = temp.path("trigger.json");
+    let saved = host
+        .save_project(&path, Some(&opened.id), &draft, None)
+        .unwrap();
+    assert_eq!(
+        host.open_project(&path, None)
+            .unwrap()
+            .draft
+            .attack_selections,
+        vec![trigger]
+    );
+    draft.attack_selections.push(trigger);
+    assert!(host.save_current(&saved.id, &draft, None).is_err());
 }

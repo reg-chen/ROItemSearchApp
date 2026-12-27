@@ -11,16 +11,18 @@ use std::{
     num::NonZeroU64,
 };
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchKind {
     Equipment,
     Card,
     Enchant,
+    Attachment,
     Skill,
     Monster,
     Rune,
     Pet,
+    Unknown,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +37,8 @@ pub struct SearchRequest {
     #[serde(default)]
     pub eligible_only: bool,
     #[serde(default)]
+    pub all_items: bool,
+    #[serde(default)]
     pub query: String,
     pub slot: Option<u16>,
     pub socket: Option<u8>,
@@ -46,6 +50,7 @@ pub struct SearchRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchRow {
+    pub kind: SearchKind,
     pub id: String,
     pub name: String,
     pub description: Vec<String>,
@@ -106,7 +111,8 @@ impl RuntimeCatalog {
             Some(_) => return Err("invalid host ID".into()),
         };
         let mut found: Vec<(u64, SearchRow)> = vec![];
-        let mut push = |id: u64,
+        let mut push = |kind: SearchKind,
+                        id: u64,
                         name: String,
                         description: Vec<String>,
                         eligible: Option<bool>,
@@ -115,6 +121,7 @@ impl RuntimeCatalog {
             found.push((
                 id,
                 SearchRow {
+                    kind,
                     id: id.to_string(),
                     name: bounded(&name),
                     description: description
@@ -162,6 +169,7 @@ impl RuntimeCatalog {
                         Some("not in proven job skill tree".into())
                     };
                     push(
+                        request.kind,
                         id,
                         if s.name.is_empty() {
                             s.code.clone()
@@ -180,6 +188,7 @@ impl RuntimeCatalog {
                     let id = u64::from(m.id.get());
                     if matches(&q, id, &m.name, "") {
                         push(
+                            request.kind,
                             id,
                             m.name.clone(),
                             vec![],
@@ -194,6 +203,7 @@ impl RuntimeCatalog {
                 for (id, name) in self.runes.display_names() {
                     if matches(&q, id.get(), name, "") {
                         push(
+                            request.kind,
                             id.get(),
                             name.clone(),
                             vec![],
@@ -205,52 +215,61 @@ impl RuntimeCatalog {
                 }
             }
             kind => {
-                let source = match kind {
-                    SearchKind::Equipment => SourceKind::Equipment,
-                    SearchKind::Card => SourceKind::Card,
-                    SearchKind::Enchant => SourceKind::Enchant,
-                    SearchKind::Pet => SourceKind::Pet,
+                let sources: &[(SearchKind, SourceKind)] = match kind {
+                    SearchKind::Equipment => &[(SearchKind::Equipment, SourceKind::Equipment)],
+                    SearchKind::Card => &[(SearchKind::Card, SourceKind::Card)],
+                    SearchKind::Enchant => &[(SearchKind::Enchant, SourceKind::Enchant)],
+                    SearchKind::Attachment => &[
+                        (SearchKind::Card, SourceKind::Card),
+                        (SearchKind::Enchant, SourceKind::Enchant),
+                    ],
+                    SearchKind::Pet => &[(SearchKind::Pet, SourceKind::Pet)],
+                    SearchKind::Unknown => &[],
                     _ => unreachable!(),
                 };
-                let evaluate = |id| {
+                let evaluate = |id, candidate_kind| {
+                    if !sources.iter().any(|(k, _)| *k == candidate_kind) {
+                        return (Some(false), Some("different item category".into()));
+                    }
                     let Some(id_t) = item(id) else {
                         return (None, Some("invalid item identity".into()));
                     };
                     let catalog = &self.placements.catalog;
-                    let (mut eligible, mut reason) =
-                        match (kind, player, request.slot, request.socket, host.as_ref()) {
-                            (SearchKind::Equipment, Some(p), Some(slot), _, _) => {
-                                eligibility(catalog.equipment_candidate(p, slot, &id_t))
-                            }
-                            (SearchKind::Card, Some(p), Some(slot), Some(socket), Some(host)) => {
-                                eligibility(catalog.attachment_candidate(
-                                    p,
-                                    slot,
-                                    host,
-                                    socket,
-                                    Attachment::Card,
-                                    &id_t,
-                                ))
-                            }
-                            (
-                                SearchKind::Enchant,
-                                Some(p),
-                                Some(slot),
-                                Some(socket),
-                                Some(host),
-                            ) => eligibility(catalog.attachment_candidate(
+                    let (mut eligible, mut reason) = match (
+                        candidate_kind,
+                        player,
+                        request.slot,
+                        request.socket,
+                        host.as_ref(),
+                    ) {
+                        (SearchKind::Equipment, Some(p), Some(slot), _, _) => {
+                            eligibility(catalog.equipment_candidate(p, slot, &id_t))
+                        }
+                        (SearchKind::Card, Some(p), Some(slot), Some(socket), Some(host)) => {
+                            eligibility(catalog.attachment_candidate(
+                                p,
+                                slot,
+                                host,
+                                socket,
+                                Attachment::Card,
+                                &id_t,
+                            ))
+                        }
+                        (SearchKind::Enchant, Some(p), Some(slot), Some(socket), Some(host)) => {
+                            eligibility(catalog.attachment_candidate(
                                 p,
                                 slot,
                                 host,
                                 socket,
                                 Attachment::Enchant,
                                 &id_t,
-                            )),
-                            (SearchKind::Enchant, Some(p), Some(slot), Some(socket), None) => {
-                                eligibility(catalog.slot_enchant_candidate(p, slot, socket, &id_t))
-                            }
-                            _ => (None, Some("no complete positive placement context".into())),
-                        };
+                            ))
+                        }
+                        (SearchKind::Enchant, Some(p), Some(slot), Some(socket), None) => {
+                            eligibility(catalog.slot_enchant_candidate(p, slot, socket, &id_t))
+                        }
+                        _ => (None, Some("no complete positive placement context".into())),
+                    };
                     if eligible == Some(true) && self.programs.item_metadata(id).is_err() {
                         eligible = Some(false);
                         reason = Some("missing executable program metadata".into());
@@ -258,28 +277,58 @@ impl RuntimeCatalog {
                     (eligible, reason)
                 };
                 let eligible_only = request.eligible_only
+                    && !request.all_items
                     && matches!(
                         kind,
-                        SearchKind::Equipment | SearchKind::Card | SearchKind::Enchant
+                        SearchKind::Equipment
+                            | SearchKind::Card
+                            | SearchKind::Enchant
+                            | SearchKind::Attachment
                     );
-                let mut candidates = self
-                    .placements
-                    .search_kinds
-                    .iter()
-                    .filter_map(|(id, kinds)| {
-                        if !kinds.contains(&source) {
-                            return None;
+                let mut candidates = Vec::new();
+                if request.all_items {
+                    // Full raw iteminfo browse, not a placement grant. Preserve one
+                    // row per identity and prefer an actually eligible typed category.
+                    let all_kinds = [
+                        (SearchKind::Equipment, SourceKind::Equipment),
+                        (SearchKind::Card, SourceKind::Card),
+                        (SearchKind::Enchant, SourceKind::Enchant),
+                        (SearchKind::Pet, SourceKind::Pet),
+                    ];
+                    for info in self.items.iter() {
+                        let id = info.id;
+                        if !matches(&q, id, &info.base_name, &info.resource) {
+                            continue;
                         }
-                        let info = self.items.get(*id)?;
-                        if !matches(&q, *id, &info.base_name, &info.resource)
-                            || (eligible_only && evaluate(*id).0 != Some(true))
-                        {
-                            return None;
+                        let kinds = self.placements.search_kinds.get(&id);
+                        let known = |source| kinds.is_some_and(|k| k.contains(&source));
+                        let candidate = sources
+                            .iter()
+                            .find(|(k, source)| known(*source) && evaluate(id, *k).0 == Some(true))
+                            .or_else(|| sources.iter().find(|(_, source)| known(*source)))
+                            .or_else(|| all_kinds.iter().find(|(_, source)| known(*source)))
+                            .map(|(k, _)| *k)
+                            .unwrap_or(SearchKind::Unknown);
+                        candidates.push((id, info, candidate));
+                    }
+                } else {
+                    for (id, kinds) in &self.placements.search_kinds {
+                        let Some(info) = self.items.get(*id) else {
+                            continue;
+                        };
+                        if !matches(&q, *id, &info.base_name, &info.resource) {
+                            continue;
                         }
-                        Some((*id, info))
-                    })
-                    .collect::<Vec<_>>();
-                candidates.sort_by_key(|(id, info)| {
+                        for &(candidate_kind, source) in sources {
+                            if kinds.contains(&source)
+                                && (!eligible_only || evaluate(*id, candidate_kind).0 == Some(true))
+                            {
+                                candidates.push((*id, info, candidate_kind));
+                            }
+                        }
+                    }
+                }
+                candidates.sort_by_key(|(id, info, candidate_kind)| {
                     (
                         if id.to_string() == q || info.base_name.to_lowercase() == q {
                             0
@@ -287,16 +336,18 @@ impl RuntimeCatalog {
                             1
                         },
                         *id,
+                        *candidate_kind,
                     )
                 });
                 let total = candidates.len();
-                for (id, info) in candidates.into_iter().skip(offset).take(limit) {
+                for (id, info, candidate_kind) in candidates.into_iter().skip(offset).take(limit) {
                     let (eligible, reason) = if eligible_only {
                         (Some(true), None)
                     } else {
-                        evaluate(id)
+                        evaluate(id, candidate_kind)
                     };
                     push(
+                        candidate_kind,
                         id,
                         info.display_name(),
                         info.description.iter().take(32).cloned().collect(),

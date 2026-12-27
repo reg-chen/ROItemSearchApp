@@ -44,6 +44,14 @@ impl BuffId {
 struct Entry {
     id: String,
     #[serde(default)]
+    legacy_label: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    skill_ids: Vec<u32>,
+    #[serde(default)]
+    job_ids: Vec<u32>,
+    #[serde(default)]
     buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
     effect_lines: Vec<String>,
@@ -57,10 +65,27 @@ struct Document {
 
 struct SelectedProgram {
     id: BuffId,
+    label: String,
+    category: String,
+    skill_ids: Vec<u32>,
+    job_ids: Vec<u32>,
     buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
     instructions: Vec<EquipmentInstruction>,
     deferred: bool,
+}
+
+/// Read-only source labels and selectors; not an eligibility or effect grant.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuffDisplay<'a> {
+    pub id: BuffId,
+    pub label: &'a str,
+    pub category: &'a str,
+    pub skill_ids: &'a [u32],
+    pub job_ids: &'a [u32],
+    pub buff_ids: &'a [u32],
+    pub exclusive_groups: &'a [String],
 }
 
 pub struct BuffCatalog {
@@ -102,6 +127,10 @@ impl BuffCatalog {
             let script = entry.effect_lines.join("\n");
             rows.push(SelectedProgram {
                 id,
+                label: entry.legacy_label,
+                category: entry.category,
+                skill_ids: entry.skill_ids,
+                job_ids: entry.job_ids,
                 buff_ids: entry.buff_ids,
                 exclusive_groups: entry.exclusive_groups,
                 instructions: lower_program(EffectOrigin::Buff(id.0), parse_lines(&script, 1)),
@@ -171,6 +200,18 @@ impl BuffCatalog {
         }
         result
     }
+    pub fn displays(&self) -> impl Iterator<Item = BuffDisplay<'_>> {
+        self.selected.iter().map(|row| BuffDisplay {
+            id: row.id,
+            label: &row.label,
+            category: &row.category,
+            skill_ids: &row.skill_ids,
+            job_ids: &row.job_ids,
+            buff_ids: &row.buff_ids,
+            exclusive_groups: &row.exclusive_groups,
+        })
+    }
+
     pub fn selected_ids(&self) -> impl Iterator<Item = BuffId> + '_ {
         self.selected.iter().map(|row| row.id)
     }

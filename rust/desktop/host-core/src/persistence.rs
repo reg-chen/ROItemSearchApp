@@ -15,7 +15,7 @@ use ro_core::core::io::{
     equipment_json::{read_equipment, write_equipment, EquipmentPreset},
     project_json::{
         Metadata, MigrationCorrection, NativeProject, StoredDormantAttachment, StoredEquipment,
-        StoredId, StoredUnverifiedEquipment,
+        StoredId, StoredPet, StoredRune, StoredUnverifiedEquipment,
     },
     read_project, ReadProject,
 };
@@ -45,6 +45,65 @@ const STATS: [&str; 12] = [
 const PENDING: &str =
     "Core equipment placement policy is not available; this operation remains unsupported";
 pub type Eligibility<'a> = Option<&'a dyn Fn(&Scope, u64) -> bool>;
+
+/// Filename suggestion only. Native dialog remains solely responsible for path.
+pub fn equipment_filename(slot: u16, suggestion: Option<&str>) -> String {
+    let fallback = || format!("equipment-slot-{slot}.json");
+    let Some(name) = suggestion else {
+        return fallback();
+    };
+    if name.chars().count() > 120 || name.contains(['/', '\\']) {
+        return fallback();
+    }
+    let name = name.trim().trim_end_matches(['.', ' ']);
+    let stem = if name.to_ascii_lowercase().ends_with(".json") {
+        &name[..name.len() - 5]
+    } else {
+        name
+    };
+    let stem: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let stem = stem.trim().trim_matches('.');
+    let first = stem.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if stem.is_empty()
+        || matches!(
+            first.as_str(),
+            "CON"
+                | "PRN"
+                | "AUX"
+                | "NUL"
+                | "COM1"
+                | "COM2"
+                | "COM3"
+                | "COM4"
+                | "COM5"
+                | "COM6"
+                | "COM7"
+                | "COM8"
+                | "COM9"
+                | "LPT1"
+                | "LPT2"
+                | "LPT3"
+                | "LPT4"
+                | "LPT5"
+                | "LPT6"
+                | "LPT7"
+                | "LPT8"
+                | "LPT9"
+        )
+    {
+        return fallback();
+    }
+    format!("{stem}.json")
+}
 
 pub struct PersistenceCatalogs {
     pub items: NameIndex,
@@ -227,8 +286,38 @@ pub struct LearnedSkillDraft {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RuneDraft {
+    pub item_id: String,
+    pub groups: u8,
+    pub refine: u8,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PetDraft {
+    pub item_id: String,
+    pub intimacy: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
     pub job_id: u32,
+    #[serde(default = "default_region")]
+    pub region: String,
+    #[serde(default)]
+    pub rune: Option<RuneDraft>,
+    #[serde(default)]
+    pub pet: Option<PetDraft>,
+    #[serde(default)]
+    pub selected_buffs: Vec<String>,
+    #[serde(default)]
+    pub attack_selections: Vec<ro_core::trigger_rules::AttackSelection>,
+    #[serde(default)]
+    pub dynamic_skills: Vec<u32>,
+    #[serde(default)]
+    pub formula_override: Option<String>,
+    #[serde(default)]
+    pub combat_settings: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub skills: Vec<LearnedSkillDraft>,
     #[serde(default)]
@@ -250,10 +339,21 @@ pub struct Draft {
     pub equipment: BTreeMap<u16, EquipmentDraft>,
     pub force: bool,
 }
+fn default_region() -> String {
+    "TWRO".into()
+}
 impl Default for Draft {
     fn default() -> Self {
         Self {
             job_id: 0,
+            region: default_region(),
+            rune: None,
+            pet: None,
+            selected_buffs: vec![],
+            attack_selections: vec![],
+            dynamic_skills: vec![],
+            formula_override: None,
+            combat_settings: BTreeMap::new(),
             skills: vec![],
             attack_skill: None,
             attack_level: None,
@@ -284,6 +384,56 @@ fn projection(project: &NativeProject) -> Result<Draft, String> {
         job_id: project.job_id,
         ..Default::default()
     };
+    draft.region = project.region.clone();
+    if project.job_id == 0 && project.stats.is_empty() {
+        draft.base_level = 0;
+        draft.job_level = 0;
+        draft.stats.values_mut().for_each(|v| *v = 0);
+    }
+    draft.rune = project.details.rune.as_ref().map(|r| RuneDraft {
+        item_id: id_string(&r.item),
+        groups: r.groups,
+        refine: r.refine,
+    });
+    draft.pet = project.details.pet.as_ref().map(|r| PetDraft {
+        item_id: id_string(&r.item),
+        intimacy: r.intimacy,
+    });
+    draft.selected_buffs = project
+        .details
+        .selected_buffs
+        .iter()
+        .copied()
+        .map(String::from)
+        .collect();
+    draft.attack_selections = project.details.attack_selections.clone();
+    draft.dynamic_skills = project.details.dynamic_skills.clone();
+    draft.formula_override = project.details.formula_override.clone();
+    draft.include_job_bonus = project
+        .combat
+        .get("include_job_bonus")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    draft.hp_percent = project
+        .combat
+        .get("hp_percent")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(100);
+    draft.sp_percent = project
+        .combat
+        .get("sp_percent")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(100);
+    draft.force = project
+        .combat
+        .get("editor_force_search")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    for (key, value) in &project.combat {
+        if combat_editable(key) {
+            draft.combat_settings.insert(key.clone(), value.clone());
+        }
+    }
     if let Some(n) = project.stats.get("base_level") {
         draft.base_level = *n
     }
@@ -365,10 +515,81 @@ fn projection(project: &NativeProject) -> Result<Draft, String> {
     validate_basic(&draft)?;
     Ok(draft)
 }
+/// Known original persisted combat controls. Unknown native fields remain opaque.
+fn combat_editable(key: &str) -> bool {
+    matches!(
+        key,
+        "monster"
+            | "monster_attack_element"
+            | "skill_weights"
+            | "attack_element"
+            | "attack_element_auto"
+            | "use_logout_hpsp"
+            | "hpsp_input_widget"
+            | "damage_multiplier_percent"
+            | "betelgeuse_def"
+            | "betelgeuse_soul"
+            | "betelgeuse_reduction_percent"
+            | "special"
+            | "size"
+            | "element"
+            | "race"
+            | "class"
+            | "mdef"
+            | "mdefc"
+            | "mres"
+            | "def"
+            | "defc"
+            | "res"
+            | "element_lv"
+            | "monster_luk"
+    )
+}
+fn validate_combat(key: &str, value: &serde_json::Value) -> Result<(), String> {
+    use serde_json::Value;
+    let ok = match key {
+        "attack_element_auto" | "use_logout_hpsp" | "hpsp_input_widget" => value.is_boolean(),
+        "monster" | "skill_weights" | "special" => value.is_object(),
+        _ => matches!(value, Value::Number(_) | Value::String(_) | Value::Null),
+    };
+    // Old opaque evidence remains intact on unedited round-trip. New typed
+    // controls never introduce localized identity keys or lossy JS integers.
+    fn stable(value: &Value, depth: u8) -> bool {
+        if depth > 24 {
+            return false;
+        }
+        match value {
+            Value::Object(entries) => entries.iter().all(|(key, v)| {
+                !key.is_empty()
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                    && stable(v, depth + 1)
+            }),
+            Value::Array(items) => items.iter().all(|v| stable(v, depth + 1)),
+            Value::Number(n) => n.as_i64().map_or_else(
+                || n.as_u64().is_none_or(|n| n <= JS_SAFE_MAX as u64),
+                |n| (-JS_SAFE_MAX..=JS_SAFE_MAX).contains(&n),
+            ),
+            _ => true,
+        }
+    }
+    if !combat_editable(key)
+        || !stable(value, 0)
+        || !ok
+        || serde_json::to_vec(value).map_err(|e| e.to_string())?.len() > 65536
+    {
+        return Err(format!("invalid editable combat control: {key}"));
+    }
+    Ok(())
+}
 fn validate_basic(draft: &Draft) -> Result<(), String> {
     // The JS draft only has safe integer fields. Reject out-of-range values
     // instead of truncating a native u64/i64 domain value during transport.
-    if !(1..=999).contains(&draft.base_level) || !(1..=999).contains(&draft.job_level) {
+    if !(0..=999).contains(&draft.base_level)
+        || !(0..=999).contains(&draft.job_level)
+        || (draft.job_id != 0 && (draft.base_level == 0 || draft.job_level == 0))
+    {
         return Err("draft level outside supported display range".into());
     }
     if draft.stats.len() != STATS.len()
@@ -424,6 +645,7 @@ fn validate_basic(draft: &Draft) -> Result<(), String> {
 pub struct ProjectSession {
     pub id: String,
     pub name: String,
+    pub can_save: bool,
     pub draft: Draft,
     /// Read-only data not yet projected into the editable renderer rows.
     pub preserved_slot_enchants: Vec<SlotEnchantView>,
@@ -531,6 +753,7 @@ impl From<&StoredUnverifiedEquipment> for UnverifiedEquipmentView {
 }
 #[derive(Clone)]
 struct Snapshot {
+    path: Option<PathBuf>,
     name: String,
     original: NativeProject,
     draft: Draft,
@@ -913,6 +1136,7 @@ impl Persistence {
         let response = ProjectSession {
             id: id.clone(),
             name: snapshot.name.clone(),
+            can_save: snapshot.path.is_some(),
             draft: snapshot.draft.clone(),
             preserved_slot_enchants: snapshot
                 .original
@@ -1086,11 +1310,12 @@ impl Persistence {
     }
     pub fn duplicate(&mut self, id: &str) -> Result<ProjectSession, String> {
         self.reserve_session()?;
-        let copy = self
+        let mut copy = self
             .sessions
             .get(id)
             .cloned()
             .ok_or("unknown project session")?;
+        copy.path = None;
         Ok(self.insert(copy))
     }
     /// Read-only diagnostic for a blocked legacy file. Retains the original
@@ -1330,7 +1555,13 @@ impl Persistence {
     ) -> Result<ProjectSession, String> {
         self.reserve_session()?;
         let bytes = read_selected(path, &["json", "png"], PROJECT_LIMIT)?;
-        let original = match read_project(&bytes)? {
+        let read = read_project(&bytes)?;
+        let native_path = matches!(&read, ReadProject::Native(_))
+            && path
+                .extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("json"));
+        let original = match read {
             ReadProject::Native(mut project) => {
                 if let Some(runtime) = self.runtime.as_deref().filter(|_| project.region == "TWRO")
                 {
@@ -1401,6 +1632,17 @@ impl Persistence {
                             )
                         },
                     )?;
+                // Exact original monster lookup numeric identity, not a guessed name.
+                // Keep the original monster snapshot in combat for historical raw values.
+                if let Some(id) = migrated
+                    .combat
+                    .get("monster")
+                    .and_then(|m| m.get("monster_id"))
+                    .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse::<u64>().ok()))
+                    .filter(|&id| id > 0 && id <= u32::MAX as u64)
+                {
+                    migrated.target = Some(StoredId::Official(id));
+                }
                 if let Some(prepared) = prepared {
                     migrated.details.dormant_attachments = prepared.dormant;
                     migrated.details.confirmed_legacy_attachments = prepared.confirmed;
@@ -1421,12 +1663,148 @@ impl Persistence {
         };
         let draft = projection(&original)?;
         Ok(self.insert(Snapshot {
+            path: native_path.then(|| path.to_owned()),
             name: display_name(path)?,
             original,
             draft,
         }))
     }
 
+    pub fn new_project(&mut self) -> Result<ProjectSession, String> {
+        self.reserve_session()?;
+        let original = NativeProject {
+            metadata: Metadata::default(),
+            region: default_region(),
+            job_id: 0,
+            stats: BTreeMap::new(),
+            equipment: vec![],
+            skills: vec![],
+            target: None,
+            details: Default::default(),
+            combat: Default::default(),
+        };
+        let draft = projection(&original)?;
+        Ok(self.insert(Snapshot {
+            path: None,
+            name: "未命名".into(),
+            original,
+            draft,
+        }))
+    }
+    pub fn save_current(
+        &mut self,
+        id: &str,
+        draft: &Draft,
+        eligibility: Eligibility<'_>,
+    ) -> Result<ProjectSession, String> {
+        let path = self
+            .sessions
+            .get(id)
+            .and_then(|s| s.path.clone())
+            .ok_or("Save As required")?;
+        self.save_project(&path, Some(id), draft, eligibility)
+    }
+    /// Export the exact canonical snapshot after the user saves edits. Cover is
+    /// selected by the host dialog; an existing project PNG cannot silently be replaced.
+    pub fn export_png(&self, id: &str, cover: &Path, output: &Path) -> Result<(), String> {
+        let snapshot = self.sessions.get(id).ok_or("unknown project session")?;
+        let cover = read_selected(cover, &["png"], PROJECT_LIMIT)?;
+        let project: serde_json::Value =
+            serde_json::from_slice(&snapshot.original.encode()?).map_err(|e| e.to_string())?;
+        let data = ro_core::core::io::png::embed_project_png(&cover, &project)?;
+        write_selected(output, &["png"], &data, PROJECT_LIMIT)
+    }
+    pub fn item_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, String> {
+        if ids.len() > 512 {
+            return Err("too many display lookup IDs".into());
+        }
+        let runtime = self
+            .runtime()
+            .ok_or("display names require runtime catalog")?;
+        let mut found = BTreeMap::new();
+        for id in ids {
+            if let StoredId::Official(n) = parse_id(id)? {
+                if let Some(name) = runtime
+                    .runes
+                    .display_names()
+                    .get(&NonZeroU64::new(n).unwrap())
+                    .cloned()
+                    .or_else(|| runtime.items.get(n).map(|x| x.display_name()))
+                {
+                    found.insert(id.clone(), name);
+                }
+            }
+        }
+        Ok(found)
+    }
+    pub fn monster_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, String> {
+        if ids.len() > 512 {
+            return Err("too many monster lookup IDs".into());
+        }
+        let runtime = self
+            .runtime()
+            .ok_or("monster display names require runtime catalog")?;
+        let mut result = BTreeMap::new();
+        for id in ids {
+            let StoredId::Official(n) = parse_id(id)? else {
+                continue;
+            };
+            if let Some(monster) = runtime.monsters.iter().find(|m| u64::from(m.id.get()) == n) {
+                result.insert(id.clone(), monster.name.clone());
+            }
+        }
+        Ok(result)
+    }
+    pub fn rune_choices(&self) -> Result<Vec<serde_json::Value>, String> {
+        let runtime = self
+            .runtime()
+            .ok_or("rune choices require runtime catalog")?;
+        Ok(runtime.runes.limits().iter().filter_map(|(id,limit)|{
+            let name=runtime.runes.display_names().get(id)?;
+            runtime.programs.item_metadata(id.get()).ok()?;
+            Some(serde_json::json!({"itemId":id.to_string(),"name":name,"maxGroups":limit.maximum(),"source":match limit{ro_core::rune_rules::RuneLimit::Official(_)=>"official",ro_core::rune_rules::RuneLimit::LegacyFallback=>"legacyFallback"}}))
+        }).collect())
+    }
+    pub fn buff_choices(&self) -> Result<Vec<serde_json::Value>, String> {
+        let runtime = self
+            .runtime()
+            .ok_or("buff choices require runtime catalog")?;
+        runtime
+            .buffs
+            .displays()
+            .map(|row| serde_json::to_value(row).map_err(|e| e.to_string()))
+            .collect()
+    }
+    pub fn available_attack_triggers(
+        &self,
+        draft: &Draft,
+    ) -> Result<Vec<serde_json::Value>, String> {
+        validate_basic(draft)?;
+        let runtime = self
+            .runtime()
+            .ok_or("attack triggers require runtime catalog")?;
+        let gear = draft
+            .equipment
+            .iter()
+            .map(|(&slot, row)| row.stored(slot))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .map(|piece| equipment_core(&piece))
+            .collect::<Result<Vec<_>, _>>()?;
+        runtime
+            .attacks
+            .available(&gear)
+            .into_iter()
+            .map(|selection| {
+                let display = runtime
+                    .attacks
+                    .display(selection.rule)
+                    .ok_or("missing trigger display metadata")?;
+                Ok(serde_json::json!({"selection":selection,"display":display}))
+            })
+            .collect()
+    }
     pub fn save_project(
         &mut self,
         path: &Path,
@@ -1457,15 +1835,126 @@ impl Persistence {
                 combat: Default::default(),
             });
         let baseline = previous.map(|s| &s.draft);
-        // Fields without an established v3 mapping cannot be silently dropped.
-        let defaults = Draft::default();
+        let defaults = projection(&project)?;
         let old = baseline.unwrap_or(&defaults);
-        if draft.include_job_bonus != old.include_job_bonus
-            || draft.hp_percent != old.hp_percent
-            || draft.sp_percent != old.sp_percent
-            || draft.force != old.force
-        {
-            return Err("draft contains changed job-bonus/HP-SP/force controls without a defined native v3 mapping".into());
+        if draft.region != old.region {
+            return Err("changing region requires a compatible runtime catalog".into());
+        }
+        macro_rules! control {
+            ($field:ident,$key:literal) => {
+                if draft.$field != old.$field {
+                    project
+                        .combat
+                        .insert($key.into(), serde_json::json!(draft.$field));
+                }
+            };
+        }
+        control!(include_job_bonus, "include_job_bonus");
+        control!(hp_percent, "hp_percent");
+        control!(sp_percent, "sp_percent");
+        // Search preference persists only as editor metadata; never disables placement policy.
+        control!(force, "editor_force_search");
+        if draft.combat_settings != old.combat_settings {
+            for key in old.combat_settings.keys() {
+                if !draft.combat_settings.contains_key(key) {
+                    project.combat.remove(key);
+                }
+            }
+            for (key, value) in &draft.combat_settings {
+                if old.combat_settings.get(key) != Some(value) {
+                    validate_combat(key, value)?;
+                    project.combat.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        if draft.rune != old.rune {
+            project.details.rune = draft
+                .rune
+                .as_ref()
+                .map(|r| -> Result<StoredRune, String> {
+                    let item = parse_id(&r.item_id)?;
+                    let ItemId(Id::Official(id)) = stored_item(&item)? else {
+                        return Err("unregistered rune".into());
+                    };
+                    let runtime = self
+                        .runtime()
+                        .ok_or("rune selection requires runtime catalog")?;
+                    runtime
+                        .runes
+                        .validate(
+                            &runtime.programs,
+                            ro_core::rune_rules::RuneSelection {
+                                item: id,
+                                groups: r.groups,
+                                refine: r.refine,
+                            },
+                        )
+                        .map_err(|e| format!("invalid rune: {e:?}"))?;
+                    Ok(StoredRune {
+                        item,
+                        groups: r.groups,
+                        refine: r.refine,
+                    })
+                })
+                .transpose()?;
+        }
+        if draft.pet != old.pet {
+            project.details.pet = draft
+                .pet
+                .as_ref()
+                .map(|r| -> Result<StoredPet, String> {
+                    let item = parse_id(&r.item_id)?;
+                    let StoredId::Official(id) = item else {
+                        return Err("unregistered pet".into());
+                    };
+                    let runtime = self
+                        .runtime()
+                        .ok_or("pet selection requires runtime catalog")?;
+                    if !runtime.placements.search_kinds.get(&id).is_some_and(|k| {
+                        k.contains(&ro_core::core::io::official_placement::SourceKind::Pet)
+                    }) || r.intimacy > 4
+                    {
+                        return Err("invalid pet identity/intimacy".into());
+                    }
+                    Ok(StoredPet {
+                        item: StoredId::Official(id),
+                        intimacy: r.intimacy,
+                    })
+                })
+                .transpose()?;
+        }
+        if draft.selected_buffs != old.selected_buffs {
+            let selected = draft
+                .selected_buffs
+                .iter()
+                .map(|id| ro_core::buffs::BuffId::parse(id))
+                .collect::<Result<Vec<_>, _>>()?;
+            self.runtime()
+                .ok_or("buff selection requires runtime catalog")?
+                .buffs
+                .validate_selection(&selected)?;
+            project.details.selected_buffs = selected;
+        }
+        if draft.dynamic_skills != old.dynamic_skills {
+            let catalog = self
+                .catalogs
+                .as_ref()
+                .ok_or("dynamic skill selection requires catalog")?;
+            let mut seen = BTreeSet::new();
+            if draft
+                .dynamic_skills
+                .iter()
+                .any(|&id| !seen.insert(id) || catalog.skills.display_name(u64::from(id)).is_none())
+            {
+                return Err("invalid dynamic skill selection".into());
+            }
+            project.details.dynamic_skills = draft.dynamic_skills.clone();
+        }
+        if draft.formula_override != old.formula_override {
+            project.details.formula_override = draft.formula_override.clone();
+        }
+        if draft.attack_selections != old.attack_selections {
+            project.details.attack_selections = draft.attack_selections.clone();
         }
         if draft.job_id != old.job_id || previous.is_none() {
             if draft.job_id != 0
@@ -1527,7 +2016,7 @@ impl Persistence {
         }
         let write_stat =
             |project: &mut NativeProject, key: &str, value: Option<i64>, old: Option<i64>| {
-                if previous.is_none()
+                if (previous.is_none() && draft.job_id != 0)
                     || value != old
                     || (baseline.is_some_and(|prior| prior.job_id == 0) && draft.job_id != 0)
                 {
@@ -1725,11 +2214,27 @@ impl Persistence {
                 }
             }
         }
+        if draft.attack_selections != old.attack_selections
+            || (gear_changed && !project.details.attack_selections.is_empty())
+        {
+            let runtime = self
+                .runtime()
+                .ok_or("attack trigger selection requires runtime catalog")?;
+            let gear = project
+                .equipment
+                .iter()
+                .map(equipment_core)
+                .collect::<Result<Vec<_>, _>>()?;
+            runtime
+                .attacks
+                .validate(&gear, &project.details.attack_selections)?;
+        }
         let bytes = project.encode()?;
         let canonical = projection(&project)?;
         let name = display_name(path)?;
         write_selected(path, &["json"], &bytes, PROJECT_LIMIT)?;
         Ok(self.insert(Snapshot {
+            path: Some(path.to_owned()),
             name,
             original: project,
             draft: canonical,

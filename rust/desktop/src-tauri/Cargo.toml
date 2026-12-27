@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+serde_json = "1"
 ro-core = { path = "../.." }
 ro-host-core = { path = "../host-core" }
 serde = { version = "1", features = ["derive"] }

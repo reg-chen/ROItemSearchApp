@@ -5,9 +5,9 @@ export const DEFAULT_TABS = Object.freeze({
   center:Object.freeze(['search','function','triggers']),
   right:Object.freeze(['current_effect','set_effect','total_effect','damage','defense'])
 });
-export const DEFAULT_ACTIVE = Object.freeze({left:'character',center:'search',right:'total_effect'});
-export const DEFAULT_COLUMNS = Object.freeze([27,38,35]);
-export const MIN_WIDTHS = Object.freeze([230,260,230]);
+export const DEFAULT_ACTIVE = Object.freeze({left:'character',center:'search',right:'current_effect'});
+export const DEFAULT_COLUMNS = Object.freeze([20.35,35.57,44.08]);
+export const MIN_WIDTHS = Object.freeze([290,300,300]);
 const knownTabs = new Set(Object.values(DEFAULT_TABS).flat());
 
 export function defaultLayout(){

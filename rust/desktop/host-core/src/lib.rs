@@ -6,3 +6,5 @@ mod files;
 pub mod replay;
 
 pub mod skill_store;
+
+pub mod startup;
