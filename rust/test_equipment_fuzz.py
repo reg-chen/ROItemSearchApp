@@ -1,7 +1,8 @@
 import copy
 import unittest
+from types import SimpleNamespace
 
-from equipment_fuzz import Generator, allowed_jobs, assign_slots, level_allowed, minimize, signature
+from equipment_fuzz import Generator, allowed_jobs, assign_slots, level_allowed, minimize, reviewed_combo_skill_ingress, signature
 
 
 class ShrinkTests(unittest.TestCase):
@@ -33,6 +34,22 @@ class ShrinkTests(unittest.TestCase):
         self.assertEqual(cards, {4: [90, 91], 5: [92]})
         self.assertIsNone(generator.place_set(4252, set(), {90, 91}, {4: 10}))
         self.assertIsNone(generator.place_set(4255, set(), {90, 91}))
+
+    def test_combo_fallback_digit_ingress_requires_proof(self):
+        label = "技能【技能ID 2484】傷害(裝備段)"
+        oracle = SimpleNamespace(
+            runtime=SimpleNamespace(data=SimpleNamespace(skill_map={})),
+            numeric_entry=lambda _line, _combo: ((label, "%"), 20),
+        )
+        typed = ("Damage(SkillEquipment)", "Selected(Skill, 2484)", "Outgoing", "Percent")
+        step = {"opcode": "AddDamage_SKID", "value": [1, 2484, 20]}
+        bad = (("技能【技能ID", ""), 2484)
+        self.assertEqual(reviewed_combo_skill_ingress(oracle, label + " +20%", step, typed, bad),
+                         ((label, "%"), 20))
+        self.assertIsNone(reviewed_combo_skill_ingress(oracle, label + " +20%", step, typed, (bad[0], 2485)))
+        self.assertIsNone(reviewed_combo_skill_ingress(oracle, label + " +20%", {**step, "value": [1, 2485, 20]}, typed, bad))
+        oracle.runtime.data.skill_map[2484] = "known"
+        self.assertIsNone(reviewed_combo_skill_ingress(oracle, label + " +20%", step, typed, bad))
 
     def test_placement_backtracks(self):
         self.assertEqual(assign_slots({1, 2}, {1: [4, 5], 2: [4]}), {4: 2, 5: 1})

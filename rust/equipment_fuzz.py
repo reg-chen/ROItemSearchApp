@@ -11,7 +11,7 @@ import random
 import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from evaluation_reference import Trace, instrument, script_body
@@ -490,6 +490,33 @@ def difference(category, expected, actual, **location):
     return {"category": category, "expected": expected, "actual": actual, **location}
 
 
+def reviewed_combo_skill_ingress(oracle, output, step, typed, legacy_entry):
+    """Recognize only the proven fallback-name digit truncation, with ID proof.
+
+    The frozen combo regex stops at the first numeric substring. A fallback
+    label "技能【技能ID 2484】傷害(裝備段) +0%" therefore becomes the *flat*
+    key "技能【技能ID" with value 2484. The ordinary parser extracts the
+    actual percentage. Apply this projection only if the current frozen
+    opcode, operand, lookup, broken legacy entry and correct entry all agree.
+    """
+    if step["opcode"] not in ("AddDamage_SKID", "SubDamage_SKID") or len(step["value"]) != 3:
+        return None
+    direction, skill, _ = step["value"]
+    if direction != 1 or not isinstance(skill, int) or skill in oracle.runtime.data.skill_map:
+        return None
+    if typed != ("Damage(SkillEquipment)", f"Selected(Skill, {skill})", "Outgoing", "Percent"):
+        return None
+    label = f"技能【技能ID {skill}】傷害(裝備段)"
+    if not re.fullmatch(re.escape(label) + r" [+-]?[0-9]+(?:\.[0-9]+)?%", output):
+        return None
+    if legacy_entry != (("技能【技能ID", ""), skill):
+        return None
+    correct = oracle.numeric_entry(output, False)
+    if correct is None or correct[0] != (label, "%"):
+        return None
+    return correct
+
+
 def compare(oracle, expected, actual, deviations):
     if "error" in actual:
         return difference("rust-error", None, actual["error"])
@@ -498,6 +525,8 @@ def compare(oracle, expected, actual, deviations):
     grants = {}
     collision_terms = defaultdict(list)
     collision_order = defaultdict(list)
+    ingress_repairs = defaultdict(Counter)
+    ingress_records = []
 
     def link(typed, legacy, site):
         if labels.setdefault(typed, legacy) != legacy:
@@ -512,7 +541,7 @@ def compare(oracle, expected, actual, deviations):
         identity = lambda entry: (entry["slot"], entry["item"], entry["combo"])
         if list(map(identity, left)) != list(map(identity, right)):
             return difference("execution-order", list(map(identity, left)), list(map(identity, right)), phase=phase)
-        for exp, got in zip(left, right):
+        for program_index, (exp, got) in enumerate(zip(left, right)):
             where = {key: exp[key] for key in ("slot", "item", "combo")}
             where["phase"] = phase
             report = got["report"]
@@ -560,6 +589,16 @@ def compare(oracle, expected, actual, deviations):
                     entry = oracle.numeric_entry(output, exp["combo"])
                     if entry is None:
                         return difference("legacy-numeric-ingress", output, typed, **site)
+                    if exp["combo"]:
+                        corrected = reviewed_combo_skill_ingress(oracle, output, step, typed, entry)
+                        if corrected is not None:
+                            ingress_repairs[program_index][output] += 1
+                            ingress_records.append({
+                                "category": "reviewed-legacy-combo-ingress",
+                                "legacy": entry[0], "legacy_value": entry[1],
+                                "correct_key": corrected[0], "correct_value": corrected[1],
+                                "typed": typed, "output": output, **site})
+                            entry = corrected
                     legacy, value = entry
                     mismatch = link(typed, legacy, site)
                     if mismatch:
@@ -594,10 +633,24 @@ def compare(oracle, expected, actual, deviations):
             return difference(field, a, b)
     # Independent legacy dictionary; combo ingress deliberately uses its own
     # original regex instead of silently pretending it equals ordinary gear.
+    legacy_effect_dict = {}
     effect_dict = {}
     for index, program in enumerate(expected["effects"]):
         add = oracle.core._add_combo_effect_lines_legacy if program["combo"] else oracle.core.add_effect_lines
-        add(effect_dict, program["lines"], str(index))
+        add(legacy_effect_dict, program["lines"], str(index))
+        for line in program["lines"]:
+            if ingress_repairs[index][line]:
+                # Keep the true name-key output separately; replace only
+                # the exact traced malformed source line in the projection.
+                oracle.core.add_effect_lines(effect_dict, [line], f"套裝：{index}")
+                ingress_repairs[index][line] -= 1
+            else:
+                add(effect_dict, [line], str(index))
+    if any(count for repairs in ingress_repairs.values() for count in repairs.values()):
+        return difference("combo-ingress-unmatched-source", None, dict(ingress_repairs))
+    for entry in ingress_records:
+        entry["legacy_bucket_terms"] = [value for value, _ in legacy_effect_dict[entry["legacy"]]]
+        deviations.append(entry)
     total = actual["aggregate"]
     if "error" in total:
         return difference("aggregation-error", None, total["error"])

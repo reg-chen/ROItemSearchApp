@@ -1,0 +1,211 @@
+[
+  {
+    "name": "user_flat_first_strongest_percent",
+    "skill": 5227,
+    "base_ms": 3000,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -1000
+      },
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -100
+      },
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -500
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -300
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -500
+      }
+    ],
+    "flat_delta_ms": -1600,
+    "percent_delta": -50,
+    "final_ms": 700
+  },
+  {
+    "name": "strongest_not_sum_mixed_signed",
+    "skill": 5227,
+    "base_ms": 2000,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": 200
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -500
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -700
+      },
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -200
+      }
+    ],
+    "flat_delta_ms": -200,
+    "percent_delta": -70,
+    "final_ms": 540
+  },
+  {
+    "name": "global_and_selected_skill_other_excluded",
+    "skill": 5227,
+    "base_ms": 2000,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -1000
+      },
+      {
+        "skill": 5227,
+        "unit": "Milliseconds",
+        "signed": -200
+      },
+      {
+        "skill": 2040,
+        "unit": "Milliseconds",
+        "signed": -3000
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -250
+      },
+      {
+        "skill": 5227,
+        "unit": "Permille",
+        "signed": -500
+      },
+      {
+        "skill": 2040,
+        "unit": "Permille",
+        "signed": -990
+      }
+    ],
+    "flat_delta_ms": -1200,
+    "percent_delta": -50,
+    "final_ms": 400
+  },
+  {
+    "name": "positive_only_modifier",
+    "skill": 5227,
+    "base_ms": 1000,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": 250
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": 50
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": 140
+      }
+    ],
+    "flat_delta_ms": 250,
+    "percent_delta": 5,
+    "final_ms": 1312.5
+  },
+  {
+    "name": "fractional_permille",
+    "skill": 5227,
+    "base_ms": 2000,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -75
+      },
+      {
+        "skill": 5227,
+        "unit": "Permille",
+        "signed": -70
+      },
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -25
+      }
+    ],
+    "flat_delta_ms": -25,
+    "percent_delta": -7.5,
+    "final_ms": 1826.875
+  },
+  {
+    "name": "flat_exceeds_base",
+    "skill": 5227,
+    "base_ms": 1000,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -1500
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -500
+      }
+    ],
+    "flat_delta_ms": -1500,
+    "percent_delta": -50,
+    "final_ms": 0
+  },
+  {
+    "name": "hundred_percent_reduction",
+    "skill": 5227,
+    "base_ms": 1200,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Milliseconds",
+        "signed": -200
+      },
+      {
+        "skill": null,
+        "unit": "Permille",
+        "signed": -1000
+      },
+      {
+        "skill": 5227,
+        "unit": "Permille",
+        "signed": -750
+      }
+    ],
+    "flat_delta_ms": -200,
+    "percent_delta": -100,
+    "final_ms": 0
+  },
+  {
+    "name": "unmodified",
+    "skill": 5227,
+    "base_ms": 1300,
+    "terms": [],
+    "flat_delta_ms": 0,
+    "percent_delta": 0,
+    "final_ms": 1300
+  }
+]

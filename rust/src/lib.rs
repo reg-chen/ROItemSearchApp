@@ -10,6 +10,7 @@ pub mod monster;
 pub mod script;
 pub mod skill_tree;
 pub mod skills;
+pub mod timing;
 pub mod triggers;
 
 use std::num::{NonZeroU32, NonZeroU64};
