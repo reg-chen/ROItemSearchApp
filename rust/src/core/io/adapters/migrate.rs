@@ -5,7 +5,8 @@ use super::names::NameResult;
 use super::plan::{inspect_names_with_choices, Catalogs, Scope, PARTS};
 use crate::io::legacy_json::LegacyInput;
 use crate::io::project_json::{
-    BuildDetails, Metadata, NativeProject, StoredEquipment, StoredId, StoredPet, StoredRune,
+    BuildDetails, Metadata, NativeProject, StoredEmptySlot, StoredEquipment, StoredId, StoredPet,
+    StoredRune, StoredSlotEnchant,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,9 +101,13 @@ pub fn migrate_representable(
         }
     }
     let mut ids = BTreeMap::new();
+    let mut slot_only = BTreeSet::new();
     for decision in decisions {
         match decision.result {
             NameResult::Unique(id) => {
+                if matches!(decision.scope, Scope::SlotAttachment { .. }) {
+                    slot_only.insert(decision.path.clone());
+                }
                 ids.insert(decision.path, id);
             }
             result => errors.push(format!(
@@ -285,13 +290,40 @@ pub fn migrate_representable(
             }
         }
         let Some(id) = ids.get(&equip_key).copied() else {
-            if attachment_keys.iter().any(|k| ids.contains_key(k)) {
+            for (socket, key) in attachment_keys.iter().enumerate() {
+                if slot_only.contains(key) {
+                    details.slot_enchants.push(StoredSlotEnchant {
+                        slot,
+                        socket: socket as u8,
+                        item: StoredId::Official(ids[key]),
+                    });
+                }
+            }
+            if attachment_keys
+                .iter()
+                .any(|k| ids.contains_key(k) && !slot_only.contains(k))
+            {
                 errors.push(format!("{equip_key}: attachment without resolved host"));
             }
             if note.is_empty() && (refine != 0 || grade.is_some_and(|g| g != 0)) {
-                errors.push(format!(
-                    "{equip_key}: refinement/grade without resolved host"
-                ));
+                // Preserve editor metadata only for genuinely empty host fields.
+                // A nonempty rejected host still cannot become a valid empty row.
+                if input
+                    .fields
+                    .get(&equip_key)
+                    .and_then(Value::as_str)
+                    .is_none_or(|s| s.trim().is_empty())
+                {
+                    if let (Some(grade), true) = (grade, (0..=20).contains(&refine)) {
+                        details.empty_slot_metadata.push(StoredEmptySlot {
+                            slot,
+                            refine: refine as u8,
+                            grade,
+                        });
+                    } else {
+                        errors.push(format!("{equip_key}: invalid empty-slot refine/grade"));
+                    }
+                }
             }
             // The old format has default pet intimacy even with no pet.
             // It defaults to the original "very unfamiliar" and has no effect.

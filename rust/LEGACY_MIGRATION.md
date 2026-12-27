@@ -54,3 +54,35 @@ fractions, zero omission, preserving unknown fields, omitted branches and
 asymmetric weapon nested-key behavior. This proves template mapping parity,
 not full character calculation/export parity: final v3/Core facade projection
 and real-project reference checks remain to be integrated.
+
+## Explicit absence and hostless slot attachments
+
+Legacy project input distinguishes an intentionally empty equipment field
+(absent, null, or blank text) from a nonempty name that failed identity or
+placement validation. Ordinary blank card/enchant positions are absence, not
+unresolved identities. The original preset writer emits four text positions;
+the standalone equipment reader also accepts an omitted/empty list and null
+or blank individual positions. It still requires a real equipment ID for a
+standalone equipment preset.
+
+Only an intentionally empty costume/shadow position can enter the slot-only
+attachment path. The runtime must validate the exact slot, physical socket,
+item ID, job and executable program using the existing
+`PlacementCatalog::validate_slot_enchant`. A real rejected host never takes
+that path. Native v3 optionally stores `details.slot_enchants` separately
+from equipment (no fake host ID) and rejects overlapping occupied slots.
+Valid legacy refine/grade controls left behind on empty rows are retained in
+`details.empty_slot_metadata` as dormant editor data, not equipment.
+These fields are read-only in the current desktop session transport and
+preserved in the opaque snapshot; replacing a host while preserved slot
+attachments exist requires explicit resolution. No calculation behavior is
+changed by this migration adapter.
+
+Fixed 55 anonymous project audit, using actual frozen Core placement rules:
+before: 1 migrated and reopened, 54 blocked, 415 diagnostic events.
+After: 3 migrated and reopened, 52 blocked, 328 diagnostic events:
+119 dependent-host blockers, 191 source gaps, 12 Core-rule rejects (not proof
+of game illegality), 4 ambiguous identities, 2 missing identities. This
+removes 69 valid hostless costume attachment events and 18 stale empty-row
+metadata events. Remaining source/identity issues require evidence, not a
+permissive legality override.

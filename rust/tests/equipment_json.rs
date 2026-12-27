@@ -221,3 +221,17 @@ fn legacy_import_never_guesses_missing_ambiguous_or_wrong_location() {
     }
     assert!(read_equipment(LEGACY, 4, &CATALOG, None, |_, _| false).is_err());
 }
+
+#[test]
+fn equipment_without_attachments_accepts_empty_or_omitted_positions() {
+    for cards in [None, Some(json!([])), Some(json!(["", null, " ", null]))] {
+        let mut raw = json!({"equip":"黯淡冰晶法杖 [1]","refine":"0","grade":"N"});
+        if let Some(cards) = cards {
+            raw["cards"] = cards;
+        }
+        let result =
+            read_equipment(&bytes(&raw), 4, &CATALOG, Some(&ROUTES), fixture_policy).unwrap();
+        assert!(result.equipment.cards.iter().all(Option::is_none));
+        assert!(result.equipment.enchants.iter().all(Option::is_none));
+    }
+}

@@ -287,3 +287,54 @@ fn native_selected_path_guards_and_size_bounds() {
     }
     temp.no_temp_files();
 }
+
+#[test]
+fn legacy_empty_rows_and_slot_only_stones_preserve_without_fake_host() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let mut service = Persistence::new(Some(catalog()));
+    service.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let path = temp.path("hostless.json");
+    let out = temp.path("native.json");
+    let original = json!({"JOB":"禁咒魔導士","BaseLv":"160","服飾斗篷_equip":"","服飾斗篷_card1":null,"服飾斗篷_card2":"22週年紀念(雙重) (ID:313524)","鎧甲_equip":null,"鎧甲_card1":"","鎧甲":"13","鎧甲_階級":"A","頭上_equip":" ","頭上_card4":null});
+    put(&path, &original);
+    let session = service.open_project(&path, None).unwrap();
+    assert_eq!(session.preserved_slot_enchants.len(), 1);
+    assert_eq!(session.preserved_empty_slot_metadata.len(), 1);
+    assert!(session.draft.equipment.is_empty());
+    service
+        .save_project(&out, Some(&session.id), &session.draft, None)
+        .unwrap();
+    assert_eq!(
+        get(&out)["details"]["slot_enchants"],
+        json!([{"slot":44,"socket":1,"item":313524}])
+    );
+    assert_eq!(
+        get(&out)["details"]["empty_slot_metadata"],
+        json!([{"slot":2,"refine":13,"grade":4}])
+    );
+    let reopened = service.open_project(&out, None).unwrap();
+    assert_eq!(
+        session.preserved_slot_enchants,
+        reopened.preserved_slot_enchants
+    );
+    assert_eq!(get(&path), original);
+    let mut invalid = original.clone();
+    invalid["服飾斗篷_equip"] = json!("不存在的裝備");
+    put(&path, &invalid);
+    assert!(service.open_project(&path, None).is_err());
+    let diag = service.diagnose_legacy(&path).unwrap();
+    assert!(diag
+        .blockers
+        .iter()
+        .any(|b| b.field == "服飾斗篷_card2" && b.category == "dependent_host_unresolved"));
+    invalid = original.clone();
+    invalid["服飾斗篷_card2"] = json!("");
+    invalid["服飾頭上_card2"] = json!("22週年紀念(雙重) (ID:313524)");
+    put(&path, &invalid);
+    assert!(service.open_project(&path, None).is_err());
+}

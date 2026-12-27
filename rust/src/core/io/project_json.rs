@@ -85,6 +85,11 @@ impl StoredEquipment {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BuildDetails {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slot_enchants: Vec<StoredSlotEnchant>,
+    /// Legacy editor values retained for empty rows; not equipped modifiers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub empty_slot_metadata: Vec<StoredEmptySlot>,
     pub rune: Option<StoredRune>,
     pub pet: Option<StoredPet>,
     pub slot_notes: Vec<crate::loadout::SlotNote>,
@@ -104,6 +109,20 @@ impl BuildDetails {
     fn empty(&self) -> bool {
         self == &Self::default()
     }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredEmptySlot {
+    pub slot: u16,
+    pub refine: u8,
+    pub grade: u8,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredSlotEnchant {
+    pub slot: u16,
+    pub socket: u8,
+    pub item: StoredId,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,6 +187,30 @@ impl NativeProject {
                 return Err(format!("invalid or duplicate slot at {path}"));
             }
             piece.validate(&path)?;
+        }
+        let mut empty_positions = HashSet::new();
+        for entry in &self.details.slot_enchants {
+            if !matches!(entry.slot, 30..=35 | 41..=44)
+                || entry.socket >= 4
+                || slots.contains(&entry.slot)
+                || !empty_positions.insert((entry.slot, entry.socket))
+            {
+                return Err("invalid or overlapping hostless slot enchant".into());
+            }
+            entry
+                .item
+                .validate(u64::MAX, "details.slot_enchants.item")?;
+        }
+        let mut dormant_slots = HashSet::new();
+        for entry in &self.details.empty_slot_metadata {
+            if !matches!(entry.slot, 2..=8 | 10..=12 | 30..=35 | 41..=44 | 110)
+                || entry.refine > 20
+                || entry.grade > 4
+                || slots.contains(&entry.slot)
+                || !dormant_slots.insert(entry.slot)
+            {
+                return Err("invalid or overlapping empty-slot metadata".into());
+            }
         }
         let mut skills = HashSet::new();
         for (index, (id, _)) in self.skills.iter().enumerate() {

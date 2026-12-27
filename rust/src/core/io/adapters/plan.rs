@@ -40,6 +40,10 @@ pub enum Scope {
     Equipment {
         slot: u16,
     },
+    SlotAttachment {
+        slot: u16,
+        socket: u8,
+    },
     Attachment {
         slot: u16,
         socket: u8,
@@ -155,7 +159,9 @@ pub fn inspect_names_with_choices(
     }
     for &(slot, name) in PARTS {
         let key = format!("{name}_equip");
-        let host = if let Some(value) = read(&key)? {
+        let host_name = read(&key)?;
+        let intentionally_empty = host_name.is_none();
+        let host = if let Some(value) = host_name {
             let decision = decide(key, value, Scope::Equipment { slot }, catalogs.items)?;
             let host = match decision.result {
                 NameResult::Unique(id) => Some(id),
@@ -172,7 +178,11 @@ pub fn inspect_names_with_choices(
                 decisions.push(decide(
                     key,
                     value,
-                    Scope::Attachment { slot, socket, host },
+                    if intentionally_empty && matches!(slot, 30..=35 | 41..=44) {
+                        Scope::SlotAttachment { slot, socket }
+                    } else {
+                        Scope::Attachment { slot, socket, host }
+                    },
                     catalogs.items,
                 )?);
             }

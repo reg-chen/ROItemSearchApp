@@ -366,6 +366,9 @@ pub struct ProjectSession {
     pub id: String,
     pub name: String,
     pub draft: Draft,
+    /// Read-only data not yet projected into the editable renderer rows.
+    pub preserved_slot_enchants: Vec<ro_core::core::io::project_json::StoredSlotEnchant>,
+    pub preserved_empty_slot_metadata: Vec<ro_core::core::io::project_json::StoredEmptySlot>,
 }
 #[derive(Clone)]
 struct Snapshot {
@@ -417,6 +420,9 @@ fn placement_candidate(runtime: &RuntimeCatalog, player: Player, scope: &Scope, 
                 && runtime.programs.item_metadata(id.get()).is_ok()
         }
         Scope::Equipment { slot } => p.equipment_candidate(player, *slot, &item).is_ok(),
+        Scope::SlotAttachment { slot, socket } => p
+            .validate_slot_enchant(&runtime.programs, player, *slot, *socket, &item)
+            .is_ok(),
         Scope::Attachment {
             slot,
             socket,
@@ -469,6 +475,19 @@ fn validate_project_gear(runtime: &RuntimeCatalog, project: &NativeProject) -> R
         .catalog
         .validate_loadout(&runtime.programs, player, &gear)
         .map_err(|e| e.to_string())?;
+    for entry in &project.details.slot_enchants {
+        runtime
+            .placements
+            .catalog
+            .validate_slot_enchant(
+                &runtime.programs,
+                player,
+                entry.slot,
+                entry.socket,
+                &stored_item(&entry.item)?,
+            )
+            .map_err(|e| e.to_string())?;
+    }
     if let Some(rune) = &project.details.rune {
         let ItemId(Id::Official(item)) = stored_item(&rune.item)? else {
             return Err("unregistered rune".into());
@@ -541,6 +560,10 @@ fn candidate_violation(
     match scope {
         Scope::Equipment { slot: 100 | 101 } => None,
         Scope::Equipment { slot } => p.equipment_candidate(player, *slot, &item).err(),
+        Scope::SlotAttachment { slot, socket } => p
+            .validate_slot_enchant(&runtime.programs, player, *slot, *socket, &item)
+            .err()
+            .map(|e| e.violation),
         Scope::Attachment {
             slot,
             socket,
@@ -603,6 +626,8 @@ impl Persistence {
             id: id.clone(),
             name: snapshot.name.clone(),
             draft: snapshot.draft.clone(),
+            preserved_slot_enchants: snapshot.original.details.slot_enchants.clone(),
+            preserved_empty_slot_metadata: snapshot.original.details.empty_slot_metadata.clone(),
         };
         self.sessions.insert(id, snapshot);
         response
@@ -1036,6 +1061,13 @@ impl Persistence {
             }
             gear_changed = true;
             if let Some(piece) = changed {
+                if project.details.slot_enchants.iter().any(|e| e.slot == slot) {
+                    return Err("slot has preserved hostless attachments; resolve them before replacing host".into());
+                }
+                project
+                    .details
+                    .empty_slot_metadata
+                    .retain(|e| e.slot != slot);
                 if project.equipment.contains(&piece) {
                     continue;
                 }
@@ -1081,9 +1113,11 @@ impl Persistence {
             }
         }
         if gear_changed || draft.job_id != old.job_id || draft.base_level != old.base_level {
-            if !project.equipment.is_empty() && self.runtime.is_some() {
+            let has_gear =
+                !project.equipment.is_empty() || !project.details.slot_enchants.is_empty();
+            if has_gear && self.runtime.is_some() {
                 validate_project_gear(self.runtime.as_deref().unwrap(), &project)?;
-            } else if !project.equipment.is_empty() && eligibility.is_none() {
+            } else if has_gear && eligibility.is_none() {
                 return Err(PENDING.into());
             }
         }
