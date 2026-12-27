@@ -1,0 +1,62 @@
+// UI drafts are not the Core's public Build schema or the native v3 format.
+export const STAT_CODES = Object.freeze(['STR','AGI','VIT','INT','DEX','LUK','POW','STA','WIS','SPL','CON','CRT']);
+export const DEFAULT_COLUMNS = Object.freeze([27,38,35]);
+export function newDraft() {
+  return {
+    jobId: 0, baseLevel: 275, jobLevel: 60, includeJobBonus: true,
+    stats: Object.fromEntries(STAT_CODES.map((code,i)=>[code,i<6?1:0])),
+    mhp: null, msp: null, hpPercent: 100, spPercent: 100,
+    equipment: {}, force: false
+  };
+}
+export function parseOfficialId(value) {
+  const raw = String(value).trim();
+  if (raw === '') return null;
+  if (!/^[1-9][0-9]{0,19}$/.test(raw) || BigInt(raw)>18446744073709551615n)
+    throw new Error('ID must be a positive u64 decimal');
+  return raw;
+}
+export function emptyEquipment() {
+  return {itemId:null, refine:0, grade:0, cards:[null,null,null,null], enchants:[null,null,null,null]};
+}
+export function newWorkspace() {
+  return {projects:[{id:1,name:1,draft:newDraft(),past:[],future:[]}],active:1,next:2};
+}
+export function current(workspace) {
+  return workspace.projects.find(project=>project.id===workspace.active);
+}
+export function applyEdit(project, edit) {
+  const changed=structuredClone(project.draft);
+  edit(changed);
+  if (JSON.stringify(changed)===JSON.stringify(project.draft)) return false;
+  project.past.push(project.draft);
+  if(project.past.length>100) project.past.shift();
+  project.draft=changed;
+  project.future=[];
+  return true;
+}
+export function undo(project) {
+  if(!project.past.length) return false;
+  project.future.push(project.draft);
+  project.draft=project.past.pop();
+  return true;
+}
+export function redo(project) {
+  if(!project.future.length) return false;
+  project.past.push(project.draft);
+  project.draft=project.future.pop();
+  return true;
+}
+export function addProject(workspace, duplicate=false) {
+  const id=workspace.next++;
+  workspace.projects.push({id,name:id,draft:duplicate?structuredClone(current(workspace).draft):newDraft(),past:[],future:[]});
+  workspace.active=id;
+}
+export function closeProject(workspace,id) {
+  if(workspace.projects.length<=1) return false;
+  const index=workspace.projects.findIndex(project=>project.id===id);
+  if(index<0) return false;
+  workspace.projects.splice(index,1);
+  if(workspace.active===id) workspace.active=workspace.projects[Math.min(index,workspace.projects.length-1)].id;
+  return true;
+}
