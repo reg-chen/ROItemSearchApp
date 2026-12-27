@@ -12,6 +12,8 @@ pub mod legacy;
 pub mod loadout;
 pub mod monster;
 pub mod script;
+pub mod skill_formula;
+pub mod skill_rules;
 pub mod skill_tree;
 pub mod skills;
 pub mod stats;

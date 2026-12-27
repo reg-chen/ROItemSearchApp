@@ -3,10 +3,18 @@ use ro_core::attack::{AttackBase, AttackInputs};
 use ro_core::combat_tables::CombatTables;
 use ro_core::damage::{calculate_damage_segment, SkillSegmentInput, SpecialDamage, TargetDamage};
 use ro_core::effects::{DamageKind, Direction, Metric, SelectorKind, Sign, Unit};
+use ro_core::eval::Value as Numeric;
 use ro_core::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget, Source};
+use ro_core::skill_formula::FormulaContext;
+use ro_core::skill_rules::{
+    compile_skill_formula, FormulaSource, SegmentLabel, SkillDamage, SkillDamageEnvironment,
+    SkillRuleCatalog,
+};
+use ro_core::{Id, SkillId};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
 use std::num::NonZeroU64;
 use std::sync::LazyLock;
 static TABLES: LazyLock<CombatTables> =
@@ -23,6 +31,8 @@ struct Term {
 
 #[derive(Deserialize)]
 struct Segment {
+    label: String,
+    round: u32,
     skill: SkillSegmentInput,
     target_damage: TargetDamage,
     special: SpecialDamage,
@@ -202,6 +212,10 @@ struct Case {
     inputs: AttackInputs,
     base: AttackBase,
     segments: Vec<Segment>,
+    skill_context: SkillContext,
+    formula_source: String,
+    total_damage: i64,
+    total_damage_min: i64,
 }
 
 #[test]
@@ -259,4 +273,224 @@ fn real_damage_segments() {
     }
     assert_eq!(cases, 40);
     println!("Compared {cases} real stage projections: {segments} segments, {steps} ordered steps");
+}
+
+#[derive(Deserialize)]
+struct SkillContext {
+    skill_id: u32,
+    formula_override: String,
+    variables: HashMap<String, Value>,
+}
+fn catalog() -> SkillRuleCatalog {
+    SkillRuleCatalog::read_csv(&std::fs::read("../data/skillneme.csv").unwrap()).unwrap()
+}
+fn plan_check(name: &str, case: &Case, catalog: &SkillRuleCatalog) -> SkillDamage {
+    let first = &case.segments[0];
+    let variables = case
+        .skill_context
+        .variables
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.clone(),
+                if let Some(n) = v.as_i64() {
+                    Numeric::Int(n as i128)
+                } else if let Some(b) = v.as_bool() {
+                    Numeric::Bool(b)
+                } else {
+                    Numeric::Float(v.as_f64().unwrap())
+                },
+            )
+        })
+        .collect();
+    let ctx = FormulaContext {
+        variables,
+        learned: &first.enabled,
+        used: &first.used,
+        weapon_class: case.inputs.right.class,
+        target_size: case.inputs.target.size,
+    };
+    let id = SkillId(Id::Official(
+        NonZeroU32::new(case.skill_context.skill_id).unwrap(),
+    ));
+    let override_formula = (!case.skill_context.formula_override.is_empty()).then(|| {
+        compile_skill_formula(&case.skill_context.formula_override)
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+    });
+    let rule = catalog
+        .get(&id)
+        .unwrap_or_else(|| panic!("{name}: missing rule"));
+    assert_eq!(
+        rule.spec().half_bypass_def,
+        case.inputs.bypass.half_def,
+        "{name} half DEF"
+    );
+    assert_eq!(
+        rule.spec().half_bypass_res,
+        case.inputs.bypass.half_res,
+        "{name} half RES"
+    );
+    let plan = rule
+        .plan(
+            &id,
+            &ctx,
+            case.inputs.target.race,
+            case.inputs.attack_element,
+            override_formula.as_ref(),
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_eq!(
+        plan.segments.len(),
+        case.segments.len(),
+        "{name} segment count"
+    );
+    let source = match case.formula_source.as_str() {
+        "csv" => FormulaSource::Catalog,
+        "special" => FormulaSource::Special,
+        "override" => FormulaSource::Override,
+        _ => panic!("unknown source"),
+    };
+    assert_eq!(
+        plan.segments[0].source, source,
+        "{name} main formula source"
+    );
+    for (i, (a, b)) in plan.segments.iter().zip(&case.segments).enumerate() {
+        let path = format!("{name}.segment-{i}");
+        assert_eq!(a.round, b.round, "{path} round");
+        assert_eq!(
+            a.label,
+            match b.label.as_str() {
+                "main" => SegmentLabel::Main,
+                "combo" => SegmentLabel::Combo,
+                "combo (均分)" => SegmentLabel::SplitCombo,
+                _ => panic!("unknown label"),
+            },
+            "{path} label"
+        );
+        let a = a.input;
+        let b = b.skill;
+        assert_eq!(
+            (
+                a.skill_id,
+                a.kind,
+                a.ranged,
+                a.delayed_ranged,
+                a.skill_cannon,
+                a.skill_special_atk,
+                a.attack_element,
+                a.skill_hits
+            ),
+            (
+                b.skill_id,
+                b.kind,
+                b.ranged,
+                b.delayed_ranged,
+                b.skill_cannon,
+                b.skill_special_atk,
+                b.attack_element,
+                b.skill_hits
+            ),
+            "{path} input"
+        );
+        for (key, a, b) in [
+            ("critical", a.critical_hit, b.critical_hit),
+            ("formula", a.formula_result, b.formula_result),
+        ] {
+            assert!(
+                (a - b).abs() <= 1e-10_f64.max(b.abs() * 1e-12),
+                "{path}.{key}: {a} != {b}"
+            );
+        }
+    }
+    let effects = first.effects();
+    let env = SkillDamageEnvironment {
+        tables: &TABLES,
+        inputs: case.inputs,
+        base: &case.base,
+        effects: &effects,
+        target_damage: first.target_damage,
+        special: first.special,
+        learned: &first.enabled,
+        used: &first.used,
+    };
+    let result = plan
+        .calculate(&env)
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_eq!(result.total_damage, case.total_damage, "{name} total max");
+    assert_eq!(
+        result.total_damage_min, case.total_damage_min,
+        "{name} total min"
+    );
+    for (i, (actual, expected)) in result.raw_segments.iter().zip(&case.segments).enumerate() {
+        compare(
+            &serde_json::to_value(actual).unwrap(),
+            &expected.expected,
+            &format!("{name}.computed-{i}"),
+            false,
+        );
+    }
+    result
+}
+#[test]
+#[ignore = "requires frozen skill plan and damage stage trace"]
+fn frozen_skill_plans_and_edit_isolation() {
+    let cases: Vec<Case> =
+        serde_json::from_slice(&std::fs::read("target/reference/damage.json").unwrap()).unwrap();
+    let catalog = catalog();
+    assert_eq!(cases.len(), 94);
+    for case in &cases {
+        plan_check(&case.name, case, &catalog);
+    }
+    let unaffected = cases
+        .iter()
+        .find(|case| case.skill_context.skill_id == 14)
+        .unwrap();
+    let original = plan_check("unrelated original", unaffected, &catalog);
+    let id = SkillId(Id::Official(NonZeroU32::new(379).unwrap()));
+    let mut spec = catalog.get(&id).unwrap().spec().clone();
+    spec.formula = "1234+MHP_NOW/7".into();
+    let replaced = catalog.with_rule(id.clone(), spec.clone()).unwrap();
+    assert_eq!(
+        plan_check("unrelated replaced", unaffected, &replaced),
+        original
+    );
+    let removed = replaced.without_rule(&id);
+    assert_eq!(
+        plan_check("unrelated removed", unaffected, &removed),
+        original
+    );
+    let custom = SkillId(Id::Custom(0x123456));
+    let added = removed.with_rule(custom, spec).unwrap();
+    assert_eq!(plan_check("unrelated added", unaffected, &added), original);
+}
+#[test]
+#[ignore = "requires real projection with original skill selection and trace"]
+fn real_skill_plans() {
+    let real: Value =
+        serde_json::from_slice(&std::fs::read("target/reference/real-builds.json").unwrap())
+            .unwrap();
+    let catalog = catalog();
+    let mut count = 0;
+    for row in real["cases"].as_array().unwrap() {
+        if row["outcome"] != "calculated" {
+            continue;
+        }
+        let projection = &row["attack_base_projection"];
+        let case = Case {
+            name: row["case"].as_str().unwrap().to_owned(),
+            inputs: serde_json::from_str(&projection["inputs"].to_string()).unwrap(),
+            base: serde_json::from_str(&projection["expected"].to_string()).unwrap(),
+            segments: serde_json::from_str(&row["damage_segment_projection"].to_string()).unwrap(),
+            skill_context: serde_json::from_str(&projection["skill_context"].to_string()).unwrap(),
+            formula_source: row["damage"]["skill"]["formula_source"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            total_damage: row["damage"]["total_damage"].as_i64().unwrap(),
+            total_damage_min: row["damage"]["total_damage_min"].as_i64().unwrap(),
+        };
+        plan_check(&case.name, &case, &catalog);
+        count += 1;
+    }
+    assert_eq!(count, 40);
 }

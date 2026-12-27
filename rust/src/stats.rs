@@ -49,7 +49,7 @@ impl Stat {
         [103, 104, 105, 106, 107, 108, 234, 235, 236, 237, 238, 239][self as usize]
     }
 
-    fn lua_symbol(self) -> &'static str {
+    pub(crate) fn lua_symbol(self) -> &'static str {
         [
             "STR", "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT",
         ][self as usize]

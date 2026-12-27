@@ -130,8 +130,11 @@ def project(core, loc):
     expected["defense"] = {key: loc["defense_factors"][key] for key in (
         "def_reduction", "mdef_reduction", "res_reduction", "mres_reduction",
         "def_multiplier", "mdef_multiplier", "res_multiplier", "mres_multiplier", "target_defc")}
+    # Numeric formula variables only, not localized text or arbitrary notes.
     return dict(inputs=inputs, used=used, terms=terms, perfect_size=loc["ignore_size"] >= 100,
-                expected=expected)
+                expected=expected, skill_context=dict(skill_id=loc["skill_id"],
+                    formula_override=core._stage17_text(loc["damage"].get("formula_override")),
+                    variables={k:v for k,v in loc["variables"].items() if isinstance(v,(int,float))}))
 
 
 def main():

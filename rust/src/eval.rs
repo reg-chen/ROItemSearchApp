@@ -27,7 +27,7 @@ impl Value {
         }
     }
 
-    fn float(self) -> f64 {
+    pub(crate) fn float(self) -> f64 {
         match self {
             Self::Int(n) => n as f64,
             Self::Float(n) => n,
@@ -143,7 +143,7 @@ fn compare(a: Value, b: Value) -> Result<Ordering, String> {
     }
 }
 
-fn binary(op: Op, a: Value, b: Value) -> Result<Value, String> {
+pub(crate) fn binary(op: Op, a: Value, b: Value) -> Result<Value, String> {
     if matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge) {
         let ord = compare(a, b)?;
         return Ok(Value::Bool(match op {
