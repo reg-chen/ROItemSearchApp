@@ -8,7 +8,29 @@ permissions:
   contents: read
 
 jobs:
-  parity:
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy
+      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+        if: always()
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-core
+          path: rust/target/release/libro_core.rlib
+          if-no-files-found: error
+      - run: cargo fmt --check
+        if: always()
+
+  reference:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,19 +48,9 @@ jobs:
       - run: python rust/verify.py frozen
       - run: python -m unittest discover -s tests -p test_skill_buffs.py
         working-directory: frozen
-      - run: rustup component add rustfmt clippy
-      - run: cargo fmt --check
-        working-directory: rust
-      - run: cargo clippy --all-targets -- -D warnings
-        working-directory: rust
-      - run: cargo test
-        working-directory: rust
-      - run: cargo build --release
-        working-directory: rust
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-core-baseline
+          name: python-reference
           path: |
             rust/fixtures/
             rust/target/reference/
-            rust/target/release/libro_core.rlib

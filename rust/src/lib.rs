@@ -1,4 +1,6 @@
 //! Domain types shared by the desktop and compatibility adapters.
+pub mod triggers;
+
 use std::num::NonZeroU32;
 
 pub const BUILD_VERSION: u32 = 3;
