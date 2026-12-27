@@ -5,52 +5,11 @@ use crate::effects::{lower_equipment, EquipmentInstruction};
 use crate::equipment::{equip_script, Sets};
 use crate::eval::{Context, ContextInputs, GradeInput, Value};
 use crate::execute::{execute_equipment, execute_equipment_traced, Report};
-use crate::stats::{CharacterStatInputs, JobCatalog, StatBreakdown, StatVector, StaticStats};
+use crate::item_metadata::{ItemField, ItemMetadata, MetadataError};
+use crate::stats::{CharacterStatInputs, JobCatalog, StatBreakdown, StatVector};
 use crate::{Equipment, Id, ItemId};
-use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
-use std::sync::LazyLock;
-
-static KIND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"Type\s*=\s*"([^"]+)""#).unwrap());
-static STAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Stat\s*=\s*\{([^}]*)\}").unwrap());
-
-#[derive(Default)]
-struct Metadata {
-    weapon_level: i128,
-    armor_level: i128,
-    weapon_class: i128,
-}
-
-fn metadata(block: &str) -> Result<Metadata, String> {
-    let (Some(kind), Some(stat)) = (KIND.captures(block), STAT.captures(block)) else {
-        return Ok(Metadata::default());
-    };
-    let values = stat[1]
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<i128>().map_err(|_| format!("invalid Stat: {s}")))
-        .collect::<Result<Vec<_>, _>>()?;
-    let at = |index: usize| values.get(index).copied().unwrap_or(0);
-    Ok(match &kind[1] {
-        "armor" => Metadata {
-            armor_level: at(10),
-            ..Metadata::default()
-        },
-        "Mweapon" => Metadata {
-            weapon_level: at(10),
-            weapon_class: at(1),
-            ..Metadata::default()
-        },
-        "Rweapon" => Metadata {
-            weapon_level: at(8),
-            weapon_class: at(0),
-            ..Metadata::default()
-        },
-        _ => Metadata::default(),
-    })
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invocation {
@@ -79,11 +38,14 @@ pub struct CharacterStatResult {
     pub loadout: LoadoutResult,
 }
 
+struct ItemProgram {
+    instructions: Vec<EquipmentInstruction>,
+    metadata: Result<ItemMetadata, MetadataError>,
+}
+
 pub struct LoadoutCatalog {
     sets: Sets,
-    programs: HashMap<u64, Vec<EquipmentInstruction>>,
-    metadata: HashMap<u64, Result<Metadata, String>>,
-    static_stats: HashMap<u64, StaticStats>,
+    programs: HashMap<u64, ItemProgram>,
 }
 
 fn official(id: &ItemId) -> Result<u64, String> {
@@ -96,20 +58,35 @@ fn official(id: &ItemId) -> Result<u64, String> {
 impl LoadoutCatalog {
     pub fn read(blocks: &HashMap<u64, String>) -> Result<Self, String> {
         let mut programs = HashMap::new();
-        let mut meta = HashMap::new();
-        let mut static_stats = HashMap::new();
         for (&id, block) in blocks {
             let item = NonZeroU64::new(id).ok_or("zero item ID")?;
-            programs.insert(id, lower_equipment(item, equip_script(block)?));
-            meta.insert(id, metadata(block));
-            static_stats.insert(id, StaticStats::read(block));
+            programs.insert(
+                id,
+                ItemProgram {
+                    instructions: lower_equipment(item, equip_script(block)?),
+                    metadata: ItemMetadata::parse(block),
+                },
+            );
         }
         Ok(Self {
             sets: Sets::read(blocks)?,
             programs,
-            metadata: meta,
-            static_stats,
         })
+    }
+
+    fn program(&self, id: u64) -> Result<&ItemProgram, String> {
+        self.programs
+            .get(&id)
+            .ok_or_else(|| format!("missing item {id}"))
+    }
+
+    /// Readonly metadata for all calculation stages; malformed item data is
+    /// reported when the item is referenced, never silently replaced by zero.
+    pub fn item_metadata(&self, id: u64) -> Result<&ItemMetadata, String> {
+        self.program(id)?
+            .metadata
+            .as_ref()
+            .map_err(|err| format!("item {id}: {err}"))
     }
 
     fn run(
@@ -119,10 +96,8 @@ impl LoadoutCatalog {
         context: &mut Context,
         traced: bool,
     ) -> Result<(), String> {
-        let program = self
-            .programs
-            .get(&invocation.item)
-            .ok_or_else(|| format!("missing item program {}", invocation.item))?;
+        self.item_metadata(invocation.item)?;
+        let program = &self.program(invocation.item)?.instructions;
         context.current_slot = Some(u32::from(invocation.slot));
         let report = if traced {
             execute_equipment_traced(program, context)
@@ -156,10 +131,7 @@ impl LoadoutCatalog {
                 return Err(format!("duplicate slot {}", piece.slot));
             }
             let item = official(&piece.item)?;
-            let stats = self
-                .static_stats
-                .get(&item)
-                .ok_or_else(|| format!("missing item {item}"))?;
+            let stats = self.item_metadata(item)?.static_stats();
             base_equip = base_equip.checked_add(stats.values)?;
         }
         StatBreakdown::new(inputs.base, job_bonus, base_equip, base_equip)
@@ -199,10 +171,7 @@ impl LoadoutCatalog {
             .zip(&mut loadout.effects.reports)
         {
             let source = NonZeroU64::new(invocation.item).ok_or("zero item ID")?;
-            let stats = self
-                .static_stats
-                .get(&invocation.item)
-                .ok_or_else(|| format!("missing item {}", invocation.item))?;
+            let stats = self.item_metadata(invocation.item)?.static_stats();
             report.events.splice(0..0, stats.events(source));
         }
         let effects = aggregate(&loadout.effects.reports)?;
@@ -246,26 +215,31 @@ impl LoadoutCatalog {
                 return Err(format!("invalid refine/grade at slot {}", piece.slot));
             }
             let id = official(&piece.item)?;
-            let meta = self
-                .metadata
-                .get(&id)
-                .ok_or_else(|| format!("missing item {id}"))?
-                .as_ref()
-                .map_err(|error| format!("item {id}: {error}"))?;
+            let meta = self.item_metadata(id)?;
             let slot = u32::from(piece.slot);
             context.refine.insert(slot, i128::from(piece.refine));
             context.slot_grades.insert(slot, i128::from(piece.grade));
             context.slot_items.insert(slot, id);
-            context.weapon_levels.insert(slot, meta.weapon_level);
-            context.armor_levels.insert(slot, meta.armor_level);
-            context.weapon_classes.insert(slot, meta.weapon_class);
+            context
+                .weapon_levels
+                .insert(slot, meta.value_or_zero(ItemField::WeaponLevel));
+            context
+                .armor_levels
+                .insert(slot, meta.value_or_zero(ItemField::ArmorLevel));
+            context
+                .weapon_classes
+                .insert(slot, meta.value_or_zero(ItemField::WeaponClass));
+            context
+                .weapon_atk
+                .insert(slot, meta.value_or_zero(ItemField::WeaponAtk));
+            context
+                .weapon_matk
+                .insert(slot, meta.value_or_zero(ItemField::WeaponMatk));
             for item in std::iter::once(&piece.item)
                 .chain(piece.cards.iter().chain(&piece.enchants).flatten())
             {
                 let item = official(item)?;
-                if !self.programs.contains_key(&item) {
-                    return Err(format!("missing item program {item}"));
-                }
+                self.item_metadata(item)?;
                 plan.push(Invocation {
                     slot: piece.slot,
                     item,

@@ -4,6 +4,7 @@ pub mod effects;
 pub mod equipment;
 pub mod eval;
 pub mod execute;
+pub mod item_metadata;
 pub mod legacy;
 pub mod loadout;
 pub mod monster;

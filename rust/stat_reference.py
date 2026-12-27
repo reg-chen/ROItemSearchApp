@@ -37,11 +37,17 @@ raw = {int(key): value for key, value in json.loads(
 data = replace(runtime.data, equipment_data=raw,
                item_name_index={str(item): [item] for item in raw})
 static = {}
+metadata = {}
 for item in raw:
     req = core.EquipmentEffectRequest(slots=[
         core.EquipmentSlotInput("頭上", 10, str(item))])
     values = core.precompute_base_equipment_stats(req, data)
     static[item] = vector(values.base_equipment_stats)
+    context = core.CalculationContext()
+    core._prepare_equipment_context(req, data, context)
+    metadata[item] = [getattr(context, mapping).get(10, 0) for mapping in (
+        "weapon_level_map", "armor_level_map", "weapon_type_map",
+        "weapon_atk_map", "weapon_matk_map")]
 
 # Independent complete Python equipment-stage evaluation (including repeated
 # attachments and one active combo). IDs and names are synthetic, only for
@@ -134,7 +140,7 @@ for case in json.loads((OUT / "real-builds.json").read_text(encoding="utf-8"))["
                  "entries": normalized, "expected": breakdown(expected)})
 
 (OUT / "stats.json").write_text(json.dumps({
-    "jobs": jobs, "static": static, "blocks": blocks, "base": base,
+    "jobs": jobs, "static": static, "metadata": metadata, "blocks": blocks, "base": base,
     "stages": stages, "real": real,
 }, separators=(",", ":")), encoding="utf-8")
 print(f"Stat oracle: {len(jobs)} jobs, {len(static)} raw blocks, {len(stages)} synthetic equipment stages, {len(real)} real aggregate projections")

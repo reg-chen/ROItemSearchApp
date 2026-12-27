@@ -2,6 +2,7 @@ use ro_core::aggregation::aggregate;
 use ro_core::effects::{Direction, Metric, Sign, Unit};
 use ro_core::eval::{Context, ContextInputs, Value};
 use ro_core::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget, Source};
+use ro_core::item_metadata::{ItemField, ItemMetadata};
 use ro_core::loadout::LoadoutCatalog;
 use ro_core::stats::{
     CharacterStatInputs, JobCatalog, Stat, StatBreakdown, StatVector, StaticStats,
@@ -10,6 +11,10 @@ use ro_core::{Equipment, Id, ItemId};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::num::NonZeroU64;
+
+fn static_stats(block: &str) -> StaticStats {
+    ItemMetadata::parse(block).unwrap().static_stats()
+}
 
 fn item(id: u64) -> ItemId {
     ItemId(Id::Official(NonZeroU64::new(id).unwrap()))
@@ -63,20 +68,16 @@ fn event(stat: Stat, raw: i128, tenths: bool) -> Event {
 #[test]
 fn stat_index_layouts_and_initial_context() {
     let armor =
-        StaticStats::read(r#"Type = "armor", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}"#);
+        static_stats(r#"Type = "armor", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}"#);
     assert_eq!(armor.values.0, [1, 5, 3, 2, 4, 6, 11, 13, 14, 12, 15, 16]);
     let melee =
-        StaticStats::read(r#"Type = "Mweapon", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}"#);
+        static_stats(r#"Type = "Mweapon", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}"#);
     assert_eq!(melee.values.0, [4, 8, 6, 5, 7, 9, 11, 13, 14, 12, 15, 16]);
-    let ranged =
-        StaticStats::read(r#"Type = "Rweapon", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14}"#);
+    let ranged = static_stats(r#"Type = "Rweapon", Stat = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14}"#);
     assert_eq!(ranged.values.0, [2, 6, 4, 3, 5, 7, 9, 11, 12, 10, 13, 14]);
+    assert_eq!(static_stats("Stat = {0,1,,3}").values.get(Stat::Vit), 3);
     assert_eq!(
-        StaticStats::read("Stat = {0,1,,3}").values.get(Stat::Vit),
-        3
-    );
-    assert_eq!(
-        StaticStats::read(r#"Type = "ammo", Stat = {0,1,2,3,4,5,6}"#).values,
+        static_stats(r#"Type = "ammo", Stat = {0,1,2,3,4,5,6}"#).values,
         StatVector::default()
     );
 
@@ -135,6 +136,7 @@ struct Reference {
     jobs: Vec<JobRow>,
     #[serde(rename = "static")]
     static_stats: HashMap<u64, StatVector>,
+    metadata: HashMap<u64, [i128; 5]>,
     blocks: HashMap<u64, String>,
     base: StatVector,
     stages: Vec<Stage>,
@@ -163,10 +165,24 @@ fn frozen_stat_reference() {
     assert_eq!(raw.len(), reference.static_stats.len());
     assert!(raw.len() > 10_000);
     for (&id, block) in &raw {
+        let metadata =
+            ItemMetadata::parse(block).unwrap_or_else(|error| panic!("item {id}: {error}"));
         assert_eq!(
-            StaticStats::read(block).values,
+            metadata.static_stats().values,
             reference.static_stats[&id],
             "item {id}"
+        );
+        let fields = [
+            ItemField::WeaponLevel,
+            ItemField::ArmorLevel,
+            ItemField::WeaponClass,
+            ItemField::WeaponAtk,
+            ItemField::WeaponMatk,
+        ];
+        assert_eq!(
+            fields.map(|field| metadata.value_or_zero(field)),
+            reference.metadata[&id],
+            "item {id} metadata"
         );
     }
     let catalog = LoadoutCatalog::read(&reference.blocks).unwrap();

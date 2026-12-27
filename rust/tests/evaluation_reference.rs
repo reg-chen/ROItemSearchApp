@@ -53,6 +53,7 @@ impl Profile {
                 .iter()
                 .map(|(key, &value)| (key.clone(), Value::Int(value)))
                 .collect(),
+            ..Context::default()
         }
     }
 }

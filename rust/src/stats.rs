@@ -4,11 +4,9 @@ use crate::aggregation::{AggregateUnit, AggregatedEffects};
 use crate::effects::{Direction, Metric, Sign, Unit};
 use crate::eval::{Context, Value};
 use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
-use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::num::NonZeroU64;
-use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -112,11 +110,7 @@ impl JobCatalog {
     }
 }
 
-/// First Stat declaration; positional indexes intentionally preserve empty and
-/// invalid tokens, matching Python's precompute scan. Ammo carries no stats.
-static KIND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"Type\s*=\s*"([^"]+)""#).unwrap());
-static STAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Stat\s*=\s*\{([^}]*)\}").unwrap());
-
+/// Character stat projection of a parsed item declaration.
 #[derive(Clone, Debug, Default)]
 pub struct StaticStats {
     pub values: StatVector,
@@ -124,28 +118,8 @@ pub struct StaticStats {
 }
 
 impl StaticStats {
-    pub fn read(block: &str) -> Self {
-        let Some(stat) = STAT.captures(block) else {
-            return Self::default();
-        };
-        let kind = KIND.captures(block);
-        let indexes = match kind.as_ref().map(|k| &k[1]).unwrap_or("armor") {
-            "Mweapon" => [4, 8, 6, 5, 7, 9, 11, 13, 14, 12, 15, 16],
-            "Rweapon" => [2, 6, 4, 3, 5, 7, 9, 11, 12, 10, 13, 14],
-            "ammo" | "Cannonball" => return Self::default(),
-            _ => [1, 5, 3, 2, 4, 6, 11, 13, 14, 12, 15, 16],
-        };
-        let raw: Vec<_> = stat[1].split(',').collect();
-        Self {
-            values: StatVector(
-                indexes.map(|i| raw.get(i).and_then(|s| s.trim().parse().ok()).unwrap_or(0)),
-            ),
-            line: block[..stat.get(0).unwrap().start()]
-                .bytes()
-                .filter(|&b| b == b'\n')
-                .count()
-                + 1,
-        }
+    pub(crate) fn from_values(values: StatVector, line: usize) -> Self {
+        Self { values, line }
     }
 
     pub(crate) fn events(&self, item: NonZeroU64) -> Vec<Event> {

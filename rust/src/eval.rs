@@ -235,6 +235,8 @@ pub struct Context {
     pub weapon_levels: HashMap<u32, i128>,
     pub armor_levels: HashMap<u32, i128>,
     pub weapon_classes: HashMap<u32, i128>,
+    pub weapon_atk: HashMap<u32, i128>,
+    pub weapon_matk: HashMap<u32, i128>,
     pub slot_items: HashMap<u32, u64>,
     pub enabled_skills: HashMap<u32, i128>,
     pub used_skills: HashSet<u32>,
