@@ -35,7 +35,8 @@ struct Case {
 
 #[test]
 fn frozen_fixed_cast_cases() {
-    let cases: Vec<Case> = serde_json::from_str(include_str!("../fixtures/fixed_cast.json")).unwrap();
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../fixtures/fixed_cast.json")).unwrap();
     assert_eq!(cases.len(), 8);
     for case in cases {
         let events = case
