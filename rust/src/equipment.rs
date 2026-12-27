@@ -142,7 +142,10 @@ pub fn equip_script(block: &str) -> Result<Vec<crate::script::ScriptLine>, Strin
             if EQUIP_HOOK.is_match(line) {
                 started = true;
             } else if line.contains("OnStartEquip") {
-                return Err(format!("unsupported OnStartEquip header at line {}", index + 1));
+                return Err(format!(
+                    "unsupported OnStartEquip header at line {}",
+                    index + 1
+                ));
             }
             continue;
         }

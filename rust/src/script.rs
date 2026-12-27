@@ -90,7 +90,10 @@ fn tokenize(source: &str) -> Result<Vec<Token>, String> {
             let mut end = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
             if bytes.get(end) == Some(&b'.') {
                 end += 1;
-                end += bytes[end..].iter().take_while(|b| b.is_ascii_digit()).count();
+                end += bytes[end..]
+                    .iter()
+                    .take_while(|b| b.is_ascii_digit())
+                    .count();
             }
             let number = rest[..end].to_owned();
             rest = &rest[end..];

@@ -1,5 +1,5 @@
-use ro_core::skills::{SkillIndex, SkillTriggers};
 use ro_core::script::{Call, Expr, Op};
+use ro_core::skills::{SkillIndex, SkillTriggers};
 use ro_core::triggers::{Catalog, Effect, Loadout};
 use std::collections::HashSet;
 
