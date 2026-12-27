@@ -29,9 +29,16 @@ impl Effect {
         let arity = match name {
             "Magicimmune" => 1,
             "AddDamage_SKID" | "AddExtParam" | "AddDamage_Size" | "AddMDamage_Size" => 3,
-            "AddSkillMDamage" | "SubSkillDelay" | "AddRangeAttackDamage" | "AddDamage_CRI"
-            | "SetIgnoreDefClass_Percent" | "AddSkillDelay" | "AddDamage_HIT"
-            | "AddMeleeAttackDamage" | "AddIgnore_RES_RacePercent" | "RaceAddDamage" => 2,
+            "AddSkillMDamage"
+            | "SubSkillDelay"
+            | "AddRangeAttackDamage"
+            | "AddDamage_CRI"
+            | "SetIgnoreDefClass_Percent"
+            | "AddSkillDelay"
+            | "AddDamage_HIT"
+            | "AddMeleeAttackDamage"
+            | "AddIgnore_RES_RacePercent"
+            | "RaceAddDamage" => 2,
             _ => return Err(format!("unsupported operation: {source}")),
         };
         let mut fields: Vec<_> = args.split(',').map(str::trim).collect();
@@ -141,7 +148,9 @@ impl Rule {
             || (!self.jobs.is_empty() && !self.jobs.iter().any(|job| state.jobs.contains(job)))
             || self.pure_job.is_some_and(|job| !state.jobs.contains(&job))
             || (!self.weapon_types.is_empty()
-                && !state.weapon_type.is_some_and(|w| self.weapon_types.contains(&w)))
+                && !state
+                    .weapon_type
+                    .is_some_and(|w| self.weapon_types.contains(&w)))
         {
             return None;
         }
@@ -184,7 +193,10 @@ impl Reader<'_> {
     fn skip(&mut self) {
         self.rest = self.rest.trim_start();
         while self.rest.starts_with("--") {
-            self.rest = self.rest.split_once('\n').map_or("", |(_, tail)| tail.trim_start());
+            self.rest = self
+                .rest
+                .split_once('\n')
+                .map_or("", |(_, tail)| tail.trim_start());
         }
     }
 
@@ -201,14 +213,20 @@ impl Reader<'_> {
         if self.take(token) {
             Ok(())
         } else {
-            Err(format!("expected {token} near {:?}", self.rest.chars().take(32).collect::<String>()))
+            Err(format!(
+                "expected {token} near {:?}",
+                self.rest.chars().take(32).collect::<String>()
+            ))
         }
     }
 
     fn string(&mut self) -> Result<String, String> {
         self.skip();
         let mut stream = serde_json::Deserializer::from_str(self.rest).into_iter::<String>();
-        let value = stream.next().ok_or("missing string")?.map_err(|e| e.to_string())?;
+        let value = stream
+            .next()
+            .ok_or("missing string")?
+            .map_err(|e| e.to_string())?;
         self.rest = &self.rest[stream.byte_offset()..];
         Ok(value)
     }
@@ -219,7 +237,11 @@ impl Reader<'_> {
             self.expect("]")?;
             return Ok(label);
         }
-        let end = self.rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+        let end = self
+            .rest
+            .bytes()
+            .take_while(u8::is_ascii_alphabetic)
+            .count();
         if end == 0 {
             return Err("expected field name".into());
         }
@@ -235,14 +257,20 @@ impl Reader<'_> {
         }
         if self.take("{") {
             self.skip();
-            let keyed = matches!(self.rest.as_bytes().first().copied(), Some(b'[' | b'A'..=b'Z'));
+            let keyed = matches!(
+                self.rest.as_bytes().first().copied(),
+                Some(b'[' | b'A'..=b'Z')
+            );
             let mut fields = serde_json::Map::new();
             let mut rows = Vec::new();
             while !self.take("}") {
                 if keyed {
                     let name = self.key()?;
                     self.expect("=")?;
-                    if fields.insert(name.clone(), self.value(depth + 1)?).is_some() {
+                    if fields
+                        .insert(name.clone(), self.value(depth + 1)?)
+                        .is_some()
+                    {
                         return Err(format!("duplicate field {name}"));
                     }
                 } else {
@@ -253,13 +281,19 @@ impl Reader<'_> {
                     break;
                 }
             }
-            return Ok(if keyed { Value::Object(fields) } else { Value::Array(rows) });
+            return Ok(if keyed {
+                Value::Object(fields)
+            } else {
+                Value::Array(rows)
+            });
         }
         if self.rest.starts_with('"') {
             return self.string().map(Value::String);
         }
         let end = self.rest.bytes().take_while(u8::is_ascii_digit).count();
-        let number = self.rest[..end].parse::<u32>().map_err(|_| "expected literal")?;
+        let number = self.rest[..end]
+            .parse::<u32>()
+            .map_err(|_| "expected literal")?;
         self.rest = &self.rest[end..];
         Ok(Value::from(number))
     }
@@ -267,7 +301,9 @@ impl Reader<'_> {
 
 impl Catalog {
     pub fn parse(source: &str) -> Result<Self, String> {
-        let mut reader = Reader { rest: source.trim_start_matches('\u{feff}') };
+        let mut reader = Reader {
+            rest: source.trim_start_matches('\u{feff}'),
+        };
         let result = (|| -> Result<Self, String> {
             reader.expect("Bindings")?;
             reader.expect("=")?;
@@ -280,7 +316,12 @@ impl Catalog {
                 return Err("unexpected trailing input".into());
             }
             let mut rules = Vec::new();
-            for (index, row) in data.as_array().ok_or("expected trigger array")?.iter().enumerate() {
+            for (index, row) in data
+                .as_array()
+                .ok_or("expected trigger array")?
+                .iter()
+                .enumerate()
+            {
                 let rule: Rule = serde_json::from_value(row.clone())
                     .map_err(|e| format!("Triggers[{}]: {e}", index + 1))?;
                 if rule.skills.is_empty() || rule.effects.is_empty() {
