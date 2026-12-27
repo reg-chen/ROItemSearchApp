@@ -5,6 +5,7 @@ pub mod equipment;
 pub mod eval;
 pub mod execute;
 pub mod legacy;
+pub mod loadout;
 pub mod monster;
 pub mod script;
 pub mod skill_tree;

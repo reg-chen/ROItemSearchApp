@@ -85,3 +85,27 @@ jobs:
         with:
           name: execution-reference
           path: rust/target/reference/evaluation*
+
+  loadout-fuzz:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 699d06cb35eac5f1b1651f56493b8877d01a3273
+          path: frozen
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r frozen/requirements.txt
+      - run: python -m unittest discover -s rust -p test_equipment_fuzz.py
+      - run: cargo build --manifest-path rust/Cargo.toml --release --example equipment_probe
+      - run: python rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed ${{ github.run_id }} --cases 128 --shrink-budget 128
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: loadout-fuzz
+          path: rust/target/fuzz/
