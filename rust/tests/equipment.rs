@@ -222,7 +222,8 @@ fn compare_all_raw_twro_blocks() {
     assert!(diagnostics.is_empty(), "frozen syntax diagnostics");
     assert_eq!(mapped + unmapped, 72_048, "frozen call count changed");
     assert_eq!(
-        unmapped, 0,
+        unmapped,
+        0,
         "unmapped calls: {:?}",
         semantic_diagnostics.iter().take(10).collect::<Vec<_>>()
     );
