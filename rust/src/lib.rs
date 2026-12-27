@@ -11,6 +11,7 @@ pub mod item_metadata;
 pub mod legacy;
 pub mod loadout;
 pub mod monster;
+pub mod rrf;
 pub mod script;
 pub mod skill_tree;
 pub mod skills;
