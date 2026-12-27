@@ -375,6 +375,21 @@ class Oracle:
         self.scripts = {item: script_body(block) for item, block in self.blocks.items()}
         self.trace = Trace()
         self.parser = instrument(core, self.trace)
+        self.collisions = {}
+        for rule in json.loads((HERE / "fixtures" / "legacy_key_collisions.json").read_text(encoding="utf-8")):
+            keys = {tuple(key) for key in rule["typed_keys"]}
+            if rule["baseline"] != BASELINE or len(keys) < 2:
+                raise ValueError("invalid legacy collision record")
+            # Validate against the actual frozen lookup, not just a copied label.
+            for key in keys:
+                match = re.fullmatch(r"Selected\(Skill, (\d+)\)", key[1])
+                if not match or key[0] != "Damage(SkillEquipment)":
+                    raise ValueError("unreviewed collision kind")
+                skill = int(match[1])
+                expected = f"技能【{self.runtime.data.skill_map[skill]}】傷害(裝備段)"
+                if (expected, "%") != tuple(rule["legacy_key"]):
+                    raise ValueError("frozen skill name changed")
+            self.collisions[tuple(rule["legacy_key"])] = keys
 
     def run(self, case):
         core = self.core
@@ -439,14 +454,16 @@ class Oracle:
                 "enabled_skills": ctx.enabled_skill_levels,
                 "used_skills": sorted(ctx.used_skill_levels)}
 
-    def numeric_key(self, line, combo):
+    def numeric_entry(self, line, combo):
         """Read the exact legacy numeric ingress rule (test oracle only)."""
         if combo:
             entries = {}
             self.core._add_combo_effect_lines_legacy(entries, [line], "")
-            return next(iter(entries)) if entries else None
+            for key, values in entries.items():
+                return key, values[0][0]
+            return None
         parsed = self.core.try_extract_effect(line)
-        return (self.core.normalize_effect_key(parsed[0]), parsed[2]) if parsed else None
+        return ((self.core.normalize_effect_key(parsed[0]), parsed[2]), parsed[1]) if parsed else None
 
 
 class Probe:
@@ -473,12 +490,23 @@ def difference(category, expected, actual, **location):
     return {"category": category, "expected": expected, "actual": actual, **location}
 
 
-def compare(oracle, expected, actual):
+def compare(oracle, expected, actual, deviations):
     if "error" in actual:
         return difference("rust-error", None, actual["error"])
     labels = {}
-    reverse = {}
+    reverse = defaultdict(set)
     grants = {}
+    collision_terms = defaultdict(list)
+    collision_order = defaultdict(list)
+
+    def link(typed, legacy, site):
+        if labels.setdefault(typed, legacy) != legacy:
+            return difference("bucket-identity", legacy, typed, **site)
+        peers = reverse[legacy]
+        if peers - {typed} and not (peers | {typed}) <= oracle.collisions.get(legacy, set()):
+            return difference("bucket-identity", legacy, typed, peers=sorted(peers), **site)
+        peers.add(typed)
+        return None
     for phase in ("prepass", "effects"):
         left, right = expected[phase], actual[phase]
         identity = lambda entry: (entry["slot"], entry["item"], entry["combo"])
@@ -529,19 +557,31 @@ def compare(oracle, expected, actual):
                     if "bucket" not in row:
                         continue
                     typed = tuple(row["bucket"])
-                    legacy = oracle.numeric_key(output, exp["combo"])
-                    if legacy is None:
+                    entry = oracle.numeric_entry(output, exp["combo"])
+                    if entry is None:
                         return difference("legacy-numeric-ingress", output, typed, **site)
-                    if labels.setdefault(typed, legacy) != legacy or reverse.setdefault(legacy, typed) != typed:
-                        return difference("bucket-identity", legacy, typed, **site)
+                    legacy, value = entry
+                    mismatch = link(typed, legacy, site)
+                    if mismatch:
+                        return mismatch
+                    if typed in oracle.collisions.get(legacy, set()):
+                        # Prove the split by the frozen call operand and source
+                        # value, rather than trusting a Rust-generated target.
+                        if (step["opcode"] not in ("AddDamage_SKID", "SubDamage_SKID")
+                                or len(step["value"]) != 3
+                                or typed[1] != f"Selected(Skill, {step['value'][1]})"):
+                            return difference("collision-target-id", step["value"], typed, **site)
+                        collision_terms[typed].append(value)
+                        collision_order[legacy].append(value)
                 for row in rows:
                     if row.get("state", [None])[0] == "cooldown":
                         skill = row["state"][1]
                         name = oracle.runtime.data.skill_map.get(skill, f"技能ID {skill}")
                         typed = tuple(row["bucket"])
                         legacy = (f"技能【{name}】冷卻時間", "秒")
-                        if labels.setdefault(typed, legacy) != legacy or reverse.setdefault(legacy, typed) != typed:
-                            return difference("bucket-identity", legacy, typed, **site)
+                        mismatch = link(typed, legacy, site)
+                        if mismatch:
+                            return mismatch
             if diagnostics:
                 return difference("incomplete-execution", None, diagnostics, **where)
     for field in ("enabled_skills", "used_skills"):
@@ -568,7 +608,22 @@ def compare(oracle, expected, actual):
     if buckets.keys() != labels.keys():
         return difference("aggregation-keys", sorted(labels), sorted(buckets))
     for key, label in labels.items():
-        terms = [value for value, _ in effect_dict.get(label, [])]
+        legacy_terms = [value for value, _ in effect_dict.get(label, [])]
+        if len(reverse[label]) > 1:
+            # The frozen name-key total itself remains recorded and checked.
+            # Only this reviewed ID collision is projected back into separate
+            # buckets using the frozen source events, never a guessed ID.
+            if collision_order[label] != legacy_terms:
+                return difference("collision-legacy-ingress", legacy_terms,
+                                  collision_order[label], key=key, legacy=label)
+            terms = collision_terms[key]
+            if not any(entry["legacy"] == label for entry in deviations):
+                deviations.append({"category": "reviewed-legacy-name-collision", "legacy": label,
+                                   "legacy_terms": legacy_terms, "legacy_total": sum(legacy_terms),
+                                   "typed_terms": [{"key": typed, "terms": collision_terms[typed]}
+                                                   for typed in sorted(reverse[label])]})
+        else:
+            terms = legacy_terms
         bucket = buckets[key]
         if terms != bucket["terms"]:
             return difference("aggregation-terms", terms, bucket["terms"], key=key, legacy=label)
@@ -662,10 +717,14 @@ def main():
     def evaluate(case):
         expected = oracle.run(case)
         actual = probe.run(case)
-        return {"difference": compare(oracle, expected, actual), "python": expected, "rust": actual}
+        deviations = []
+        return {"difference": compare(oracle, expected, actual, deviations),
+                "known_deviations": deviations, "python": expected, "rust": actual}
 
     checked = 0
     combos = 0
+    deviations = []
+    eligible_sets = None
     try:
         if args.replay:
             saved = json.loads(args.replay.read_text(encoding="utf-8"))
@@ -677,6 +736,12 @@ def main():
                 generator = Generator(oracle)
                 rng = random.Random(args.seed)
                 set_order = sorted(generator.combos)
+                eligible_sets = len(set_order)
+                write_json(args.out / "eligible_sets.json", {
+                    "baseline": BASELINE, "slots": list(SLOTS), "eligible_sets": eligible_sets,
+                    "sets": [{"combo": combo, "placements": [
+                        {"job_id": job, "gear": gear, "cards": cards}
+                        for job, gear, cards in generator.combos[combo]]} for combo in set_order]})
                 rng.shuffle(set_order)
                 targets = set_order if args.all_sets else set_order[: (args.cases + 1) // 2]
                 cases.extend(generator.case(args.seed, index, rng, combo)
@@ -691,6 +756,11 @@ def main():
             combos += int(case.get("targeted_combo") is not None)
             write_json(args.out / "inflight.json", case)
             result = evaluate(case)
+            if result["known_deviations"]:
+                deviations.append({"case": {"seed": case["seed"], "index": case["index"],
+                                            "equipment": case["equipment"], "job_id": case["job_id"]},
+                                   "differences": result["known_deviations"]})
+                write_json(args.out / "known_deviations.json", deviations)
             if result["difference"]:
                 # Save the exact failing build *before* any shrink attempt.
                 write_json(args.out / "failure.json", {"case": case, **result})
@@ -702,14 +772,17 @@ def main():
                            "shrink_attempts": attempts, "one_minimal": complete})
                 write_json(args.out / "regression_candidate.json", reduced)
                 write_json(args.out / "summary.json", {"seed": args.seed, "checked": checked,
-                           "targeted_sets": combos, "difference": result["difference"],
+                           "targeted_sets": combos, "eligible_sets": eligible_sets,
+                           "known_deviation_cases": len(deviations), "difference": result["difference"],
                            "shrink_attempts": attempts, "one_minimal": complete})
                 print("Loadout difference:", json.dumps(result["difference"], ensure_ascii=True), flush=True)
+                print("Minimized case:", json.dumps(reduced, ensure_ascii=True), flush=True)
                 return 1
         (args.out / "inflight.json").unlink(missing_ok=True)
         write_json(args.out / "summary.json", {"seed": args.seed, "checked": checked,
-                   "targeted_sets": combos, "differences": 0})
-        print(f"Verified {checked} loadouts; {combos} targeted sets; seed={args.seed}", flush=True)
+                   "targeted_sets": combos, "eligible_sets": eligible_sets,
+                   "known_deviation_cases": len(deviations), "differences": 0})
+        print(f"Verified {checked} loadouts; {combos} targeted sets; {len(deviations)} reviewed-deviation cases; seed={args.seed}", flush=True)
         return 0
     finally:
         probe.close()

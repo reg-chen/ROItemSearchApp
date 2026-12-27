@@ -1,0 +1,25 @@
+[
+  {
+    "legacy_key": [
+      "技能【二道聖光】傷害(裝備段)",
+      "%"
+    ],
+    "typed_keys": [
+      [
+        "Damage(SkillEquipment)",
+        "Selected(Skill, 2055)",
+        "Outgoing",
+        "Percent"
+      ],
+      [
+        "Damage(SkillEquipment)",
+        "Selected(Skill, 2056)",
+        "Outgoing",
+        "Percent"
+      ]
+    ],
+    "source_item": 24292,
+    "baseline": "699d06cb35eac5f1b1651f56493b8877d01a3273",
+    "reason": "Frozen skill_map gives distinct IDs the same name. Python merges two +20% terms into +40%; typed buckets must remain distinct."
+  }
+]

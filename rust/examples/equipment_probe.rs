@@ -25,9 +25,8 @@ struct Slot {
 impl From<Slot> for Equipment {
     fn from(slot: Slot) -> Self {
         let item = |id| ItemId(Id::Official(id));
-        let sockets = |ids: Vec<Option<NonZeroU64>>| {
-            ids.into_iter().map(|id| id.map(item)).collect()
-        };
+        let sockets =
+            |ids: Vec<Option<NonZeroU64>>| ids.into_iter().map(|id| id.map(item)).collect();
         Self {
             slot: slot.slot,
             item: item(slot.item),
@@ -49,8 +48,18 @@ struct Case {
     pure_jobs: HashSet<u32>,
 }
 
-fn key(metric: Metric, target: &ResolvedTarget, direction: ro_core::effects::Direction, unit: AggregateUnit) -> Json {
-    json!([format!("{metric:?}"), format!("{target:?}"), format!("{direction:?}"), format!("{unit:?}")])
+fn key(
+    metric: Metric,
+    target: &ResolvedTarget,
+    direction: ro_core::effects::Direction,
+    unit: AggregateUnit,
+) -> Json {
+    json!([
+        format!("{metric:?}"),
+        format!("{target:?}"),
+        format!("{direction:?}"),
+        format!("{unit:?}")
+    ])
 }
 
 fn effect_key(key_: &EffectKey) -> Json {
@@ -139,10 +148,18 @@ fn pass(pass: &Pass) -> Vec<Json> {
 fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
     let gear: Vec<Equipment> = case.equipment.into_iter().map(Equipment::from).collect();
     let mut context = Context {
-        get_values: case.get_values.into_iter().map(|(id, value)| (id, Value::Int(value))).collect(),
+        get_values: case
+            .get_values
+            .into_iter()
+            .map(|(id, value)| (id, Value::Int(value)))
+            .collect(),
         premium_pc_cafe: case.variables.get("premium_pc_cafe").copied().unwrap_or(0),
         job_group2: case.variables.get("job_group2").copied(),
-        variables: case.variables.into_iter().map(|(id, value)| (id, Value::Int(value))).collect(),
+        variables: case
+            .variables
+            .into_iter()
+            .map(|(id, value)| (id, Value::Int(value)))
+            .collect(),
         enabled_skills: case.enabled_skills,
         used_skills: case.used_skills,
         pure_jobs: case.pure_jobs,
@@ -156,7 +173,11 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
                 let terms = if bucket.key.unit == AggregateUnit::Milliseconds {
                     bucket.timing_seconds()?
                 } else {
-                    bucket.contributions.iter().map(|entry| entry.value.as_f64()).collect()
+                    bucket
+                        .contributions
+                        .iter()
+                        .map(|entry| entry.value.as_f64())
+                        .collect()
                 };
                 totals.push(json!({"key":effect_key(&bucket.key),"terms":terms,
                     "numerator":bucket.exact.numerator(),"divisor":bucket.exact.divisor()}));
@@ -165,8 +186,10 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
         }
         Err(error) => json!({"error":error}),
     };
-    Ok(json!({"prepass":pass(&result.prepass),"effects":pass(&result.effects),
-        "aggregate":totals,"enabled_skills":context.enabled_skills,"used_skills":context.used_skills}))
+    Ok(
+        json!({"prepass":pass(&result.prepass),"effects":pass(&result.effects),
+        "aggregate":totals,"enabled_skills":context.enabled_skills,"used_skills":context.used_skills}),
+    )
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

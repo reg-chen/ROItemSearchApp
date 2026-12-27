@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from equipment_fuzz import allowed_jobs, assign_slots, level_allowed, minimize, signature
+from equipment_fuzz import Generator, allowed_jobs, assign_slots, level_allowed, minimize, signature
 
 
 class ShrinkTests(unittest.TestCase):
@@ -20,7 +20,20 @@ class ShrinkTests(unittest.TestCase):
         self.assertTrue(level_allowed(info("要求等級 : ^777777275^000000")))
         self.assertFalse(level_allowed(info("要求等級 : 276")))
         self.assertFalse(level_allowed(info("要求等級 : 不明")))
-    
+
+    def test_card_set_requires_real_distinct_hosts_and_holes(self):
+        generator = Generator.__new__(Generator)
+        generator.gear_locations = {10: [4, 5]}
+        generator.card_locations = {90: [4], 91: [4], 92: [5]}
+        generator.holes = {10: 1, 11: 2, 12: 1}
+        generator.hosts = {(4252, 4, 2): [11], (4252, 4, 1): [11],
+                           (4252, 5, 1): [12]}
+        gear, cards = generator.place_set(4252, {10}, {90, 91, 92})
+        self.assertEqual(gear, {5: 10, 4: 11})
+        self.assertEqual(cards, {4: [90, 91], 5: [92]})
+        self.assertIsNone(generator.place_set(4252, set(), {90, 91}, {4: 10}))
+        self.assertIsNone(generator.place_set(4255, set(), {90, 91}))
+
     def test_placement_backtracks(self):
         self.assertEqual(assign_slots({1, 2}, {1: [4, 5], 2: [4]}), {4: 2, 5: 1})
 

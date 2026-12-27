@@ -175,16 +175,14 @@ impl LoadoutCatalog {
         let mut seen = HashSet::new();
         for &invocation in &plan {
             if seen.insert((invocation.slot, invocation.item)) {
-                context.grade = GradeInput::Scalar(
-                    context.slot_grades[&u32::from(invocation.slot)],
-                );
+                context.grade =
+                    GradeInput::Scalar(context.slot_grades[&u32::from(invocation.slot)]);
                 self.run(&mut prepass, invocation, context, traced)?;
             }
         }
         let mut effects = Pass::default();
         for invocation in plan {
-            context.grade =
-                GradeInput::Scalar(context.slot_grades[&u32::from(invocation.slot)]);
+            context.grade = GradeInput::Scalar(context.slot_grades[&u32::from(invocation.slot)]);
             self.run(&mut effects, invocation, context, traced)?;
         }
         context.grade = GradeInput::Slots(context.slot_grades.clone());
