@@ -39,27 +39,49 @@ fn run(source: &str, ctx: &mut Context) -> Report {
 }
 
 fn atk(report: &Report) -> Vec<i128> {
-    report.events.iter().filter_map(|event| match &event.action {
-        EvaluatedAction::Modify(modifier) if modifier.metric == Metric::Parameter(41) => Some(modifier.raw_value),
-        _ => None,
-    }).collect()
+    report
+        .events
+        .iter()
+        .filter_map(|event| match &event.action {
+            EvaluatedAction::Modify(modifier) if modifier.metric == Metric::Parameter(41) => {
+                Some(modifier.raw_value)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
 fn frozen_python_evaluation_cases() {
-    let cases: Vec<Case> = serde_json::from_str(include_str!("../fixtures/evaluation.json")).unwrap();
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../fixtures/evaluation.json")).unwrap();
     assert_eq!(cases.len(), 46);
     for case in cases {
         let report = run(&case.script, &mut context());
-        assert_eq!(atk(&report), case.expected, "{}: {:?}", case.name, report.diagnostics);
-        assert_eq!(report.diagnostics.len(), case.diagnostics, "{}: {:?}", case.name, report.diagnostics);
+        assert_eq!(
+            atk(&report),
+            case.expected,
+            "{}: {:?}",
+            case.name,
+            report.diagnostics
+        );
+        assert_eq!(
+            report.diagnostics.len(),
+            case.diagnostics,
+            "{}: {:?}",
+            case.name,
+            report.diagnostics
+        );
     }
 }
 
 #[test]
 fn scope_isolation_and_shared_skill_state() {
     let mut ctx = context();
-    let report = run("temp = 12\nSetEquipTempValue(1, temp)\nEnableSkill(5227, 6)\nUseSkill(5227)", &mut ctx);
+    let report = run(
+        "temp = 12\nSetEquipTempValue(1, temp)\nEnableSkill(5227, 6)\nUseSkill(5227)",
+        &mut ctx,
+    );
     assert!(report.diagnostics.is_empty());
     let report = run("AddExtParam(1, 41, GetEquipTempValue(1))\nAddExtParam(1, 41, GetSkillLevel(5227) + GUSklv(5227))\nAddExtParam(1, 41, temp)", &mut ctx);
     assert_eq!(atk(&report), [0, 7]);
@@ -76,7 +98,13 @@ fn preserve_units_and_trigger_bindings() {
     let cases = [
         ("SubExtParam(1, 52, -19)", Unit::TenthsFloor, -19, 2, 1),
         ("AddExtParam(1, 167, 7)", Unit::Percent, 7, -7, 1),
-        ("AddDamage_SKID(1, 5227, 7 * {weapon})", Unit::Percent, 84, 84, 1),
+        (
+            "AddDamage_SKID(1, 5227, 7 * {weapon})",
+            Unit::Percent,
+            84,
+            84,
+            1,
+        ),
     ];
     for (source, unit, raw, numerator, divisor) in cases {
         let call = MappedCall::lower(Call::parse(source).unwrap()).unwrap();
@@ -84,9 +112,20 @@ fn preserve_units_and_trigger_bindings() {
         let [Ok(EvaluatedAction::Modify(effect))] = actions.as_slice() else {
             panic!("{source}: {actions:?}");
         };
-        assert_eq!((effect.unit, effect.raw_value, effect.numerator, effect.divisor), (unit, raw, numerator, divisor));
+        assert_eq!(
+            (
+                effect.unit,
+                effect.raw_value,
+                effect.numerator,
+                effect.divisor
+            ),
+            (unit, raw, numerator, divisor)
+        );
         if source.contains("SKID") {
-            assert_eq!(effect.target, ResolvedTarget::Selected(SelectorKind::Skill, 5227));
+            assert_eq!(
+                effect.target,
+                ResolvedTarget::Selected(SelectorKind::Skill, 5227)
+            );
         }
     }
 }

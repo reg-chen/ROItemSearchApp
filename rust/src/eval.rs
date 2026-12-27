@@ -136,7 +136,10 @@ fn compare(a: Value, b: Value) -> Result<Ordering, String> {
         (Some(a), Some(b)) => Ok(a.cmp(&b)),
         (Some(a), None) => compare_int_float(a, b.float()),
         (None, Some(b)) => Ok(compare_int_float(b, a.float())?.reverse()),
-        (None, None) => a.float().partial_cmp(&b.float()).ok_or_else(|| "invalid comparison".into()),
+        (None, None) => a
+            .float()
+            .partial_cmp(&b.float())
+            .ok_or_else(|| "invalid comparison".into()),
     }
 }
 
@@ -236,13 +239,19 @@ impl Scope {
     pub fn new(context: &Context) -> Self {
         let mut variables = HashMap::new();
         let mut seed = |key: String| {
-            let value = context.variables.get(&key).copied().unwrap_or(Value::Int(0));
+            let value = context
+                .variables
+                .get(&key)
+                .copied()
+                .unwrap_or(Value::Int(0));
             variables.insert(key, value);
         };
         for key in ["target_element", "skill_focus_AGI", "skill_focus_DEX"] {
             seed(key.to_owned());
         }
-        for stat in ["STR", "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT"] {
+        for stat in [
+            "STR", "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT",
+        ] {
             for prefix in ["base", "job", "equip", "base_equip", "total"] {
                 seed(format!("{prefix}_{stat}"));
             }
@@ -268,7 +277,9 @@ fn zero_call(expr: &Expr, name: &str) -> bool {
 
 fn job_group_predicate(expr: &Expr, groups: &mut HashSet<u32>) -> bool {
     match expr {
-        Expr::Binary(Op::Or, a, b) => job_group_predicate(a, groups) && job_group_predicate(b, groups),
+        Expr::Binary(Op::Or, a, b) => {
+            job_group_predicate(a, groups) && job_group_predicate(b, groups)
+        }
         Expr::Binary(Op::Eq, a, b) if zero_call(a, "CheckJobGroup2") => {
             if let Some(id) = literal_id(b) {
                 groups.insert(id);
@@ -319,10 +330,18 @@ impl Node {
                 let left = left.evaluate()?;
                 // Python and/or return the selected operand, not a coerced boolean.
                 if *op == Op::And {
-                    return if left.truth() { right.evaluate() } else { Ok(left) };
+                    return if left.truth() {
+                        right.evaluate()
+                    } else {
+                        Ok(left)
+                    };
                 }
                 if *op == Op::Or {
-                    return if left.truth() { Ok(left) } else { right.evaluate() };
+                    return if left.truth() {
+                        Ok(left)
+                    } else {
+                        right.evaluate()
+                    };
                 }
                 binary(*op, left, right.evaluate()?)
             }
@@ -357,7 +376,9 @@ impl Normalize<'_> {
         if location_allowed && zero_call(expr, "GetLocation") {
             Ok(self.context.current_slot)
         } else {
-            literal_id(expr).map(Some).ok_or_else(|| "expected literal slot/ID".into())
+            literal_id(expr)
+                .map(Some)
+                .ok_or_else(|| "expected literal slot/ID".into())
         }
     }
 
@@ -370,7 +391,11 @@ impl Normalize<'_> {
         match &self.context.grade {
             GradeInput::Slots(slots) => slot.and_then(|s| slots.get(&s)).copied().unwrap_or(0),
             GradeInput::Scalar(n) => {
-                if !explicit || slot == self.context.current_slot { *n } else { 0 }
+                if !explicit || slot == self.context.current_slot {
+                    *n
+                } else {
+                    0
+                }
             }
         }
     }
@@ -390,25 +415,52 @@ impl Normalize<'_> {
             self.slot(expr, location_allowed)
         };
         let slot_value = |map: &HashMap<u32, i128>| {
-            Ok(Value::Int(one_slot(true)?.and_then(|s| map.get(&s)).copied().unwrap_or(0)))
+            Ok(Value::Int(
+                one_slot(true)?
+                    .and_then(|s| map.get(&s))
+                    .copied()
+                    .unwrap_or(0),
+            ))
         };
         let zero_args = || {
-            if call.args.is_empty() { Ok(()) } else { Err(format!("{}: expected no arguments", call.opcode)) }
+            if call.args.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("{}: expected no arguments", call.opcode))
+            }
         };
         match call.opcode.as_str() {
-            "get" => Ok(context.get_values.get(&one_id()?).copied().unwrap_or(Value::Int(0))),
+            "get" => Ok(context
+                .get_values
+                .get(&one_id()?)
+                .copied()
+                .unwrap_or(Value::Int(0))),
             "GetRefineLevel" => slot_value(&context.refine),
             "GetEquipGradeLevel" => {
                 let slot = one_slot(true)?;
-                Ok(Value::Int(self.grade(slot, !zero_call(&call.args[0], "GetLocation"))))
+                Ok(Value::Int(
+                    self.grade(slot, !zero_call(&call.args[0], "GetLocation")),
+                ))
             }
             "GetEquipArmorLv" => slot_value(&context.armor_levels),
             "GetEquipWeaponLv" => slot_value(&context.weapon_levels),
             "GetWeaponClass" => slot_value(&context.weapon_classes),
-            "GetItemIDLocation" => Ok(Value::Int(i128::from(context.slot_items.get(&one_id()?).copied().unwrap_or(0)))),
-            "GetSkillLevel" => Ok(Value::Int(context.enabled_skills.get(&one_id()?).copied().unwrap_or(0))),
-            "GUSklv" => Ok(Value::Int(i128::from(u8::from(context.used_skills.contains(&one_id()?))))),
-            "GetEquipTempValue" => Ok(Value::Int(self.scope.temporary.get(&i128::from(one_id()?)).copied().unwrap_or(0))),
+            "GetItemIDLocation" => Ok(Value::Int(i128::from(
+                context.slot_items.get(&one_id()?).copied().unwrap_or(0),
+            ))),
+            "GetSkillLevel" => Ok(Value::Int(
+                context.enabled_skills.get(&one_id()?).copied().unwrap_or(0),
+            )),
+            "GUSklv" => Ok(Value::Int(i128::from(u8::from(
+                context.used_skills.contains(&one_id()?),
+            )))),
+            "GetEquipTempValue" => Ok(Value::Int(
+                self.scope
+                    .temporary
+                    .get(&i128::from(one_id()?))
+                    .copied()
+                    .unwrap_or(0),
+            )),
             "GetPetRelationship" => {
                 zero_args()?;
                 Ok(Value::Int(self.grade(context.current_slot, false)))
@@ -419,9 +471,15 @@ impl Normalize<'_> {
             }
             "CheckJobGroup2" => {
                 zero_args()?;
-                context.job_group2.map(Value::Int).ok_or_else(|| "missing job_group2".into())
+                context
+                    .job_group2
+                    .map(Value::Int)
+                    .ok_or_else(|| "missing job_group2".into())
             }
-            _ => Err(format!("unsupported frozen expression query: {}", call.opcode)),
+            _ => Err(format!(
+                "unsupported frozen expression query: {}",
+                call.opcode
+            )),
         }
     }
 
@@ -429,9 +487,14 @@ impl Normalize<'_> {
         match expr {
             Expr::Number(s) => {
                 if s.contains('.') {
-                    Ok(Node::Value(finite(s.parse::<f64>().map_err(|_| "invalid float")?)?))
+                    Ok(Node::Value(finite(
+                        s.parse::<f64>().map_err(|_| "invalid float")?,
+                    )?))
                 } else {
-                    Ok(Node::Value(Value::Int(s.parse::<i128>().map_err(|_| "invalid or oversized integer")?)))
+                    Ok(Node::Value(Value::Int(
+                        s.parse::<i128>()
+                            .map_err(|_| "invalid or oversized integer")?,
+                    )))
                 }
             }
             Expr::Symbol(s) => {
@@ -442,18 +505,32 @@ impl Normalize<'_> {
                 } else if s.eq_ignore_ascii_case("nil") {
                     Value::Int(0)
                 } else {
-                    self.scope.variables.get(s).copied().ok_or_else(|| format!("unknown variable: {s}"))?
+                    self.scope
+                        .variables
+                        .get(s)
+                        .copied()
+                        .ok_or_else(|| format!("unknown variable: {s}"))?
                 };
                 Ok(Node::Value(v))
             }
-            Expr::Placeholder(s) => self.scope.placeholders.get(s).copied().map(Node::Value).ok_or_else(|| format!("unbound trigger placeholder: {s}")),
+            Expr::Placeholder(s) => self
+                .scope
+                .placeholders
+                .get(s)
+                .copied()
+                .map(Node::Value)
+                .ok_or_else(|| format!("unbound trigger placeholder: {s}")),
             Expr::Group(inner) => self.node(inner),
             Expr::Unary(op, inner) => Ok(Node::Unary(*op, Box::new(self.node(inner)?))),
             Expr::Binary(op, left, right) => {
                 if matches!(op, Op::Eq | Op::Ne) && zero_call(left, "GetPureJob") {
                     let id = literal_id(right).ok_or("GetPureJob requires literal job ID")?;
                     let member = self.context.pure_jobs.contains(&id);
-                    return Ok(Node::Value(Value::Bool(if *op == Op::Eq { member } else { !member })));
+                    return Ok(Node::Value(Value::Bool(if *op == Op::Eq {
+                        member
+                    } else {
+                        !member
+                    })));
                 }
                 let left = self.node(left)?;
                 let right = self.node(right)?;
@@ -461,7 +538,11 @@ impl Normalize<'_> {
                     let exponent = match &right {
                         Node::Value(n) => Some(n.float()),
                         Node::Unary(Op::Add | Op::Sub, operand) => {
-                            if let Node::Value(n) = operand.as_ref() { Some(n.float()) } else { None }
+                            if let Node::Value(n) = operand.as_ref() {
+                                Some(n.float())
+                            } else {
+                                None
+                            }
                         }
                         _ => None,
                     };
@@ -498,7 +579,10 @@ pub fn evaluate(expr: &Expr, context: &Context, scope: &Scope) -> Result<Value, 
     if context.job_group2.is_none() {
         let mut groups = HashSet::new();
         if job_group_predicate(expr, &mut groups) && groups == HashSet::from([0, 9, 10, 19, 29]) {
-            let expanded = [0, 23, 24, 25, 4046].iter().any(|id| context.pure_jobs.contains(id)) && !context.pure_jobs.contains(&4218);
+            let expanded = [0, 23, 24, 25, 4046]
+                .iter()
+                .any(|id| context.pure_jobs.contains(id))
+                && !context.pure_jobs.contains(&4218);
             return Ok(Value::Bool(expanded));
         }
     }

@@ -30,9 +30,15 @@ pub struct ResolvedModifier {
 pub enum EvaluatedAction {
     Modify(ResolvedModifier),
     Flag(Flag),
-    GrantSkill { skill: u32, level: i128 },
+    GrantSkill {
+        skill: u32,
+        level: i128,
+    },
     UseSkill(u32),
-    SetTemporary { index: i128, value: i128 },
+    SetTemporary {
+        index: i128,
+        value: i128,
+    },
     Drain {
         pool: Pool,
         sign: Sign,
@@ -60,7 +66,9 @@ fn id(expr: &Expr, context: &Context, scope: &Scope) -> Result<u32, String> {
 fn signed(value: i128, sign: Sign) -> Result<i128, String> {
     match sign {
         Sign::Add => Ok(value),
-        Sign::Subtract => value.checked_neg().ok_or_else(|| "signed modifier overflow".into()),
+        Sign::Subtract => value
+            .checked_neg()
+            .ok_or_else(|| "signed modifier overflow".into()),
     }
 }
 
@@ -75,7 +83,9 @@ pub fn evaluate_action(
         Action::Modify(modifier) => {
             let target = match &modifier.target {
                 Target::Global => ResolvedTarget::Global,
-                Target::Selected(kind, value) => ResolvedTarget::Selected(*kind, selector(value, context, scope)?),
+                Target::Selected(kind, value) => {
+                    ResolvedTarget::Selected(*kind, selector(value, context, scope)?)
+                }
             };
             let raw_value = amount(&modifier.amount, context, scope)?;
             let (numerator, divisor) = match modifier.unit {
@@ -98,7 +108,8 @@ pub fn evaluate_action(
         Action::Flag(flag) => EvaluatedAction::Flag(*flag),
         Action::GrantSkill { skill, level } => {
             let skill = selector(skill, context, scope)?;
-            let level = amount(level, context, scope)?.max(context.enabled_skills.get(&skill).copied().unwrap_or(0));
+            let level = amount(level, context, scope)?
+                .max(context.enabled_skills.get(&skill).copied().unwrap_or(0));
             context.enabled_skills.insert(skill, level);
             EvaluatedAction::GrantSkill { skill, level }
         }
@@ -113,16 +124,34 @@ pub fn evaluate_action(
             scope.temporary.insert(index, value);
             EvaluatedAction::SetTemporary { index, value }
         }
-        Action::Drain { pool, sign, chance, damage_percent } => EvaluatedAction::Drain {
+        Action::Drain {
+            pool,
+            sign,
+            chance,
+            damage_percent,
+        } => EvaluatedAction::Drain {
             pool: *pool,
             sign: *sign,
             chance: amount(chance, context, scope)?,
-            damage_percent: damage_percent.as_ref().map(|expr| amount(expr, context, scope)).transpose()?,
+            damage_percent: damage_percent
+                .as_ref()
+                .map(|expr| amount(expr, context, scope))
+                .transpose()?,
         },
-        Action::Status { id: status, duration, chance } => EvaluatedAction::Status {
+        Action::Status {
+            id: status,
+            duration,
+            chance,
+        } => EvaluatedAction::Status {
             id: id(status, context, scope)?,
-            duration: duration.as_ref().map(|expr| amount(expr, context, scope)).transpose()?,
-            chance: chance.as_ref().map(|expr| amount(expr, context, scope)).transpose()?,
+            duration: duration
+                .as_ref()
+                .map(|expr| amount(expr, context, scope))
+                .transpose()?,
+            chance: chance
+                .as_ref()
+                .map(|expr| amount(expr, context, scope))
+                .transpose()?,
         },
     };
     Ok(result)
@@ -133,7 +162,11 @@ pub fn evaluate_call(
     context: &mut Context,
     scope: &mut Scope,
 ) -> Vec<Result<EvaluatedAction, String>> {
-    mapped.actions.iter().map(|action| evaluate_action(action, context, scope)).collect()
+    mapped
+        .actions
+        .iter()
+        .map(|action| evaluate_action(action, context, scope))
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,7 +178,11 @@ pub struct Source {
 
 impl From<&EquipmentInstruction> for Source {
     fn from(line: &EquipmentInstruction) -> Self {
-        Self { item: line.item, line: line.line, source: line.source.clone() }
+        Self {
+            item: line.item,
+            line: line.line,
+            source: line.source.clone(),
+        }
     }
 }
 
@@ -169,10 +206,19 @@ pub struct Report {
 
 impl Report {
     fn error(&mut self, line: &EquipmentInstruction, error: impl Into<String>) {
-        self.diagnostics.push(Diagnostic { source: line.into(), error: error.into() });
+        self.diagnostics.push(Diagnostic {
+            source: line.into(),
+            error: error.into(),
+        });
     }
 
-    fn condition(&mut self, line: &EquipmentInstruction, expr: &Expr, context: &Context, scope: &Scope) -> bool {
+    fn condition(
+        &mut self,
+        line: &EquipmentInstruction,
+        expr: &Expr,
+        context: &Context,
+        scope: &Scope,
+    ) -> bool {
         match evaluate(expr, context, scope) {
             Ok(value) => value.truth(),
             Err(error) => {
@@ -201,7 +247,12 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
         match &line.instruction {
             Instruction::Control(Statement::If(expr)) => {
                 let condition = active && report.condition(line, expr, context, &scope);
-                branches.push(Branch { source: line, active: condition, taken: condition, seen_else: false });
+                branches.push(Branch {
+                    source: line,
+                    active: condition,
+                    taken: condition,
+                    seen_else: false,
+                });
             }
             Instruction::Control(Statement::ElseIf(expr)) => {
                 let Some(mut branch) = branches.pop() else {
@@ -212,7 +263,8 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
                     report.error(line, "elseif after else");
                     branch.active = false;
                 } else {
-                    branch.active = !branch.taken && branches.iter().all(|parent| parent.active)
+                    branch.active = !branch.taken
+                        && branches.iter().all(|parent| parent.active)
                         && report.condition(line, expr, context, &scope);
                     branch.taken |= branch.active;
                 }
@@ -226,7 +278,9 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
                 if branch.seen_else {
                     report.error(line, "duplicate else");
                 }
-                branch.active = !branch.seen_else && !branch.taken && branches.iter().all(|parent| parent.active);
+                branch.active = !branch.seen_else
+                    && !branch.taken
+                    && branches.iter().all(|parent| parent.active);
                 branch.taken = true;
                 branch.seen_else = true;
                 branches.push(branch);
@@ -239,21 +293,30 @@ pub fn execute_equipment(program: &[EquipmentInstruction], context: &mut Context
             _ if !active => {}
             Instruction::Control(Statement::Assign { name, value }) => {
                 match amount(value, context, &scope) {
-                    Ok(value) => { scope.variables.insert(name.clone(), Value::Int(value)); }
+                    Ok(value) => {
+                        scope.variables.insert(name.clone(), Value::Int(value));
+                    }
                     Err(error) => report.error(line, error),
                 }
             }
             Instruction::Mapped(mapped) => {
                 for action in evaluate_call(mapped, context, &mut scope) {
                     match action {
-                        Ok(action) => report.events.push(Event { source: line.into(), action }),
+                        Ok(action) => report.events.push(Event {
+                            source: line.into(),
+                            action,
+                        }),
                         Err(error) => report.error(line, error),
                     }
                 }
             }
             Instruction::Unmapped { error, .. } => report.error(line, error.clone()),
-            Instruction::Control(Statement::Unsupported(error)) => report.error(line, error.clone()),
-            Instruction::Control(Statement::Invoke(_)) => report.error(line, "unlowered invocation"),
+            Instruction::Control(Statement::Unsupported(error)) => {
+                report.error(line, error.clone())
+            }
+            Instruction::Control(Statement::Invoke(_)) => {
+                report.error(line, "unlowered invocation")
+            }
         }
     }
     for branch in branches {
