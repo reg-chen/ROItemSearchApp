@@ -107,6 +107,10 @@ impl JobCatalog {
         self.0.get(&id)
     }
 
+    pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.0.keys().copied()
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }

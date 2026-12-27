@@ -74,6 +74,9 @@ jobs:
             rust/data/attack_triggers.json
             rust/data/equipment_overrides.json
             rust/data/equipment_overrides.lua
+            rust/data/placement_profiles.json
+            rust/data/legacy_job_names.json
+            data/equipment_slot_rules.json
             data/skillbuff.lua
           if-no-files-found: error
       - run: cargo fmt --check
@@ -128,6 +131,10 @@ jobs:
       - run: python rust/formula_reference.py frozen
       - run: python rust/buff_reference.py frozen
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test buffs -- --ignored --nocapture
+      - run: python rust/placement_source_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test official_placement -- --ignored --nocapture
+      - run: python rust/rune_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test rune_rules -- --ignored --nocapture
       - run: python rust/legality_reference.py frozen
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test legality -- --ignored --nocapture
       - run: python rust/trigger_reference.py frozen

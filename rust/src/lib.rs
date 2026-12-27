@@ -5,14 +5,19 @@ pub mod buffs;
 pub mod combat_tables;
 pub mod damage;
 pub mod effects;
+pub mod enchant_source;
 pub mod equipment;
 pub mod eval;
 pub mod execute;
+pub mod item_info;
 pub mod item_metadata;
 pub mod legacy;
 pub mod legality;
 pub mod loadout;
 pub mod monster;
+pub mod official_placement;
+pub mod query_tables;
+pub mod rune_rules;
 pub mod script;
 pub mod skill_formula;
 pub mod skill_rules;
@@ -43,6 +48,7 @@ pub struct SkillId(pub Id);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MonsterId(pub Id);
 
+#[derive(Clone)]
 pub struct Equipment {
     pub slot: u16,
     pub item: ItemId,

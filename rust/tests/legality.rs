@@ -25,6 +25,7 @@ fn place(slot: u16, card_target: u16, requirements: Requirements) -> Placement {
         requirements,
         card_target,
         exclusive_slots: HashSet::new(),
+        required_slots: HashSet::new(),
     }
 }
 
@@ -258,11 +259,13 @@ fn explicit_hand_and_conflict_rules_and_missing_programs() {
     let req = req(Jobs::Any, 1);
     let mut two_handed = place(4, 4, req.clone());
     two_handed.exclusive_slots.insert(3);
+    let mut dual_left = place(3, 4, req.clone());
+    dual_left.required_slots.insert(4);
     let rules = PlacementCatalog::new(
         [1].into(),
         vec![
             host(1, vec![two_handed], 1, 20, 0),
-            host(2, vec![place(3, 4, req.clone())], 1, 20, 0),
+            host(2, vec![dual_left], 1, 20, 0),
             host(3, vec![place(3, 3, req)], 1, 20, 0),
         ],
         vec![card(4, &[4]), card(5, &[3])],
@@ -275,6 +278,13 @@ fn explicit_hand_and_conflict_rules_and_missing_programs() {
     let mut left = gear(3, 2);
     left.cards[0] = Some(item(4));
     assert!(rules.validate_piece(&catalog, p, &left).is_ok());
+    assert!(matches!(
+        rules.validate_loadout(&catalog, p, std::slice::from_ref(&left)),
+        Err(LegalityError {
+            violation: Violation::RequiredSlot(4),
+            ..
+        })
+    ));
     assert!(matches!(
         rules.validate_loadout(&catalog, p, &[gear(4, 1), left]),
         Err(LegalityError {

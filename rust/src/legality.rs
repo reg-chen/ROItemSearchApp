@@ -51,6 +51,7 @@ pub struct Placement {
     pub requirements: Requirements,
     pub card_target: u16,
     pub exclusive_slots: HashSet<u16>,
+    pub required_slots: HashSet<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +76,16 @@ pub struct CardRule {
 pub struct EnchantRule {
     pub host: ItemId,
     pub socket: u8,
+    pub item: ItemId,
+    pub requirements: Requirements,
+}
+
+/// Some frozen costume slots have slot-scoped enchant policies, independent
+/// of a particular costume host. They must not be confused with physical
+/// card holes or with ordinary host-bound enchant routes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlotEnchantRule {
+    pub slot: u16,
     pub item: ItemId,
     pub requirements: Requirements,
 }
@@ -104,6 +115,7 @@ pub enum Violation {
     OverlappingSocket(u8),
     DuplicateSlot,
     ExclusiveSlot(u16),
+    RequiredSlot(u16),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,6 +145,7 @@ pub struct PlacementCatalog {
     equipment: HashMap<ItemId, EquipmentRule>,
     cards: HashMap<ItemId, CardRule>,
     enchants: HashMap<(ItemId, u8, ItemId), Requirements>,
+    slot_enchants: HashMap<(u16, ItemId), Requirements>,
 }
 
 /// Only a successful full-loadout check can create this borrow. The later
@@ -188,6 +201,11 @@ impl PlacementCatalog {
                     || placement.card_target == 0
                     || placement.exclusive_slots.contains(&0)
                     || placement.exclusive_slots.contains(&placement.slot)
+                    || placement.required_slots.contains(&0)
+                    || placement.required_slots.contains(&placement.slot)
+                    || !placement
+                        .exclusive_slots
+                        .is_disjoint(&placement.required_slots)
                     || !slots.insert(placement.slot)
                 {
                     return Err(format!("invalid/duplicate placement {:?}", rule.item));
@@ -237,7 +255,87 @@ impl PlacementCatalog {
             equipment: hosts,
             cards: card_index,
             enchants: routes,
+            slot_enchants: HashMap::new(),
         })
+    }
+
+    /// Register source-authorized slot-scoped enchant rules. This deliberately
+    /// requires a distinct source, never a missing host as a fallback.
+    pub fn with_slot_enchants(mut self, rules: Vec<SlotEnchantRule>) -> Result<Self, String> {
+        for rule in rules {
+            if rule.slot == 0
+                || self.equipment.contains_key(&rule.item)
+                || matches!(&rule.requirements.jobs, Jobs::Only(ids) if !ids.is_subset(&self.jobs))
+            {
+                return Err("invalid slot-scoped enchant rule".into());
+            }
+            if self
+                .slot_enchants
+                .insert((rule.slot, rule.item), rule.requirements)
+                .is_some()
+            {
+                return Err("duplicate slot-scoped enchant rule".into());
+            }
+        }
+        Ok(self)
+    }
+
+    pub fn equipment_count(&self) -> usize {
+        self.equipment.len()
+    }
+    pub fn card_count(&self) -> usize {
+        self.cards.len()
+    }
+    pub fn enchant_count(&self) -> usize {
+        self.enchants.len()
+    }
+    pub fn slot_enchant_count(&self) -> usize {
+        self.slot_enchants.len()
+    }
+    pub fn card_sockets(&self, item: &ItemId) -> Option<u8> {
+        self.equipment.get(item).map(|rule| rule.card_sockets)
+    }
+
+    /// Candidate in a source-authorized special slot, also usable without a
+    /// costume host. Only the explicit slot rule can establish eligibility.
+    pub fn slot_enchant_candidate(
+        &self,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        item: &ItemId,
+    ) -> Result<(), Violation> {
+        if !self.jobs.contains(&player.job_id) {
+            return Err(Violation::UnknownJob(player.job_id));
+        }
+        if player.base_level == 0 {
+            return Err(Violation::InvalidBaseLevel);
+        }
+        if usize::from(socket) >= PHYSICAL_SOCKETS {
+            return Err(Violation::WrongSocket(socket));
+        }
+        self.slot_enchants
+            .get(&(slot, item.clone()))
+            .ok_or(Violation::UnverifiedEnchant)?
+            .check(player)
+    }
+
+    pub fn validate_slot_enchant(
+        &self,
+        catalog: &LoadoutCatalog,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        item: &ItemId,
+    ) -> Result<(), LegalityError> {
+        self.slot_enchant_candidate(player, slot, socket, item)
+            .and_then(|()| Self::program(catalog, item))
+            .map_err(|violation| LegalityError {
+                slot,
+                item: Some(item.clone()),
+                socket: Some(socket),
+                violation,
+            })
     }
 
     fn placement(
@@ -304,10 +402,12 @@ impl PlacementCatalog {
                 if socket < rule.card_sockets {
                     return Err(Violation::WrongSocket(socket));
                 }
-                self.enchants
-                    .get(&(host.clone(), socket, item.clone()))
-                    .ok_or(Violation::UnverifiedEnchant)?
-                    .check(player)
+                if let Some(requirements) = self.enchants.get(&(host.clone(), socket, item.clone()))
+                {
+                    requirements.check(player)
+                } else {
+                    self.slot_enchant_candidate(player, slot, socket, item)
+                }
             }
         }
     }
@@ -445,6 +545,19 @@ impl PlacementCatalog {
                     item: Some(piece.item.clone()),
                     socket: None,
                     violation: Violation::ExclusiveSlot(slot),
+                });
+            }
+            if let Some(&slot) = placement
+                .required_slots
+                .iter()
+                .filter(|s| !slots.contains(s))
+                .min()
+            {
+                return Err(LegalityError {
+                    slot: piece.slot,
+                    item: Some(piece.item.clone()),
+                    socket: None,
+                    violation: Violation::RequiredSlot(slot),
                 });
             }
         }

@@ -7,6 +7,7 @@ use crate::equipment::{equip_script, parse_blocks, parse_unique_blocks, Sets};
 use crate::eval::{Context, ContextInputs, GradeInput, Value};
 use crate::execute::{execute_equipment, execute_equipment_traced, Report};
 use crate::item_metadata::{ItemField, ItemKind, ItemMetadata, MetadataError};
+use crate::rune_rules::{RuneSelection, ValidatedRune};
 use crate::script::parse_lines;
 use crate::stats::{CharacterStatInputs, JobCatalog, StatBreakdown, StatVector};
 use crate::status::{Hands, OffHand};
@@ -120,11 +121,14 @@ impl<'a> PreparedAux<'a> {
         gear: &[Equipment],
         aux: &'a AuxiliaryInputs<'a>,
         context: &mut Context,
+        rune: Option<RuneSelection>,
     ) -> Result<Self, String> {
         let mut slots: Vec<_> = gear.iter().map(|p| p.slot).collect();
         let mut notes = HashMap::new();
         for note in aux.notes {
-            if note.refine > 20 || note.grade > 4 || note.script.trim().is_empty() {
+            let rune_note =
+                rune.is_some_and(|selected| note.slot == 100 && note.grade == selected.groups);
+            if note.refine > 20 || (note.grade > 4 && !rune_note) || note.script.trim().is_empty() {
                 return Err(format!("invalid numeric note at slot {}", note.slot));
             }
             if notes
@@ -576,6 +580,75 @@ impl LoadoutCatalog {
         aux: &AuxiliaryInputs<'_>,
         context: &mut Context,
     ) -> Result<CharacterEffectResult, String> {
+        self.evaluate_character_effects_inner(request, catalog, aux, None, context)
+    }
+
+    /// A monument has its own selected group count and refine state, not an
+    /// ordinary equipment grade. Materialize the legacy slot projection only
+    /// inside Core, with the proven ID and a single source of get(263/264).
+    pub fn evaluate_character_effects_with_rune(
+        &self,
+        request: CharacterEvaluation<'_>,
+        catalog: &BuffCatalog,
+        aux: &AuxiliaryInputs<'_>,
+        rune: ValidatedRune<'_>,
+        context: &mut Context,
+    ) -> Result<CharacterEffectResult, String> {
+        if !std::ptr::eq(self, rune.programs()) {
+            return Err("rune validation belongs to another program catalog".into());
+        }
+        let selection = rune.selection();
+        let mut gear = request.gear.to_vec();
+        if gear.iter().any(|piece| piece.slot == 100) {
+            return Err("duplicate rune monument slot".into());
+        }
+        let pos = gear
+            .iter()
+            .position(|piece| matches!(piece.slot, 101 | 102))
+            .unwrap_or(gear.len());
+        gear.insert(
+            pos,
+            Equipment {
+                slot: 100,
+                item: ItemId(Id::Official(selection.item)),
+                refine: selection.refine,
+                grade: selection.groups,
+                cards: Vec::new(),
+                enchants: Vec::new(),
+            },
+        );
+        let mut inputs = request.context_inputs.clone();
+        for (id, value) in rune.get_values() {
+            if inputs
+                .get_values
+                .get(&id)
+                .is_some_and(|previous| previous != &Value::Int(value))
+            {
+                return Err(format!("conflicting rune state get({id})"));
+            }
+            inputs.get_values.insert(id, Value::Int(value));
+        }
+        self.evaluate_character_effects_inner(
+            CharacterEvaluation {
+                gear: &gear,
+                context_inputs: &inputs,
+                ..request
+            },
+            catalog,
+            aux,
+            Some(selection),
+            context,
+        )
+    }
+
+    fn evaluate_character_effects_inner(
+        &self,
+        request: CharacterEvaluation<'_>,
+        catalog: &BuffCatalog,
+        aux: &AuxiliaryInputs<'_>,
+        rune: Option<RuneSelection>,
+        context: &mut Context,
+    ) -> Result<CharacterEffectResult, String> {
         catalog.validate_selection(request.selected_buffs)?;
         let initial = self.seed_character(
             request.gear,
@@ -587,8 +660,8 @@ impl LoadoutCatalog {
         if let Some(order) = request.learned_skill_order {
             context.set_skill_order(order)?;
         }
-        let mut plan = self.prepare_plan(request.gear, context)?;
-        let prepared = PreparedAux::prepare(request.gear, aux, context)?;
+        let mut plan = self.prepare_plan(request.gear, context, rune)?;
+        let prepared = PreparedAux::prepare(request.gear, aux, context, rune)?;
         if aux.slot_order.is_some() {
             let indices: HashMap<_, _> = prepared
                 .slots
@@ -707,7 +780,7 @@ impl LoadoutCatalog {
         context: &mut Context,
         traced: bool,
     ) -> Result<LoadoutResult, String> {
-        let plan = self.prepare_plan(gear, context)?;
+        let plan = self.prepare_plan(gear, context, None)?;
         self.execute_plan(gear, plan, context, traced)
     }
 
@@ -715,6 +788,7 @@ impl LoadoutCatalog {
         &self,
         gear: &[Equipment],
         context: &mut Context,
+        rune: Option<RuneSelection>,
     ) -> Result<Vec<Invocation>, String> {
         let mut slots = HashSet::new();
         let mut plan = Vec::new();
@@ -722,7 +796,13 @@ impl LoadoutCatalog {
             if !slots.insert(piece.slot) {
                 return Err(format!("duplicate slot {}", piece.slot));
             }
-            if piece.refine > 20 || piece.grade > 4 {
+            let validated_rune = rune.is_some_and(|selection| {
+                piece.slot == 100
+                    && piece.item == ItemId(Id::Official(selection.item))
+                    && piece.refine == selection.refine
+                    && piece.grade == selection.groups
+            });
+            if piece.refine > 20 || (piece.grade > 4 && !validated_rune) {
                 return Err(format!("invalid refine/grade at slot {}", piece.slot));
             }
             let id = official(&piece.item)?;

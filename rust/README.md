@@ -84,3 +84,9 @@
 `LoadoutCatalog::read_with_overrides` 唯讀載入官方 Lua + Dot 的 schema 1 `equipment_overrides.json` + 保留的 `equipment_overrides.lua`；同 ID 完整取代，而非疊加。不在正式入口載入舊 USER_EquipmentProperties。26 個純數值項目直接使用共用 ItemMetadata/Stat layout，保留 Lua 經現有執行器；舊 reader 僅用於原始資料對照。全 18,951 項 metadata、語義指令、套裝引用等價；固定 fuzz probe 使用新版 loader。
 
 `legality::PlacementCatalog` 由已驗證的來源規則建構，提供 `equipment_candidate`、`attachment_candidate`、`validate_piece`、`validate_loadout`；後者傳回綁定 catalog 的 `ValidatedLoadout`。以穩定 ID 驗證裝備職業/等級/部位、互斥、精煉/階級、卡片/附魔物理位置、宿主與程式存在性。cards/enchants 均為四個同位置的稀疏向量，不得重疊，未確認的附魔不視為合法。樣本規則已以凍結資料矩陣驗證（936 裝備 + 60 卡片候選、瘋狂兔寶寶-LT 專屬附魔）。全量官方來源登錄、特殊欄規則、技能樹合法性和正式 Build facade 尚待接線；目前不能把有限樣本資料用作宿主放行依據。
+
+### TWRO 官方合法性登錄與石碑
+
+`ItemInfoCatalog::read`、`SourceRules::read`、`OfficialPlacements::register` 由現有官方 source 與版本化 placement profile 取得正向 ID 證據；先讀一次供 Core/桌面/API 共享。具體附魔使用 Dot 原 occurrence parser、唯一 DB code、宿主 ID/物理位置；服飾以明確 slot-scoped 規則獨立註冊。凍結 iteminfo 13,291 facts、235,811 組 candidate 檢核；正式基本 registry 有 6,941 equipment、1,221 cards、34,603 host/socket enchant routes、383 costume-slot rules。仍未確認的職業/等級、缺程式、投射物及寵物等，透過 PlacementAudit 列出 ID 而非猜測或默認允許。
+
+符文石碑透過 `RuneCatalog` 和 `RuneSelection` 獨立表示 group count/refine。僅在存在官方 monument ID 及效果程式時，缺群組資料採原版明文的 0..6 fallback，並回傳 LegacyFallback 證據；已知 group limit 則嚴格檢核。 `evaluate_character_effects_with_rune` 由 Core 生成 get(263)/get(264) 與 slot100 legacy projection，共用原有程序，不將石碑群組混成普通 grade；43 個 official limits、37 組原公式 trace 與移除重算回歸。完整 Build facade 尚需接入其餘特殊狀態。
