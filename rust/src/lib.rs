@@ -12,6 +12,7 @@ pub mod script;
 pub mod skill_tree;
 pub mod skills;
 pub mod stats;
+pub mod status;
 pub mod timing;
 pub mod triggers;
 

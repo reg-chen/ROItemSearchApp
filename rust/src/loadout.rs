@@ -5,8 +5,9 @@ use crate::effects::{lower_equipment, EquipmentInstruction};
 use crate::equipment::{equip_script, Sets};
 use crate::eval::{Context, ContextInputs, GradeInput, Value};
 use crate::execute::{execute_equipment, execute_equipment_traced, Report};
-use crate::item_metadata::{ItemField, ItemMetadata, MetadataError};
+use crate::item_metadata::{ItemField, ItemKind, ItemMetadata, MetadataError};
 use crate::stats::{CharacterStatInputs, JobCatalog, StatBreakdown, StatVector};
+use crate::status::{Hands, OffHand};
 use crate::{Equipment, Id, ItemId};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
@@ -109,6 +110,35 @@ impl LoadoutCatalog {
         Ok(())
     }
 
+    /// Resolve the two primary hand slots from the same readonly item catalog.
+    /// No attachment or prior request may replace the equipped weapon kind.
+    pub fn hands(&self, gear: &[Equipment]) -> Result<Hands, String> {
+        let mut hands = Hands::default();
+        let mut seen = HashSet::new();
+        for piece in gear.iter().filter(|piece| matches!(piece.slot, 3 | 4)) {
+            if !seen.insert(piece.slot) {
+                return Err(format!("duplicate hand slot {}", piece.slot));
+            }
+            let metadata = self.item_metadata(official(&piece.item)?)?;
+            if metadata.stats.is_none() {
+                continue;
+            }
+            let weapon_type = || {
+                u32::try_from(metadata.value_or_zero(ItemField::WeaponClass))
+                    .map_err(|_| "invalid weapon type".to_owned())
+            };
+            match (piece.slot, &metadata.kind) {
+                (4, ItemKind::MeleeWeapon | ItemKind::RangedWeapon) => hands.right = weapon_type()?,
+                (3, ItemKind::MeleeWeapon | ItemKind::RangedWeapon) => {
+                    hands.left = OffHand::Weapon(weapon_type()?)
+                }
+                (3, ItemKind::Armor) => hands.left = OffHand::Shield,
+                _ => {}
+            }
+        }
+        Ok(hands)
+    }
+
     /// Initial stat snapshot, using only primary equipped items, before Lua.
     pub fn initial_character_stats(
         &self,
@@ -140,8 +170,8 @@ impl LoadoutCatalog {
     /// Precompute main-item Stat values, run the existing two-pass Lua evaluator,
     /// then aggregate base Stat and dynamic stat effects in formal occurrence order.
     /// Seed learned/selected skills from the player input, not a previous result.
-    /// Non-stat static metadata, equipment notes and attack triggers are not emitted
-    /// by this stat-specific entry point.
+    /// Raw HP/SP and DEF/MDEF participate as typed effects. Weapon data stays
+    /// metadata; notes, skill buffs and attack triggers are not yet emitted.
     pub fn evaluate_character_stats(
         &self,
         gear: &[Equipment],
@@ -171,8 +201,8 @@ impl LoadoutCatalog {
             .zip(&mut loadout.effects.reports)
         {
             let source = NonZeroU64::new(invocation.item).ok_or("zero item ID")?;
-            let stats = self.item_metadata(invocation.item)?.static_stats();
-            report.events.splice(0..0, stats.events(source));
+            let metadata = self.item_metadata(invocation.item)?;
+            report.events.splice(0..0, metadata.static_effects(source));
         }
         let effects = aggregate(&loadout.effects.reports)?;
         let final_stats = initial.with_effects(&effects)?;

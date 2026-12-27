@@ -1,8 +1,11 @@
 //! Single typed interpretation of item Type/Stat declarations. Catalog loading
 //! parses once; both Lua query metadata and character-stat effects use this data.
+use crate::effects::{Direction, Metric, Sign, Unit};
+use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
 use crate::stats::{Stat, StatVector, StaticStats};
 use regex::Regex;
 use std::fmt;
+use std::num::NonZeroU64;
 use std::sync::LazyLock;
 
 static TYPE_DECL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bType\s*=\s*").unwrap());
@@ -266,5 +269,43 @@ impl ItemMetadata {
         let values =
             StatVector(Stat::ALL.map(|stat| self.value_in(layout, Character(stat)).unwrap_or(0)));
         StaticStats::from_values(values, stats.line)
+    }
+
+    /// Stat-derived numeric effects. Weapon ATK/MATK remain weapon metadata,
+    /// not ordinary equipment ATK/MATK buckets. The legacy parser falls back
+    /// to the armor layout on unknown/missing Type for raw Stat effects.
+    pub(crate) fn static_effects(&self, item: NonZeroU64) -> Vec<Event> {
+        let mut events = self.static_stats().events(item);
+        if let Some(stats) = &self.stats {
+            let layout = self.kind.layout().unwrap_or(ARMOR);
+            for (field, id) in [
+                (MaxHp, 109),
+                (MaxSp, 110),
+                (Defense, 45),
+                (MagicDefense, 47),
+            ] {
+                let value = self.value_in(layout, field).unwrap_or(0);
+                if value != 0 {
+                    events.push(Event {
+                        source: Source {
+                            item,
+                            line: stats.line,
+                            source: "Stat".into(),
+                        },
+                        action: EvaluatedAction::Modify(ResolvedModifier {
+                            metric: Metric::Parameter(id),
+                            direction: Direction::Neutral,
+                            target: ResolvedTarget::Global,
+                            unit: Unit::Flat,
+                            sign: Sign::Add,
+                            raw_value: value,
+                            numerator: value,
+                            divisor: 1,
+                        }),
+                    });
+                }
+            }
+        }
+        events
     }
 }
