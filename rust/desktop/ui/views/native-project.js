@@ -1,3 +1,4 @@
+import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {hasPreservation,snapshotMatches,slotPreservation,effectiveEnhancement,enhancementRequest} from '../state/native-project.js';
 const text=value=>String(value??'');
 const label=(t,key)=>{const result=t(key);return result===key?key.split('.').at(-1):result;};
@@ -60,16 +61,18 @@ export function effectiveEnhancementView(project,slot,{element,t,preview}){
  let lastRequest=null;
  const update=value=>{
   if(value.pending)return;
+  const panel=node.closest('.panel-body'),anchor=captureEquipmentScroll(panel);
   if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent='';
   else node.textContent=t('native.enhancementEffective',{requested:'+'+value.requestedRefine+' / '+grade(value.requestedGrade),effective:'+'+value.effectiveRefine+' / '+grade(value.effectiveGrade)});
   node.hidden=!node.textContent;node.setAttribute('aria-busy','false');
+  restoreEquipmentScroll(panel,anchor);
  };
  node.hidden=true;
  node.refreshEnhancement=()=>{
   const request=enhancementRequest(project,slot),expected=JSON.stringify(request);
   if(expected===lastRequest)return;
   lastRequest=expected;
-  if(!request){node.textContent='';node.hidden=true;return;}
+  if(!request){const panel=node.closest('.panel-body'),anchor=captureEquipmentScroll(panel);node.textContent='';node.hidden=true;restoreEquipmentScroll(panel,anchor);return;}
   const current=effectiveEnhancement(project,slot);
   if(current&&!current.pending)update(current);
   if(!preview)return;
@@ -79,8 +82,10 @@ export function effectiveEnhancementView(project,slot,{element,t,preview}){
    if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot)))update(value);
   }).catch(error=>{
    if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot))){
+     const panel=node.closest('.panel-body'),anchor=captureEquipmentScroll(panel);
      node.textContent=t('native.enhancementUnavailable',{reason:error.message??String(error)});
      node.hidden=false;node.setAttribute('aria-busy','false');
+     restoreEquipmentScroll(panel,anchor);
    }
   });
  };

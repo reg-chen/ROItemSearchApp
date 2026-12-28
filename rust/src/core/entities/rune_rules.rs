@@ -81,6 +81,7 @@ pub struct RuneCatalog {
     problems: BTreeMap<NonZeroU64, String>,
     unknown_codes: HashSet<String>,
     display_names: BTreeMap<NonZeroU64, String>,
+    display_descriptions: BTreeMap<NonZeroU64, BTreeMap<u8, Vec<String>>>,
     display_name_problems: Vec<String>,
 }
 
@@ -107,6 +108,7 @@ impl RuneCatalog {
             problems: BTreeMap::new(),
             unknown_codes: HashSet::new(),
             display_names: BTreeMap::new(),
+            display_descriptions: BTreeMap::new(),
             display_name_problems: vec![],
         };
         let Some(info) = set_info else {
@@ -174,6 +176,7 @@ impl RuneCatalog {
             read_assignments(ids, &mut ns)?;
             read_assignments(desc, &mut ns)?;
             let mut conflicting = HashSet::new();
+            let mut conflicting_descriptions = HashSet::new();
             for (_, sets) in ns.field("RuneSettbl_desc")?.rows()? {
                 for (key, row) in sets.rows()? {
                     let id = u64::try_from(key.int()?)
@@ -199,10 +202,52 @@ impl RuneCatalog {
                             self.display_name_problems
                                 .push(format!("conflicting rune display name {id}"));
                             self.display_names.remove(&id);
+                            self.display_descriptions.remove(&id);
                             conflicting.insert(id);
                         }
                     } else {
                         self.display_names.insert(id, name.into());
+                    }
+                    if conflicting.contains(&id) || conflicting_descriptions.contains(&id) {
+                        continue;
+                    }
+                    // Source descriptions are independent from eligibility and
+                    // formula evaluation. Reject ambiguous/malformed descriptions
+                    // per rune rather than discarding unrelated known names.
+                    let parsed = (|| -> Result<BTreeMap<u8, Vec<String>>, String> {
+                        let mut groups = BTreeMap::new();
+                        for (threshold, lines) in row.field("RuneSetDescription")?.rows()? {
+                            let threshold = u8::try_from(threshold.int()?)
+                                .ok()
+                                .filter(|value| *value > 0)
+                                .ok_or("invalid rune description threshold")?;
+                            let lines = lines
+                                .rows()?
+                                .iter()
+                                .map(|(_, line)| line.text().map(str::to_owned))
+                                .collect::<Result<Vec<_>, _>>()?;
+                            if lines.is_empty() || groups.insert(threshold, lines).is_some() {
+                                return Err("empty or duplicate rune description group".into());
+                            }
+                        }
+                        Ok(groups)
+                    })();
+                    match parsed {
+                        Ok(groups) => {
+                            if let Some(prior) = self.display_descriptions.get(&id) {
+                                if prior != &groups {
+                                    self.display_descriptions.remove(&id);
+                                    conflicting_descriptions.insert(id);
+                                    self.display_name_problems
+                                        .push(format!("conflicting rune description {id}"));
+                                }
+                            } else {
+                                self.display_descriptions.insert(id, groups);
+                            }
+                        }
+                        Err(error) => self
+                            .display_name_problems
+                            .push(format!("rune description {id}: {error}")),
                     }
                 }
             }
@@ -215,6 +260,9 @@ impl RuneCatalog {
     }
     pub fn display_names(&self) -> &BTreeMap<NonZeroU64, String> {
         &self.display_names
+    }
+    pub fn description_groups(&self, id: NonZeroU64) -> Option<&BTreeMap<u8, Vec<String>>> {
+        self.display_descriptions.get(&id)
     }
     pub fn display_name_problems(&self) -> &[String] {
         &self.display_name_problems

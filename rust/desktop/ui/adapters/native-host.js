@@ -31,7 +31,7 @@ export function createNativeHost(invoke){
     buffs:()=>call('buff_choices'),
     triggers:draft=>call('available_attack_triggers',{draft}),
     diagnoseProject:()=>call('project_diagnose'),
-    saveProject:(id,draft)=>call('project_save',{id,draft}),
+    saveProject:(id,draft,preferredName=null)=>call('project_save',{id,draft,preferredName}),
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),

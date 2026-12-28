@@ -1766,3 +1766,19 @@ fn verified_api_monster_survives_v3_and_core_target_resolution() {
         .unwrap();
     assert!(matches!(result.target_source,ProjectTargetSource::SavedOfficial(id) if id==external));
 }
+
+#[test]
+fn project_save_name_uses_title_without_path_components() {
+    use ro_host_core::persistence::project_save_filename;
+    assert_eq!(
+        project_save_filename(Some("吉吉超粗德 終極初學者_now.json")),
+        "吉吉超粗德 終極初學者_now.json"
+    );
+    assert_eq!(
+        project_save_filename(Some("裝備.json複製")),
+        "裝備.json複製.json"
+    );
+    assert_eq!(project_save_filename(Some("CON")), "_CON.json");
+    assert_eq!(project_save_filename(Some("../A\\B")), "_A_B.json");
+    assert_eq!(project_save_filename(None), "character.json");
+}

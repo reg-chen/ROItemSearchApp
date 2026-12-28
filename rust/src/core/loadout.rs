@@ -483,7 +483,7 @@ impl LoadoutCatalog {
     pub(crate) fn referenced_sets(
         &self,
         id: u64,
-    ) -> impl Iterator<Item = (u64, Option<&HashSet<u64>>)> + '_ {
+    ) -> impl Iterator<Item = (u64, Option<&[u64]>)> + '_ {
         self.sets.referenced(id)
     }
 

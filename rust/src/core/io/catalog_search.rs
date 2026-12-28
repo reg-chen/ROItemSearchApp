@@ -224,13 +224,23 @@ impl RuntimeCatalog {
             SearchKind::Rune => {
                 for (id, name) in self.runes.display_names() {
                     if matches(&q, id.get(), name, "") {
+                        let mut description = Vec::new();
+                        if let Some(groups) = self.runes.description_groups(*id) {
+                            for (&threshold, lines) in groups {
+                                if !description.is_empty() {
+                                    description.push(String::new());
+                                }
+                                description.push(format!("{threshold}組套裝效果。"));
+                                description.extend(lines.iter().cloned());
+                            }
+                        }
                         push(
                             request.kind,
                             id.get(),
                             name.clone(),
-                            vec![],
+                            description,
                             None,
-                            Some("rune identity; full build limits require validation".into()),
+                            None,
                             None,
                         );
                     }

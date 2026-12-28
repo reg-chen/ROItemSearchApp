@@ -24,17 +24,24 @@ pub fn references(block: &str) -> Result<Vec<u64>, String> {
         .collect()
 }
 
-pub fn members(block: &str) -> HashSet<u64> {
+fn ordered_members(block: &str) -> Vec<u64> {
+    let mut seen = HashSet::new();
     fields(&MEMBERS, block)
         .filter(|raw| raw.bytes().all(|b| b.is_ascii_digit()))
         .filter_map(|raw| raw.parse().ok())
+        .filter(|id| seen.insert(*id))
         .collect()
+}
+pub fn members(block: &str) -> HashSet<u64> {
+    ordered_members(block).into_iter().collect()
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Sets {
     references: HashMap<u64, Vec<u64>>,
     requirements: HashMap<u64, HashSet<u64>>,
+    // Presentation only: preserve the official Item list order.
+    display_requirements: HashMap<u64, Vec<u64>>,
 }
 
 pub struct Activation<'a> {
@@ -81,9 +88,13 @@ impl Sets {
         for (id, ids) in static_refs {
             for combo in &ids {
                 if let Some(rule) = blocks.get(combo).filter(|text| !text.is_empty()) {
-                    sets.requirements
-                        .entry(*combo)
-                        .or_insert_with(|| members(rule));
+                    if let std::collections::hash_map::Entry::Vacant(entry) =
+                        sets.requirements.entry(*combo)
+                    {
+                        let ordered = ordered_members(rule);
+                        entry.insert(ordered.iter().copied().collect());
+                        sets.display_requirements.insert(*combo, ordered);
+                    }
                 }
             }
             if !ids.is_empty() {
@@ -95,16 +106,13 @@ impl Sets {
 
     /// Referenced source set and required member IDs. A missing definition
     /// is distinct from a valid empty member list.
-    pub(crate) fn referenced(
-        &self,
-        item: u64,
-    ) -> impl Iterator<Item = (u64, Option<&HashSet<u64>>)> + '_ {
+    pub(crate) fn referenced(&self, item: u64) -> impl Iterator<Item = (u64, Option<&[u64]>)> + '_ {
         self.references
             .get(&item)
             .into_iter()
             .flatten()
             .copied()
-            .map(|id| (id, self.requirements.get(&id)))
+            .map(|id| (id, self.display_requirements.get(&id).map(Vec::as_slice)))
     }
 
     /// Existing authoritative member IDs for one specific set definition.

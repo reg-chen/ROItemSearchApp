@@ -7,7 +7,7 @@ import {addOpenedProject,newWorkspace,current} from '../ui/state/workspace.js';
 test('native bridge has a finite scoped command map and never accepts renderer paths',async()=>{
   const calls=[];
   const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
-  await host.status();await host.selectCatalog();await host.openProject();await host.diagnoseProject();await host.saveProject(null,{jobId:1});
+  await host.status();await host.selectCatalog();await host.openProject();await host.diagnoseProject();await host.saveProject(null,{jobId:1},'裝備.json複製');
   await host.duplicateProject('id');await host.closeProject('id');
   await host.jobTree(4252);await host.search({kind:'equipment',query:'example',slot:4});await host.skills.rows();await host.skills.official('1');await host.skills.set('1','name',{});await host.skills.remove('1');await host.skills.restore('1');
   await host.query.targets({kind:'enchant',query:'x',showAll:false});
@@ -17,6 +17,7 @@ test('native bridge has a finite scoped command map and never accepts renderer p
   await host.equipment.preview({slot:4,itemId:"123",refine:12,grade:4,player:{jobId:4252,baseLevel:260}});await host.equipment.open(4);await host.equipment.save(4,{itemId:'9007199254740993'});
   assert.deepEqual(calls.map(x=>x.name),['host_status','catalog_select','project_open','project_diagnose','project_save','project_duplicate','project_close','job_tree','catalog_search','skill_rows','skill_official','skill_set','skill_remove','skill_restore','catalog_targets','catalog_routes','catalog_detail','replay_open','replay_refresh','replay_query','replay_packet','replay_close','equipment_enhancement_preview','equipment_open','equipment_save']);
   for(const name of ['catalog_select','project_open','replay_open'])assert.deepEqual(calls.find(x=>x.name===name).args,{});
+  assert.equal(calls.find(x=>x.name==='project_save').args.preferredName,'裝備.json複製');
   assert.equal(calls.at(-1).args.piece.itemId,'9007199254740993');
   assert.equal(host.invoke,undefined);assert.equal(host.readFile,undefined);assert.equal(host.execute,undefined);
   assert.equal(host.query.action,undefined);

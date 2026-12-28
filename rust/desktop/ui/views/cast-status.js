@@ -36,17 +36,48 @@ export function paintCastStatus(node,entry,mode,{element,t}){
   return;
  }
  const no=info.noCast,aspd=info.aspd,timing=info.timing;
- if(no){
+ const gapText=no&&(no.reached?t('cast.excess',{value:exact(no.excess)}):t('cast.gap',{dex:exact(no.neededDex),int:exact(no.neededInt)}));
+ if(no&&mode==='text'){
+  content.push(element('div',{class:'cast-text-no-cast'},[
+   element('div',{class:'cast-text-no-cast-heading'},[
+    element('span',{class:'cast-text-label',text:t('cast.noCastLabel')}),
+    element('span',{class:'cast-text-status '+(no.reached?'is-reached':'is-unreached'),text:t(no.reached?'cast.reached':'cast.notReached')})
+   ]),
+   element('div',{class:'cast-text-score'},[
+    element('span',{text:exact(no.totalDex)+' + '+exact(no.intPart)+' = '}),
+    element('strong',{text:exact(no.score)}),
+    element('span',{class:'cast-text-base',text:' / '+exact(no.target)})
+   ]),
+   element('div',{class:'cast-text-gap',text:gapText})
+  ]));
+ }else if(no){
   content.push(element('p',{class:'cast-no-cast',text:t('cast.noCast',{dex:exact(no.totalDex),int:exact(no.intPart),score:exact(no.score),target:exact(no.target),status:t(no.reached?'cast.reached':'cast.notReached')})}),
-   element('p',{class:'cast-no-cast-detail',text:no.reached?t('cast.excess',{value:exact(no.excess)}):t('cast.gap',{dex:exact(no.neededDex),int:exact(no.neededInt)})}));
+   element('p',{class:'cast-no-cast-detail',text:gapText}));
  }else content.push(element('p',{class:'muted',text:t('cast.noCastUnavailable')+': '+reason(t,info.statusError)}));
  const pair=(label,final,base)=>t(label)+': '+secs(final)+' ('+secs(base)+')';
  const aspdText=aspd?t('cast.aspdText',{aspd:n(aspd.rounded),hits:n(aspd.attacksPerSecond,2)}):t('cast.aspdUnavailable')+(info.aspdError?': '+reason(t,info.aspdError):'');
  if(mode==='text'){
-  if(timing)content.push(
-   element('p',{text:pair('cast.fixed',timing.fixedMs,timing.fixedBaseMs)+'　'+pair('cast.variable',timing.variableMs,timing.variableBaseMs)}),
-   element('p',{text:pair('cast.gcd',timing.globalPostMs,timing.globalPostBaseMs)+'　'+pair('cast.cooldown',timing.cooldownMs,timing.cooldownBaseMs)}));
-  content.push(element('p',{text:aspdText}));
+  if(timing){
+   const row=(label,final,base)=>element('div',{class:'cast-text-timing-cell'},[
+    element('dt',{class:'cast-text-label',text:t(label)}),
+    element('dd',{class:'cast-text-value'},[
+      element('strong',{text:secs(final)}),
+      element('span',{class:'cast-text-base',text:' ('+secs(base)+')'})
+    ])
+   ]);
+   content.push(element('dl',{class:'cast-text-timing'},[
+    row('cast.fixed',timing.fixedMs,timing.fixedBaseMs),
+    row('cast.variable',timing.variableMs,timing.variableBaseMs),
+    row('cast.gcd',timing.globalPostMs,timing.globalPostBaseMs),
+    row('cast.cooldown',timing.cooldownMs,timing.cooldownBaseMs)
+   ]));
+  }
+  if(aspd)content.push(element('div',{class:'cast-text-aspd'},[
+   element('span',{class:'cast-text-label',text:'ASPD'}),
+   element('strong',{text:n(aspd.rounded)}),
+   element('span',{class:'cast-text-base',text:n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')})
+  ]));
+  else content.push(element('p',{class:'muted',text:aspdText}));
  }else{
   const rows=castTracks(info),offsets=castTrackOffsets(rows),tracks=element('div',{class:'cast-tracks','aria-label':t('cast.cycle')});
   const animate=!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

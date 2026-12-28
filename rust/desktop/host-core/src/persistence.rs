@@ -37,6 +37,61 @@ mod workspace_session;
 pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const CATALOG_TOTAL_LIMIT: usize = 128 * 1024 * 1024;
+/// A user-visible project title is only a filename suggestion, not a path.
+pub fn project_save_filename(name: Option<&str>) -> String {
+    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+        return "character.json".into();
+    };
+    let mut safe: String = name
+        .chars()
+        .take(180)
+        .map(|ch| {
+            if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+            {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    safe = safe.trim().trim_matches('.').trim().to_owned();
+    if safe.is_empty() {
+        return "character.json".into();
+    }
+    let stem = safe.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
+        safe.insert(0, '_');
+    }
+    if !safe.to_ascii_lowercase().ends_with(".json") {
+        safe.push_str(".json");
+    }
+    safe
+}
+
 const PROJECT_LIMIT: usize = 32 * 1024 * 1024;
 const PRESET_LIMIT: usize = 256 * 1024;
 const MAX_SESSIONS: usize = 128;

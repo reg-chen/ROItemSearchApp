@@ -1,3 +1,5 @@
+import {formatSetRequirements} from './presentation/set-list.js';
+import {captureEquipmentScroll,restoreEquipmentScroll,updateEquipmentSearchScope} from './presentation/panel-scroll.js';
 import {openPreferences} from './views/preferences.js';
 import {monsterScope,monsterScopeMatches,applyMonsterWindowPatch} from './state/monster-window.js';
 import {newDamageComparison,readComparison,maximizeComparison,compareDamageReport,compareVisible} from './state/damage-comparison.js';
@@ -18,7 +20,7 @@ import {partNavigation} from './views/part-navigation.js';
 import {openSkillEditor} from './views/skill-editor.js';
 import {catalog} from './presentation/catalog.js';
 import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
-import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,addOpenedProject,closeProject,emptyEquipment,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment} from './state/workspace.js';
+import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,duplicateProjectName,addOpenedProject,closeProject,emptyEquipment,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment} from './state/workspace.js';
 import {COLUMN_IDS,defaultLayout,restoreLayout,tabColumn,moveTab,resizeDivider} from './state/layout.js';
 import {analysisSession,analysisSessionIds,comparisonSource} from './state/analysis-drafts.js';
 import {openAnalysisTool} from './views/analysis-tools.js';
@@ -147,7 +149,7 @@ function openNativeProject(){return nativeOperation(async()=>{
 function saveNativeProject(as=false){return nativeOperation(async()=>{
   const project=current(workspace),draft=structuredClone(project.draft);
   if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
-  const result=(!as&&project.nativeCanSave&&project.nativeId&&nativeHost.saveCurrent)?await nativeHost.saveCurrent(project.nativeId,draft):await nativeHost.saveProject(project.nativeId??null,draft);
+  const result=(!as&&project.nativeCanSave&&project.nativeId&&nativeHost.saveCurrent)?await nativeHost.saveCurrent(project.nativeId,draft):await nativeHost.saveProject(project.nativeId??null,draft,String(project.name));
   if(!result)return;
   if(!workspace.projects.includes(project)){await nativeHost.closeProject(result.id);return;}
   const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
@@ -157,12 +159,12 @@ function saveNativeProject(as=false){return nativeOperation(async()=>{
 });}
 function newNativeProject(){if(!nativeHost?.newProject)return;return nativeOperation(async()=>{const result=await nativeHost.newProject();if(!result)return;const project=addOpenedProject(workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);if(result.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}});}
 function duplicateCurrent(){
-  const source=current(workspace);
-  if(!source.nativeId){addProject(workspace,true);renderAll();return;}
+  const source=current(workspace),name=duplicateProjectName(workspace,source.name,t('workspace.copySuffix'));
+  if(!source.nativeId){addProject(workspace,true).name=name;renderAll();return;}
   return nativeOperation(async()=>{
     const draft=structuredClone(source.draft);
     const result=await nativeHost.duplicateProject(source.nativeId);
-    try{const project=addOpenedProject(workspace,draft,result.name,result.id);setNativeSnapshot(project,result,{draft});}
+    try{const project=addOpenedProject(workspace,draft,result.name,result.id);setNativeSnapshot(project,result,{draft});project.name=name;}
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   });
 }
@@ -327,7 +329,14 @@ function updateNames(){
 }
 function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
   selectedSlot=slot;selectedSocket=socket;selectedPreview=null;effectPreview=null;const project=current(workspace),session=searchSession(searchSessions,project);session.includeOther=!!project.draft.force;session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,enhancementCache):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
-  const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanels();$(column).querySelector('input[type=search]')?.focus();
+  const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();
+  // The linked scope changes only the search pane. Keep the equipment form
+  // (including a lower visible row, scroll position and unsaved input) mounted.
+  updateEquipmentSearchScope(document.getElementById('panel-equipment'),selectedSlot,selectedSocket);
+  renderPanel(column);
+  const functionColumn=tabColumn(layout,'function');
+  if(functionColumn!==column&&layout.active[functionColumn]==='function')renderPanel(functionColumn);
+  $(column).querySelector('input[type=search]')?.focus({preventScroll:true});
 }
 function clearSearchField(){if(selectedSlot===null)return;const session=searchSession(searchSessions,current(workspace));commit(d=>{if(session.kind==='equipment'){const host=session.sharedHost;if(host&&d.equipment[host.hostSlot]?.itemId===host.hostId){d.equipment[host.hostSlot].itemId=null;d.equipment[host.hostSlot].cards=[null,null,null,null];d.equipment[host.hostSlot].enchants=[null,null,null,null];}else if(!host)replaceEquipmentItem(d,selectedSlot,null);}else if(['card','enchant','attachment'].includes(session.kind)){const socket=selectedSocket??0;if(d.equipment[selectedSlot])replaceEquipmentAttachment(d,selectedSlot,socket,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==selectedSlot||r.socket!==socket);}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')clearMonster(d);},true);}
 
@@ -544,6 +553,7 @@ function updateCharacterProjection(){
  },60);
 }
 function paintCharacterProjection(){
+ const equipmentPanel=document.getElementById('panel-equipment'),equipmentAnchor=captureEquipmentScroll(equipmentPanel);
  const p=current(workspace),entry=characterCache.get(p.id);
  const currentEntry=entry?.key===projectionKey(p)?entry:null,displayEntry=visualProjection(entry,projectionKey(p)),data=displayEntry?.data;
  const allocation=document.querySelector('[data-allocation-points]');
@@ -568,7 +578,8 @@ function paintCharacterProjection(){
  const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,displayEntry,castMode,{element,t});
  const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
  document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
- const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?t('log.incomplete'):data?.warnings?.length?t('log.details'):'';note.hidden=!note.textContent;}publishLog();
+ const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?t('log.incomplete'):data?.warnings?.length?t('log.details'):'';note.hidden=!note.textContent;}
+ restoreEquipmentScroll(equipmentPanel,equipmentAnchor);publishLog();
 }
 function character(){
  const d=current(workspace).draft;
@@ -595,7 +606,7 @@ function equipment(){
   const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),t,globalThis.confirm,legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);hostMessage=t('native.saved');}});
   const nav=partNavigation({element,t,slots:catalog.slots});
   const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav])];
-  const nameBox=(label,id,action,active=false,disabled=false)=>element('button',{type:'button',class:'name-field'+(active?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,...(id?{'data-item-name':String(id)}:{}),onclick:action,disabled});
+  const nameBox=(label,id,slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false)=>element('button',{type:'button',class:'name-field'+(selectedSlot===slot&&selectedSocket===socket?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,'data-search-slot':slot,'data-search-socket':socket??'',...(id?{'data-item-name':String(id)}:{}),onclick:()=>focusSearch(slot,kind,socket,slotOnly)});
   for(const {id,group} of catalog.slots){
     const supportsPreset=['equipment','shadow','costume'].includes(group),piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,enhancementCache);
     const section=element('section',{class:'equipment-row',id:'equip-'+id,...(occupied?{'data-occupied-host':occupied.hostSlot}:{})},[element('div',{class:'equipment-row-title'},[element('strong',{text:t('slot.'+id)}),...(occupied?[element('small',{text:t('native.occupiedBadge',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})})]:[])])]);
@@ -606,14 +617,14 @@ function equipment(){
       const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:host.refine,'data-refine-slot':occupied.hostSlot,'aria-label':t('refine'),onchange:e=>{if(e.target.validity.valid)patch(occupied.hostSlot,x=>x.refine=Number(e.target.value));}});
       const grade=element('select',{class:'short-grade','data-grade-slot':occupied.hostSlot,'aria-label':t('grade'),onchange:e=>patch(occupied.hostSlot,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));grade.value=String(host.grade);
       section.append(element('div',{class:'native-inline'},[
-        nameBox(t('workspace.equipmentName'),host.itemId,()=>focusSearch(id),selectedSlot===id&&selectedSocket===null),
+        nameBox(t('workspace.equipmentName'),host.itemId,id),
         button(t('clear'),()=>commit(x=>{const p=x.equipment[occupied.hostSlot];p.itemId=null;p.cards=[null,null,null,null];p.enchants=[null,null,null,null];},true)),refine,grade
       ]));
       for(let i=0;i<4;i++){
         const independent=id>=41&&id<=43,physical=independent?id:occupied.hostSlot;
         const selected=independent?d.slotEnchants?.find(row=>row.slot===id&&row.socket===i)?.itemId:host.cards[i]??host.enchants[i];
         section.append(element('div',{class:'native-inline'},[
-          nameBox(t('workspace.cardName',{index:i+1}),selected,()=>focusSearch(physical,independent?'enchant':'attachment',i,independent),selectedSlot===physical&&selectedSocket===i),
+          nameBox(t('workspace.cardName',{index:i+1}),selected,physical,independent?'enchant':'attachment',i,independent),
           ...(!independent&&enchantSlotCache.get(host.itemId)?.includes(i)?[button(t('enchant'),()=>openSlotEnchant(physical,i),!!host.cards[i])]:[]),
           button(t('clear'),()=>commit(x=>{if(!independent)replaceEquipmentAttachment(x,physical,i,'cards',null);else x.slotEnchants=(x.slotEnchants??[]).filter(row=>row.slot!==id||row.socket!==i);},true))
         ]));
@@ -627,10 +638,10 @@ function equipment(){
       section.append(element('div',{class:'native-inline preset-strip'},[preset,button(t('save'),()=>savePreset(id,piece,preset.value),!piece.itemId||!nativeStatus?.equipmentReady),button(t('workspace.loadEquipment'),e=>openPreset(id,e.currentTarget),!nativeStatus?.equipmentReady||!nativeHost?.presets)]));
       const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:piece.refine,'data-refine-slot':id,'aria-label':t('refine'),onchange:e=>{if(e.target.validity.valid)patch(id,x=>x.refine=Number(e.target.value));}});
       const grade=element('select',{class:'short-grade','data-grade-slot':id,'aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));grade.value=String(piece.grade);
-      section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.equipmentName'),piece.itemId,()=>focusSearch(id),selectedSlot===id&&selectedSocket===null),button(t('clear'),()=>commit(x=>replaceEquipmentItem(x,id,null),true)),refine,grade]));
+      section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.equipmentName'),piece.itemId,id),button(t('clear'),()=>commit(x=>replaceEquipmentItem(x,id,null),true)),refine,grade]));
       for(let i=0;i<4;i++){
         const independentId=d.slotEnchants?.find(r=>r.slot===id&&r.socket===i)?.itemId,selected=piece.cards[i]??piece.enchants[i]??independentId;
-        section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.cardName',{index:i+1}),selected,()=>focusSearch(id,independentId?'enchant':'attachment',i,!!independentId),selectedSlot===id&&selectedSocket===i),...(piece.itemId&&enchantSlotCache.get(piece.itemId)?.includes(i)?[button(t('enchant'),()=>openSlotEnchant(id,i),!!piece.cards[i])]:[]),button(t('clear'),()=>commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));
+        section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.cardName',{index:i+1}),selected,id,independentId?'enchant':'attachment',i,!!independentId),...(piece.itemId&&enchantSlotCache.get(piece.itemId)?.includes(i)?[button(t('enchant'),()=>openSlotEnchant(id,i),!!piece.cards[i])]:[]),button(t('clear'),()=>commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));
       }
       const note=equipmentNoteField(id,piece);
       section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
@@ -669,7 +680,7 @@ function equipment(){
         select.value=String(value?.[group==='rune'?'groups':'intimacy']??(group==='pet'?4:0));
         const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:value?.refine??0,disabled:!value,'aria-label':t('refine'),title:t('refine'),onchange:e=>{if(e.target.validity.valid)commit(x=>x.rune.refine=Number(e.target.value));}});
         section.append(element('div',{class:'native-inline category-field'},[
-          nameBox(t('workspace.'+group+'Name'),value?.itemId,()=>focusSearch(id,group),selectedSlot===id),
+          nameBox(t('workspace.'+group+'Name'),value?.itemId,id,group),
           button(t('clear'),()=>commit(x=>x[group]=null,true)),...(group==='rune'?[refine]:[]),select
         ]));
       }
@@ -902,7 +913,6 @@ function sourceReport(ids,callback){
  }
  sourceCache.get(key)?.promise.then(callback).catch(()=>{});
 }
-function setText(set){return '#'+set.id+'  '+set.members.map(m=>(m.present?'✓ ':'○ ')+(m.name??'#'+m.id)).join(' + ')+'\n'+(set.sourceComplete?'':t('workspace.sourceMissing')+'\n')+set.rawProgram.join('\n');}
 function updateEffectPreview(){
  if(!document.getElementById('source-current_effect')||selectedSlot===null||!nativeStatus?.catalogReady)return;
  const project=current(workspace),session=searchSession(searchSessions,project);
@@ -968,7 +978,7 @@ function refreshSourceView(){
    if(selectedPreview?.id!==row.id)return;
    const item=data.items[0];
    if(raw?.isConnected)raw.textContent=item?.rawProgram.join('\n')??'';
-   if(setList?.isConnected)setList.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+data.sets.map(set=> '#'+set.id+'  '+set.members.map(m=>(m.present?'✓ ':'○ ')+(m.name??'#'+m.id)).join(' + ')).join('\n\n');
+   if(setList?.isConnected)setList.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+formatSetRequirements(data.sets,t);
  });
  updateEffectPreview();paintEvaluatedEffects();
 }
@@ -1039,6 +1049,7 @@ function dropPosition(event,column){
 function renderPanel(column){
   const key=layout.active[column];
   const oldBody=$(column).querySelector('.panel-body');
+  const equipmentAnchor=oldBody?.dataset.tab===key?captureEquipmentScroll(oldBody):null;
   const focused=document.activeElement,focusState=oldBody?.dataset.tab===key&&oldBody.contains(focused)&&focused.matches('input,select,textarea')?{
     id:focused.id,label:focused.getAttribute('aria-label'),type:focused.tagName,slot:focused.closest('[id^="equip-"]')?.id,
     index:[...oldBody.querySelectorAll('input,select,textarea')].indexOf(focused)
@@ -1059,6 +1070,9 @@ function renderPanel(column){
     if(target&&!target.disabled&&target.tagName===focusState.type&&target.getAttribute('aria-label')===focusState.label)target.focus({preventScroll:true});
   }
   refreshSourceView();paintCharacterProjection();
+  // Restore after dynamic notes and cast-status layout have been painted.
+  // On real tab transitions keep the existing per-tab numeric behavior.
+  restoreEquipmentScroll(body,equipmentAnchor);
 }
 function renderPanels(){for(const column of COLUMN_IDS)renderPanel(column);}
 for(const column of COLUMN_IDS){

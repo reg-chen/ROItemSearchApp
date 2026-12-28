@@ -568,13 +568,15 @@ pub async fn project_save(
     app: AppHandle,
     id: Option<String>,
     draft: Draft,
+    preferred_name: Option<String>,
 ) -> Result<Option<ProjectSession>, String> {
     worker(move || {
+        let filename = ro_host_core::persistence::project_save_filename(preferred_name.as_deref());
         let Some(path) = selected(
             app.dialog()
                 .file()
                 .add_filter("RO project JSON", &["json"])
-                .set_file_name("character.json")
+                .set_file_name(&filename)
                 .blocking_save_file(),
         )?
         else {

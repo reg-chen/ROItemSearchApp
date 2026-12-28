@@ -107,8 +107,10 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    onSelected(item);
    const ticket=session.revision,key=keyOf(item);
    if(loadSource&&['equipment','card','enchant','pet','unknown'].includes(item.kind))loadSource(item.id).then(data=>{if(!desc.isConnected||ticket!==session.revision||candidates.value!==key)return;const source=data?.items?.[0];if(source){const sourceRow={...item,description:source.description??[]};onSelected(sourceRow);renderRoRichText(desc.querySelector('.native-pre'),sourceRow.description);}}).catch(()=>{});
-   desc.append(element('strong',{text:item.name+'  #'+item.id}),element('p',{class:'native-pre'},[roRichText(item.description)]),
-     element('p',{class:'muted',text:t(item.eligible===true?'catalog.verified':item.eligible===false?'catalog.rejected':'catalog.unverified')+(item.reason?' · '+item.reason:'')}));
+   desc.append(element('strong',{text:item.name+'  #'+item.id}),element('p',{class:'native-pre'},[roRichText(item.description)]));
+   // Rune descriptions are source text, not per-slot eligibility claims.
+   // Build legality is still checked by the Core when applied.
+   if(item.kind!=='rune'||item.eligible!=null||item.reason||!item.description?.length)desc.append(element('p',{class:'muted',text:t(item.eligible===true?'catalog.verified':item.eligible===false?'catalog.rejected':'catalog.unverified')+(item.reason?' · '+item.reason:'')}));
    if(session.kind==='monster')specific.append(element('p',{class:'muted',text:t('monster.localSource')}));
    if(session.kind==='skill'){
      const learned=learnedLevel(project,item.id);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {damageText,defenseText} from '../ui/views/calculation.js';
+import {damageText,defenseText,paintCalculationText} from '../ui/views/calculation.js';
 const t=k=>k;
 test('canonical damage displays exact i64 strings, no JS recomputation and explicit errors',()=>{
  const view={damage:{level:3,totalMin:'9007199254740993',totalMax:'9007199254740994',segments:[{
@@ -41,4 +41,22 @@ test('critical damage report shows the canonical maximum while ordinary damage p
  assert.match(report,/單次傷害: +150\n/);
  assert.match(report,/總傷害: +300\n/);
  assert.doesNotMatch(report,/100 ~ 150|200 ~ 300/);
+});
+
+test('alternating report rows preserve exact plain text, scroll and unchanged DOM identity',()=>{
+ const doc={
+  createDocumentFragment:()=>({children:[],append(c){this.children.push(c);}}),
+  createTextNode:textContent=>({textContent}),
+  createElement:()=>({textContent:'',className:'',classList:{contains:k=>k==='calculation-report-line'}})
+ };
+ let replacements=0;
+ const node={ownerDocument:doc,textContent:'',scrollTop:123,scrollLeft:45,firstElementChild:null,
+  replaceChildren(fragment){this.children=fragment.children;this.firstElementChild=this.children[0];this.textContent=this.children.map(c=>c.textContent).join('');this.scrollTop=0;this.scrollLeft=0;replacements++;}
+ };
+ const text='角色防禦\nDEF: 216 + 1586\nMDEF: 282 + 135\n\n技能: <自訂>';
+ paintCalculationText(node,text);
+ assert.equal(node.textContent,text);
+ assert.deepEqual(node.children.filter(c=>c.className).map(c=>c.className),['calculation-report-line','calculation-report-line dimmed','calculation-report-line','calculation-report-line dimmed','calculation-report-line']);
+ assert.equal(node.scrollTop,123);assert.equal(node.scrollLeft,45);
+ paintCalculationText(node,text);assert.equal(replacements,1);
 });

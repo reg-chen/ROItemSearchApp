@@ -144,6 +144,22 @@ export function defenseText(calculation,t,english=false){
  if(calculation.targetSource)row(t('calc.targetSource'),t('calc.targetSource'),calculation.targetSource);
  return lines.join('\n');
 }
+// Match the legacy worksheet's alternating foreground colors. Real text
+// nodes preserve exact line breaks and plain-text Ctrl+A / copy behavior.
+export function paintCalculationText(node,text,doc=node.ownerDocument){
+ if(node.textContent===text&&node.firstElementChild?.classList.contains('calculation-report-line'))return;
+ const scroll=node.scrollTop,left=node.scrollLeft;
+ const content=doc.createDocumentFragment();
+ for(const [i,line] of text.split('\n').entries()){
+  if(i>0)content.append(doc.createTextNode('\n'));
+  const span=doc.createElement('span');
+  span.className='calculation-report-line'+(i%2?' dimmed':'');
+  span.textContent=line;
+  content.append(span);
+ }
+ node.replaceChildren(content);
+ node.scrollTop=scroll;node.scrollLeft=left;
+}
 export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null}){
  const data=entry?.data,c=data?.calculation;
  const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage||!!entry?.pending;
@@ -153,7 +169,7 @@ export function paintCalculation(entry,{t,english=false,document:doc=globalThis.
   node.setAttribute('aria-busy',String(!!entry?.pending));
   const raw=entry?.error?t('log.incomplete'):formatter(c,t,english);
   const text=(id==='damage'&&compareDamage?compareDamage(raw,entry):raw)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
-  if(node.textContent!==text){const scroll=node.scrollTop,left=node.scrollLeft;node.textContent=text;node.scrollTop=scroll;node.scrollLeft=left;}
+  paintCalculationText(node,text,doc);
  }
  const first=c?.damage?.segments?.[0];
  for(const [id,value] of [['calculation-hits',first?.hits],['calculation-percent',first?.skillResult]]){

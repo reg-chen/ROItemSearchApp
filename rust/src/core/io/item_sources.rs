@@ -31,6 +31,7 @@ pub struct SetMember {
 #[serde(rename_all = "camelCase")]
 pub struct SetSource {
     pub id: String,
+    pub name: Option<String>,
     pub members: Vec<SetMember>,
     pub raw_program: Vec<String>,
     pub source_complete: bool,
@@ -134,11 +135,10 @@ impl RuntimeCatalog {
                 .as_ref()
                 .map(|p| lines(p.iter().map(|l| l.source.as_str())))
                 .unwrap_or_default();
-            let required = required.map(|r| r.iter().copied().collect::<BTreeSet<_>>());
             let source_complete = required.is_some() && prog.is_ok();
             let all_members_present = required
                 .as_ref()
-                .is_some_and(|r| !r.is_empty() && r.is_subset(&selected));
+                .is_some_and(|r| !r.is_empty() && r.iter().all(|id| selected.contains(id)));
             let member_truncated = required.as_ref().is_some_and(|r| r.len() > MAX_MEMBERS);
             let members = required
                 .into_iter()
@@ -146,12 +146,13 @@ impl RuntimeCatalog {
                 .take(MAX_MEMBERS)
                 .map(|n| SetMember {
                     id: n.to_string(),
-                    name: name(n),
-                    present: selected.contains(&n),
+                    name: name(*n),
+                    present: selected.contains(n),
                 })
                 .collect();
             sets.push(SetSource {
                 id: id.to_string(),
+                name: name(id),
                 members,
                 raw_program,
                 source_complete,
