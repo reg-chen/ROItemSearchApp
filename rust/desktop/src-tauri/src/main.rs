@@ -2,6 +2,7 @@
 
 mod commands;
 mod divine_pride;
+mod monster_window;
 mod query_windows;
 mod skill_icons;
 mod skill_tree_window;
@@ -12,6 +13,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::HostState::default())
+        .manage(monster_window::MonsterWindow::default())
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
         .manage(skill_tree_window::SkillTreeWindow::default())
@@ -31,6 +33,8 @@ fn main() {
                     }
                 } else if window.label().starts_with("query-") {
                     query_windows::closed(window.app_handle(), window.label());
+                } else if window.label() == "tool-monster" {
+                    monster_window::closed(window.app_handle());
                 } else if window.label() == "tool-skill-tree" {
                     skill_tree_window::closed(window.app_handle());
                 } else if window.label().starts_with("tool-") {
@@ -40,6 +44,18 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             standalone_windows::tool_window_open,
+            monster_window::monster_window_open,
+            monster_window::monster_window_context,
+            monster_window::monster_window_search,
+            monster_window::monster_window_locations,
+            monster_window::monster_window_presets,
+            monster_window::monster_window_lookup,
+            monster_window::monster_window_link,
+            monster_window::monster_window_submit,
+            monster_window::monster_window_pending,
+            monster_window::monster_window_finish,
+            monster_window::monster_window_ready,
+            monster_window::monster_window_close,
             skill_tree_window::skill_tree_window_open,
             skill_tree_window::skill_tree_window_context,
             skill_tree_window::skill_tree_window_icons,
@@ -59,6 +75,7 @@ fn main() {
             commands::monster_snapshot,
             commands::divine_pride_open,
             commands::divine_pride_key,
+            commands::divine_pride_preferences,
             commands::divine_pride_config,
             commands::divine_pride_monster,
             commands::skill_allocation_view,
@@ -93,6 +110,9 @@ fn main() {
             commands::lapine_profile_reload,
             commands::lapine_profile_preview,
             commands::project_compare,
+            commands::damage_baseline_restore,
+            commands::damage_baseline_save,
+            commands::damage_baseline_sync,
             commands::project_rotation,
             commands::rotation_catalog,
             commands::workspace_restore,

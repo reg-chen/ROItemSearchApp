@@ -290,3 +290,12 @@ body {min-width:920px;background:var(--bg)}
 .dp-controls {flex-wrap:wrap}
 .dp-controls>input {flex:1 1 130px;min-width:120px}
 .dp-controls>button {flex:0 1 auto;white-space:normal;overflow-wrap:anywhere}
+
+/* Shared, theme-aware detail surface for buff / trigger rows. */
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:min(420px,calc(100vh - 16px));overflow:auto;box-sizing:border-box;background:var(--tooltip);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip[hidden] {display:none}
+.effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
+.effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
+.effect-tip-detail,.effect-tip-muted,.effect-tip-code {margin:2px 0}
+.effect-tip-muted {color:var(--muted);font-size:12px}
+.effect-tip-code {font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}

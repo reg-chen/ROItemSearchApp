@@ -265,6 +265,7 @@ pub struct DesktopAbout {
     version: String,
     project_license: &'static str,
     third_party_licenses: Option<String>,
+    third_party_error: Option<String>,
 }
 #[tauri::command]
 pub fn desktop_about(window: WebviewWindow) -> Result<DesktopAbout, String> {
@@ -276,30 +277,33 @@ pub fn desktop_about(window: WebviewWindow) -> Result<DesktopAbout, String> {
         .parent()
         .ok_or("executable parent unavailable")?
         .join("THIRD_PARTY_LICENSES.txt");
-    let third_party_licenses = match std::fs::symlink_metadata(&path) {
-        Ok(metadata)
-            if metadata.is_file()
-                && !metadata.file_type().is_symlink()
-                && metadata.len() <= 8 * 1024 * 1024 =>
-        {
-            let mut text = String::new();
-            std::fs::File::open(&path)
-                .map_err(|e| e.to_string())?
-                .take(8 * 1024 * 1024 + 1)
-                .read_to_string(&mut text)
-                .map_err(|e| e.to_string())?;
-            if text.len() > 8 * 1024 * 1024 {
-                return Err("third-party notices exceed size limit".into());
+    let result: Result<Option<String>, String> = (|| {
+        Ok(match std::fs::symlink_metadata(&path) {
+            Ok(metadata)
+                if metadata.is_file()
+                    && !metadata.file_type().is_symlink()
+                    && metadata.len() <= 8 * 1024 * 1024 =>
+            {
+                let mut text = String::new();
+                std::fs::File::open(&path)
+                    .map_err(|e| e.to_string())?
+                    .take(8 * 1024 * 1024 + 1)
+                    .read_to_string(&mut text)
+                    .map_err(|e| e.to_string())?;
+                if text.len() > 8 * 1024 * 1024 {
+                    return Err("third-party notices exceed size limit".into());
+                }
+                Some(text)
             }
-            Some(text)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        _ => return Err("invalid packaged third-party notices".into()),
-    };
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            _ => return Err("invalid packaged third-party notices".into()),
+        })
+    })();
     Ok(DesktopAbout {
         version: window.app_handle().package_info().version.to_string(),
         project_license: include_str!("../../../../LICENSE"),
-        third_party_licenses,
+        third_party_error: result.as_ref().err().cloned(),
+        third_party_licenses: result.ok().flatten(),
     })
 }
 

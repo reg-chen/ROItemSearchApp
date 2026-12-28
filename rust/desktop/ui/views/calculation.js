@@ -144,14 +144,15 @@ export function defenseText(calculation,t,english=false){
  if(calculation.targetSource)row(t('calc.targetSource'),t('calc.targetSource'),calculation.targetSource);
  return lines.join('\n');
 }
-export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document}){
+export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null}){
  const data=entry?.data,c=data?.calculation;
  const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage||!!entry?.pending;
  for(const [id,formatter] of [['damage',damageText],['defense',defenseText]]){
   const node=doc.getElementById('calculation-'+id);
   if(!node)continue;
   node.setAttribute('aria-busy',String(!!entry?.pending));
-  const text=entry?.error?t('log.incomplete'):formatter(c,t,english)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
+  const raw=entry?.error?t('log.incomplete'):formatter(c,t,english);
+  const text=(id==='damage'&&compareDamage?compareDamage(raw,entry):raw)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
   if(node.textContent!==text){const scroll=node.scrollTop,left=node.scrollLeft;node.textContent=text;node.scrollTop=scroll;node.scrollLeft=left;}
  }
  const first=c?.damage?.segments?.[0];

@@ -30,7 +30,7 @@ test('local skill icons accept only bounded PNG bytes and scoped stable IDs',asy
  assert.equal(skillIconDataUrl([137,80]),null);
  assert.equal(skillIconDataUrl([...bytes,300]),null);
  assert.equal(skillIconDataUrl([...bytes,...Array(65536).fill(0)]),null);
- assert.deepEqual(skillIconIds({tree:{nodes:[{id:'123'},{id:'123'},{id:'0'},{id:'../123'},{id:'4294967296'}]},scope:{levels:[{id:'456'},{id:'789'}]},names:{456:'resolved'}}),[123,456]);
+ assert.deepEqual(skillIconIds({tree:{nodes:[{id:'123'},{id:'123'},{id:'0'},{id:'../123'},{id:'4294967296'}]},scope:{levels:[{id:'456'},{id:'789'},{id:'1'},{id:'142'},{id:'681'}]},names:{456:'resolved',1:'基本技能',142:'緊急治療',681:'負重量上升R'}}),[123,456,1,142,681]);
 });
 
 test('skill icon is text-only until a real local image decodes successfully',()=>{

@@ -1,0 +1,95 @@
+// Source-backed detail presentation; no effect evaluation or eligibility.
+const join=values=>values.filter(v=>v!==null&&v!==undefined&&v!=='').join(' · ');
+export function buffTooltipLines(info,{t,english=false,category=''}){
+ const lines=[];
+ if(category)lines.push({kind:'muted',text:category});
+ if(info.stale)lines.push({kind:'muted',text:t('workspace.statPartial')});
+ const effects=info.effectDetails??[];
+ if(effects.length){
+   lines.push({kind:'heading',text:t('effectTip.modeled')});
+   for(const effect of effects)lines.push({kind:'detail',text:join([english?effect.labelEn:effect.label,english?effect.displayEn:effect.display])});
+ }else if(info.sourceLines?.length){
+   lines.push({kind:'heading',text:t('effectTip.ruleSource')});
+   for(const line of info.sourceLines)lines.push({kind:'code',text:line});
+ }
+ if(info.monsterScope?.length)lines.push({kind:'detail',text:t('effectTip.monsters',{ids:info.monsterScope.join(', ')})});
+ for(const source of info.sourceDetails??[]){
+   lines.push({kind:'heading',text:source.itemName+' #'+source.itemId});
+   if(source.description)lines.push({kind:'detail',text:source.description});
+   const timing=join([source.seconds>0?t('effectTip.seconds',{value:source.seconds}):'',source.chancePct>0?t('effectTip.chance',{value:source.chancePct}):'']);
+   if(timing)lines.push({kind:'muted',text:timing});
+   if(source.followUp)lines.push({kind:'detail',text:t('effectTip.followUp',{value:source.followUp})});
+   const gates=join([
+     source.minimumRefine>0?t('effectTip.refine',{value:source.minimumRefine}):'',
+     source.minimumGrade>0?t('effectTip.grade',{value:['','D','C','B','A'][source.minimumGrade]}):'',
+     source.minimumCombinedRefine>0?t('effectTip.combinedRefine',{value:source.minimumCombinedRefine}):''
+   ]);
+   if(gates)lines.push({kind:'muted',text:gates});
+   if(source.partners?.length)lines.push({kind:'muted',text:t('effectTip.partners',{value:source.partners.join(' / ')})});
+   if(source.requires?.length)lines.push({kind:'muted',text:t('effectTip.requires',{value:source.requires.join(', ')})});
+   if(source.learned?.length)lines.push({kind:'muted',text:t('effectTip.learned',{value:source.learned.map(([name,level])=>name+' Lv.'+level).join(', ')})});
+   if(source.jobs?.length)lines.push({kind:'muted',text:t('effectTip.jobs',{value:source.jobs.join(', ')})});
+   if(source.pureJob!=null)lines.push({kind:'muted',text:t('effectTip.pureJob',{value:source.pureJob})});
+   if(source.weaponTypes?.length)lines.push({kind:'muted',text:t('effectTip.weaponTypes',{value:source.weaponTypes.join(', ')})});
+ }
+ return lines;
+}
+export function attackTooltipLines(display,{t}){
+ const lines=[];
+ if(display.attackLabel)lines.push({kind:'muted',text:display.attackLabel});
+ // The existing catalog text may already include identical timing; it is
+ // retained verbatim, while the explicit fields remain independently labeled.
+ if(display.description)lines.push({kind:'detail',text:display.description});
+ if(display.transformLabel)lines.push({kind:'detail',text:display.transformLabel});
+ const timing=join([display.seconds>0?t('effectTip.seconds',{value:display.seconds}):'',display.chancePct>0?t('effectTip.chance',{value:display.chancePct}):'']);
+ if(timing)lines.push({kind:'muted',text:timing});
+ return lines;
+}
+let instance=null;
+function sharedTooltip(doc){
+ if(instance?.doc===doc)return instance;
+ const tip=doc.createElement('aside');tip.className='effect-tooltip';tip.id='effect-detail-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;doc.body.append(tip);
+ let anchor=null,focusTarget=null,hideTimer=null,showTimer=null;
+ const hide=()=>{clearTimeout(hideTimer);clearTimeout(showTimer);if(focusTarget?.getAttribute('aria-describedby')===tip.id)focusTarget.removeAttribute('aria-describedby');anchor=null;focusTarget=null;tip.hidden=true;};
+ const leave=()=>{clearTimeout(showTimer);clearTimeout(hideTimer);hideTimer=setTimeout(hide,150);};
+ const position=()=>{
+   if(!anchor?.isConnected){hide();return;}
+   const rect=anchor.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+   const vw=doc.defaultView.innerWidth,vh=doc.defaultView.innerHeight;
+   let left=rect.right+8;if(left+w>vw-8)left=rect.left-w-8;
+   left=Math.max(8,Math.min(vw-w-8,left));
+   let top=Math.max(8,Math.min(vh-h-8,rect.top));
+   tip.style.left=left+'px';tip.style.top=top+'px';
+ };
+ const show=(node,label,lines,focused=false)=>{
+   clearTimeout(hideTimer);clearTimeout(showTimer);
+   if(!lines.length)return;
+   const open=()=>{
+    if(!node.isConnected)return;
+    hide();anchor=node;focusTarget=node.querySelector('input')??node;
+    const heading=doc.createElement('strong');heading.textContent=label;
+    tip.replaceChildren(heading,...lines.map(line=>{const p=doc.createElement('div');p.className='effect-tip-'+line.kind;p.textContent=line.text;return p;}));
+    tip.hidden=false;focusTarget.setAttribute('aria-describedby',tip.id);position();
+   };
+   if(focused)open();else showTimer=setTimeout(open,250);
+ };
+ tip.addEventListener('pointerenter',()=>clearTimeout(hideTimer));
+ tip.addEventListener('pointerleave',leave);
+ doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tip.hidden)hide();});
+ doc.addEventListener('scroll',e=>{if(e.target!==tip&&!tip.contains(e.target)&&anchor)position();},true);
+ doc.defaultView.addEventListener('resize',()=>{if(anchor)position();});
+ // A workspace rerender can remove the owner without a mouseleave.
+ new MutationObserver(()=>{if(anchor&&!anchor.isConnected)hide();}).observe(doc.body,{childList:true,subtree:true});
+ instance={doc,show,hide,leave};
+ return instance;
+}
+export function attachEffectTooltip(control,label,lines){
+ if(!lines.length)return control;
+ const shared=sharedTooltip(control.ownerDocument);
+ control.removeAttribute('title');
+ control.addEventListener('pointerenter',()=>shared.show(control,label,lines));
+ control.addEventListener('pointerleave',shared.leave);
+ control.addEventListener('focusin',()=>shared.show(control,label,lines,true));
+ control.addEventListener('focusout',shared.leave);
+ return control;
+}

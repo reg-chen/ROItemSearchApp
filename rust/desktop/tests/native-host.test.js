@@ -51,10 +51,10 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
-  const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows|skill_tree_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
+  const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows|skill_tree_window|monster_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
   const manifest=[...build.matchAll(/"([a-z_]+)"/g)].map(x=>x[1]).sort();
   assert.deepEqual(commands,registrations);
   assert.deepEqual(commands,manifest);
@@ -82,6 +82,10 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   };
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
+    if(cap.identifier==='monster-tool'){
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-monster-window-context','allow-monster-window-search','allow-monster-window-locations','allow-monster-window-presets','allow-monster-window-lookup','allow-monster-window-link','allow-monster-window-submit','allow-monster-window-ready','allow-monster-window-close','allow-divine-pride-key','allow-divine-pride-config'].sort());
+      assert.equal(cap.remote,undefined);continue;
+    }
     if(cap.identifier==='skill-tree-tool'){
       assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-skill-tree-window-context','allow-skill-tree-window-icons','allow-skill-tree-window-edit','allow-skill-tree-window-ready','allow-skill-tree-window-close'].sort());
       assert.equal(cap.remote,undefined);continue;
@@ -109,4 +113,17 @@ test('Divine Pride bridge is explicit fixed-purpose and credential is never retu
     {name:'divine_pride_config',args:{}}
   ]);
   assert.equal(host.divinePride.getKey,undefined);
+});
+
+test('native preferences uses explicit key write or clear and returns only status',async()=>{
+ const calls=[];
+ const host=createNativeHost(async(name,args)=>{calls.push({name,args});return {configured:true,remembered:true};});
+ assert.deepEqual(await host.divinePride.preferences('status'),{configured:true,remembered:true});
+ await host.divinePride.preferences('save','synthetic-key',true);
+ await host.divinePride.preferences('clear');
+ assert.deepEqual(calls,[
+  {name:'divine_pride_preferences',args:{action:'status',key:null,remember:null}},
+  {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true}},
+  {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null}},
+ ]);
 });

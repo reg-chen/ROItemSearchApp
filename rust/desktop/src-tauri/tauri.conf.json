@@ -33,7 +33,8 @@
         "batch-tool",
         "log-tool",
         "trace-tool",
-        "skill-tree-tool"
+        "skill-tree-tool",
+        "monster-tool"
       ]
     }
   },

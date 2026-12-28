@@ -285,6 +285,28 @@ impl BuffCatalog {
         })
     }
 
+    /// The compiled source for a catalog entry, without selecting or applying it.
+    pub fn display_program(&self, id: BuffId) -> Option<&[EquipmentInstruction]> {
+        self.selected
+            .iter()
+            .find(|row| row.id == id)
+            .map(|row| row.instructions.as_slice())
+    }
+
+    pub fn display_monster_scope(&self, id: BuffId) -> Vec<u32> {
+        let mut ids: Vec<_> = self
+            .selected
+            .iter()
+            .find(|row| row.id == id)
+            .and_then(|row| row.target_monster_ids.as_ref())
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
     pub fn selected_ids(&self) -> impl Iterator<Item = BuffId> + '_ {
         self.selected.iter().map(|row| row.id)
     }

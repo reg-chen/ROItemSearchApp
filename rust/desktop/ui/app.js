@@ -1,5 +1,9 @@
+import {openPreferences} from './views/preferences.js';
+import {monsterScope,monsterScopeMatches,applyMonsterWindowPatch} from './state/monster-window.js';
+import {newDamageComparison,readComparison,maximizeComparison,compareDamageReport,compareVisible} from './state/damage-comparison.js';
+import {attachEffectTooltip,buffTooltipLines,attackTooltipLines} from './views/effect-tooltip.js';
 import {skillTreeScopeMatches} from './presentation/skill-tree.js';
-import {paintCalculation,openCalculationTrace} from './views/calculation.js';
+import {damageText,paintCalculation,openCalculationTrace} from './views/calculation.js';
 import {castStatusView,paintCastStatus} from './views/cast-status.js';
 import {SPECIAL_DAMAGE_KEYS,visibleWeights,skillMetadata,selectDamageSkill,targetValue,setTargetValue,betelgeuseVisible,setBetelgeuse,clearMonster} from './state/damage-inputs.js';
 import {openPresetManager,saveNamedPreset,presetNameInput} from './views/preset-manager.js';
@@ -38,6 +42,7 @@ const $=id=>document.getElementById(id);
 bindToolbarMenus($('toolbar'),document);
 const workspace=newWorkspace();
 const analysisSessions=new Map(),searchSessions=new Map();
+const damageComparison=newDamageComparison(readComparison(globalThis.localStorage));
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
 let logOpened=false,lastLogKey=null,logSequence=0;
 const logHistory=[];
@@ -80,7 +85,7 @@ async function openAbout(){
      element('h3',{text:t('title')+' '+info.version}),
      element('p',{text:t('workspace.aboutNotice')}),
      element('details',{},[element('summary',{text:t('workspace.projectLicense')}),element('pre',{class:'about-license',text:info.projectLicense})]),
-     element('details',{},[element('summary',{text:t('workspace.thirdPartyLicenses')}),element('pre',{class:'about-license',text:info.thirdPartyLicenses??t('workspace.thirdPartyMissing')})])
+     element('details',{},[element('summary',{text:t('workspace.thirdPartyLicenses')}),element('pre',{class:'about-license',text:info.thirdPartyLicenses??(info.thirdPartyError?t('workspace.thirdPartyMissing')+' · '+info.thirdPartyError:t('workspace.thirdPartyMissing'))})])
    ]);
    dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('workspace.about')}),button(t('tool.close'),()=>dialog.close())]),body);
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
@@ -92,6 +97,7 @@ export async function setNativeHost(host){
     const event=globalThis.__TAURI__?.event;
     if(event?.listen)await event.listen('ro-workspace-close',requestWorkspaceClose);
     hostMessage=t('catalog.loading');renderStatus();const status=await host.status();syncHostStatus(status);hostMessage=status.startupError??'';
+    try{const saved=await host.damageBaseline?.restore();if(saved)damageComparison.baseline=saved;}catch(error){hostMessage=error.message??String(error);}
     let recovered=null;
     try{
       recovered=host.restoreWorkspace?await host.restoreWorkspace():null;
@@ -242,55 +248,59 @@ async function openTraceWindow(){
  try{await nativeHost.toolWindow.open('trace');await nativeHost.toolWindow.traceUpdate({complete:data.complete,calculation:{damage:structuredClone(data.calculation.damage)}});}
  catch(error){hostMessage=error.message??String(error);renderStatus();}
 }
-function refreshSkillRules(){return nativeHost?.skills?.rows().then(rows=>{customSkillRows=rows;characterCache.clear();effectPreview=null;damageChoiceCache.clear();refreshDamageComparison(current(workspace));renderPanels();updateCharacterProjection();}).catch(()=>{});}
+function refreshSkillRules(){return nativeHost?.skills?.rows().then(rows=>{customSkillRows=rows;characterCache.clear();effectPreview=null;damageChoiceCache.clear();renderPanels();updateCharacterProjection();}).catch(()=>{});}
 function openFormulaEditor(){if(nativeHost?.toolWindow)return openStandalone('skills');openSkillEditor({element,t,button,adapter:null});}
 function openReplayWindow(){if(nativeHost?.toolWindow)return openStandalone('replay');openReplayTool({element,t,button,adapter:replayAdapter});}
 
-function damageComparisonResult(project){
- const comparison=analysisSession(analysisSessions,project).damageCompare;
- const result=comparison?.result;
- if(!result)return '';
- const cols=result.columns??[],a=cols[0],b=cols[1];
- if(a?.error||b?.error||a?.complete!==true||b?.complete!==true)return [a?.error,b?.error,t('tool.incomplete'),...(a?.diagnostics??[]),...(b?.diagnostics??[])].filter(Boolean).join(' · ');
- const max=b.delta?.damage?.[0]?.maximum,base=a.skills?.[0],curr=b.skills?.[0];
- if(!base||!curr)return t('tool.incomplete');
- return '#'+base.skillId+' Lv.'+base.level+' '+base.maximum+' → #'+curr.skillId+' Lv.'+curr.level+' '+curr.maximum+(max?' ('+Number(max.absolute).toLocaleString()+(max.relativePercent===null?'':' / '+Number(max.relativePercent).toFixed(2)+'%')+')':'');
-}
-function paintDamageComparison(project){
- if(current(workspace)!==project)return;
- const node=$('damage-comparison-result');if(!node)return;
- const c=analysisSessions.get(project.id)?.damageCompare;
- node.textContent=c?.error??(c?.busy?t('tool.calculating'):damageComparisonResult(project));
+function comparedDamageText(raw,entry){
+ const baseline=compareVisible(damageComparison,entry);
+ return baseline?compareDamageReport(damageText(baseline.calculation,t,locale==='en-US'),baseline.current?damageText(baseline.current,t,locale==='en-US'):raw):raw;
 }
 async function saveDamageComparison(project){
- const host=nativeHost,c=analysisSession(analysisSessions,project).damageCompare;
- if(!host?.analysis||!c||c.busy)return;
- c.busy=true;c.error=null;paintDamageComparison(project);
- const draft=structuredClone(project.draft);
+ const host=nativeHost,c=damageComparison;
+ if(!host?.damageBaseline||c.busy||current(workspace)!==project)return;
+ c.continuous=false;c.busy=true;c.syncSerial++;
+ // Original benchmark always selects both maximum-value buffs before evaluating.
+ commit(maximizeComparison,true);
+ renderPanel(tabColumn(layout,'damage'));
+ const source=comparisonSource(project);
  try{
-  const snapshot=project.nativeId?await host.duplicateProject(project.nativeId):null;
-  if(!workspace.projects.includes(project)){if(snapshot)await host.closeProject(snapshot.id);return;}
-  const previous=c.baseline?.nativeId;c.baseline={nativeId:snapshot?.id??null,draft};c.result=null;
-  if(previous)await host.closeProject(previous);
-  hostMessage=t('workspace.compareSaved');renderStatus();if(current(workspace)===project)renderPanel(tabColumn(layout,'damage'));
- }catch(error){c.error=error.message??String(error);}
- finally{c.busy=false;paintDamageComparison(project);}
+   c.baseline=await host.damageBaseline.save(source);
+   c.shown=new WeakMap();c.observed=new WeakSet();c.continuous=true;
+   hostMessage=t('workspace.compareSaved');
+   const active=current(workspace);characterCache.delete(active.id);updateCharacterProjection();
+ }catch(error){hostMessage=error.message??String(error);}
+ finally{c.busy=false;renderPanel(tabColumn(layout,'damage'));renderStatus();}
 }
-async function runDamageComparison(project){
- const host=nativeHost,c=analysisSessions.get(project.id)?.damageCompare;
- if(!c?.baseline||!host?.analysis)return;
- const source=comparisonSource(project),key=JSON.stringify(source),baseline=c.baseline;
- const serial=(c.serial??0)+1;c.serial=serial;c.result=null;c.error=null;c.busy=true;paintDamageComparison(project);
+async function synchronizedDamage(project,entry,manual=false){
+ const c=damageComparison;
+ if(c.busy||!c.sync||!c.baseline?.syncAvailable||!nativeHost?.damageBaseline||!entry?.data?.calculation?.damage||!manual&&!c.continuous)return;
+ if(!manual&&(c.shown.get(entry.data)?.current||c.syncRequest?.data===entry.data&&c.syncRequest?.serial===c.syncSerial))return;
+ const serial=++c.syncSerial,key=entry.key,baseline=c.baseline;c.syncRequest={data:entry.data,serial};
  try{
-  const result=await host.analysis.compare({entries:[{entryId:1,source:comparisonSource(baseline)},{entryId:2,source}],baseline:1,baselineMonster:false});
-  if(c.serial===serial&&c.baseline===baseline&&JSON.stringify(comparisonSource(project))===key)c.result=result;
- }catch(error){if(c.serial===serial)c.error=error.message??String(error);}
- finally{if(c.serial===serial){c.busy=false;paintDamageComparison(project);}}
+  const pair=await nativeHost.damageBaseline.sync(comparisonSource(project));
+  if(c.syncSerial!==serial||!c.sync||c.baseline!==baseline||current(workspace)!==project||projectionKey(project)!==key)return;
+  c.shown.set(entry.data,{calculation:pair.baseline,current:pair.current,complete:pair.complete});
+  paintCharacterProjection();
+  if(!pair.complete){hostMessage=t('tool.incomplete');renderStatus();}
+ }catch(error){if(c.syncSerial===serial&&current(workspace)===project&&projectionKey(project)===key){hostMessage=error.message??String(error);renderStatus();}}
+ finally{if(c.syncRequest?.serial===serial)c.syncRequest=null;}
 }
-function refreshDamageComparison(project){
- const c=analysisSessions.get(project.id)?.damageCompare;if(!c)return;
- c.result=null;c.error=null;c.serial=(c.serial??0)+1;c.busy=false;clearTimeout(c.timer);paintDamageComparison(project);
- if(c.continuous&&c.baseline)c.timer=setTimeout(()=>runDamageComparison(project),250);
+function runDamageComparison(project){
+ const entry=activeProjection(project),c=damageComparison;
+ if(!c.baseline){hostMessage=t('workspace.compareMissing');renderStatus();return;}
+ if(!entry?.data?.calculation?.damage||entry.pending){hostMessage=t('workspace.damagePending');renderStatus();return;}
+ if(c.sync){void synchronizedDamage(project,entry,true);return;}
+ compareVisible(c,entry,true);paintCharacterProjection();
+}
+function setDamageSync(project,value){
+ const c=damageComparison;c.sync=value;c.syncSerial++;
+ const entry=activeProjection(project);if(entry?.data)c.shown.delete(entry.data);
+ if(c.continuous&&entry?.data){
+   if(value)void synchronizedDamage(project,entry);
+   else compareVisible(c,entry,true);
+ }
+ paintCharacterProjection();
 }
 const LAYOUT_KEY='ro-desktop-layout-v1';
 let layout=defaultLayout();
@@ -349,7 +359,7 @@ function refreshEquipmentFields(){
 }
 function commit(edit,rerender=false) {
   if(applyEdit(current(workspace),edit)) {
-    hostMessage='';refreshDamageComparison(current(workspace));
+    hostMessage='';
     if(rerender) renderPanels();else refreshEquipmentFields();
     renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=t(id)+' ('+(id==='buff'?((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)):current(workspace).draft.attackSelections?.length??0)+')';}}
   }
@@ -381,6 +391,17 @@ function installQueryListeners(){
  if(queryListenersInstalled||!event?.listen)return;
  queryListenersInstalled=true;
  event.listen('ro-tool-refresh',e=>{if(['compare','rotation'].includes(e.payload))void openStandalone(e.payload,e.payload==='rotation');});
+ event.listen('ro-monster-selection',async e=>{
+   const token=e.payload;let accepted=false;
+   try{
+     const patch=await nativeHost.monsterWindow.pending(token),project=current(workspace);
+     if(patch.token!==token||!monsterScopeMatches(project,patch.scope))throw Error(t('q.scopeMismatch'));
+     if(patch.monster)monsterNames.set(String(patch.monster.monster_id),patch.monster.name);
+     commit(d=>applyMonsterWindowPatch(d,patch),true);
+     accepted=true;
+   }catch(error){hostMessage=error.message??String(error);renderStatus();}
+   await nativeHost.monsterWindow.finish(token,accepted).catch(()=>{});
+ });
  event.listen('ro-skill-tree-edit',async e=>{
    const token=e.payload;let accepted=false;
    try{
@@ -389,7 +410,7 @@ function installQueryListeners(){
      if(applyEdit(project,d=>{d.skills=structuredClone(patch.levels);})){
        // Preserve main layout/focus: repaint only the derived projection and
        // history/status controls, never replace the entire workspace.
-       refreshDamageComparison(project);renderToolbar();updateCharacterProjection();
+       renderToolbar();updateCharacterProjection();
        const label=document.querySelector('#projects .project.active > button:first-child');
        if(label)label.textContent=t('projectLabel',{name:project.name})+(project.nativeDraft&&!snapshotMatches(project)?' *':'');
      }
@@ -482,13 +503,13 @@ function renderToolbar(){
     [t('workspace.exportRoc'),()=>nativeOperation(async()=>{const project=current(workspace),result=await nativeHost.exportRoc(project.nativeId??null,structuredClone(project.draft));if(result!==null)hostMessage=t(result.hasUnexportableFormula?'workspace.rocFormulaWarning':'workspace.rocExported');}),!nativeStatus?.catalogReady||!nativeHost?.exportRoc||hostBusy],
     [t('workspace.exportPng'),()=>nativeOperation(async()=>{const result=await nativeHost.exportPng(current(workspace).nativeId);if(result!==null)hostMessage=t('native.saved');}),!p.nativeCanSave||!snapshotMatches(p)||!nativeHost],
     [t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]
-  ]),toolsMenu(),menu(t('workspace.settings'),[[t('editSkin'),()=>appearanceControls(element,t,button,renderToolbar)[2].click()],[t('language'),()=>{const box=element('dialog',{class:'skin-editor'});box.append(title('language'),languageControl(),button(t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[t('native.catalog'),selectCatalog,!nativeHost||hostBusy],[t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}],[t('workspace.about'),openAbout,!nativeHost?.about]]),
-  menu(t('workspace.update'),[[t('workspace.notImplemented'),()=>{},true]]),
+  ]),toolsMenu(),menu(t('workspace.settings'),[[t('workspace.preferences'),()=>openPreferences({el:element,t,button,adapter:nativeHost.divinePride}),!nativeHost?.divinePride?.preferences],[t('editSkin'),()=>appearanceControls(element,t,button,renderToolbar)[2].click()],[t('language'),()=>{const box=element('dialog',{class:'skin-editor'});box.append(title('language'),languageControl(),button(t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[t('native.catalog'),selectCatalog,!nativeHost||hostBusy],[t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
+  menu(t('workspace.update'),[[t('workspace.notImplemented'),()=>{},true]]),button(t('workspace.about'),openAbout,!nativeHost?.about),
   addWorkspaceIcon(element('button',{id:'calculation-trace-button',type:'button',text:t('workspace.damageHistory'),onclick:openTraceWindow,disabled:!activeProjection(p)?.data?.calculation?.damage}),'total'),menu(t('workspace.debug'),[[t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]]),
   element('div',{class:'toolbar-end'},[
     ...appearanceControls(element,t,button,renderToolbar).slice(0,2),
-    button('↶ '+t('undo')+' '+p.past.length,()=>{if(undo(p)){hostMessage='';refreshDamageComparison(p);renderAll();}},!p.past.length||hostBusy),
-    button('↷ '+t('redo')+' '+p.future.length,()=>{if(redo(p)){hostMessage='';refreshDamageComparison(p);renderAll();}},!p.future.length||hostBusy)
+    button('↶ '+t('undo')+' '+p.past.length,()=>{if(undo(p)){hostMessage='';renderAll();}},!p.past.length||hostBusy),
+    button('↷ '+t('redo')+' '+p.future.length,()=>{if(redo(p)){hostMessage='';renderAll();}},!p.future.length||hostBusy)
   ]));
 }
 function languageControl(){
@@ -519,7 +540,7 @@ function updateCharacterProjection(){
    if(characterCache.get(project.id)!==entry||projectionKey(project)!==key){if(characterCache.get(project.id)===entry)characterCache.delete(project.id);return;}
    try{const data=await nativeHost.characterStats(entry.draft,project.nativeId??null);if(characterCache.get(project.id)!==entry||projectionKey(project)!==key)return;entry.data=data;if(data.buffOrder)buffOrderCache.set(project.id,data.buffOrder);damageChoiceCache.set(project.id,{key:damageChoicesKey(project),rows:data.damageSkills??[]});}
    catch(error){entry.error=error.message??String(error);}
-   if(current(workspace)===project){paintCharacterProjection();renderStatus();updateEffectPreview();}
+   if(current(workspace)===project){paintCharacterProjection();renderStatus();updateEffectPreview();if(damageComparison.sync)void synchronizedDamage(project,entry);}
  },60);
 }
 function paintCharacterProjection(){
@@ -543,7 +564,7 @@ function paintCharacterProjection(){
    if(!row)continue;
    out.title=t('workspace.statJob')+': '+(row.job??'?')+'; '+t('workspace.statGear')+': '+(row.equipment??'?')+'; '+t('workspace.statOther')+': '+(row.other??'?')+'; '+t('workspace.statTotal')+': '+(row.total??'?');
  }
- paintEquipmentNotes(p,data,displayEntry);paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t,english:locale==='en-US'});
+ paintEquipmentNotes(p,data,displayEntry);paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t,english:locale==='en-US',compareDamage:comparedDamageText});
  const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,displayEntry,castMode,{element,t});
  const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
  document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
@@ -709,7 +730,8 @@ function buffs(){
      for(const info of ordered){
      const row=info;
      const label=row.label,category=BUFF_CATEGORY_ICONS[row.category]?t('workspace.buffCategory.'+row.category):'';
-     if(![label,category,row.category??''].join(' ').toLocaleLowerCase().includes(query))continue;
+     const details=buffTooltipLines(info,{t,english:locale==='en-US',category});
+     if(![label,category,row.category??'',...details.map(line=>line.text)].join(' ').toLocaleLowerCase().includes(query))continue;
      const id=info.id,checked=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id);
      const control=check(label,checked,on=>{commit(x=>{
        if(info.dynamic){x.dynamicSkills=(x.dynamicSkills??[]).filter(v=>v!==Number(id));if(on)x.dynamicSkills.push(Number(id));return;}
@@ -721,7 +743,7 @@ function buffs(){
        icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
        control.querySelector('input').setAttribute('aria-label',category+'：'+label);
      }
-     control.title=[category,info.stale?t('workspace.statPartial'):(info.sources??[]).join('\n')].filter(Boolean).join('\n');
+     attachEffectTooltip(control,label,details);
      shown.push(control);
      }
      return shown;
@@ -743,7 +765,8 @@ function triggerView(){
  function fill(){const needle=filter.value.toLocaleLowerCase();if(!record?.rows){body.textContent=record?.error??t('catalog.loading');return;}body.replaceChildren(...record.rows.filter(row=>(row.display.label+' '+row.display.attackLabel+' '+row.display.description).toLocaleLowerCase().includes(needle)).map(row=>{
    const selected=(p.draft.attackSelections??[]).some(v=>equal(v,row.selection));
    const label=[t('slot.'+row.selection.slot),row.display.label,row.display.attackLabel,row.display.description].filter(Boolean).join(' · ');
-   return check(label,selected,on=>commit(x=>{x.attackSelections=(x.attackSelections??[]).filter(v=>!equal(v,row.selection));if(on)x.attackSelections.push(row.selection);}));
+   const control=check(label,selected,on=>commit(x=>{x.attackSelections=(x.attackSelections??[]).filter(v=>!equal(v,row.selection));if(on)x.attackSelections.push(row.selection);}));
+   return attachEffectTooltip(control,row.display.label,attackTooltipLines(row.display,{t}));
  }));}
  filter.addEventListener('input',fill);
  if(record?.key!==key&&nativeStatus?.catalogReady&&nativeHost?.triggers){record={key};triggerCache.set(p.id,record);const expected=record;nativeHost.triggers(d).then(rows=>{if(triggerCache.get(p.id)!==expected)return;expected.rows=rows;fill();}).catch(error=>{expected.error=error.message;fill();});}
@@ -812,7 +835,7 @@ function results(key){
  const d=current(workspace).draft,controls=[];
  if(key==='damage'||key==='defense'){
    const project=current(workspace),combat=d.combatSettings??{};
-   const monsterButton=button(t('workspace.monsterSearch')+(d.targetId?' ('+(monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId)+')':''),()=>focusSearch(selectedSlot??10,'monster'));
+   const monsterButton=button(t('workspace.monsterSearch')+(d.targetId?' ('+(monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId)+')':''),()=>nativeHost?.monsterWindow?.open(monsterScope(project,key==='defense'?'defense':'damage')).catch(error=>{hostMessage=error.message??String(error);renderStatus();}));
    monsterButton.classList.add('damage-monster-button');if(d.targetId)monsterButton.dataset.monsterId=String(d.targetId);
    if(key==='defense')return [monsterButton,...targetControls(true),calculationOutput('defense')];
    const spec=skillMetadata(customSkillRows,d.attackSkill),formulaText=d.formulaOverride??spec?.formula??'';
@@ -830,16 +853,15 @@ function results(key){
    ]));
    controls.push(element('div',{class:'damage-formula-controls'},[damageField('workspace.skillFormula',formula),damageField('workspace.skillPercent',element('input',{id:'calculation-percent',readOnly:true,value:'—','aria-label':t('workspace.skillPercent')}))]));
    controls.push(element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}),calculationOutput('damage'));
-   const session=analysisSession(analysisSessions,project);session.damageCompare??={baseline:null,continuous:false};
-   const comparison=session.damageCompare;
+   const comparison=damageComparison;
    controls.push(element('div',{class:'damage-tools damage-separator'},[
      addWorkspaceIcon(button(t('workspace.multiCompare'),()=>openTool('tool.compare')),'compare'),
-     button(t('workspace.saveCompare'),()=>saveDamageComparison(project),!nativeHost?.analysis),
-     check(t('workspace.continuousCompare'),comparison.continuous,v=>{comparison.continuous=v;refreshDamageComparison(project);}),
-     button(t('workspace.runCompare'),()=>runDamageComparison(project),!comparison.baseline||!nativeHost?.analysis),
+     button(t('workspace.saveCompare'),()=>saveDamageComparison(project),!nativeHost?.damageBaseline||comparison.busy),
+     check(t('workspace.continuousCompare'),comparison.continuous,v=>{comparison.continuous=v;if(!v)comparison.syncSerial++;},comparison.busy),
+     check(t('workspace.syncCompare'),comparison.sync,v=>setDamageSync(project,v),comparison.busy||!comparison.baseline?.syncAvailable),
+     button(t('workspace.runCompare'),()=>runDamageComparison(project),comparison.busy||!nativeHost?.analysis),
      button(t('workspace.editSkill'),openFormulaEditor)
    ]));
-   controls.push(element('p',{id:'damage-comparison-result',role:'status',text:comparison.error??damageComparisonResult(project)}));
    controls.push(element('div',{class:'damage-special damage-separator'},SPECIAL_DAMAGE_KEYS.map(k=>check(t('workspace.special.'+k),combat.special?.[k]===true,v=>commit(x=>{x.combatSettings??={};x.combatSettings.special??={};x.combatSettings.special[k]=v;})))));
    controls.push(...targetControls());
    if(betelgeuseVisible(combat)){
@@ -1070,6 +1092,7 @@ function renderAll(){
   document.querySelector('[data-divider="0"]').setAttribute('aria-label',t('resizeLeft'));
   document.querySelector('[data-divider="1"]').setAttribute('aria-label',t('resizeRight'));
   renderToolbar();renderProjects();renderPanels();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();
+  if(damageComparison.sync)void synchronizedDamage(current(workspace),activeProjection());
 }
 function resize(){
   const widths=layout.widths;

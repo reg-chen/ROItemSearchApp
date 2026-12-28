@@ -495,7 +495,7 @@ fn flag(f: Flag) -> (&'static str, &'static str, &'static str) {
         Flag::Investigate => ("investigate", "浸透勁", "Investigate"),
     }
 }
-fn rows(runtime: &RuntimeCatalog, agg: &AggregatedEffects) -> (Vec<EffectRow>, bool) {
+pub(crate) fn rows(runtime: &RuntimeCatalog, agg: &AggregatedEffects) -> (Vec<EffectRow>, bool) {
     let mut output = Vec::new();
     let mut truncated = false;
     for t in &agg.totals {

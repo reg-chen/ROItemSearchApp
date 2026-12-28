@@ -27,5 +27,6 @@ pub mod calculation_projection;
 pub mod roc_export;
 
 pub mod analysis;
+pub mod damage_baseline;
 pub mod divine_pride;
 pub mod skill_allocation_view;

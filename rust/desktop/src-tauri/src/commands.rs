@@ -147,6 +147,7 @@ pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
         let mut attempted = lock(&state.startup_attempted)?;
         if !*attempted {
             *attempted = true;
+            lock(&state.divine_pride)?.restore_remembered();
             let result = std::env::current_exe()
                 .map_err(|e| e.to_string())
                 .and_then(|exe| portable_data_dir(&exe))
@@ -778,6 +779,26 @@ pub fn divine_pride_key(state: State<'_, HostState>, key: Option<String>) -> Res
     lock(&state.divine_pride)?.set_key(key)
 }
 #[tauri::command]
+pub fn divine_pride_preferences(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+    action: String,
+    key: Option<String>,
+    remember: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    if window.label() != "main" {
+        return Err("wrong preferences window".into());
+    }
+    let mut dp = lock(&state.divine_pride)?;
+    match action.as_str() {
+        "status" => {}
+        "save" => dp.save_preference(key, remember.unwrap_or(false))?,
+        "clear" => dp.clear_preference()?,
+        _ => return Err("invalid preferences action".into()),
+    }
+    Ok(dp.preference_status())
+}
+#[tauri::command]
 pub async fn divine_pride_config(app: AppHandle) -> Result<bool, String> {
     worker(move || {
         let Some(path) = selected(
@@ -1240,6 +1261,56 @@ pub fn batch_cancel(window: WebviewWindow, id: u32) -> Result<(), String> {
     c.check()?;
     c.batch.cancel(id);
     Ok(())
+}
+
+fn damage_baseline_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("damage-comparison.json"))
+}
+#[tauri::command]
+pub async fn damage_baseline_restore(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    worker(move || ro_host_core::damage_baseline::restore(&damage_baseline_path(&app)?)).await
+}
+#[tauri::command]
+pub async fn damage_baseline_save(
+    app: AppHandle,
+    source: ro_host_core::analysis::Source,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::damage_baseline::save(
+            &persistence,
+            rules,
+            &damage_baseline_path(&app)?,
+            source,
+        )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn damage_baseline_sync(
+    app: AppHandle,
+    source: ro_host_core::analysis::Source,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::damage_baseline::compare_synced(
+            &persistence,
+            rules,
+            &damage_baseline_path(&app)?,
+            source,
+        )
+    })
+    .await
 }
 
 #[tauri::command]

@@ -7,10 +7,53 @@ use std::path::Path;
 pub struct DivinePride {
     key: Option<String>,
     limiter: RateLimit,
+    remembered: bool,
+    credential_error: Option<String>,
 }
 impl DivinePride {
     pub fn set_key(&mut self, key: Option<String>) -> Result<(), String> {
         self.key = key.as_deref().map(dp::checked_key).transpose()?;
+        Ok(())
+    }
+    pub fn restore_remembered(&mut self) {
+        match credentials::read() {
+            Ok(Some(key)) => {
+                self.key = Some(key);
+                self.remembered = true;
+                self.credential_error = None;
+            }
+            Ok(None) => {}
+            Err(error) => self.credential_error = Some(error),
+        }
+    }
+    pub fn preference_status(&self) -> serde_json::Value {
+        serde_json::json!({"configured":self.key.is_some(),"remembered":self.remembered,"credentialError":self.credential_error})
+    }
+    /// Only an explicit preferences save may write or delete the persistent
+    /// credential. The session-only lookup UI never reads it back.
+    pub fn save_preference(&mut self, key: Option<String>, remember: bool) -> Result<(), String> {
+        let key = match key.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(value) => Some(dp::checked_key(value)?),
+            None => self.key.clone(),
+        };
+        if remember {
+            credentials::save(
+                key.as_deref()
+                    .ok_or("Divine Pride API key not configured")?,
+            )?;
+        } else {
+            credentials::clear()?;
+        }
+        self.key = key;
+        self.remembered = remember;
+        self.credential_error = None;
+        Ok(())
+    }
+    pub fn clear_preference(&mut self) -> Result<(), String> {
+        credentials::clear()?;
+        self.key = None;
+        self.remembered = false;
+        self.credential_error = None;
         Ok(())
     }
     pub fn lookup(&mut self, dir: &Path, id: u32, fresh: bool) -> Result<MonsterLookup, String> {
@@ -230,5 +273,98 @@ mod network {
             .spawn()
             .map(|_| ())
             .map_err(|_| "Cannot open Divine Pride in the default browser".into())
+    }
+}
+
+#[cfg(windows)]
+mod credentials {
+    use super::dp;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::{
+        Foundation::{GetLastError, ERROR_NOT_FOUND},
+        Security::Credentials::{
+            CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE,
+            CRED_TYPE_GENERIC,
+        },
+    };
+    const TARGET: &str = "ROItemSearchApp/DivinePride";
+    fn target() -> Vec<u16> {
+        TARGET.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+    pub fn read() -> Result<Option<String>, String> {
+        let mut ptr = null_mut();
+        let name = target();
+        unsafe {
+            if CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut ptr) == 0 {
+                return if GetLastError() == ERROR_NOT_FOUND {
+                    Ok(None)
+                } else {
+                    Err("Cannot read saved Divine Pride credential".into())
+                };
+            }
+            if ptr.is_null() {
+                return Err("Invalid saved Divine Pride credential".into());
+            }
+            let record: &CREDENTIALW = &*ptr;
+            let size = record.CredentialBlobSize as usize;
+            let result = if size > 0 && size <= 1024 && !record.CredentialBlob.is_null() {
+                std::str::from_utf8(std::slice::from_raw_parts(record.CredentialBlob, size))
+                    .map_err(|_| "Invalid saved Divine Pride credential".to_owned())
+                    .and_then(dp::checked_key)
+                    .map(Some)
+            } else {
+                Err("Invalid saved Divine Pride credential".into())
+            };
+            CredFree(ptr.cast());
+            result
+        }
+    }
+    pub fn save(key: &str) -> Result<(), String> {
+        let mut name = target();
+        let mut username: Vec<u16> = "Divine Pride API"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut blob = dp::checked_key(key)?.into_bytes();
+        let credential = CREDENTIALW {
+            Type: CRED_TYPE_GENERIC,
+            TargetName: name.as_mut_ptr(),
+            CredentialBlobSize: blob.len() as u32,
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            UserName: username.as_mut_ptr(),
+            ..Default::default()
+        };
+        let success = unsafe { CredWriteW(&credential, 0) };
+        blob.fill(0);
+        if success == 0 {
+            Err("Cannot save Divine Pride credential".into())
+        } else {
+            Ok(())
+        }
+    }
+    pub fn clear() -> Result<(), String> {
+        let name = target();
+        unsafe {
+            if CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) != 0
+                || GetLastError() == ERROR_NOT_FOUND
+            {
+                Ok(())
+            } else {
+                Err("Cannot remove saved Divine Pride credential".into())
+            }
+        }
+    }
+}
+#[cfg(not(windows))]
+mod credentials {
+    pub fn read() -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    pub fn save(_: &str) -> Result<(), String> {
+        Err("Native saved credentials are not available on this platform".into())
+    }
+    pub fn clear() -> Result<(), String> {
+        Ok(())
     }
 }

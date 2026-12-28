@@ -21,3 +21,4 @@ skilldelaylist.lua
 skillneme.csv
 navi_mob_tw.lub
 SkillDescript.lub
+navi_map_tw.lub

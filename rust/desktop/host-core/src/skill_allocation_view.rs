@@ -3,8 +3,10 @@ use crate::persistence::LearnedSkillDraft;
 use ro_core::{
     core::io::runtime_catalog::RuntimeCatalog,
     skill_allocation::{LearnedSkill, SkillAllocationReport, SkillEditStatus},
+    skills::SkillIndex,
 };
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub struct AllocationView {
@@ -14,6 +16,26 @@ pub struct AllocationView {
     /// External/unknown imported entries cannot be allocated in this tree.
     /// Preserve them exactly and distinguish them from allocated points.
     pub outside: Vec<LearnedSkillDraft>,
+}
+/// Resolve names for every actual learned ID in the window scope, including
+/// inherited hidden and independently learned skills, not just outside data.
+/// Unknown and ambiguous names remain unresolved; never invent a label or
+/// authorize an icon outside the originating scope.
+pub fn scope_skill_names(
+    index: &SkillIndex,
+    levels: &[LearnedSkillDraft],
+) -> BTreeMap<String, String> {
+    levels
+        .iter()
+        .filter_map(|row| {
+            let id = row.id.parse::<u32>().ok()?;
+            if id == 0 || id.to_string() != row.id {
+                return None;
+            }
+            let name = index.name_by_id(id)?;
+            Some((row.id.clone(), name.to_owned()))
+        })
+        .collect()
 }
 pub fn apply(
     runtime: &RuntimeCatalog,

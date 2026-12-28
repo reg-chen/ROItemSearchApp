@@ -1,5 +1,8 @@
 use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-use ro_host_core::{persistence::LearnedSkillDraft, skill_allocation_view::apply};
+use ro_host_core::{
+    persistence::LearnedSkillDraft,
+    skill_allocation_view::{apply, scope_skill_names},
+};
 use std::path::Path;
 
 #[test]
@@ -31,4 +34,24 @@ fn real_snapshot_and_allocation() {
         .any(|s| s.id == node.id.to_string() && s.level == 1));
     assert_eq!(result.outside, vec![external.clone()]);
     assert!(result.levels.contains(&external));
+}
+
+#[test]
+fn skill_window_resolves_inherited_and_independent_names_by_scoped_id() {
+    let skills =
+        ro_core::skills::SkillIndex::read(include_bytes!("../../../../data/skillneme.csv"))
+            .unwrap();
+    let levels: Vec<_> = ["1", "142", "681", "4294967295", "001"]
+        .into_iter()
+        .map(|id| LearnedSkillDraft {
+            id: id.into(),
+            level: 1,
+        })
+        .collect();
+    let names = scope_skill_names(&skills, &levels);
+    assert_eq!(names.get("1").map(String::as_str), Some("基本技能"));
+    assert_eq!(names.get("142").map(String::as_str), Some("緊急治療"));
+    assert_eq!(names.get("681").map(String::as_str), Some("負重量上升R"));
+    assert_eq!(names.len(), 3);
+    assert!(!names.contains_key("5460"));
 }

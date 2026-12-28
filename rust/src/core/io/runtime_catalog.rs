@@ -479,6 +479,7 @@ pub struct RuntimeCatalog {
     pub combat_tables: CombatTables,
     pub skill_timing: Result<SkillTimingCatalog, String>,
     pub monsters: Vec<crate::monster::Preset>,
+    pub monster_navigation: Result<super::monster_navigation::Navigation, String>,
     monster_snapshots: BTreeMap<u32, Result<crate::monster::Monster, String>>,
     pub trees: SkillTreeCatalog,
     /// Official display-only descriptions keyed by exact client Skill code.
@@ -782,6 +783,10 @@ impl RuntimeCatalog {
                 }
             }
         }
+        let monster_navigation = raw("navi_map_tw.lub").and_then(|maps| {
+            raw("navi_mob_tw.lub")
+                .and_then(|mobs| super::monster_navigation::Navigation::read(&maps, &mobs))
+        });
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
         let legacy_attachments =
             crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence::read(
@@ -927,6 +932,7 @@ impl RuntimeCatalog {
             combat_tables,
             skill_timing,
             monsters,
+            monster_navigation,
             monster_snapshots,
             trees,
             skill_descriptions,

@@ -81,15 +81,7 @@ pub async fn skill_tree_window_open(
         .ok_or("Select runtime catalog first")?;
     let tree = runtime.trees.for_job(scope.job_id, &runtime.skills)?;
     let result = skill_allocation_view::apply(runtime, scope.job_id, scope.levels.clone(), None)?;
-    let names = result
-        .outside
-        .iter()
-        .filter_map(|row| {
-            let id = row.id.parse::<u32>().ok()?;
-            let name = runtime.skills.name_by_id(id)?;
-            Some((row.id.clone(), name.to_string()))
-        })
-        .collect();
+    let names = skill_allocation_view::scope_skill_names(&runtime.skills, &scope.levels);
     let descriptions = runtime
         .skill_descriptions
         .as_ref()
