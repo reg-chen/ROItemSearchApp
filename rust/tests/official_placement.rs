@@ -1,5 +1,5 @@
 use ro_core::enchant_source::{item_db, parse_occurrences};
-use ro_core::item_info::ItemInfoCatalog;
+use ro_core::item_info::{ItemInfo, ItemInfoCatalog};
 use ro_core::legality::{Attachment, Player};
 use ro_core::loadout::LoadoutCatalog;
 use ro_core::official_placement::{OfficialPlacements, SourceKind, SourceRules, UnresolvedReason};
@@ -7,6 +7,7 @@ use ro_core::stats::JobCatalog;
 use ro_core::trigger_rules::AttackTriggerCatalog;
 use ro_core::{Equipment, Id, ItemId};
 use serde::Deserialize;
+use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -163,6 +164,148 @@ struct Fact {
     minimum: Option<u16>,
 }
 
+// Independently reviewed occupation vocabulary. The frozen comparator recognizes
+// family suffixes but does not recognize many exact predecessor names without a
+// suffix (including groups where only the last name has 系列), 初學者/騎士/刺客,
+// or three explicit multi-job phrases. This is test evidence, deliberately not
+// read from production placement_profiles.json. See LEGACY_SOURCE_EVIDENCE.md.
+fn reviewed_occupation_source(description: &[String]) -> Option<Vec<u32>> {
+    static COLOR: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\^[0-9a-fA-F]{6}").unwrap());
+    static FIELD: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^\s*(?:裝備職業|可裝備職業|適用職業|裝備|職業)\s*[:：]\s*(.*?)\s*$")
+            .unwrap()
+    });
+    const FOURTH: &[u32] = &[
+        4252, 4253, 4254, 4255, 4256, 4257, 4258, 4259, 4260, 4261, 4262, 4263, 4264,
+    ];
+    const ALL: &[u32] = &[
+        4252, 4253, 4254, 4255, 4256, 4257, 4258, 4259, 4260, 4261, 4262, 4263, 4264, 4302, 4303,
+        4304, 4305, 4306, 4307, 4308,
+    ];
+    fn family(token: &str) -> Option<&'static [u32]> {
+        let name = token
+            .strip_suffix("系列")
+            .or_else(|| token.strip_suffix("系"))
+            .unwrap_or(token);
+        Some(match name {
+            "初學者" | "超級初學者" => &[4307],
+            "劍士" => &[4252, 4258],
+            "魔法師" => &[4255, 4261],
+            "弓箭手" | "弓劍手" => &[4257, 4263, 4264],
+            "服事" => &[4256, 4262],
+            "商人" => &[4253, 4259],
+            "盜賊" => &[4254, 4260],
+            "盧恩騎士" | "騎士" => &[4252],
+            "機械工匠" => &[4253],
+            "十字斬首者" | "刺客" => &[4254],
+            "咒術士" => &[4255],
+            "大主教" => &[4256],
+            "遊俠" => &[4257],
+            "皇家禁衛隊" => &[4258],
+            "基因學者" => &[4259],
+            "魅影追蹤者" => &[4260],
+            "妖術師" => &[4261],
+            "修羅" => &[4262],
+            "宮廷樂師" => &[4263],
+            "浪姬舞者" => &[4264],
+            "神槍手" => &[4306],
+            "忍者" => &[4304, 4305],
+            "召喚師" | "喵族" => &[4308],
+            "拳皇" => &[4302],
+            "悟靈士" => &[4303],
+            _ => return None,
+        })
+    }
+    let mut found = false;
+    let mut allowed: BTreeSet<_> = ALL.iter().copied().collect();
+    for line in description {
+        let clean = COLOR.replace_all(line, "");
+        let Some(field) = FIELD.captures(&clean) else {
+            continue;
+        };
+        found = true;
+        let field = field[1].trim();
+        let next = match field {
+            "四轉及二轉上位擴充職業" => ALL.iter().copied().collect(),
+            "4轉職業專用" => FOURTH.iter().copied().collect(),
+            "除喵族之外的全職業" => ALL.iter().copied().filter(|id| *id != 4308).collect(),
+            _ => {
+                let mut set = BTreeSet::new();
+                for token in field.split(['/', '／', '、', ',', '，']) {
+                    set.extend(family(token.trim())?);
+                }
+                set
+            }
+        };
+        allowed = allowed.intersection(&next).copied().collect();
+    }
+    found.then(|| allowed.into_iter().collect())
+}
+
+fn reviewed_explicit_no_level(description: &[String]) -> Option<u16> {
+    static COLOR: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\^[0-9a-fA-F]{6}").unwrap());
+    static FIELD: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)^\s*(?:要求等級|需求等級|限制等級|裝備等級|BaseLv)\s*[:：]\s*(.*?)\s*$",
+        )
+        .unwrap()
+    });
+    let mut explicit_none = false;
+    let mut minimum = 1;
+    for line in description {
+        let clean = COLOR.replace_all(line, "");
+        let Some(field) = FIELD.captures(&clean) else {
+            continue;
+        };
+        let field = field[1].trim();
+        if field == "無" {
+            explicit_none = true;
+        } else {
+            if !field.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            minimum = minimum.max(field.parse().ok()?);
+        }
+    }
+    explicit_none.then_some(minimum)
+}
+
+#[test]
+fn explicit_source_evidence_requires_exact_known_labels() {
+    let fields = |s: &str| vec![s.to_owned()];
+    assert_eq!(
+        reviewed_occupation_source(&fields("裝備 : 初學者/劍士系列/商人系列/盜賊系列")),
+        Some(vec![4252, 4253, 4254, 4258, 4259, 4260, 4307])
+    );
+    assert_eq!(
+        reviewed_occupation_source(&fields("裝備 : 未知職業/劍士系列")),
+        None
+    );
+    assert_eq!(reviewed_occupation_source(&fields("特效 : 盜賊系列")), None);
+    assert_eq!(
+        reviewed_explicit_no_level(&fields("要求等級 : 無")),
+        Some(1)
+    );
+    assert_eq!(reviewed_explicit_no_level(&fields("要求等級 : 未知")), None);
+    assert_eq!(reviewed_explicit_no_level(&fields("說明 : 無")), None);
+    let item = ItemInfo {
+        id: 1,
+        base_name: "test".into(),
+        resource: "test".into(),
+        sockets: 0,
+        description: vec![
+            "系列 : 鎧甲".into(),
+            "裝備 : 未知職業/劍士系列".into(),
+            "要求等級 : 未知".into(),
+        ],
+    };
+    let actual = DATA.rules.facts(&item);
+    assert!(actual.jobs.unwrap().is_empty());
+    assert_eq!(actual.minimum_level, None);
+}
+
 #[test]
 #[ignore = "requires frozen Python source census"]
 fn compare_frozen_source_facts() {
@@ -177,6 +320,9 @@ fn compare_frozen_source_facts() {
         .filter(|job| !matches!(job, 0 | 4355))
         .collect();
     let mut registered_checks = 0;
+    let mut occupation_corrections = 0;
+    let mut level_corrections = 0;
+    let mut corrected_rows = 0;
     for row in &rows {
         let info = d
             .items
@@ -195,8 +341,29 @@ fn compare_frozen_source_facts() {
         slots.sort_unstable();
         assert_eq!(slots, row.slots, "slots item {}", row.id);
         assert_eq!(info.sockets, row.sockets, "sockets item {}", row.id);
-        assert_eq!(facts.minimum_level, row.minimum, "level item {}", row.id);
-        if let Some(expected) = &row.jobs {
+        let minimum = if row.minimum.is_none() {
+            reviewed_explicit_no_level(&info.description).or(row.minimum)
+        } else {
+            row.minimum
+        };
+        let corrected_level = minimum != row.minimum;
+        if corrected_level {
+            level_corrections += 1;
+            corrected_rows += 1;
+        }
+        assert_eq!(facts.minimum_level, minimum, "level item {}", row.id);
+        if let Some(old) = &row.jobs {
+            let correction = old
+                .is_empty()
+                .then(|| reviewed_occupation_source(&info.description))
+                .flatten();
+            let expected = correction.as_ref().unwrap_or(old);
+            if expected != old {
+                occupation_corrections += 1;
+                if !corrected_level {
+                    corrected_rows += 1;
+                }
+            }
             let mut jobs: Vec<_> = facts.jobs.unwrap_or_default().into_iter().collect();
             jobs.sort_unstable();
             assert_eq!(&jobs, expected, "occupation item {}", row.id);
@@ -208,7 +375,7 @@ fn compare_frozen_source_facts() {
                 && row.sockets <= 4
                 && d.programs.item_metadata(row.id).is_ok()
             {
-                if let Some(minimum) = row.minimum {
+                if let Some(minimum) = minimum {
                     for &slot in &row.slots {
                         for &job in &all_jobs {
                             let allowed = expected.contains(&job);
@@ -268,9 +435,15 @@ fn compare_frozen_source_facts() {
             }
         }
     }
+    assert_eq!(
+        occupation_corrections, 739,
+        "reviewed frozen occupation gaps"
+    );
+    assert_eq!(level_corrections, 24, "reviewed frozen no-level gaps");
+    assert_eq!(corrected_rows, 752, "reviewed source delta rows");
     assert!(registered_checks > 100000);
     println!(
-        "Matched {} frozen iteminfo classifications and {registered_checks} native candidate checks",
+        "Matched {} frozen iteminfo classifications, {occupation_corrections} independently reviewed occupation gaps, {level_corrections} no-level gaps, and {registered_checks} native candidate checks",
         rows.len()
     );
 }
