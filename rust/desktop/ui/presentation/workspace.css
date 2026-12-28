@@ -61,7 +61,11 @@ body {min-width:920px;background:var(--bg)}
 .equipment-row textarea {height:24px;min-height:24px;resize:vertical;color:var(--text);border-radius:5px;border:1px solid var(--border);background:var(--surface);font:inherit;flex:1}
 .equipment-row-title {display:flex;justify-content:space-between;align-items:center;gap:4px}
 .equipment-row-title strong {font-weight:500}
-.equipment-row .native-inline.preset-strip input {max-width:160px}
+/* Original preset row: name and Save have bounded widths; Load stretches
+   to the same right edge as the equipment, sockets and notes underneath. */
+.equipment-row .native-inline.preset-strip:not(.category-preset) input {flex:0 1 160px;max-width:160px;min-width:0}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>button:first-of-type {flex:none;min-width:40px}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>button:last-child {flex:1 0 auto}
 .equipment-top {position:sticky;top:-7px;z-index:2;background:var(--surface);padding:2px 0 5px;border-bottom:1px solid var(--border)}
 .equipment-top select {max-width:130px}
 .equipment-group-title {margin:7px 0 2px;color:var(--muted);font-size:12px}

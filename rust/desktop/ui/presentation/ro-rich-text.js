@@ -4,10 +4,14 @@
 // ^000000 ends explicit color (inherits the current theme), matching the
 // original enchant viewer. A physical line break also ends explicit color,
 // as each iteminfo line has its own color scope. <br> is a soft line break.
+// Client-side navigation, tip box and URL records carry a display label and
+// a game-client-only INFO payload. Strip only complete recognized records;
+// the label remains plain styled text, never a link or executable markup.
+const gameLink = /<(NAVI|TIPBOX|URL)>([^<\r\n]*)<INFO>[^<\r\n]*<\/INFO><\/\1>/gi;
 const marker = /\^[0-9a-fA-F]{6}|<[^>\r\n]*>|\r\n|\r|\n/g;
 
 export function parseRoRichText(value) {
-  const source = Array.isArray(value) ? value.map(v => String(v ?? '')).join('\n') : String(value ?? '');
+  const source = (Array.isArray(value) ? value.map(v => String(v ?? '')).join('\n') : String(value ?? '')).replace(gameLink,(_record,_tag,label)=>label);
   const runs = [];
   let bold = 0, italic = 0, color = null, cursor = 0;
   function append(text) {

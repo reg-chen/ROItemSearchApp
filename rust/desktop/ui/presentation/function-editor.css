@@ -19,3 +19,8 @@
 .function-editor .function-editor-status {font-size:12px;color:var(--muted);min-height:1em;margin:0;overflow-wrap:anywhere}
 .function-editor button:hover:not(:disabled) {background:var(--subtle)}
 .function-editor .function-editor-status.invalid {color:var(--warning)}
+.function-editor .function-source-wrap {position:relative;display:flex;flex:1;min-width:0}
+.function-editor .function-completion {position:absolute;top:100%;left:0;right:0;max-height:200px;overflow:auto;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:4px;color:var(--text);box-shadow:0 4px 10px #0003}
+.function-editor .function-completion[hidden] {display:none}
+.function-editor .function-completion [role=option] {padding:5px 8px;font-size:12px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.function-editor .function-completion [aria-selected=true],.function-editor .function-completion [role=option]:hover {background:var(--subtle)}

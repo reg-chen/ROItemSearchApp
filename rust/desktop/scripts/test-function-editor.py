@@ -7,6 +7,7 @@ import functools
 import http.server
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -73,6 +74,25 @@ try:
             page.screenshot(path=str(a.screenshots/"function-editor-light.png"))
             page.emulate_media(color_scheme="dark")
             page.screenshot(path=str(a.screenshots/"function-editor-dark.png"))
+        # The same source editor must support completion without the Generate button.
+        source.fill("")
+        source.press_sequentially("ExtParam")
+        popup=page.locator(".function-completion")
+        popup.get_by_role("option",name="AddExtParam(1, 能力, n)",exact=False).click()
+        assert source.input_value()=="AddExtParam(1, 能力, n)"
+        assert page.evaluate("document.querySelector('.function-source').value.substring(document.querySelector('.function-source').selectionStart,document.querySelector('.function-source').selectionEnd)")=="能力"
+        source.press_sequentially("ATK")
+        popup.get_by_role("option",name="41 = ATK",exact=True).click()
+        assert source.input_value()=="AddExtParam(1, 41, n)"
+        source.press_sequentially("7")
+        source.press("Enter")
+        assert source.input_value()=="AddExtParam(1, 41, 7)\n"
+        source.press_sequentially("if")
+        popup.get_by_role("option",name=re.compile(r"^if 條件 then")).click()
+        popup.get_by_role("option",name="get(11) — BaseLv",exact=True).click()
+        popup.get_by_role("option",name=">= —",exact=False).click()
+        assert "if get(11) >=  then" in source.input_value()
+        source.press_sequentially("100")
         source.fill("if malformed")
         page.wait_for_function("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='套用至詞條').disabled")
         page.wait_for_function("document.querySelector('.function-editor-status').classList.contains('invalid')")
