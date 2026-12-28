@@ -1,5 +1,6 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub use core::calculation::attack;
+pub use core::calculation::character;
 pub use core::calculation::combat_tables;
 pub use core::effects::aggregation;
 pub use core::effects::buffs;
@@ -20,6 +21,7 @@ pub use core::entities::item_metadata;
 pub use core::entities::legality;
 pub use core::entities::monster;
 pub use core::entities::rune_rules;
+pub use core::entities::skill_allocation;
 pub use core::entities::skill_tree;
 pub use core::entities::skills;
 pub use core::io;

@@ -229,6 +229,7 @@ impl<'a> PreparedAux<'a> {
 }
 
 /// The original equipment result is retained unchanged for existing callers.
+#[derive(Debug)]
 pub struct CharacterEffectResult {
     pub character: CharacterStatResult,
     pub buffs: BuffResult,

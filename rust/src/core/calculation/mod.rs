@@ -1,5 +1,6 @@
 //! Core calculation modules.
 pub mod attack;
+pub mod character;
 pub mod combat_tables;
 pub mod damage;
 pub mod refinement;

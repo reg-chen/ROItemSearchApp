@@ -13,7 +13,7 @@
 
 ## 分工
 
-本分支專注計算與 domain：typed Build 輸入/輸出、技能/Buff/觸發與合法性、共用 facade、比較與多技能連段的核心能力。Dot 於 `refactor/rust-handoff`（交接基準 `a708985bff5312942c8139a278534fcb0c17a7a9`）負責 IO/Tools、資料目錄、Desktop/IPC、Core 結構及整合驗收。必要介面可選擇性採用該分支實作；不全面合併、不修改更新器、不以假驗證放行。
+本分支專注計算與 domain：typed Build 輸入/輸出、技能/Buff/觸發與合法性、共用 facade、比較與多技能連段的核心能力。Dot 的 IO/Tools、資料、Desktop/IPC 及 Core 分層已合併於 `22dde7c2dbc8cdf08b90ee9614dc0799a93dd356`（Actions 52199604440 全綠），不再 cherry-pick 或重作。Dot 後續負責 UI 接線、Windows 整合驗收；不修改更新器、不以假驗證放行。
 
 ### Buff 接線
 
@@ -40,3 +40,11 @@
 石碑採用 Dot 共用 `query_tables.rs` data-only Lua reader。 `RuneCatalog::read(runesystemid, Option<runeset_info>)` 僅依官方 RUNESETIDTBL 確認穩定 ID，逐筆 RuneSet_SlotList 保留群組數；缺漏、重複、未知符號或不完整 6 格者保留獨立診斷及 `RuneLimit::LegacyFallback`。原版 _sync_rune_grade_limit 明定 rune_max_groups 不存在時預設 6（UI 0..6）；這是相容上限而非官方驗證的群組數。未知 ID / 缺程式不放行，ID 來源整份缺漏不能從名稱或數字區間推測。 `RuneSelection` 以專有 groups/refine 輸入，`ValidatedRune` 綁定計算 catalog，以 `evaluate_character_effects_with_rune` 導出單一 get(263)/get(264) 及 slot100 原版效果順序；groups 5/6 不被普通 grade 4 上限誤擋，衝突 raw get 或重複 monument slot 明確拒絕；分開的 rune refine 目前沿底層 0..20 輸入界線，實際可升階上限仍需按完整升級資料確認。測 43 個凍結群組上限、37 組原始 formula trace/數值、資料殘缺/缺程式、移除後重算與 fresh Context 一致。此次不修改官方更新器或原 Python oracle。
 
 下一階段：技能樹穩定 ID / 點數 / 前置合法性、投射物／寵物及其他未確認規則、宿主缺席時的服飾效果 occurrence，正式 Build facade 對接 Dot IO。維持已確認案例的完整 CI、固定 Python oracle cache 和 regression；新 script 只輸出待比對的 reference，不快取通過結果。
+
+### 技能點數與第一階段角色 facade
+
+`RuntimeCatalog::skill_allocation(job_id)` 提供啟動時原生編譯的唯讀 `SkillAllocationTree`，共用現有 skill tree profile、職業鏈、SkillIndex。不從 UI layout 推定點數，轉職分區依官方原始頁面首次出現的技能，未定位技能依凍結桌面放在末區；轉生頁合併點數。技能以官方 ID 進入計算；不把傷害選單滿等、裝備授予等級或自訂傷害公式當作已學技能。 `inspect/validate/edit` 提供結構化點數、違規與編輯結果：前置自動補點、逐轉解鎖、任務/靈魂技能免點數但不可直接加減、減點連鎖清除。依 frozen desktop 使用每轉完整上限，不用傷害公式的 JobLv 輸入重新裁切技能點數。原版桌面與 Web 自動補點不同；以桌面為基準。原桌面加點未檢查超支，Core 交易式拒絕超點 candidate；對於減點後仍有不相干後轉技能者保留原版行為並明確回報區塊未解鎖，不把它當成合法 Build。無完整官方技能頁面的 4355 仍回報來源缺漏，0 是空白職業。固定 `skill_allocation.json` 由 `skill_allocation_reference.py` 直接抽取 frozen 的桌面原始方法（只 stub UI 呈現）生成；20 個職業全部分區、1,471 組初次加點與減點逐案比對，加上超點／前置及錯誤來源等 native regression。固定結果提交版本，不每輪重新生成。
+
+`RuntimeCatalog::calculate_character(CharacterRequest)` 為第一階段嚴格入口，基於既有 `Build` 與 typed request，先驗證實際裝備、職業與技能點數，再以 request-local Context 接入普通裝備／附件／套裝、數值備註、Buff、技能／攻擊觸發、已驗證石碑，計算效果、各階段素質及 HP/SP、ASPD、無詠門檻。JobStatusCatalog 於 RuntimeCatalog 啟動時載入，無每次請求重新解析。固定 slot 協定順序（非 UI layout 或 DTO 排序），保留學習技能的輸入順序，不讓裝備/技能備註自行覆寫已學列表；使用已驗證的既有 stage 公式。效果階段讀取原版手動 HP/SP；計算後的 HP/SP 屬 status 結果。帶有目標 ID 的請求必須供應同 ID 的已解析 Monster，不用名稱猜測。修正：本入口拒絕未知欄位/slot、非法技能點與裝備、未知 rune、直接使用普通特殊槽或 slot102 舊技能 note；避免既有 UI 部分 projection 誤被視為完整合法結果。
+
+新增 `character_facade_reference.py` 對 frozen calculate_character_build 的 6 組合成合法角色生成固定效果／HP/SP／ASPD／無詠結果，`character_facade.json` 每次由 Rust 實際重算並比對；穿脫裝、切職業、石碑移除、錯職業技能、錯部位與 slot102 繞過另做 regression。**不是 55 份真實舊專案端到端驗收**。本階段尚未接 native/legacy project adapter、寵物、獨立槽附魔及 confirmed legacy attachment、完整空槽狀態、傷害／減傷與技能時間／連段／ROC facade；物理孔位的 card/enchant 混用 occurrence 順序須於後續附件接線時獨立驗證。UI/IO 未修改、未移除已有 partial projection 診斷。後續先接入上述 domain 狀態及傷害公式再進行真實 Build 全階段差分，不能以本階段的合成 fixture 取代原始舊檔。

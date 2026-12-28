@@ -1,0 +1,267 @@
+//! Strict character evaluation entry point for desktop, CLI and API.
+//! This stage composes the existing effect and status formulas; damage and
+//! unsupported special-slot inputs are not silently approximated here.
+use crate::{
+    attack::Weapon,
+    buffs::BuffId,
+    core::io::runtime_catalog::RuntimeCatalog,
+    eval::{Context, ContextInputs, Value},
+    legality::{LegalityError, Player},
+    loadout::{AuxiliaryInputs, CharacterEffectResult, CharacterEvaluation, SlotNote},
+    monster::Monster,
+    rune_rules::{RuneError, RuneLimit, RuneSelection},
+    skill_allocation::{LearnedSkill, SkillAllocationReport},
+    stats::{CharacterStatInputs, StatVector},
+    status::{calculate_status, CharacterStatus, Hands, PoolInput, StatusInputs},
+    trigger_rules::AttackSelection,
+    Build, Id,
+};
+use std::collections::{HashMap, HashSet};
+
+/// Frozen desktop effect occurrence order (stable slot protocol IDs).
+/// This is neither the UI's visual layout order nor a caller-controlled sort.
+const EFFECT_SLOT_ORDER: [u16; 24] = [
+    10, 11, 12, 2, 4, 110, 3, 5, 6, 7, 8, 30, 31, 32, 33, 34, 35, 41, 42, 43, 44, 100, 101, 102,
+];
+
+/// Runtime input is not the persistence DTO. The adapter must supply actual
+/// effective equipment values, resolved target, and numeric notes. Dormant or
+/// unresolved legacy fields must be reported by the adapter, not discarded.
+pub struct CharacterRequest<'a> {
+    pub build: &'a Build,
+    pub base_level: u16,
+    pub job_level: u16,
+    pub base_stats: StatVector,
+    pub include_job_bonus: bool,
+    pub hp: PoolInput,
+    pub sp: PoolInput,
+    pub use_logout_values: bool,
+    pub selected_buffs: &'a [BuffId],
+    pub notes: &'a [SlotNote],
+    pub attack_selections: &'a [AttackSelection],
+    pub dynamic_skills: &'a [u32],
+    pub rune: Option<RuneSelection>,
+    /// Resolved by a trusted source adapter, never by a localized name.
+    /// When present, its official ID must match Build.target.
+    pub target: Option<&'a Monster>,
+    pub traced: bool,
+}
+
+#[derive(Debug)]
+pub enum CharacterError {
+    InvalidInput(&'static str),
+    Placement(LegalityError),
+    SkillSource(String),
+    Skills(SkillAllocationReport),
+    Rune(RuneError),
+    Effects(String),
+    Status(&'static str),
+}
+
+impl std::fmt::Display for CharacterError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidInput(e) | Self::Status(e) => f.write_str(e),
+            Self::Placement(e) => e.fmt(f),
+            Self::SkillSource(e) | Self::Effects(e) => f.write_str(e),
+            Self::Skills(report) => write!(f, "invalid learned skills: {:?}", report.violations),
+            Self::Rune(e) => write!(f, "invalid rune: {e:?}"),
+        }
+    }
+}
+impl std::error::Error for CharacterError {}
+
+/// Stage snapshots are retained, rather than flattening the outcome to a
+/// localized text report. Enabled/used skills are derived for this request
+/// only and never written back to Build.skills.
+#[derive(Debug)]
+pub struct CharacterCalculation {
+    pub effects: CharacterEffectResult,
+    pub status: CharacterStatus,
+    pub hands: Hands,
+    pub right_weapon: Weapon,
+    pub left_weapon: Weapon,
+    pub rune_limit: Option<RuneLimit>,
+    pub enabled_skills: HashMap<u32, i128>,
+    pub used_skills: HashSet<u32>,
+}
+
+impl RuntimeCatalog {
+    pub fn calculate_character(
+        &self,
+        request: CharacterRequest<'_>,
+    ) -> Result<CharacterCalculation, CharacterError> {
+        use CharacterError as E;
+        let build = request.build;
+        let player = Player {
+            job_id: build.job_id,
+            base_level: request.base_level,
+        };
+        // Ordinary gear may not be used to bypass the typed special-slot
+        // boundaries. Project/legacy adapters must report unsupported states.
+        if build
+            .equipment
+            .iter()
+            .any(|piece| matches!(piece.slot, 100..=102))
+            || request
+                .notes
+                .iter()
+                .any(|note| matches!(note.slot, 101 | 102))
+        {
+            return Err(E::InvalidInput("special slot requires a typed input"));
+        }
+        if request.base_level == 0
+            || request.base_stats.0.iter().any(|v| *v < 0)
+            || request.hp.manual < 0
+            || request.sp.manual < 0
+            || !(0..=100).contains(&request.hp.current_percent)
+            || !(0..=100).contains(&request.sp.current_percent)
+        {
+            return Err(E::InvalidInput(
+                "invalid character level, stats or pool input",
+            ));
+        }
+        let target_element = match (&build.target, request.target) {
+            (None, None) => 0,
+            (Some(id), Some(target))
+                if target.id().as_ref() == Some(id) && (0..10).contains(&target.element_id) =>
+            {
+                target.element_id
+            }
+            _ => return Err(E::InvalidInput("unresolved or mismatched target ID")),
+        };
+
+        let slots: HashSet<_> = build
+            .equipment
+            .iter()
+            .map(|piece| piece.slot)
+            .chain(request.notes.iter().map(|note| note.slot))
+            .chain(request.rune.iter().map(|_| 100))
+            .collect();
+        if slots.iter().any(|slot| !EFFECT_SLOT_ORDER.contains(slot)) {
+            return Err(E::InvalidInput("unknown effect slot ID"));
+        }
+        let order: Vec<_> = EFFECT_SLOT_ORDER
+            .iter()
+            .copied()
+            .filter(|slot| slots.contains(slot))
+            .collect();
+        let mut canonical_gear = build.equipment.clone();
+        canonical_gear.sort_by_key(|piece| {
+            EFFECT_SLOT_ORDER
+                .iter()
+                .position(|slot| *slot == piece.slot)
+        });
+        let gear = self
+            .placements
+            .catalog
+            .validate_loadout(&self.programs, player, &canonical_gear)
+            .map_err(E::Placement)?;
+        let tree = self
+            .skill_allocation(build.job_id)
+            .map_err(|e| E::SkillSource(e.to_owned()))?;
+        let learned = build
+            .skills
+            .iter()
+            .map(|(skill, level)| match skill.0 {
+                Id::Official(id) => Ok(LearnedSkill {
+                    id: id.get(),
+                    level: *level,
+                }),
+                Id::Custom(_) => Err(E::InvalidInput(
+                    "custom damage rule cannot be a learned occupation skill",
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let learned = tree.validate(&learned).map_err(E::Skills)?;
+        let (learned_skills, learned_order) = learned.context_levels();
+        let rune = request
+            .rune
+            .map(|r| self.runes.validate(&self.programs, r))
+            .transpose()
+            .map_err(E::Rune)?;
+        let mut inputs = ContextInputs {
+            get_values: HashMap::from([
+                (11, Value::Int(i128::from(request.base_level))),
+                (12, Value::Int(i128::from(request.job_level))),
+                (200, Value::Int(request.hp.manual)),
+                (202, Value::Int(request.sp.manual)),
+            ]),
+            learned_skills,
+            // The frozen effect stage sees the manual HP/SP, while the
+            // computed pools are returned by the subsequent status stage.
+            seed_variables: HashMap::from([(
+                "target_element".to_owned(),
+                Value::Int(i128::from(target_element)),
+            )]),
+            ..Default::default()
+        };
+        if rune.is_none() {
+            inputs.get_values.insert(263, Value::Int(0));
+            inputs.get_values.insert(264, Value::Int(0));
+        }
+        let aux = AuxiliaryInputs {
+            notes: request.notes,
+            attack_catalog: Some(&self.attacks),
+            attack_selections: request.attack_selections,
+            skill_catalog: Some(&self.skill_triggers),
+            dynamic_skills: request.dynamic_skills,
+            slot_order: Some(&order),
+        };
+        let evaluation = CharacterEvaluation {
+            gear: gear.gear(),
+            stats: CharacterStatInputs {
+                job_id: build.job_id,
+                base: request.base_stats,
+                include_job_bonus: request.include_job_bonus,
+            },
+            jobs: &self.jobs,
+            context_inputs: &inputs,
+            learned_skill_order: Some(&learned_order),
+            selected_buffs: request.selected_buffs,
+            traced: request.traced,
+        };
+        let mut context = Context::default();
+        let effects = match rune {
+            Some(rune) => self.programs.evaluate_character_effects_with_rune(
+                evaluation,
+                &self.buffs,
+                &aux,
+                rune,
+                &mut context,
+            ),
+            None => self.programs.evaluate_character_effects(
+                evaluation,
+                &self.buffs,
+                &aux,
+                &mut context,
+            ),
+        }
+        .map_err(E::Effects)?;
+        let hands = self.programs.hands(gear.gear()).map_err(E::Effects)?;
+        let status = calculate_status(
+            &self.job_status,
+            StatusInputs {
+                job_id: build.job_id,
+                base_level: request.base_level,
+                hp: request.hp,
+                sp: request.sp,
+                use_logout_values: request.use_logout_values,
+            },
+            hands,
+            &effects.character.final_stats,
+            &effects.effects,
+        )
+        .map_err(E::Status)?;
+        Ok(CharacterCalculation {
+            effects,
+            status,
+            hands,
+            right_weapon: Weapon::from_context(&context, 4).map_err(E::Status)?,
+            left_weapon: Weapon::from_context(&context, 3).map_err(E::Status)?,
+            rune_limit: rune.map(|r| r.limit()),
+            enabled_skills: context.enabled_skills,
+            used_skills: context.used_skills,
+        })
+    }
+}
