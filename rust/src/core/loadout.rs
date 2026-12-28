@@ -20,10 +20,20 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InvocationPosition {
+    Equipment,
+    Card(usize),
+    Enchant(usize),
+    Combo,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invocation {
     pub slot: u16,
     pub item: u64,
     pub combo: bool,
+    /// Exact occurrence within the input equipment; presentation metadata.
+    pub position: InvocationPosition,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -91,6 +101,8 @@ pub enum EquipmentStageEntry {
 pub struct AuxiliaryResult {
     pub skill_note_prepass: Option<Report>,
     pub slot_reports: Vec<Report>,
+    /// Source slot of each note/attack report; presentation metadata only.
+    pub slot_report_slots: Vec<u16>,
     pub equipment_order: Vec<EquipmentStageEntry>,
     pub active_skill_triggers: Vec<SkillActivation>,
     pub skill_reports: Vec<Report>,
@@ -202,6 +214,7 @@ impl<'a> PreparedAux<'a> {
             result
                 .equipment_order
                 .push(EquipmentStageEntry::NoteOrAttack(result.slot_reports.len()));
+            result.slot_report_slots.push(slot);
             result.slot_reports.push(report);
         };
         if let Some(report) = self.note(slot, context, traced) {
@@ -838,8 +851,15 @@ impl LoadoutCatalog {
             context
                 .weapon_matk
                 .insert(slot, meta.value_or_zero(ItemField::WeaponMatk));
-            for item in std::iter::once(&piece.item)
-                .chain(piece.cards.iter().chain(&piece.enchants).flatten())
+            for (position, item) in std::iter::once((InvocationPosition::Equipment, &piece.item))
+                .chain(piece.cards.iter().enumerate().filter_map(|(i, item)| {
+                    item.as_ref()
+                        .map(|item| (InvocationPosition::Card(i), item))
+                }))
+                .chain(piece.enchants.iter().enumerate().filter_map(|(i, item)| {
+                    item.as_ref()
+                        .map(|item| (InvocationPosition::Enchant(i), item))
+                }))
             {
                 let item = official(item)?;
                 self.item_metadata(item)?;
@@ -847,6 +867,7 @@ impl LoadoutCatalog {
                     slot: piece.slot,
                     item,
                     combo: false,
+                    position,
                 });
             }
         }
@@ -916,6 +937,7 @@ impl LoadoutCatalog {
                     slot: activation.owner.slot,
                     item: activation.combo,
                     combo: true,
+                    position: InvocationPosition::Combo,
                 },
                 context,
                 traced,

@@ -119,6 +119,22 @@ impl SkillStore {
         }
         Ok(snapshot)
     }
+    /// Source list membership is independent of current effective rule availability.
+    pub fn annotate_damage_choices(
+        &self,
+        choices: &mut [crate::damage_choices::DamageSkillChoice],
+    ) {
+        for choice in choices {
+            choice.formula_available = id(&choice.id)
+                .ok()
+                .and_then(|id| self.effective.get(&id))
+                .is_some_and(|r| {
+                    let f = r.spec().formula.trim();
+                    !f.is_empty() && f != "0"
+                });
+        }
+    }
+
     pub fn rows(&self) -> Vec<SkillRow> {
         let mut names = self.names.clone();
         for (key, entry) in &self.overlay.rules {

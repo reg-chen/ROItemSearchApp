@@ -46,6 +46,11 @@
     "allow-query-window-apply",
     "allow-query-window-finish",
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "allow-category-preset-open",
+    "allow-category-preset-save",
+    "allow-function-catalog",
+    "allow-function-generate",
+    "allow-function-preview"
   ]
 }

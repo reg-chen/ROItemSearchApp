@@ -27,12 +27,12 @@ fn main() {
     );
     let data = LoadedData::load(&args[0], args[2].with_extension("skills.json")).unwrap();
     let skills = data.skills;
-    let catalog = data.catalog;
+    let mut catalog = data.catalog;
     // Simulate only the platform window lifecycle/events; all query/application
     // and persistence operations below use real portable Rust services.
     let mut scope: Option<EnchantApplyContext> = None;
     let mut token = String::new();
-    let mut selection: Option<EnchantSelection> = None;
+    let mut selection: Option<Value> = None;
     let mut patch: Option<EnchantPatch> = None;
     let mut p = Persistence::new(data.persistence_catalogs);
     p.replace_runtime(Some(data.runtime));
@@ -77,11 +77,39 @@ fn main() {
                 }
                 "character_stats" => {
                     let d: Draft = arg(a, "draft")?;
-                    value(ro_host_core::status_projection::project(
-                        p.runtime().unwrap(),
-                        &d,
-                    )?)
+                    let mut projection =
+                        ro_host_core::status_projection::project(p.runtime().unwrap(), &d)?;
+                    skills.annotate_damage_choices(&mut projection.damage_skills);
+                    value(projection)
                 }
+                "category_preset_open" => {
+                    let kind = arg(a, "kind")?;
+                    let filename = format!(
+                        "category-{}.json",
+                        a["kind"].as_str().ok_or("missing kind")?
+                    );
+                    value(p.open_category_preset(&args[3].with_file_name(filename), kind)?)
+                }
+                "category_preset_save" => {
+                    let preset: ro_host_core::persistence::CategoryPresetDraft = arg(a, "preset")?;
+                    let filename = format!(
+                        "category-{}.json",
+                        a["preset"]["kind"].as_str().ok_or("missing kind")?
+                    );
+                    p.save_category_preset(&args[3].with_file_name(filename), &preset)?;
+                    Ok(json!(true))
+                }
+                "function_catalog" => value(ro_host_core::function_catalog::catalog(
+                    p.runtime().map(|r| &r.skills),
+                )?),
+                "function_generate" => value(ro_host_core::function_catalog::generate(
+                    p.runtime().map(|r| &r.skills),
+                    &arg::<String>(a, "id")?,
+                    &arg::<Vec<ro_host_core::function_catalog::ArgumentInput>>(a, "args")?,
+                )?),
+                "function_preview" => value(ro_host_core::function_catalog::preview(
+                    &arg::<String>(a, "source")?,
+                )),
                 "enchant_slots" => {
                     let ids: Vec<String> = arg(a, "ids")?;
                     let mut out = std::collections::BTreeMap::new();
@@ -138,7 +166,7 @@ fn main() {
                     if arg::<String>(a, "token")? != token || selection.is_some() {
                         return Err("stale/busy context".into());
                     }
-                    selection = Some(arg(a, "selection")?);
+                    selection = Some(a["selection"].clone());
                     Ok(Value::Null)
                 }
                 "query_window_apply" => {
@@ -146,14 +174,27 @@ fn main() {
                         return Err("stale context".into());
                     }
                     let d: Draft = arg(a, "draft")?;
-                    let result = p.apply_enchant(
-                        &catalog,
-                        &d,
-                        scope.as_ref().ok_or("missing scope")?,
-                        selection.as_ref().ok_or("missing selection")?,
-                    )?;
-                    patch = Some(result.clone());
-                    value(result)
+                    let sel = selection.as_ref().ok_or("missing selection")?;
+                    let ctx = scope.as_ref().ok_or("missing scope")?;
+                    if sel["kind"] == "random" {
+                        let result = p.random_enchant(
+                            &catalog,
+                            &d,
+                            ctx,
+                            &arg::<String>(sel, "targetId")?,
+                            &arg::<String>(sel, "routeId")?,
+                        )?;
+                        patch = result.patch.clone();
+                        Ok(
+                            json!({"patch":result.patch,"lapinePatch":null,"outcome":result.outcome}),
+                        )
+                    } else {
+                        let direct: EnchantSelection =
+                            serde_json::from_value(sel.clone()).map_err(|e| e.to_string())?;
+                        let result = p.apply_enchant(&catalog, &d, ctx, &direct)?;
+                        patch = Some(result.clone());
+                        Ok(json!({"patch":result,"lapinePatch":null,"outcome":null}))
+                    }
                 }
                 "query_window_finish" => {
                     if arg::<String>(a, "token")? != token {
@@ -161,8 +202,10 @@ fn main() {
                     }
                     let success: bool = arg(a, "success")?;
                     if success {
-                        scope.as_mut().ok_or("missing scope")?.expected_item_id =
-                            Some(patch.as_ref().ok_or("missing patch")?.item_id.clone());
+                        if let Some(patch) = patch.as_ref() {
+                            scope.as_mut().ok_or("missing scope")?.expected_item_id =
+                                Some(patch.item_id.clone());
+                        }
                     }
                     selection = None;
                     patch = None;
@@ -170,6 +213,31 @@ fn main() {
                     Ok(
                         json!({"token":token,"success":success,"message":arg::<String>(a,"message")?,"context":{"token":token,"kind":"enchant","initialTargetId":ctx.host_id,"socket":ctx.socket,"selectedItemId":ctx.expected_item_id,"scoped":true}}),
                     )
+                }
+                "lapine_profile" => value(catalog.lapine_profile(
+                    &arg::<String>(a, "targetId")?,
+                    &arg::<String>(a, "routeId")?,
+                )?),
+                "lapine_roll" => value(catalog.roll_lapine(
+                    &arg::<String>(a, "targetId")?,
+                    &arg::<String>(a, "routeId")?,
+                    &arg::<String>(a, "key")?,
+                )?),
+                "lapine_profile_preview" => {
+                    value(catalog.probability_preview(&arg(a, "profile")?)?)
+                }
+                "lapine_profile_save" => value(catalog.update_probability_profile(
+                    &args[3].with_file_name("lapine-overlay.json"),
+                    &arg::<String>(a, "targetId")?,
+                    &arg::<String>(a, "routeId")?,
+                    &arg::<String>(a, "key")?,
+                    arg(a, "profile")?,
+                    arg(a, "confirmOverflow")?,
+                )?),
+                "lapine_profile_reload" => {
+                    catalog
+                        .load_probability_overlay(&args[3].with_file_name("lapine-overlay.json"))?;
+                    Ok(Value::Null)
                 }
                 "item_sources" => {
                     let ids: Vec<String> = arg(a, "ids")?;

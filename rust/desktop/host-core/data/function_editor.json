@@ -1,0 +1,3690 @@
+{
+  "functions": [
+    {
+      "id": "EnableSkill",
+      "label": "可使用技能",
+      "group": "通用",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "等級",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddExtParam",
+      "label": "增加基礎能力",
+      "group": "通用",
+      "args": [
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "能力",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "302",
+              "label": "(2轉以下)ASPD"
+            },
+            {
+              "value": "301",
+              "label": "(2轉以下)攻擊後延遲"
+            },
+            {
+              "value": "104",
+              "label": "AGI"
+            },
+            {
+              "value": "54",
+              "label": "ASPD"
+            },
+            {
+              "value": "41",
+              "label": "ATK"
+            },
+            {
+              "value": "207",
+              "label": "ATK%"
+            },
+            {
+              "value": "253",
+              "label": "C.RATE"
+            },
+            {
+              "value": "238",
+              "label": "CON"
+            },
+            {
+              "value": "52",
+              "label": "CRI"
+            },
+            {
+              "value": "239",
+              "label": "CRT"
+            },
+            {
+              "value": "45",
+              "label": "DEF"
+            },
+            {
+              "value": "107",
+              "label": "DEX"
+            },
+            {
+              "value": "50",
+              "label": "FLEE"
+            },
+            {
+              "value": "254",
+              "label": "H.PLUS"
+            },
+            {
+              "value": "49",
+              "label": "HIT"
+            },
+            {
+              "value": "113",
+              "label": "HP自然恢復%"
+            },
+            {
+              "value": "106",
+              "label": "INT"
+            },
+            {
+              "value": "108",
+              "label": "LUK"
+            },
+            {
+              "value": "200",
+              "label": "MATK"
+            },
+            {
+              "value": "140",
+              "label": "MATK%"
+            },
+            {
+              "value": "47",
+              "label": "MDEF"
+            },
+            {
+              "value": "109",
+              "label": "MHP"
+            },
+            {
+              "value": "111",
+              "label": "MHP%"
+            },
+            {
+              "value": "245",
+              "label": "MRES"
+            },
+            {
+              "value": "110",
+              "label": "MSP"
+            },
+            {
+              "value": "112",
+              "label": "MSP%"
+            },
+            {
+              "value": "242",
+              "label": "P.ATK"
+            },
+            {
+              "value": "234",
+              "label": "POW"
+            },
+            {
+              "value": "244",
+              "label": "RES"
+            },
+            {
+              "value": "243",
+              "label": "S.MATK"
+            },
+            {
+              "value": "237",
+              "label": "SPL"
+            },
+            {
+              "value": "114",
+              "label": "SP自然恢復%"
+            },
+            {
+              "value": "235",
+              "label": "STA"
+            },
+            {
+              "value": "103",
+              "label": "STR"
+            },
+            {
+              "value": "105",
+              "label": "VIT"
+            },
+            {
+              "value": "236",
+              "label": "WIS"
+            },
+            {
+              "value": "51",
+              "label": "完全迴避"
+            },
+            {
+              "value": "167",
+              "label": "攻擊後延遲"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubExtParam",
+      "label": "減少基礎能力",
+      "group": "通用",
+      "args": [
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "能力",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "302",
+              "label": "(2轉以下)ASPD"
+            },
+            {
+              "value": "301",
+              "label": "(2轉以下)攻擊後延遲"
+            },
+            {
+              "value": "104",
+              "label": "AGI"
+            },
+            {
+              "value": "54",
+              "label": "ASPD"
+            },
+            {
+              "value": "41",
+              "label": "ATK"
+            },
+            {
+              "value": "207",
+              "label": "ATK%"
+            },
+            {
+              "value": "253",
+              "label": "C.RATE"
+            },
+            {
+              "value": "238",
+              "label": "CON"
+            },
+            {
+              "value": "52",
+              "label": "CRI"
+            },
+            {
+              "value": "239",
+              "label": "CRT"
+            },
+            {
+              "value": "45",
+              "label": "DEF"
+            },
+            {
+              "value": "107",
+              "label": "DEX"
+            },
+            {
+              "value": "50",
+              "label": "FLEE"
+            },
+            {
+              "value": "254",
+              "label": "H.PLUS"
+            },
+            {
+              "value": "49",
+              "label": "HIT"
+            },
+            {
+              "value": "113",
+              "label": "HP自然恢復%"
+            },
+            {
+              "value": "106",
+              "label": "INT"
+            },
+            {
+              "value": "108",
+              "label": "LUK"
+            },
+            {
+              "value": "200",
+              "label": "MATK"
+            },
+            {
+              "value": "140",
+              "label": "MATK%"
+            },
+            {
+              "value": "47",
+              "label": "MDEF"
+            },
+            {
+              "value": "109",
+              "label": "MHP"
+            },
+            {
+              "value": "111",
+              "label": "MHP%"
+            },
+            {
+              "value": "245",
+              "label": "MRES"
+            },
+            {
+              "value": "110",
+              "label": "MSP"
+            },
+            {
+              "value": "112",
+              "label": "MSP%"
+            },
+            {
+              "value": "242",
+              "label": "P.ATK"
+            },
+            {
+              "value": "234",
+              "label": "POW"
+            },
+            {
+              "value": "244",
+              "label": "RES"
+            },
+            {
+              "value": "243",
+              "label": "S.MATK"
+            },
+            {
+              "value": "237",
+              "label": "SPL"
+            },
+            {
+              "value": "114",
+              "label": "SP自然恢復%"
+            },
+            {
+              "value": "235",
+              "label": "STA"
+            },
+            {
+              "value": "103",
+              "label": "STR"
+            },
+            {
+              "value": "105",
+              "label": "VIT"
+            },
+            {
+              "value": "236",
+              "label": "WIS"
+            },
+            {
+              "value": "51",
+              "label": "完全迴避"
+            },
+            {
+              "value": "167",
+              "label": "攻擊後延遲"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSpellDelay",
+      "label": "增加技能後延遲",
+      "group": "通用",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSpellDelay",
+      "label": "減少技能後延遲",
+      "group": "通用",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSpellCastTime",
+      "label": "減少變動詠唱時間",
+      "group": "通用",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSpellCastTime",
+      "label": "增加變動詠唱時間",
+      "group": "通用",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSpecificSpellCastTime",
+      "label": "減少指定技能變動詠唱時間",
+      "group": "通用",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSpecificSpellCastTime",
+      "label": "增加指定技能變動詠唱時間",
+      "group": "通用",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSFCTEquipPermill",
+      "label": "減少固定詠唱時間(千分比)",
+      "group": "通用",
+      "args": [
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        },
+        {
+          "label": "數值‰",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "AddSFCTEquipPermill",
+      "label": "增加固定詠唱時間(千分比)",
+      "group": "通用",
+      "args": [
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        },
+        {
+          "label": "數值‰",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "SubSFCTEquipAmount",
+      "label": "減少固定詠唱時間",
+      "group": "通用",
+      "args": [
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        },
+        {
+          "label": "數值ms",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "AddSFCTEquipAmount",
+      "label": "增加固定詠唱時間",
+      "group": "通用",
+      "args": [
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        },
+        {
+          "label": "數值ms",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "無意義",
+          "kind": "fixed",
+          "value": "0",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "AddDamage_SKID",
+      "label": "增加技能傷害(裝備段)",
+      "group": "通用",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubDamage_SKID",
+      "label": "減少技能傷害(裝備段)",
+      "group": "通用",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddDamage_passive_SKID",
+      "label": "增加技能傷害(技能段)",
+      "group": "通用",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubDamage_passive_SKID",
+      "label": "減少技能傷害(技能段)",
+      "group": "通用",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSkillDelay",
+      "label": "增加技能固定冷卻",
+      "group": "通用",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSkillDelay",
+      "label": "減少技能固定冷卻",
+      "group": "通用",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSkillMDamage",
+      "label": "增加屬性魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSkillMDamage",
+      "label": "減少屬性魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddMDamage_Size",
+      "label": "增加體型魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "體型",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "小型"
+            },
+            {
+              "value": "1",
+              "label": "中型"
+            },
+            {
+              "value": "2",
+              "label": "大型"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMDamage_Size",
+      "label": "減少體型魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "體型",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "小型"
+            },
+            {
+              "value": "1",
+              "label": "中型"
+            },
+            {
+              "value": "2",
+              "label": "大型"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddMdamage_Race",
+      "label": "增加種族魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMdamage_Race",
+      "label": "減少種族魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddMDamage_Property",
+      "label": "增加屬性對象魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMDamage_Property",
+      "label": "減少屬性對象魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddMdamage_Class",
+      "label": "增加階級魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "階級",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "一般"
+            },
+            {
+              "value": "1",
+              "label": "首領"
+            },
+            {
+              "value": "2",
+              "label": "監護人"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMdamage_Class",
+      "label": "減少階級魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "階級",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "一般"
+            },
+            {
+              "value": "1",
+              "label": "首領"
+            },
+            {
+              "value": "2",
+              "label": "監護人"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SetIgnoreMdefClass",
+      "label": "無視階級魔法防禦",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "階級",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "一般"
+            },
+            {
+              "value": "1",
+              "label": "首領"
+            },
+            {
+              "value": "2",
+              "label": "監護人"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SetIgnoreMdefRace",
+      "label": "無視種族魔法防禦",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddIgnore_MRES_RacePercent",
+      "label": "無視種族魔法抗性",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "MonsterMAtkPercent",
+      "label": "增加特定魔物魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMonsterMAtkPercent",
+      "label": "減少特定魔物魔法傷害",
+      "group": "以下魔法增減分隔線",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "WeaponMasteryATK",
+      "label": "修煉ATK",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddGuideAttack",
+      "label": "誘導攻擊機率",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddDamage_HIT",
+      "label": "增加物理命中傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubDamage_HIT",
+      "label": "減少物理命中傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddMeleeAttackDamage",
+      "label": "增加近距離物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMeleeAttackDamage",
+      "label": "減少近距離物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddRangeAttackDamage",
+      "label": "增加遠距離物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubRangeAttackDamage",
+      "label": "減少遠距離物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddDamage_CRI",
+      "label": "增加爆擊傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubDamage_CRI",
+      "label": "減少爆擊傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddDamage_Size",
+      "label": "增加體型物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "體型",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "小型"
+            },
+            {
+              "value": "1",
+              "label": "中型"
+            },
+            {
+              "value": "2",
+              "label": "大型"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubDamage_Size",
+      "label": "減少體型物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "體型",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "小型"
+            },
+            {
+              "value": "1",
+              "label": "中型"
+            },
+            {
+              "value": "2",
+              "label": "大型"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "RaceAddDamage",
+      "label": "增加種族物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "RaceSubDamage",
+      "label": "減少種族物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddDamage_Property",
+      "label": "增加屬性對象物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubDamage_Property",
+      "label": "減少屬性對象物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "ClassAddDamage",
+      "label": "增加階級的物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "階級",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "一般"
+            },
+            {
+              "value": "1",
+              "label": "首領"
+            },
+            {
+              "value": "2",
+              "label": "監護人"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "ClassSubDamage",
+      "label": "減少階級的物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "階級",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "一般"
+            },
+            {
+              "value": "1",
+              "label": "首領"
+            },
+            {
+              "value": "2",
+              "label": "監護人"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "目標",
+          "kind": "fixed",
+          "value": "1",
+          "hidden": true
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SetIgnoreDefClass_Percent",
+      "label": "無視階級物理防禦",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "階級",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "一般"
+            },
+            {
+              "value": "1",
+              "label": "首領"
+            },
+            {
+              "value": "2",
+              "label": "監護人"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SetIgnoreDefRace_Percent",
+      "label": "無視種族物理防禦",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddIgnore_RES_RacePercent",
+      "label": "無視種族物理抗性",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "MonsterAtkPercent",
+      "label": "增加特定魔物物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMonsterAtkPercent",
+      "label": "減少特定魔物物理傷害",
+      "group": "以下物理增減分隔線",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "get",
+      "label": "取得基礎能力",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "變數",
+          "kind": "variable",
+          "choices": [
+            {
+              "value": "11",
+              "label": "BaseLv"
+            },
+            {
+              "value": "12",
+              "label": "JobLv"
+            },
+            {
+              "value": "19",
+              "label": "JOB"
+            },
+            {
+              "value": "200",
+              "label": "MHP"
+            },
+            {
+              "value": "202",
+              "label": "MSP"
+            },
+            {
+              "value": "32",
+              "label": "STR"
+            },
+            {
+              "value": "33",
+              "label": "AGI"
+            },
+            {
+              "value": "34",
+              "label": "VIT"
+            },
+            {
+              "value": "35",
+              "label": "INT"
+            },
+            {
+              "value": "36",
+              "label": "DEX"
+            },
+            {
+              "value": "37",
+              "label": "LUK"
+            },
+            {
+              "value": "255",
+              "label": "POW"
+            },
+            {
+              "value": "256",
+              "label": "STA"
+            },
+            {
+              "value": "257",
+              "label": "WIS"
+            },
+            {
+              "value": "258",
+              "label": "SPL"
+            },
+            {
+              "value": "259",
+              "label": "CON"
+            },
+            {
+              "value": "260",
+              "label": "CRT"
+            },
+            {
+              "value": "263",
+              "label": "石碑開啟格數"
+            },
+            {
+              "value": "264",
+              "label": "石碑精煉"
+            }
+          ],
+          "searchable": false
+        }
+      ]
+    },
+    {
+      "id": "GetRefineLevel",
+      "label": "取得裝備精煉",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "變數",
+          "kind": "variable",
+          "choices": [
+            {
+              "value": "10",
+              "label": "頭上"
+            },
+            {
+              "value": "11",
+              "label": "頭中"
+            },
+            {
+              "value": "12",
+              "label": "頭下"
+            },
+            {
+              "value": "2",
+              "label": "鎧甲"
+            },
+            {
+              "value": "4",
+              "label": "右手(武器)"
+            },
+            {
+              "value": "3",
+              "label": "左手(盾牌)"
+            },
+            {
+              "value": "5",
+              "label": "披肩"
+            },
+            {
+              "value": "6",
+              "label": "鞋子"
+            },
+            {
+              "value": "7",
+              "label": "飾品右"
+            },
+            {
+              "value": "8",
+              "label": "飾品左"
+            },
+            {
+              "value": "30",
+              "label": "影子鎧甲"
+            },
+            {
+              "value": "31",
+              "label": "影子手套"
+            },
+            {
+              "value": "32",
+              "label": "影子盾牌"
+            },
+            {
+              "value": "33",
+              "label": "影子鞋子"
+            },
+            {
+              "value": "34",
+              "label": "影子耳環右"
+            },
+            {
+              "value": "35",
+              "label": "影子墬子左"
+            }
+          ],
+          "searchable": false
+        }
+      ]
+    },
+    {
+      "id": "GetEquipGradeLevel",
+      "label": "取得裝備階級",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "變數",
+          "kind": "variable",
+          "choices": [
+            {
+              "value": "10",
+              "label": "頭上"
+            },
+            {
+              "value": "11",
+              "label": "頭中"
+            },
+            {
+              "value": "12",
+              "label": "頭下"
+            },
+            {
+              "value": "2",
+              "label": "鎧甲"
+            },
+            {
+              "value": "4",
+              "label": "右手(武器)"
+            },
+            {
+              "value": "3",
+              "label": "左手(盾牌)"
+            },
+            {
+              "value": "5",
+              "label": "披肩"
+            },
+            {
+              "value": "6",
+              "label": "鞋子"
+            },
+            {
+              "value": "7",
+              "label": "飾品右"
+            },
+            {
+              "value": "8",
+              "label": "飾品左"
+            },
+            {
+              "value": "30",
+              "label": "影子鎧甲"
+            },
+            {
+              "value": "31",
+              "label": "影子手套"
+            },
+            {
+              "value": "32",
+              "label": "影子盾牌"
+            },
+            {
+              "value": "33",
+              "label": "影子鞋子"
+            },
+            {
+              "value": "34",
+              "label": "影子耳環右"
+            },
+            {
+              "value": "35",
+              "label": "影子墬子左"
+            }
+          ],
+          "searchable": false
+        }
+      ]
+    },
+    {
+      "id": "GetEquipArmorLv",
+      "label": "取得防具等級",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "變數",
+          "kind": "variable",
+          "choices": [
+            {
+              "value": "10",
+              "label": "頭上"
+            },
+            {
+              "value": "11",
+              "label": "頭中"
+            },
+            {
+              "value": "12",
+              "label": "頭下"
+            },
+            {
+              "value": "2",
+              "label": "鎧甲"
+            },
+            {
+              "value": "4",
+              "label": "右手(武器)"
+            },
+            {
+              "value": "3",
+              "label": "左手(盾牌)"
+            },
+            {
+              "value": "5",
+              "label": "披肩"
+            },
+            {
+              "value": "6",
+              "label": "鞋子"
+            },
+            {
+              "value": "7",
+              "label": "飾品右"
+            },
+            {
+              "value": "8",
+              "label": "飾品左"
+            },
+            {
+              "value": "30",
+              "label": "影子鎧甲"
+            },
+            {
+              "value": "31",
+              "label": "影子手套"
+            },
+            {
+              "value": "32",
+              "label": "影子盾牌"
+            },
+            {
+              "value": "33",
+              "label": "影子鞋子"
+            },
+            {
+              "value": "34",
+              "label": "影子耳環右"
+            },
+            {
+              "value": "35",
+              "label": "影子墬子左"
+            }
+          ],
+          "searchable": false
+        }
+      ]
+    },
+    {
+      "id": "GetEquipWeaponLv",
+      "label": "取得武器等級",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "變數",
+          "kind": "variable",
+          "choices": [
+            {
+              "value": "10",
+              "label": "頭上"
+            },
+            {
+              "value": "11",
+              "label": "頭中"
+            },
+            {
+              "value": "12",
+              "label": "頭下"
+            },
+            {
+              "value": "2",
+              "label": "鎧甲"
+            },
+            {
+              "value": "4",
+              "label": "右手(武器)"
+            },
+            {
+              "value": "3",
+              "label": "左手(盾牌)"
+            },
+            {
+              "value": "5",
+              "label": "披肩"
+            },
+            {
+              "value": "6",
+              "label": "鞋子"
+            },
+            {
+              "value": "7",
+              "label": "飾品右"
+            },
+            {
+              "value": "8",
+              "label": "飾品左"
+            },
+            {
+              "value": "30",
+              "label": "影子鎧甲"
+            },
+            {
+              "value": "31",
+              "label": "影子手套"
+            },
+            {
+              "value": "32",
+              "label": "影子盾牌"
+            },
+            {
+              "value": "33",
+              "label": "影子鞋子"
+            },
+            {
+              "value": "34",
+              "label": "影子耳環右"
+            },
+            {
+              "value": "35",
+              "label": "影子墬子左"
+            }
+          ],
+          "searchable": false
+        }
+      ]
+    },
+    {
+      "id": "AddHealValue",
+      "label": "增加治癒量",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubHealValue",
+      "label": "減少治癒量",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddHealModifyPercent",
+      "label": "增加被治癒量",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubHealModifyPercent",
+      "label": "減少被治癒量",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddHPdrain",
+      "label": "增加HP吸收",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "機率%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "吸收量%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubHPdrain",
+      "label": "減少HP吸收",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "機率%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "吸收量%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSPdrain",
+      "label": "增加SP吸收",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "機率%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "吸收量%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSPdrain",
+      "label": "減少SP吸收",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "機率%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "吸收量%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddSPconsumption",
+      "label": "增加SP消耗",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSPconsumption",
+      "label": "減少SP消耗",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "addspconsumption",
+      "label": "增加指定技能SP消耗%",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        }
+      ]
+    },
+    {
+      "id": "subspconsumption",
+      "label": "減少指定技能SP消耗%",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        }
+      ]
+    },
+    {
+      "id": "AddSkillSP",
+      "label": "增加指定技能SP消耗",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubSkillSP",
+      "label": "減少指定技能SP消耗",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "技能",
+          "kind": "choice",
+          "choices": [],
+          "searchable": true
+        },
+        {
+          "label": "數值",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddAttrTolerace",
+      "label": "增加屬性攻擊抗性",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubAttrTolerace",
+      "label": "減少屬性攻擊抗性",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "addattrtolerace",
+      "label": "增加屬性物理攻擊抗性",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "subattrtolerace",
+      "label": "減少屬性物理攻擊抗性",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "屬性",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無屬性"
+            },
+            {
+              "value": "1",
+              "label": "水屬性"
+            },
+            {
+              "value": "2",
+              "label": "地屬性"
+            },
+            {
+              "value": "3",
+              "label": "火屬性"
+            },
+            {
+              "value": "4",
+              "label": "風屬性"
+            },
+            {
+              "value": "5",
+              "label": "毒屬性"
+            },
+            {
+              "value": "6",
+              "label": "聖屬性"
+            },
+            {
+              "value": "7",
+              "label": "暗屬性"
+            },
+            {
+              "value": "8",
+              "label": "念屬性"
+            },
+            {
+              "value": "9",
+              "label": "不死屬性"
+            },
+            {
+              "value": "10",
+              "label": "全屬性"
+            },
+            {
+              "value": "999",
+              "label": "（不使用）"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddCRIPercent_Race",
+      "label": "增加對種族CRI",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "CRI × 10",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubCRIPercent_Race",
+      "label": "減少對種族CRI",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "種族",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "0",
+              "label": "無形"
+            },
+            {
+              "value": "1",
+              "label": "不死"
+            },
+            {
+              "value": "2",
+              "label": "動物"
+            },
+            {
+              "value": "3",
+              "label": "植物"
+            },
+            {
+              "value": "4",
+              "label": "昆蟲"
+            },
+            {
+              "value": "5",
+              "label": "魚貝"
+            },
+            {
+              "value": "6",
+              "label": "惡魔"
+            },
+            {
+              "value": "7",
+              "label": "人形"
+            },
+            {
+              "value": "8",
+              "label": "天使"
+            },
+            {
+              "value": "9",
+              "label": "龍族"
+            },
+            {
+              "value": "10",
+              "label": "玩家（人類）"
+            },
+            {
+              "value": "11",
+              "label": "玩家（貓族）"
+            },
+            {
+              "value": "9999",
+              "label": "全種族"
+            }
+          ],
+          "searchable": false
+        },
+        {
+          "label": "CRI × 10",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddMeleeAttackReflect",
+      "label": "增加近距離物理反射",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubMeleeAttackReflect",
+      "label": "減少近距離物理反射",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddReflectMagic",
+      "label": "增加魔法反射",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubReflectMagic",
+      "label": "減少魔法反射",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "AddReflectTolerace",
+      "label": "增加反射傷害耐性",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    },
+    {
+      "id": "SubReflectTolerace",
+      "label": "減少反射傷害耐性",
+      "group": "以下取得角色能力",
+      "args": [
+        {
+          "label": "數值%",
+          "kind": "number",
+          "value": "0",
+          "min": 0,
+          "max": 999
+        }
+      ]
+    }
+  ],
+  "conditionValues": [
+    {
+      "id": "refine_current",
+      "label": "當前裝備精煉值",
+      "syntax": "GetRefineLevel(GetLocation())",
+      "keywords": "精煉 refine"
+    },
+    {
+      "id": "grade_current",
+      "label": "當前裝備階級",
+      "syntax": "GetEquipGradeLevel(GetLocation())",
+      "keywords": "階級 grade"
+    },
+    {
+      "id": "armor_lv_current",
+      "label": "當前防具等級",
+      "syntax": "GetEquipArmorLv(GetLocation())",
+      "keywords": "防具等級 armor"
+    },
+    {
+      "id": "weapon_lv_current",
+      "label": "當前武器等級",
+      "syntax": "GetEquipWeaponLv(GetLocation())",
+      "keywords": "武器等級 weapon"
+    },
+    {
+      "id": "weapon_class_current",
+      "label": "當前武器類型",
+      "syntax": "GetWeaponClass(GetLocation())",
+      "keywords": "武器類型 weapon class"
+    },
+    {
+      "id": "pet_relationship",
+      "label": "寵物親密度",
+      "syntax": "GetPetRelationship()",
+      "keywords": "寵物 親密度 pet"
+    },
+    {
+      "id": "base_lv",
+      "label": "BaseLv",
+      "syntax": "get(11)",
+      "keywords": "BaseLv 基礎等級"
+    },
+    {
+      "id": "job_lv",
+      "label": "JobLv",
+      "syntax": "get(12)",
+      "keywords": "JobLv 職業等級"
+    },
+    {
+      "id": "job",
+      "label": "JOB",
+      "syntax": "get(19)",
+      "keywords": "職業"
+    },
+    {
+      "id": "str",
+      "label": "STR",
+      "syntax": "get(32)",
+      "keywords": "STR"
+    },
+    {
+      "id": "agi",
+      "label": "AGI",
+      "syntax": "get(33)",
+      "keywords": "AGI"
+    },
+    {
+      "id": "vit",
+      "label": "VIT",
+      "syntax": "get(34)",
+      "keywords": "VIT"
+    },
+    {
+      "id": "int",
+      "label": "INT",
+      "syntax": "get(35)",
+      "keywords": "INT"
+    },
+    {
+      "id": "dex",
+      "label": "DEX",
+      "syntax": "get(36)",
+      "keywords": "DEX"
+    },
+    {
+      "id": "luk",
+      "label": "LUK",
+      "syntax": "get(37)",
+      "keywords": "LUK"
+    },
+    {
+      "id": "pow",
+      "label": "POW",
+      "syntax": "get(255)",
+      "keywords": "POW"
+    },
+    {
+      "id": "sta",
+      "label": "STA",
+      "syntax": "get(256)",
+      "keywords": "STA"
+    },
+    {
+      "id": "wis",
+      "label": "WIS",
+      "syntax": "get(257)",
+      "keywords": "WIS"
+    },
+    {
+      "id": "spl",
+      "label": "SPL",
+      "syntax": "get(258)",
+      "keywords": "SPL"
+    },
+    {
+      "id": "con",
+      "label": "CON",
+      "syntax": "get(259)",
+      "keywords": "CON"
+    },
+    {
+      "id": "crt",
+      "label": "CRT",
+      "syntax": "get(260)",
+      "keywords": "CRT"
+    }
+  ],
+  "conditionOperators": [
+    {
+      "value": "==",
+      "label": "等於"
+    },
+    {
+      "value": "~=",
+      "label": "不等於"
+    },
+    {
+      "value": ">=",
+      "label": "大於等於"
+    },
+    {
+      "value": "<=",
+      "label": "小於等於"
+    },
+    {
+      "value": ">",
+      "label": "大於"
+    },
+    {
+      "value": "<",
+      "label": "小於"
+    }
+  ],
+  "controlFlow": [
+    {
+      "id": "if",
+      "label": "新增 IF 條件",
+      "template": "if 條件 then\n    \nend"
+    },
+    {
+      "id": "elseif",
+      "label": "新增 ELSEIF 條件",
+      "template": "elseif 條件 then"
+    },
+    {
+      "id": "else",
+      "label": "新增 ELSE",
+      "template": "else"
+    },
+    {
+      "id": "end",
+      "label": "結束條件",
+      "template": "end"
+    }
+  ]
+}

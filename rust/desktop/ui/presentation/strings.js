@@ -2,7 +2,9 @@ import baseZhTW from './locales/zh-TW.js';
 import baseEnUS from './locales/en-US.js';
 import {replayZhTW,replayEnUS} from './locales/replay.js';
 import {workspaceZhTW,workspaceEnUS} from './locales/workspace.js';
-const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS};
+import {functionEditorZhTW,functionEditorEnUS} from './locales/function-editor.js';
+import {lapineProbabilityZhTW,lapineProbabilityEnUS} from './locales/lapine-probability-editor.js';
+const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.

@@ -3,8 +3,10 @@
 // validation and mutation stay in the main project/portable host boundary.
 use crate::commands::{lock, worker, HostState};
 use ro_core::core::tools::QueryKind;
-use ro_host_core::persistence::{Draft, EnchantApplyContext, EnchantPatch, EnchantSelection};
-use serde::Serialize;
+use ro_host_core::persistence::{
+    Draft, EnchantApplyContext, EnchantPatch, EnchantSelection, LapineApplyContext, LapinePatch,
+};
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -16,8 +18,51 @@ struct ToolContext {
     token: String,
     kind: QueryKind,
     scope: Option<EnchantApplyContext>,
-    pending: Option<EnchantSelection>,
+    menu_scopes: Vec<EnchantApplyContext>,
+    lapine_scope: Option<LapineApplyContext>,
+    lapine_patch: Option<LapinePatch>,
+    pending: Option<QuerySelection>,
+    completed: bool,
     patch: Option<EnchantPatch>,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum QuerySelection {
+    Direct(EnchantSelection),
+    Random(RandomSelection),
+    Lapine(LapineSelection),
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RandomSelection {
+    kind: RandomKind,
+    target_id: String,
+    route_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RandomKind {
+    Random,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LapineSelection {
+    kind: LapineKind,
+    target_id: String,
+    route_id: String,
+    key: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LapineKind {
+    Lapine,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryApplyResult {
+    patch: Option<EnchantPatch>,
+    lapine_patch: Option<LapinePatch>,
+    outcome: Option<serde_json::Value>,
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +71,7 @@ pub struct PublicContext {
     kind: QueryKind,
     initial_target_id: Option<String>,
     socket: Option<u8>,
+    slot: Option<u16>,
     selected_item_id: Option<String>,
     scoped: bool,
 }
@@ -34,10 +80,23 @@ impl ToolContext {
         PublicContext {
             token: self.token.clone(),
             kind: self.kind,
-            initial_target_id: self.scope.as_ref().and_then(|s| s.host_id.clone()),
+            initial_target_id: self
+                .scope
+                .as_ref()
+                .or_else(|| self.menu_scopes.first())
+                .and_then(|s| s.host_id.clone())
+                .or_else(|| self.lapine_scope.as_ref().map(|s| s.host_id.clone())),
             socket: self.scope.as_ref().map(|s| s.socket),
+            slot: self
+                .scope
+                .as_ref()
+                .or_else(|| self.menu_scopes.first())
+                .map(|s| s.slot)
+                .or_else(|| self.lapine_scope.as_ref().map(|s| s.slot)),
             selected_item_id: self.scope.as_ref().and_then(|s| s.expected_item_id.clone()),
-            scoped: self.scope.is_some(),
+            scoped: self.scope.is_some()
+                || self.lapine_scope.is_some()
+                || !self.menu_scopes.is_empty(),
         }
     }
 }
@@ -83,9 +142,15 @@ pub async fn query_window_open(
     kind: QueryKind,
     token: String,
     scope: Option<EnchantApplyContext>,
+    lapine_scope: Option<LapineApplyContext>,
+    menu_scopes: Option<Vec<EnchantApplyContext>>,
 ) -> Result<(), String> {
     require_main(&window)?;
-    if token.is_empty() || token.len() > 80 || scope.is_some() && kind != QueryKind::Enchant {
+    if token.is_empty()
+        || token.len() > 80
+        || scope.is_some() && kind != QueryKind::Enchant
+        || lapine_scope.is_some() && kind != QueryKind::Lapine
+    {
         return Err("invalid query context".into());
     }
     if scope
@@ -93,6 +158,29 @@ pub async fn query_window_open(
         .is_some_and(|s| s.socket >= 4 || s.host_id.is_none())
     {
         return Err("invalid enchant slot context".into());
+    }
+    let menu_scopes = menu_scopes.unwrap_or_default();
+    if !menu_scopes.is_empty() {
+        let first = &menu_scopes[0];
+        if kind != QueryKind::Enchant
+            || scope.is_some()
+            || menu_scopes.len() > 4
+            || menu_scopes.iter().any(|s| {
+                s.socket >= 4
+                    || s.host_id.is_none()
+                    || s.host_id != first.host_id
+                    || s.slot != first.slot
+                    || s.session_id != first.session_id
+            })
+            || menu_scopes
+                .iter()
+                .map(|s| s.socket)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != menu_scopes.len()
+        {
+            return Err("invalid enchant menu context".into());
+        }
     }
     let id = label(kind);
     let state = app.state::<QueryWindows>();
@@ -102,7 +190,11 @@ pub async fn query_window_open(
             token,
             kind,
             scope,
+            menu_scopes,
+            lapine_scope,
+            lapine_patch: None,
             pending: None,
+            completed: false,
             patch: None,
         },
     );
@@ -160,11 +252,11 @@ pub fn query_window_submit(
     app: AppHandle,
     window: WebviewWindow,
     token: String,
-    selection: EnchantSelection,
+    selection: QuerySelection,
 ) -> Result<(), String> {
     require_child(&window)?;
-    if window.label() != "query-enchant" {
-        return Err("enchant window only".into());
+    if !["query-enchant", "query-lapine"].contains(&window.label()) {
+        return Err("linked query tool only".into());
     }
     let state = app.state::<QueryWindows>();
     {
@@ -172,11 +264,16 @@ pub fn query_window_submit(
         let ctx = contexts
             .get_mut(window.label())
             .ok_or("query context closed")?;
-        if ctx.token != token || ctx.scope.is_none() || ctx.pending.is_some() {
+        if ctx.token != token
+            || (ctx.scope.is_none() && ctx.lapine_scope.is_none() && ctx.menu_scopes.is_empty())
+            || ctx.pending.is_some()
+        {
             return Err("stale or busy enchant context".into());
         }
         ctx.pending = Some(selection);
         ctx.patch = None;
+        ctx.lapine_patch = None;
+        ctx.completed = false;
     }
     if let Err(error) = app.emit_to("main", "ro-query-selection", &token) {
         if let Some(ctx) = lock(&state.contexts)?.get_mut(window.label()) {
@@ -188,36 +285,99 @@ pub fn query_window_submit(
     }
     Ok(())
 }
+fn enchant_scope<'a>(
+    context: &'a ToolContext,
+    route: Option<&str>,
+) -> Result<&'a EnchantApplyContext, String> {
+    if let Some(scope) = context.scope.as_ref() {
+        return Ok(scope);
+    }
+    let socket = route
+        .and_then(|route| route.rsplit_once(':'))
+        .and_then(|(_, s)| s.parse::<u8>().ok())
+        .ok_or("missing menu route socket")?;
+    context
+        .menu_scopes
+        .iter()
+        .find(|s| s.socket == socket)
+        .ok_or("route outside original equipment context".into())
+}
 #[tauri::command]
 pub async fn query_window_apply(
     app: AppHandle,
     window: WebviewWindow,
     token: String,
     draft: Draft,
-) -> Result<EnchantPatch, String> {
+) -> Result<QueryApplyResult, String> {
     require_main(&window)?;
     worker(move || {
         let windows = app.state::<QueryWindows>();
         let mut contexts = lock(&windows.contexts)?;
         let ctx = contexts
-            .get_mut("query-enchant")
+            .values_mut()
+            .find(|ctx| ctx.token == token)
             .ok_or("query context closed")?;
-        if ctx.token != token || ctx.patch.is_some() {
+        if ctx.token != token || ctx.completed {
             return Err("stale enchant context".into());
         }
-        let scope = ctx.scope.as_ref().ok_or("enchant scope absent")?;
         let selection = ctx.pending.as_ref().ok_or("selection absent")?;
         let host = app.state::<HostState>();
         let persistence = lock(&host.persistence)?;
         let catalog = lock(&host.catalog)?;
-        let patch = persistence.apply_enchant(
-            catalog.as_ref().ok_or("catalog unavailable")?,
-            &draft,
-            scope,
-            selection,
-        )?;
-        ctx.patch = Some(patch.clone());
-        Ok(patch)
+        let catalog = catalog.as_ref().ok_or("catalog unavailable")?;
+        let result = match selection {
+            QuerySelection::Direct(selection) => QueryApplyResult {
+                patch: Some(persistence.apply_enchant(
+                    catalog,
+                    &draft,
+                    enchant_scope(
+                        ctx,
+                        match selection {
+                            EnchantSelection::Route { route_id, .. } => Some(route_id),
+                            _ => None,
+                        },
+                    )?,
+                    selection,
+                )?),
+                lapine_patch: None,
+                outcome: None,
+            },
+            QuerySelection::Random(selection) => {
+                let RandomKind::Random = selection.kind;
+                let result = persistence.random_enchant(
+                    catalog,
+                    &draft,
+                    enchant_scope(ctx, Some(&selection.route_id))?,
+                    &selection.target_id,
+                    &selection.route_id,
+                )?;
+                QueryApplyResult {
+                    patch: result.patch,
+                    lapine_patch: None,
+                    outcome: Some(serde_json::to_value(result.outcome).map_err(|e| e.to_string())?),
+                }
+            }
+            QuerySelection::Lapine(selection) => {
+                let LapineKind::Lapine = selection.kind;
+                let result = persistence.random_lapine(
+                    catalog,
+                    &draft,
+                    ctx.lapine_scope.as_ref().ok_or("Lapine scope absent")?,
+                    &selection.target_id,
+                    &selection.route_id,
+                    &selection.key,
+                )?;
+                QueryApplyResult {
+                    patch: None,
+                    lapine_patch: result.patch,
+                    outcome: Some(serde_json::to_value(result.outcome).map_err(|e| e.to_string())?),
+                }
+            }
+        };
+        ctx.patch = result.patch.clone();
+        ctx.lapine_patch = result.lapine_patch.clone();
+        ctx.completed = true;
+        Ok(result)
     })
     .await
 }
@@ -239,29 +399,57 @@ pub fn query_window_finish(
 ) -> Result<(), String> {
     require_main(&window)?;
     let state = app.state::<QueryWindows>();
-    let result = {
+    let (destination, result) = {
         let mut contexts = lock(&state.contexts)?;
         let ctx = contexts
-            .get_mut("query-enchant")
+            .values_mut()
+            .find(|ctx| ctx.token == token)
             .ok_or("query context closed")?;
         if ctx.token != token || ctx.pending.is_none() {
             return Err("stale enchant context".into());
         }
         if success {
-            let patch = ctx.patch.as_ref().ok_or("no validated patch")?;
-            ctx.scope.as_mut().ok_or("scope missing")?.expected_item_id =
-                Some(patch.item_id.clone());
+            if !ctx.completed {
+                return Err("no validated result".into());
+            }
+            if let Some(patch) = ctx.patch.as_ref() {
+                let scope = if let Some(scope) = ctx.scope.as_mut() {
+                    scope
+                } else {
+                    ctx.menu_scopes
+                        .iter_mut()
+                        .find(|s| s.socket == patch.socket)
+                        .ok_or("menu scope missing")?
+                };
+                scope.expected_item_id = Some(patch.item_id.clone());
+            }
+            if let Some(patch) = ctx.lapine_patch.as_ref() {
+                let scope = ctx.lapine_scope.as_mut().ok_or("Lapine scope missing")?;
+                scope.expected_note = patch
+                    .draft
+                    .equipment
+                    .get(&patch.slot)
+                    .ok_or("Lapine origin missing")?
+                    .note
+                    .clone();
+                scope.previous_lines = patch.generated_lines.clone();
+            }
         }
         ctx.pending = None;
         ctx.patch = None;
-        AppliedResult {
-            token,
-            success,
-            message: message.chars().take(512).collect(),
-            context: ctx.public(),
-        }
+        ctx.lapine_patch = None;
+        ctx.completed = false;
+        (
+            label(ctx.kind),
+            AppliedResult {
+                token,
+                success,
+                message: message.chars().take(4096).collect(),
+                context: ctx.public(),
+            },
+        )
     };
-    app.emit_to("query-enchant", "ro-query-applied", result)
+    app.emit_to(destination, "ro-query-applied", result)
         .map_err(|e| e.to_string())
 }
 pub fn closed(app: &AppHandle, id: &str) {

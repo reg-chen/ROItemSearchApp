@@ -1,3 +1,4 @@
+import {roRichText,renderRoRichText} from '../presentation/ro-rich-text.js';
 // Original workspace search flow: click an equipment/socket field, filter typed
 // catalog rows, inspect one selected result, then explicitly apply. All item
 // eligibility is still decided by the native Core catalog.
@@ -9,15 +10,14 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const apply=button(t('workspace.apply'),()=>choose(),true);
  out.push(element('div',{class:'native-edit-row'},[status,...(active?[button(t('clear'),clearField),apply]:[])]));
  const searchInput=element('input',{type:'search','aria-label':t('searchHint'),placeholder:t('searchHint'),value:session.query,disabled:!ready});
- const searchButton=button(t('workspace.find'),()=>submit());
- const searchControls=element('div',{class:'native-inline'},[searchInput,searchButton]);
+ const searchControls=element('div',{class:'native-inline'},[searchInput]);
  if(['equipment','card','enchant','attachment'].includes(session.kind)){
    searchControls.append(element('label',{class:'check'},[element('input',{type:'checkbox',checked:session.includeOther,onchange:e=>{session.includeOther=e.target.checked;onForce(session.includeOther);reset();}}),document.createTextNode(t('workspace.searchAll'))]));
  }
  out.push(row(t('workspace.keyword'),searchControls));
  const candidates=element('select',{'aria-label':t('workspace.matches')});
  const pages=element('div',{class:'native-inline page-controls'});
- out.push(row(t('workspace.matches'),candidates),pages);
+ out.push(row(t('workspace.matches'),candidates));
  const desc=element('div',{class:'native-textbox workspace-description',tabindex:0});
  const sets=element('div',{class:'native-textbox set-description',id:'selected-set-list',tabindex:0});
  const state=element('p',{class:'search-status','aria-live':'polite'});
@@ -44,14 +44,14 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
      const id=session.preferredId;
      if(id&&!session.query&&loadSource){const ticket=session.revision;loadSource(id).then(data=>{
        if(!desc.isConnected||ticket!==session.revision||candidates.value)return;
-       const r=data?.items?.[0];if(r){desc.replaceChildren(element('strong',{text:(r.name??'#'+id)+' #'+id}),element('p',{class:'native-pre',text:r.description.join('\n')}),element('p',{class:'muted',text:t('catalog.rejected')}));}
+       const r=data?.items?.[0];if(r){desc.replaceChildren(element('strong',{text:(r.name??'#'+id)+' #'+id}),element('p',{class:'native-pre'},[roRichText(r.description)]),element('p',{class:'muted',text:t('catalog.rejected')}));}
      }).catch(()=>{});}
      onSelected(null);return;
    }
    onSelected(item);
    const ticket=session.revision,key=keyOf(item);
-   if(loadSource&&['equipment','card','enchant','pet','unknown'].includes(item.kind))loadSource(item.id).then(data=>{if(!desc.isConnected||ticket!==session.revision||candidates.value!==key)return;const source=data?.items?.[0];if(source){const sourceRow={...item,description:source.description??[]};onSelected(sourceRow);desc.querySelector('.native-pre').textContent=sourceRow.description.join('\n');}}).catch(()=>{});
-   desc.append(element('strong',{text:item.name+'  #'+item.id}),element('p',{text:item.description.join('\n'),class:'native-pre'}),
+   if(loadSource&&['equipment','card','enchant','pet','unknown'].includes(item.kind))loadSource(item.id).then(data=>{if(!desc.isConnected||ticket!==session.revision||candidates.value!==key)return;const source=data?.items?.[0];if(source){const sourceRow={...item,description:source.description??[]};onSelected(sourceRow);renderRoRichText(desc.querySelector('.native-pre'),sourceRow.description);}}).catch(()=>{});
+   desc.append(element('strong',{text:item.name+'  #'+item.id}),element('p',{class:'native-pre'},[roRichText(item.description)]),
      element('p',{class:'muted',text:t(item.eligible===true?'catalog.verified':item.eligible===false?'catalog.rejected':'catalog.unverified')+(item.reason?' · '+item.reason:'')}));
    if(session.kind==='skill'){
      const learned=learnedLevel(project,item.id);

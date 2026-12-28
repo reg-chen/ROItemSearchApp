@@ -13,6 +13,10 @@ struct Row {
     code: String,
     #[serde(rename = "Name", default)]
     name: String,
+    #[serde(rename = "Slv", default)]
+    damage_level: String,
+    #[serde(rename = "Calculation", default)]
+    formula: String,
 }
 
 pub struct SkillIndex(HashMap<String, SkillId>, Vec<SkillLabel>);
@@ -22,6 +26,9 @@ pub struct SkillLabel {
     pub id: NonZeroU32,
     pub code: String,
     pub name: String,
+    /// Frozen damage selector marker (Slv); never infer from learned tree.
+    pub damage_max: Option<u16>,
+    pub formula_present: bool,
 }
 
 impl SkillIndex {
@@ -41,6 +48,13 @@ impl SkillIndex {
                     id,
                     code: code.to_owned(),
                     name: row.name.trim().to_owned(),
+                    damage_max: row
+                        .damage_level
+                        .trim()
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|n| *n > 0),
+                    formula_present: !row.formula.trim().is_empty() && row.formula.trim() != "0",
                 });
             }
         }
@@ -49,6 +63,17 @@ impl SkillIndex {
 
     pub fn labels(&self) -> &[SkillLabel] {
         &self.1
+    }
+
+    /// Exact numeric display label. Conflicting nonempty labels are not guessed.
+    pub fn name_by_id(&self, id: u32) -> Option<&str> {
+        let mut names = self
+            .1
+            .iter()
+            .filter(|s| s.id.get() == id && !s.name.is_empty())
+            .map(|s| s.name.as_str());
+        let first = names.next()?;
+        names.all(|n| n == first).then_some(first)
     }
 
     pub fn resolve(&self, code: &str) -> Result<SkillId, String> {

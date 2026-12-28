@@ -10,5 +10,6 @@ export function createQueryAdapter(transport){
     loadDetail:request=>request.targetId&&request.routeId?transport.detail({kind:request.kind,targetId:request.targetId,routeId:request.routeId}):null
   };
   if(typeof transport.action==='function')adapter.performAction=request=>transport.action(request);
+  if(transport.lapine)adapter.lapine=transport.lapine;
   return Object.freeze(adapter);
 }

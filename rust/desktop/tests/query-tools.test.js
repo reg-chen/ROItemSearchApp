@@ -48,12 +48,13 @@ import {openQueryTool} from '../ui/views/query-tools.js';
 test('query view renders backend columns and conditional materials, skips empty routes',async()=>{
   const savedDocument=globalThis.document;
   const node=(tag,props={},children=[])=>({
-    tag,...props,children:[...children],
+    tag,...props,children:[...children],style:{},
+    querySelector(selector){return this.children.find(child=>child.class?.split(" ").includes(selector.slice(1)))??null;},
     append(...items){this.children.push(...items);},
     replaceChildren(...items){this.children=items;},
     addEventListener(){},showModal(){},remove(){}
   });
-  globalThis.document={body:node('body'),createTextNode:text=>({text})};
+  globalThis.document={body:node('body'),createTextNode:text=>({text}),createDocumentFragment:()=>node('#fragment'),createElement:tag=>node(tag)};
   const button=(text,onclick,disabled)=>node('button',{text,onclick,disabled});
   const find=(n,predicate)=>[...(predicate(n)?[n]:[]),...(n.children??[]).flatMap(child=>find(child,predicate))];
   const tick=()=>new Promise(resolve=>setImmediate(resolve));

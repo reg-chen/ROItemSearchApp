@@ -114,3 +114,47 @@ body {min-width:920px;background:var(--bg)}
 .skill-tree-card .skill-prereq {position:absolute;right:4px;bottom:4px;color:#ff3333;font-weight:bold}
 .skill-tree-card output {font-variant-numeric:tabular-nums}
 .skill-tree-card small {font-size:10px;color:var(--muted)}
+/* Shared component columns: every stat value is in its own aligned cell.
+   Prevent narrow panes from silently concatenating or clipping values. */
+.native-character-row .stat-projection,.stat-component-legend .stat-projection {
+  display:grid;grid-template-columns:repeat(3,minmax(4.5ch,1fr)) minmax(6ch,1fr);
+  gap:6px;width:min(100%,194px);min-width:154px;flex:none;margin-left:auto;
+  font-size:12px;line-height:1.35;overflow:visible;text-overflow:clip;
+  text-align:right;font-variant-numeric:tabular-nums;
+}
+.stat-projection span {text-align:right;white-space:nowrap;min-width:0}
+.stat-projection.merged span:first-child {grid-column:1/4}
+.stat-projection.merged span:nth-child(2),.stat-projection.merged span:nth-child(3) {display:none}
+.stat-component-legend {display:flex;align-items:center;justify-content:space-between;margin:4px 0}
+.stat-component-legend .stat-projection {font-size:12px;color:var(--muted)}
+.category-preset input {max-width:none!important;flex:1;min-width:72px}
+.category-preset button,.category-field button:not(.name-field) {flex:none}
+.category-field .pet-intimacy {width:90px;flex:none}
+.category-field .short-grade {width:40px;flex:none}
+.category-field .short-number {width:42px;flex:none}
+.category-field,.category-preset {min-width:0}
+.results-text {font-family:inherit;font-size:13px;line-height:1.45}
+.effect-line {margin:0 0 2px}
+.effect-source {font-size:11px;color:var(--muted);margin:0 0 4px 10px;white-space:normal}
+.effect-source summary {cursor:pointer;font-size:11px}
+.effect-source div {padding-left:10px}
+#damage-skill-level {min-width:38px;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:3px 5px}
+/* Match header and stat grid at actual default 300px left column. */
+.native-character-row:has(.stat-projection),.stat-component-legend {
+  display:grid;grid-template-columns:38px 49px minmax(0,1fr);gap:5px;align-items:center;
+}
+.native-character-row:has(.stat-projection)>label {width:auto;min-width:0}
+.native-character-row:has(.stat-projection)>input {width:100%;min-width:0}
+.native-character-row .stat-projection,.stat-component-legend .stat-projection {
+  grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr);
+  gap:4px;width:100%;min-width:0;margin:0;justify-self:stretch;
+}
+.stat-component-legend .stat-projection {grid-column:3;justify-self:stretch}
+.native-character-row>select {min-width:0}
+.native-character-row>.check {flex:none;gap:4px;margin:0}
+.native-character-row:has(>select)>label {width:38px}
+#damage-skill-level {width:55px;max-width:65px}
+.native-character-row:has(>select) {display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;gap:4px}
+.native-character-row:has(>select)>select {width:100%}
+.native-character-row:has(>select)>.check {font-size:11px;white-space:nowrap;min-width:0}
+.native-character-row:has(>select)>label.check {width:auto;min-width:52px}

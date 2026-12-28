@@ -44,6 +44,8 @@ pub struct CharacterProjection {
     pub complete: bool,
     pub warnings: Vec<String>,
     pub skills: Vec<SkillProjection>,
+    pub damage_skills: Vec<crate::damage_choices::DamageSkillChoice>,
+    pub effects: Option<crate::effect_projection::EffectViews>,
     pub scope: &'static str,
 }
 fn rows(
@@ -87,8 +89,12 @@ fn skill_rows(runtime: &RuntimeCatalog, draft: &Draft) -> Vec<SkillProjection> {
                 rows.insert(
                     id.clone(),
                     SkillProjection {
-                        id,
-                        name: n.name,
+                        id: id.clone(),
+                        name: n.name.or_else(|| {
+                            id.parse::<u32>()
+                                .ok()
+                                .and_then(|i| runtime.skills.name_by_id(i).map(str::to_owned))
+                        }),
                         learned: None,
                         maximum: Some(n.maximum),
                     },
@@ -103,14 +109,7 @@ fn skill_rows(runtime: &RuntimeCatalog, draft: &Draft) -> Vec<SkillProjection> {
                 .id
                 .parse::<u32>()
                 .ok()
-                .and_then(|id| {
-                    runtime
-                        .skills
-                        .labels()
-                        .iter()
-                        .find(|x| x.id.get() == id && !x.name.is_empty())
-                })
-                .map(|x| x.name.clone()),
+                .and_then(|id| runtime.skills.name_by_id(id).map(str::to_owned)),
             learned: None,
             maximum: None,
         });
@@ -131,6 +130,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
     }
     let base = StatVector(LABELS.map(|s| i128::from(*draft.stats.get(s).unwrap_or(&0))));
     let skills = skill_rows(runtime, draft);
+    let damage_skills = crate::damage_choices::choices(runtime, draft);
     let mut warnings = Vec::new();
     let mut complete = true;
     let mut warn = |message: String| {
@@ -178,6 +178,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             complete: false,
             warnings,
             skills,
+            damage_skills,
+            effects: None,
             scope: "active_draft",
         });
     }
@@ -194,7 +196,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
     let mut gear = Vec::new();
     let mut notes = Vec::new();
     for (&slot, piece) in &draft.equipment {
-        if matches!(slot, 100 | 101 | 102) {
+        if matches!(slot, 100..=102) {
             warn(format!(
                 "Special slot {slot} excluded from ordinary equipment."
             ));
@@ -272,6 +274,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             complete: false,
             warnings,
             skills,
+            damage_skills,
+            effects: None,
             scope: "active_draft",
         });
     }
@@ -390,6 +394,13 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
     match evaluated {
         Ok(result) => {
             let f = result.character.final_stats;
+            let effects = match crate::effect_projection::full(runtime, &result) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    warn(format!("Effect presentation unavailable: {e}"));
+                    None
+                }
+            };
             Ok(CharacterProjection {
                 rows: rows(
                     base,
@@ -401,6 +412,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                 complete,
                 warnings,
                 skills,
+                damage_skills,
+                effects,
                 scope: "active_draft",
             })
         }
@@ -416,12 +429,16 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             ) {
                 Ok(result) => {
                     let f = result.final_stats;
+                    let effects =
+                        crate::effect_projection::equipment(runtime, &result.loadout).ok();
                     Ok(CharacterProjection {
                         rows: partial_rows(base, Some(f.job), Some(f.equip), Some(f)),
                         stage: "equipment_only",
                         complete: false,
                         warnings,
                         skills,
+                        damage_skills,
+                        effects,
                         scope: "active_draft",
                     })
                 }
@@ -442,6 +459,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         complete: false,
                         warnings,
                         skills,
+                        damage_skills,
+                        effects: None,
                         scope: "active_draft",
                     })
                 }

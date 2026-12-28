@@ -1102,3 +1102,337 @@ fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin
         .unwrap();
     assert_eq!(host.open_project(&path, None).unwrap().draft, saved.draft);
 }
+
+#[test]
+fn direct_advanced_shadow_enchant_destination_follows_frozen_simulator() {
+    use ro_core::core::{io::runtime_catalog::RuntimeCatalog, tools::QueryKind};
+    use ro_host_core::{
+        catalog::CatalogService,
+        persistence::{EnchantApplyContext, EnchantSelection, EquipmentDraft},
+    };
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data");
+    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let service = CatalogService::load_with_runtime(&data, &runtime).unwrap();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let created = host.new_project().unwrap();
+    let mut draft = created.draft;
+    draft.job_id = 4255;
+    draft.base_level = 275;
+    draft.job_level = 60;
+    draft.equipment.insert(
+        35,
+        EquipmentDraft {
+            slot: None,
+            item_id: Some("24885".into()),
+            refine: 12,
+            grade: 4,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: "preserve".into(),
+        },
+    );
+    let rows = service
+        .detail(QueryKind::Enchant, "24885", "128:2")
+        .unwrap();
+    let row = rows
+        .rows
+        .iter()
+        .find(|r| r.item_id == Some(312664) && r.cells.iter().any(|c| c == "40%"))
+        .unwrap();
+    let context = EnchantApplyContext {
+        session_id: created.id.clone(),
+        slot: 35,
+        socket: 2,
+        host_id: Some("24885".into()),
+        expected_item_id: None,
+    };
+    let selection = EnchantSelection::Route {
+        target_id: "24885".into(),
+        route_id: "128:2".into(),
+        row_id: row.id.clone(),
+        item_id: "312664".into(),
+    };
+    // Original direct row selection emits "to"; no prior tier required.
+    let patch = host
+        .apply_enchant(&service, &draft, &context, &selection)
+        .unwrap();
+    assert_eq!(
+        patch.draft.equipment[&35].enchants[2].as_deref(),
+        Some("312664")
+    );
+    assert_eq!(patch.draft.equipment[&35].refine, 12);
+    assert_eq!(patch.draft.equipment[&35].grade, 4);
+    assert!(host
+        .apply_enchant(&service, &patch.draft, &context, &selection)
+        .is_err());
+    let temp = Temp::new();
+    let path = temp.path("advanced-shadow.json");
+    let saved = host
+        .save_project(&path, Some(&created.id), &patch.draft, None)
+        .unwrap();
+    assert_eq!(host.open_project(&path, None).unwrap().draft, saved.draft);
+}
+
+#[test]
+fn standalone_category_presets_legacy_to_numeric_roundtrip_and_validation() {
+    use ro_core::core::io::{
+        category_preset::PresetKind, official_placement::SourceKind,
+        runtime_catalog::RuntimeCatalog,
+    };
+    use ro_host_core::persistence::{CategoryPresetDraft, LearnedSkillDraft, PetDraft, RuneDraft};
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data");
+    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let pet_id = *runtime
+        .placements
+        .search_kinds
+        .iter()
+        .find(|(id, k)| k.contains(&SourceKind::Pet) && runtime.items.get(**id).is_some())
+        .unwrap()
+        .0;
+    let pet_name = runtime.items.get(pet_id).unwrap().display_name();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let cases = [
+        (
+            PresetKind::Rune,
+            CategoryPresetDraft::Rune(Some(RuneDraft {
+                item_id: "1260024".into(),
+                groups: 2,
+                refine: 9,
+            })),
+            json!({"equip":"冰河武器","cards":["","","",""],"note":"","refine":"9","grade":"2"}),
+        ),
+        (
+            PresetKind::Pet,
+            CategoryPresetDraft::Pet(Some(PetDraft {
+                item_id: pet_id.to_string(),
+                intimacy: 4,
+            })),
+            json!({"equip":format!("{pet_name} (ID:{pet_id})"),"cards":["","","",""],"note":"","refine":"0","grade":"非常親密"}),
+        ),
+        (
+            PresetKind::Skill,
+            CategoryPresetDraft::Skill(vec![
+                LearnedSkillDraft {
+                    id: "382".into(),
+                    level: 3,
+                },
+                LearnedSkillDraft {
+                    id: "2214".into(),
+                    level: 5,
+                },
+            ]),
+            json!({"equip":"","cards":["","","",""],"note":"EnableSkill(382,3)\nEnableSkill(2214,5)","refine":"0","grade":"N"}),
+        ),
+    ];
+    for (index, (kind, expected, legacy)) in cases.into_iter().enumerate() {
+        let old = temp.path(&format!("old-{index}.json"));
+        put(&old, &legacy);
+        let loaded = host.open_category_preset(&old, kind).unwrap();
+        assert_eq!(loaded.preset, expected);
+        let new = temp.path(&format!("saved-{index}.json"));
+        let wire: CategoryPresetDraft =
+            serde_json::from_value(serde_json::to_value(&loaded.preset).unwrap()).unwrap();
+        host.save_category_preset(&new, &wire).unwrap();
+        let saved = host.open_category_preset(&new, kind).unwrap();
+        assert_eq!(saved.preset, expected);
+        assert_eq!(saved.name, format!("saved-{index}"));
+        let value = get(&new);
+        assert_eq!(value["_roitemsearch_category_preset"]["version"], 1);
+        assert!(value.get("_roitemsearch_build").is_none());
+        if kind == PresetKind::Skill {
+            assert!(value["value"][0][0].is_u64())
+        } else {
+            assert!(value["value"]["item"].is_u64())
+        }
+        let wrong = if kind == PresetKind::Rune {
+            PresetKind::Pet
+        } else {
+            PresetKind::Rune
+        };
+        assert!(host.open_category_preset(&new, wrong).is_err());
+    }
+    let bad = temp.path("bad.json");
+    let invalid = CategoryPresetDraft::Rune(Some(RuneDraft {
+        item_id: "1260024".into(),
+        groups: 7,
+        refine: 0,
+    }));
+    assert!(host.save_category_preset(&bad, &invalid).is_err());
+    assert!(!bad.exists());
+    put(
+        &bad,
+        &json!({"equip":"","cards":[],"note":"EnableSkill(382,3)\nNotARealCommand(1)","refine":"0","grade":"N"}),
+    );
+    assert!(host.open_category_preset(&bad, PresetKind::Skill).is_err());
+}
+
+#[test]
+fn actual_random_enchant_upgrade_and_lapine_probability_store() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use ro_host_core::{
+        catalog::CatalogService,
+        persistence::{EnchantApplyContext, EquipmentDraft, LapineApplyContext},
+    };
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data");
+    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let mut service = CatalogService::load_with_runtime(&data, &runtime).unwrap();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let created = host.new_project().unwrap();
+    let mut draft = created.draft;
+    draft.job_id = 4255;
+    draft.base_level = 275;
+    draft.job_level = 60;
+    let equipment = |id: &str| EquipmentDraft {
+        slot: None,
+        item_id: Some(id.into()),
+        refine: 12,
+        grade: 4,
+        cards: vec![None; 4],
+        enchants: vec![None; 4],
+        note: "ManualNote".into(),
+    };
+    draft.equipment.insert(2, equipment("450177"));
+    let context = EnchantApplyContext {
+        session_id: created.id.clone(),
+        slot: 2,
+        socket: 3,
+        host_id: Some("450177".into()),
+        expected_item_id: None,
+    };
+    let rolled = host
+        .random_enchant_with(&service, &draft, &context, "450177", "1:3", |_| Ok(0))
+        .unwrap();
+    assert_eq!(rolled.outcome.mode, "random");
+    assert_eq!(rolled.outcome.item_id.as_deref(), Some("310478"));
+    assert_eq!(
+        rolled.patch.unwrap().draft.equipment[&2].enchants[3].as_deref(),
+        Some("310478")
+    );
+    assert!(host
+        .random_enchant_with(&service, &draft, &context, "450177", "1:3", Ok)
+        .is_err());
+    draft.equipment.insert(35, equipment("24885"));
+    draft.equipment.get_mut(&35).unwrap().enchants[2] = Some("312663".into());
+    let context = EnchantApplyContext {
+        session_id: created.id.clone(),
+        slot: 35,
+        socket: 2,
+        host_id: Some("24885".into()),
+        expected_item_id: Some("312663".into()),
+    };
+    let rolled = host
+        .random_enchant_with(&service, &draft, &context, "24885", "128:2", |upper| {
+            assert_eq!(upper, 100000);
+            Ok(60000)
+        })
+        .unwrap();
+    assert_eq!(rolled.outcome.mode, "randomUpgrade");
+    assert_eq!(rolled.outcome.weight, Some(40000));
+    assert_eq!(
+        rolled.patch.unwrap().draft.equipment[&35].enchants[2].as_deref(),
+        Some("312664")
+    );
+    let route = "lapine:Magic_of_Cruel_Wounds";
+    let key = "Magic_of_Cruel_Wounds";
+    let target = "450355";
+    let profile = service.lapine_profile(target, route).unwrap();
+    assert_eq!(profile.key, key);
+    let roll = service
+        .roll_lapine_with(target, route, key, || 0.0)
+        .unwrap();
+    assert!(roll.attempts.iter().any(|r| r
+        .selected
+        .as_ref()
+        .is_some_and(|r| r.option_code == "VAR_MAXHPAMOUNT"
+            && r.value == 1000
+            && !r.lua_effect.is_empty())));
+    draft.equipment.insert(2, equipment(target));
+    let context = LapineApplyContext {
+        session_id: created.id.clone(),
+        slot: 2,
+        host_id: target.into(),
+        expected_note: "ManualNote".into(),
+        previous_lines: vec![],
+    };
+    let result = host
+        .random_lapine_with(&service, &draft, &context, route, key, || 0.0)
+        .unwrap();
+    let patch = result.patch.unwrap();
+    assert!(patch.draft.equipment[&2].note.starts_with("ManualNote\n\n"));
+    assert!(patch.draft.equipment[&2]
+        .note
+        .ends_with(&patch.generated_lines.join("\n")));
+    let next = LapineApplyContext {
+        expected_note: patch.draft.equipment[&2].note.clone(),
+        previous_lines: patch.generated_lines.clone(),
+        ..context
+    };
+    let reroll = host
+        .random_lapine_with(&service, &patch.draft, &next, route, key, || 0.0)
+        .unwrap()
+        .patch
+        .unwrap();
+    assert_eq!(
+        reroll.draft.equipment[&2].note,
+        patch.draft.equipment[&2].note
+    );
+    let temp = Temp::new();
+    let overlay = temp.path("lapine-probabilities.json");
+    let mut updated = profile.profile;
+    updated.rows[0].probability = 7.0;
+    let saved = service
+        .update_probability_profile(&overlay, target, route, key, updated, true)
+        .unwrap();
+    assert_eq!(saved.profile.rows[0].probability, 7.0);
+    let mut fresh = CatalogService::load_with_runtime(&data, &runtime).unwrap();
+    fresh.load_probability_overlay(&overlay).unwrap();
+    let loaded = fresh.lapine_profile(target, route).unwrap();
+    assert_eq!(loaded.profile.rows[0].probability, 7.0);
+    let mut overflow = loaded.profile.clone();
+    overflow.rows[0].probability = 100.0;
+    assert!(fresh
+        .probability_preview(&overflow)
+        .unwrap()
+        .groups
+        .iter()
+        .any(|g| g.overflow));
+    let before = fs::read(&overlay).unwrap();
+    assert!(fresh
+        .update_probability_profile(&overlay, target, route, key, overflow.clone(), false)
+        .is_err());
+    assert_eq!(fs::read(&overlay).unwrap(), before);
+    let saved = fresh
+        .update_probability_profile(&overlay, target, route, key, overflow, true)
+        .unwrap();
+    assert_eq!(saved.profile.rows[0].probability, 100.0);
+    let mut empty = saved.profile;
+    empty.rows.clear();
+    assert!(fresh
+        .update_probability_profile(&overlay, target, route, key, empty, false)
+        .unwrap()
+        .profile
+        .rows
+        .is_empty());
+    assert!(get(&overlay)["tables"].get(key).is_none());
+
+    fs::write(&overlay, b"{corrupt").unwrap();
+    assert!(fresh.load_probability_overlay(&overlay).is_err());
+    assert!(fresh
+        .update_probability_profile(&overlay, target, route, key, loaded.profile.clone(), true)
+        .is_err());
+    assert_eq!(fs::read(&overlay).unwrap(), b"{corrupt");
+
+    assert!(fresh
+        .update_probability_profile(&overlay, target, route, "wrong", loaded.profile, true)
+        .is_err());
+}

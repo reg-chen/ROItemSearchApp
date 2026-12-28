@@ -3,6 +3,7 @@
 use crate::files::read_regular_bounded;
 use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_core::core::tools::{rune, Catalog, Detail, QueryKind, Route, Target};
+use serde::Serialize;
 use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::Write,
@@ -69,6 +70,79 @@ impl Drop for SnapshotDir {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RandomEnchantOutcome {
+    pub item_id: Option<String>,
+    pub row_id: Option<String>,
+    pub roll: u64,
+    pub roll_range: u64,
+    pub weight: Option<u64>,
+    pub mode: String,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LapineProfileView {
+    pub key: String,
+    pub profile: ro_core::core::tools::lapine::Profile,
+    pub options: Vec<LapineOption>,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LapineOption {
+    pub code: String,
+    pub label: String,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LapineOutcome {
+    pub key: String,
+    pub attempts: Vec<ro_core::core::tools::lapine::RollResult>,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbabilityPreview {
+    pub groups: Vec<ProbabilityGroupPreview>,
+    pub rows: Vec<ProbabilityRowPreview>,
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct ProbabilityGroupPreview {
+    pub name: String,
+    pub probability: f64,
+    pub total: f64,
+    pub overflow: bool,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbabilityRowPreview {
+    pub display: String,
+    pub effect_template: Option<String>,
+}
+fn os_u64() -> Result<u64, String> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(u64::from_le_bytes(bytes))
+}
+/// Bounded unbiased sample in [0,upper), no game probability logic.
+pub fn os_bounded(upper: u64) -> Result<u64, String> {
+    if upper == 0 {
+        return Err("empty random range".into());
+    }
+    let cutoff = u64::MAX - u64::MAX % upper;
+    for _ in 0..128 {
+        let x = os_u64()?;
+        if x < cutoff {
+            return Ok(x % upper);
+        }
+    }
+    Err("random sample unavailable".into())
+}
+fn os_unit() -> f64 {
+    os_u64()
+        .map(|x| ((x >> 11) as f64) / 9007199254740992.0)
+        .unwrap_or(f64::NAN)
+}
+const PROBABILITY_LIMIT: usize = 32 * 1024 * 1024;
 pub struct CatalogService {
     catalog: Catalog,
 }
@@ -188,10 +262,15 @@ impl CatalogService {
             .and_then(|t| t.slots.get(&socket))
             .and_then(|s| display_rows(s).get(index).copied())
             .ok_or("missing enchant source row")?;
-        if !matches!(row.kind, EnchantKind::Random | EnchantKind::Perfect) || row.from.is_some() {
-            return Err(
-                "advanced enchant upgrade selection is not supported; no random execution".into(),
-            );
+        // This is a direct simulator selection, not the in-game upgrade
+        // operation. Frozen enchant.py emits the destination for all three
+        // upgrade kinds without requiring the currently equipped prior tier.
+        let upgrade = matches!(
+            row.kind,
+            EnchantKind::Upgrade | EnchantKind::PerfectUpgrade | EnchantKind::RandomUpgrade
+        );
+        if upgrade != row.from.is_some() {
+            return Err("inconsistent enchant source/destination row".into());
         }
         let unique = |code: &str| {
             runtime
@@ -200,6 +279,13 @@ impl CatalogService {
                 .filter(|ids| ids.len() == 1)
                 .and_then(|ids| ids.first().copied())
         };
+        if row
+            .from
+            .as_ref()
+            .is_some_and(|source| unique(source).is_none())
+        {
+            return Err("unresolved upgrade source item identity".into());
+        }
         if unique(&row.output) != Some(item) {
             return Err("unverified enchant source output".into());
         }
@@ -222,6 +308,365 @@ impl CatalogService {
         Ok((item, socket))
     }
 
+    /// Random enchant over the actual occurrence belonging to this host.
+    /// Neither selection nor probability is guessed from the display text.
+    pub fn roll_enchant_with(
+        &self,
+        runtime: &RuntimeCatalog,
+        target_id: &str,
+        route_id: &str,
+        current_item_id: Option<&str>,
+        draw: impl FnOnce(u64) -> Result<u64, String>,
+    ) -> Result<RandomEnchantOutcome, String> {
+        use ro_core::core::tools::enchant::{
+            candidates, display_rows, pick, roll_range, EnchantKind, Slot,
+        };
+        let detail = self.detail(QueryKind::Enchant, target_id, route_id)?;
+        let host = target_id
+            .parse::<u64>()
+            .map_err(|_| "unresolved enchant host")?;
+        if host.to_string() != target_id {
+            return Err("invalid enchant host identity".into());
+        }
+        let (table, socket) = route_id.split_once(':').ok_or("invalid enchant route")?;
+        let table = table.parse::<u64>().map_err(|_| "invalid enchant table")?;
+        let socket = socket.parse::<u8>().map_err(|_| "invalid enchant socket")?;
+        let unique = |code: &str| {
+            runtime
+                .item_codes
+                .get(code)
+                .filter(|ids| ids.len() == 1)
+                .and_then(|ids| ids.first().copied())
+        };
+        let mut slot = Slot::default();
+        for occurrence in runtime
+            .enchant_occurrences
+            .iter()
+            .filter(|t| t.id == table && t.targets.iter().any(|c| unique(c) == Some(host)))
+        {
+            if let Some(source) = occurrence.slots.get(&socket) {
+                slot.rows.extend(source.rows.iter().cloned())
+            }
+        }
+        slot.rows
+            .iter()
+            .filter_map(|r| r.rate)
+            .try_fold(0u64, |sum, rate| {
+                sum.checked_add(rate).ok_or("enchant weights overflow")
+            })?;
+        let current = current_item_id
+            .map(|s| s.parse::<u64>().map_err(|_| "unresolved current enchant"))
+            .transpose()?;
+        let codes: std::collections::BTreeSet<_> = slot
+            .rows
+            .iter()
+            .filter(|r| r.kind == EnchantKind::RandomUpgrade && r.rate.unwrap_or(0) > 0)
+            .filter_map(|r| r.from.as_deref())
+            .filter(|code| current.is_some() && unique(code) == current)
+            .collect();
+        if codes.len() > 1 {
+            return Err("ambiguous upgrade source code".into());
+        }
+        let source = codes.first().copied();
+        let choices = candidates(&slot, source);
+        if choices.is_empty() {
+            return Err("no random enchant candidates for current socket".into());
+        }
+        let range = roll_range(&choices);
+        let roll = draw(range)?;
+        let selected = pick(&choices, roll)?;
+        let mode = if source.is_some() {
+            "randomUpgrade"
+        } else {
+            "random"
+        }
+        .into();
+        let Some(selected) = selected else {
+            return Ok(RandomEnchantOutcome {
+                item_id: None,
+                row_id: None,
+                roll,
+                roll_range: range,
+                weight: None,
+                mode,
+            });
+        };
+        let item = unique(&selected.output).ok_or("rolled enchant output identity unresolved")?;
+        let merged = self
+            .catalog
+            .enchant
+            .iter()
+            .find(|t| t.id == table)
+            .and_then(|t| t.slots.get(&socket))
+            .ok_or("missing display route")?;
+        let row_id = display_rows(merged)
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                r.output == selected.output
+                    && if let Some(code) = source {
+                        r.kind == EnchantKind::RandomUpgrade && r.from.as_deref() == Some(code)
+                    } else {
+                        r.kind == EnchantKind::Random
+                    }
+            })
+            .map(|(i, _)| i.to_string())
+            .find(|id| {
+                detail
+                    .rows
+                    .iter()
+                    .any(|r| &r.id == id && r.item_id == Some(item))
+                    && self
+                        .resolve_enchant_selection(runtime, target_id, route_id, id)
+                        .ok()
+                        == Some((item, socket))
+            })
+            .ok_or("rolled enchant has no exact applicable source row")?;
+        Ok(RandomEnchantOutcome {
+            item_id: Some(item.to_string()),
+            row_id: Some(row_id),
+            roll,
+            roll_range: range,
+            weight: Some(selected.rate),
+            mode,
+        })
+    }
+    pub fn roll_enchant_os(
+        &self,
+        runtime: &RuntimeCatalog,
+        target_id: &str,
+        route_id: &str,
+        current_item_id: Option<&str>,
+    ) -> Result<RandomEnchantOutcome, String> {
+        self.roll_enchant_with(runtime, target_id, route_id, current_item_id, os_bounded)
+    }
+    pub fn lapine_profile(
+        &self,
+        target_id: &str,
+        route_id: &str,
+    ) -> Result<LapineProfileView, String> {
+        let detail = self.detail(QueryKind::Lapine, target_id, route_id)?;
+        let key = detail
+            .probability_key
+            .ok_or("route has no probability profile")?;
+        let profile = self
+            .catalog
+            .probabilities
+            .tables
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        let options = self
+            .catalog
+            .effect_names
+            .keys()
+            .map(|code| LapineOption {
+                code: code.clone(),
+                label: self
+                    .catalog
+                    .option_names
+                    .get(code)
+                    .cloned()
+                    .unwrap_or_else(|| code.clone()),
+            })
+            .collect();
+        Ok(LapineProfileView {
+            key,
+            profile,
+            options,
+        })
+    }
+    pub fn roll_lapine_with(
+        &self,
+        target_id: &str,
+        route_id: &str,
+        expected_key: &str,
+        rng: impl FnMut() -> f64,
+    ) -> Result<LapineOutcome, String> {
+        let v = self.lapine_profile(target_id, route_id)?;
+        if v.key != expected_key {
+            return Err("probability route has changed".into());
+        }
+        let attempts = ro_core::core::tools::lapine::roll(
+            &v.profile,
+            &self.catalog.option_names,
+            &self.catalog.effect_names,
+            rng,
+        )?;
+        Ok(LapineOutcome {
+            key: v.key,
+            attempts,
+        })
+    }
+    pub fn roll_lapine(
+        &self,
+        target_id: &str,
+        route_id: &str,
+        expected_key: &str,
+    ) -> Result<LapineOutcome, String> {
+        self.roll_lapine_with(target_id, route_id, expected_key, os_unit)
+    }
+    /// App owns this fixed overlay path; no renderer-supplied file paths.
+    pub fn load_probability_overlay(&mut self, path: &Path) -> Result<(), String> {
+        match fs::symlink_metadata(path) {
+            Ok(_) => {
+                let bytes = read_regular_bounded(path, PROBABILITY_LIMIT as u64)?;
+                let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+                self.catalog.probabilities =
+                    ro_core::core::tools::lapine::ProbabilityStore::read(text)?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        Ok(())
+    }
+    pub fn probability_preview(
+        &self,
+        profile: &ro_core::core::tools::lapine::Profile,
+    ) -> Result<ProbabilityPreview, String> {
+        if profile.rows.len() > 4096 || profile.groups().len() > 256 {
+            return Err("probability preview exceeds bounds".into());
+        }
+        let groups = profile
+            .groups()
+            .into_iter()
+            .map(|(name, probability)| {
+                let total = profile
+                    .rows
+                    .iter()
+                    .filter(|r| r.group() == name)
+                    .map(|r| r.probability)
+                    .sum::<f64>();
+                ProbabilityGroupPreview {
+                    name,
+                    probability,
+                    total,
+                    overflow: total > 100.0 + 1e-9,
+                }
+            })
+            .collect();
+        let rows = profile
+            .rows
+            .iter()
+            .map(|r| ProbabilityRowPreview {
+                display: r.preview(&self.catalog.option_names),
+                effect_template: self.catalog.effect_names.get(r.option_code.trim()).cloned(),
+            })
+            .collect();
+        Ok(ProbabilityPreview { groups, rows })
+    }
+    pub fn update_probability_profile(
+        &mut self,
+        path: &Path,
+        target_id: &str,
+        route_id: &str,
+        expected_key: &str,
+        mut profile: ro_core::core::tools::lapine::Profile,
+        confirm_overflow: bool,
+    ) -> Result<LapineProfileView, String> {
+        // A startup/reload parse failure leaves the source catalog usable, but
+        // must never permit a later edit to overwrite the invalid file.
+        // A valid externally changed file likewise requires explicit reload.
+        match fs::symlink_metadata(path) {
+            Ok(_) => {
+                let bytes = read_regular_bounded(path, PROBABILITY_LIMIT as u64)?;
+                let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+                let stored = ro_core::core::tools::lapine::ProbabilityStore::read(text)?;
+                if stored.encode()? != self.catalog.probabilities.encode()? {
+                    return Err("probability overlay changed on disk; reload before editing".into());
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        let old = self.lapine_profile(target_id, route_id)?;
+        if old.key != expected_key {
+            return Err("probability route has changed".into());
+        }
+        if profile.rows.len() > 4096 || profile.groups().len() > 256 || profile.title.len() > 1024 {
+            return Err("probability profile exceeds bounds".into());
+        }
+        if profile
+            .groups()
+            .iter()
+            .any(|(_, p)| !p.is_finite() || !(0.0..=100.0).contains(p))
+            || profile.rows.iter().any(|r| {
+                !r.probability.is_finite()
+                    || !(0.0..=100.0).contains(&r.probability)
+                    || r.value_choices.len() > 4096
+                    || !self.catalog.effect_names.contains_key(r.option_code.trim())
+            })
+        {
+            return Err("invalid probability or unsupported source option".into());
+        }
+        if !profile.rows.is_empty() {
+            let mut names = std::collections::BTreeSet::new();
+            let mut group = |name: &str, probability: Option<f64>| -> Result<(), String> {
+                if name.trim().is_empty()
+                    || !names.insert(name.to_owned())
+                    || probability.is_none_or(|p| !p.is_finite() || !(0.0..=100.0).contains(&p))
+                {
+                    return Err("invalid or duplicate probability group".into());
+                }
+                Ok(())
+            };
+            match &profile.groups {
+                serde_json::Value::Array(groups) => {
+                    for row in groups {
+                        group(
+                            row.get("name")
+                                .or_else(|| row.get("group"))
+                                .and_then(serde_json::Value::as_str)
+                                .ok_or("missing probability group name")?,
+                            row.get("probability").and_then(serde_json::Value::as_f64),
+                        )?;
+                    }
+                }
+                serde_json::Value::Object(groups) => {
+                    for (name, value) in groups {
+                        group(name, value.as_f64())?;
+                    }
+                }
+                _ => return Err("probability groups must be an array or object".into()),
+            }
+            if profile.rows.iter().any(|r| {
+                r.group.trim().is_empty()
+                    || !names.contains(r.group.trim())
+                    || r.min_value > r.max_value
+            }) {
+                return Err("invalid row group or value range".into());
+            }
+            if !confirm_overflow
+                && self
+                    .probability_preview(&profile)?
+                    .groups
+                    .iter()
+                    .any(|g| g.overflow)
+            {
+                return Err(
+                    "group option total exceeds 100%; confirm relative-weight normalization".into(),
+                );
+            }
+        }
+        for (key, value) in old.profile.extra {
+            profile.extra.entry(key).or_insert(value);
+        }
+        let mut candidate = self.catalog.probabilities.clone();
+        if profile.rows.is_empty() {
+            candidate.tables.remove(expected_key);
+        } else {
+            candidate.tables.insert(expected_key.into(), profile);
+        }
+        let bytes = candidate.encode()?;
+        if bytes.len() > PROBABILITY_LIMIT {
+            return Err("probability store exceeds bounds".into());
+        }
+        let parent = path.parent().ok_or("invalid probability overlay parent")?;
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        crate::persistence::write_selected(path, &["json"], bytes.as_bytes(), PROBABILITY_LIMIT)?;
+        self.catalog.probabilities = candidate;
+        self.lapine_profile(target_id, route_id)
+    }
     pub fn detail(
         &self,
         kind: QueryKind,

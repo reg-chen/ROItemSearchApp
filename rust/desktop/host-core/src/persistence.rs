@@ -298,6 +298,83 @@ pub struct PetDraft {
     pub intimacy: u8,
 }
 
+/// Renderer projection of the separate native preset codecs: IDs are decimal
+/// strings over IPC; the file format stores official numeric IDs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "lowercase")]
+pub enum CategoryPresetDraft {
+    Rune(Option<RuneDraft>),
+    Pet(Option<PetDraft>),
+    Skill(Vec<LearnedSkillDraft>),
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OpenedCategoryPreset {
+    pub name: String,
+    pub preset: CategoryPresetDraft,
+}
+impl CategoryPresetDraft {
+    fn stored(&self) -> Result<ro_core::core::io::category_preset::CategoryPreset, String> {
+        use ro_core::core::io::category_preset::CategoryPreset;
+        Ok(match self {
+            Self::Rune(v) => CategoryPreset::Rune(
+                v.as_ref()
+                    .map(|r| -> Result<StoredRune, String> {
+                        Ok(StoredRune {
+                            item: parse_id(&r.item_id)?,
+                            groups: r.groups,
+                            refine: r.refine,
+                        })
+                    })
+                    .transpose()?,
+            ),
+            Self::Pet(v) => CategoryPreset::Pet(
+                v.as_ref()
+                    .map(|r| -> Result<StoredPet, String> {
+                        Ok(StoredPet {
+                            item: parse_id(&r.item_id)?,
+                            intimacy: r.intimacy,
+                        })
+                    })
+                    .transpose()?,
+            ),
+            Self::Skill(v) => CategoryPreset::Skill(
+                v.iter()
+                    .map(|r| Ok((parse_id(&r.id)?, r.level)))
+                    .collect::<Result<Vec<_>, String>>()?,
+            ),
+        })
+    }
+    fn from_stored(value: ro_core::core::io::category_preset::CategoryPreset) -> Self {
+        use ro_core::core::io::category_preset::CategoryPreset;
+        match value {
+            CategoryPreset::Rune(v) => Self::Rune(v.map(|r| RuneDraft {
+                item_id: id_string(&r.item),
+                groups: r.groups,
+                refine: r.refine,
+            })),
+            CategoryPreset::Pet(v) => Self::Pet(v.map(|r| PetDraft {
+                item_id: id_string(&r.item),
+                intimacy: r.intimacy,
+            })),
+            CategoryPreset::Skill(v) => Self::Skill(
+                v.into_iter()
+                    .map(|(id, level)| LearnedSkillDraft {
+                        id: id_string(&id),
+                        level,
+                    })
+                    .collect(),
+            ),
+        }
+    }
+    pub fn suggested_filename(&self, name: Option<&str>) -> String {
+        let slot = match self {
+            Self::Rune(_) => 100,
+            Self::Pet(_) => 101,
+            Self::Skill(_) => 102,
+        };
+        equipment_filename(slot, name)
+    }
+}
 /// Immutable origin captured by the native tool window. The main renderer
 /// supplies its latest draft separately, never allowing the child to rewrite it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,6 +423,38 @@ pub struct EnchantPatch {
     pub draft: Draft,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RandomEnchantResult {
+    pub outcome: crate::catalog::RandomEnchantOutcome,
+    pub patch: Option<EnchantPatch>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LapineApplyContext {
+    pub session_id: String,
+    pub slot: u16,
+    pub host_id: String,
+    pub expected_note: String,
+    #[serde(default)]
+    pub previous_lines: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LapinePatch {
+    pub session_id: String,
+    pub slot: u16,
+    pub host_id: String,
+    pub expected_note: String,
+    pub generated_lines: Vec<String>,
+    pub draft: Draft,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LapineResult {
+    pub outcome: crate::catalog::LapineOutcome,
+    pub patch: Option<LapinePatch>,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
@@ -1853,16 +1962,52 @@ impl Persistence {
             })
             .collect()
     }
-    /// Validate an exact scoped tool selection against the latest editor draft.
-    /// No file or retained snapshot is mutated. Main commits the returned draft
-    /// only if its revision still equals the supplied draft.
-    pub fn apply_enchant(
+    /// Native dialog-selected standalone preset import.
+    pub fn open_category_preset(
         &self,
-        catalog: &crate::catalog::CatalogService,
-        draft: &Draft,
+        path: &Path,
+        kind: ro_core::core::io::category_preset::PresetKind,
+    ) -> Result<OpenedCategoryPreset, String> {
+        let runtime = self
+            .runtime()
+            .ok_or("category preset requires runtime catalog")?;
+        let catalog = self
+            .catalogs
+            .as_ref()
+            .ok_or("category preset requires identity catalog")?;
+        let bytes = read_selected(path, &["json"], PRESET_LIMIT)?;
+        let preset = ro_core::core::io::category_preset::CategoryPreset::decode(
+            &bytes,
+            kind,
+            &catalog.items,
+            runtime,
+        )?;
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or("invalid preset filename")?
+            .to_owned();
+        Ok(OpenedCategoryPreset {
+            name,
+            preset: CategoryPresetDraft::from_stored(preset),
+        })
+    }
+    pub fn save_category_preset(
+        &self,
+        path: &Path,
+        preset: &CategoryPresetDraft,
+    ) -> Result<(), String> {
+        let runtime = self
+            .runtime()
+            .ok_or("category preset requires runtime catalog")?;
+        let bytes = preset.stored()?.encode(runtime)?;
+        write_selected(path, &["json"], &bytes, PRESET_LIMIT)
+    }
+    fn validate_enchant_origin<'a>(
+        &self,
+        draft: &'a Draft,
         context: &EnchantApplyContext,
-        selection: &EnchantSelection,
-    ) -> Result<EnchantPatch, String> {
+    ) -> Result<(Option<&'a String>, Option<&'a SlotEnchantView>), String> {
         if !self.sessions.contains_key(&context.session_id) {
             return Err("enchant origin project session is closed or unknown".into());
         }
@@ -1870,16 +2015,6 @@ impl Persistence {
         if context.socket >= 4 || !known_slot(context.slot) {
             return Err("invalid enchant origin slot/socket".into());
         }
-        let runtime = self
-            .runtime()
-            .ok_or("enchant application requires runtime catalog")?;
-        let player = Player {
-            job_id: draft.job_id,
-            base_level: draft
-                .base_level
-                .try_into()
-                .map_err(|_| "invalid player level")?,
-        };
         let slot = context.slot;
         let socket = context.socket;
         let index = usize::from(socket);
@@ -1926,6 +2061,243 @@ impl Persistence {
         {
             return Err("enchant origin contains unresolved legacy data; review required".into());
         }
+        Ok((existing_enchant, independent))
+    }
+    pub fn random_enchant_with(
+        &self,
+        catalog: &crate::catalog::CatalogService,
+        draft: &Draft,
+        context: &EnchantApplyContext,
+        target_id: &str,
+        route_id: &str,
+        draw: impl FnOnce(u64) -> Result<u64, String>,
+    ) -> Result<RandomEnchantResult, String> {
+        let (_, independent) = self.validate_enchant_origin(draft, context)?;
+        if context.host_id.as_deref() != Some(target_id)
+            || independent.is_some()
+            || route_id
+                .split_once(':')
+                .and_then(|(_, s)| s.parse::<u8>().ok())
+                != Some(context.socket)
+        {
+            return Err("random enchant route differs from originating slot".into());
+        }
+        let runtime = self
+            .runtime()
+            .ok_or("random enchant requires runtime catalog")?;
+        let outcome = catalog.roll_enchant_with(
+            runtime,
+            target_id,
+            route_id,
+            context.expected_item_id.as_deref(),
+            draw,
+        )?;
+        let patch = match (&outcome.item_id, &outcome.row_id) {
+            (Some(item_id), Some(row_id)) => Some(self.apply_enchant(
+                catalog,
+                draft,
+                context,
+                &EnchantSelection::Route {
+                    target_id: target_id.into(),
+                    route_id: route_id.into(),
+                    row_id: row_id.clone(),
+                    item_id: item_id.clone(),
+                },
+            )?),
+            (None, None) => None,
+            _ => return Err("inconsistent random enchant result".into()),
+        };
+        Ok(RandomEnchantResult { outcome, patch })
+    }
+    pub fn random_enchant(
+        &self,
+        catalog: &crate::catalog::CatalogService,
+        draft: &Draft,
+        context: &EnchantApplyContext,
+        target_id: &str,
+        route_id: &str,
+    ) -> Result<RandomEnchantResult, String> {
+        self.random_enchant_with(
+            catalog,
+            draft,
+            context,
+            target_id,
+            route_id,
+            crate::catalog::os_bounded,
+        )
+    }
+    /// Apply only actual generated option commands to the scoped existing note.
+    /// Frozen UI replaces its last generated tail only if still an exact match.
+    fn apply_lapine_result(
+        &self,
+        draft: &Draft,
+        context: &LapineApplyContext,
+        target_id: &str,
+        outcome: crate::catalog::LapineOutcome,
+    ) -> Result<LapineResult, String> {
+        if !self.sessions.contains_key(&context.session_id) {
+            return Err("Lapine origin session closed".into());
+        }
+        validate_basic(draft)?;
+        if target_id != context.host_id {
+            return Err("Lapine target changed".into());
+        }
+        let row = draft
+            .equipment
+            .get(&context.slot)
+            .ok_or("Lapine origin equipment missing")?;
+        if row.item_id.as_deref() != Some(target_id) || row.note != context.expected_note {
+            return Err("Lapine origin equipment or note changed".into());
+        }
+        if self.sessions[&context.session_id]
+            .original
+            .details
+            .unverified_equipment
+            .iter()
+            .any(|r| r.slot == context.slot)
+        {
+            return Err("Lapine origin requires legacy review".into());
+        }
+        let runtime = self
+            .runtime()
+            .ok_or("Lapine application requires runtime catalog")?;
+        let player = Player {
+            job_id: draft.job_id,
+            base_level: draft
+                .base_level
+                .try_into()
+                .map_err(|_| "invalid player level")?,
+        };
+        let effective = runtime
+            .placements
+            .catalog
+            .effective_piece(
+                player,
+                &equipment_core(
+                    &row.stored(context.slot)?
+                        .ok_or("Lapine origin equipment missing")?,
+                )?,
+            )
+            .map_err(|e| e.to_string())?;
+        runtime
+            .placements
+            .catalog
+            .validate_piece(&runtime.programs, player, &effective)
+            .map_err(|e| e.to_string())?;
+        let lines: Vec<String> = outcome
+            .attempts
+            .iter()
+            .filter_map(|r| r.selected.as_ref())
+            .flat_map(|r| {
+                r.lua_effect
+                    .lines()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            })
+            .collect();
+        if lines.is_empty() {
+            return Ok(LapineResult {
+                outcome,
+                patch: None,
+            });
+        }
+        let mut note: Vec<String> = row.note.lines().map(str::to_owned).collect();
+        while note.last().is_some_and(|s| s.trim().is_empty()) {
+            note.pop();
+        }
+        let previous: Vec<&str> = context
+            .previous_lines
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !previous.is_empty()
+            && note.len() >= previous.len()
+            && note[note.len() - previous.len()..]
+                .iter()
+                .map(|s| s.trim())
+                .eq(previous.iter().copied())
+        {
+            note.truncate(note.len() - previous.len());
+            while note.last().is_some_and(|s| s.trim().is_empty()) {
+                note.pop();
+            }
+        }
+        if !note.is_empty() {
+            note.push(String::new())
+        }
+        note.extend(lines.iter().cloned());
+        let mut patch = draft.clone();
+        patch
+            .equipment
+            .get_mut(&context.slot)
+            .ok_or("Lapine origin missing")?
+            .note = note.join("\n");
+        validate_basic(&patch)?;
+        Ok(LapineResult {
+            outcome,
+            patch: Some(LapinePatch {
+                session_id: context.session_id.clone(),
+                slot: context.slot,
+                host_id: context.host_id.clone(),
+                expected_note: context.expected_note.clone(),
+                generated_lines: lines,
+                draft: patch,
+            }),
+        })
+    }
+    pub fn random_lapine_with(
+        &self,
+        catalog: &crate::catalog::CatalogService,
+        draft: &Draft,
+        context: &LapineApplyContext,
+        route_id: &str,
+        key: &str,
+        rng: impl FnMut() -> f64,
+    ) -> Result<LapineResult, String> {
+        let target_id = context.host_id.as_str();
+        let outcome = catalog.roll_lapine_with(target_id, route_id, key, rng)?;
+        self.apply_lapine_result(draft, context, target_id, outcome)
+    }
+    pub fn random_lapine(
+        &self,
+        catalog: &crate::catalog::CatalogService,
+        draft: &Draft,
+        context: &LapineApplyContext,
+        target_id: &str,
+        route_id: &str,
+        key: &str,
+    ) -> Result<LapineResult, String> {
+        if context.host_id != target_id {
+            return Err("Lapine target changed".into());
+        }
+        let outcome = catalog.roll_lapine(target_id, route_id, key)?;
+        self.apply_lapine_result(draft, context, target_id, outcome)
+    }
+    /// Validate an exact scoped tool selection against the latest editor draft.
+    /// No file or retained snapshot is mutated; main commits only matching revision.
+    pub fn apply_enchant(
+        &self,
+        catalog: &crate::catalog::CatalogService,
+        draft: &Draft,
+        context: &EnchantApplyContext,
+        selection: &EnchantSelection,
+    ) -> Result<EnchantPatch, String> {
+        let (existing_enchant, independent) = self.validate_enchant_origin(draft, context)?;
+        let runtime = self
+            .runtime()
+            .ok_or("enchant application requires runtime catalog")?;
+        let player = Player {
+            job_id: draft.job_id,
+            base_level: draft
+                .base_level
+                .try_into()
+                .map_err(|_| "invalid player level")?,
+        };
+        let slot = context.slot;
+        let socket = context.socket;
+        let index = usize::from(socket);
         let mut patch = draft.clone();
         let (item_id, storage) = match selection {
             EnchantSelection::Route {

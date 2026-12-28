@@ -110,7 +110,13 @@ fn load_data(app: &AppHandle, state: &HostState, path: &std::path::Path) -> Resu
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("skill-rules.json");
-    let data = LoadedData::load(path, overlay)?;
+    let mut data = LoadedData::load(path, overlay)?;
+    if let Err(error) = data
+        .catalog
+        .load_probability_overlay(&probability_path(app)?)
+    {
+        data.legacy_error = Some(format!("Lapine probability overlay: {error}"));
+    }
     // Acquire all service locks before committing the fully loaded snapshot.
     let mut persistence = lock(&state.persistence)?;
     let mut catalog = lock(&state.catalog)?;
@@ -166,12 +172,17 @@ pub async fn character_stats(
     worker(move || {
         let state = app.state::<HostState>();
         let persistence = lock(&state.persistence)?;
-        ro_host_core::status_projection::project(
+        let mut projection = ro_host_core::status_projection::project(
             persistence
                 .runtime()
                 .ok_or("Select runtime catalog first")?,
             &draft,
-        )
+        )?;
+        drop(persistence);
+        if let Some(skills) = lock(&state.skills)?.as_ref() {
+            skills.annotate_damage_choices(&mut projection.damage_skills);
+        }
+        Ok(projection)
     })
     .await
 }
@@ -534,6 +545,50 @@ pub async fn equipment_open(
     .await
 }
 #[tauri::command]
+pub async fn category_preset_open(
+    app: AppHandle,
+    kind: ro_core::core::io::category_preset::PresetKind,
+) -> Result<Option<ro_host_core::persistence::OpenedCategoryPreset>, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Category preset JSON", &["json"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.open_category_preset(&path, kind)?;
+        Ok(Some(result))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn category_preset_save(
+    app: AppHandle,
+    preset: ro_host_core::persistence::CategoryPresetDraft,
+    suggested_name: Option<String>,
+) -> Result<bool, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Category preset JSON", &["json"])
+                .set_file_name(preset.suggested_filename(suggested_name.as_deref()))
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(false);
+        };
+        let state = app.state::<HostState>();
+        lock(&state.persistence)?.save_category_preset(&path, &preset)?;
+        Ok(true)
+    })
+    .await
+}
+#[tauri::command]
 pub async fn equipment_save(
     app: AppHandle,
     slot: u16,
@@ -671,6 +726,161 @@ pub async fn project_diagnose(app: AppHandle) -> Result<Option<LegacyDiagnostic>
         let state = app.state::<HostState>();
         let result = lock(&state.persistence)?.diagnose_legacy(&path)?;
         Ok(Some(result))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn function_catalog(
+    app: AppHandle,
+) -> Result<ro_host_core::function_catalog::FunctionCatalog, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        ro_host_core::function_catalog::catalog(persistence.runtime().map(|r| &r.skills))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn function_generate(
+    app: AppHandle,
+    id: String,
+    args: Vec<ro_host_core::function_catalog::ArgumentInput>,
+) -> Result<ro_host_core::function_catalog::GeneratedFunction, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        ro_host_core::function_catalog::generate(
+            persistence.runtime().map(|r| &r.skills),
+            &id,
+            &args,
+        )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn function_preview(
+    source: String,
+) -> Result<ro_host_core::function_catalog::Preview, String> {
+    worker(move || Ok(ro_host_core::function_catalog::preview(&source))).await
+}
+
+fn probability_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("lapine-probabilities.json"))
+}
+fn require_lapine(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() == "query-lapine" {
+        Ok(())
+    } else {
+        Err("Lapine tool window only".into())
+    }
+}
+#[tauri::command]
+pub async fn lapine_profile(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+) -> Result<ro_host_core::catalog::LapineProfileView, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let catalog = lock(&state.catalog)?;
+        catalog
+            .as_ref()
+            .ok_or("catalog unavailable")?
+            .lapine_profile(&target_id, &route_id)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_roll(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+    key: String,
+) -> Result<ro_host_core::catalog::LapineOutcome, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let catalog = lock(&state.catalog)?;
+        catalog
+            .as_ref()
+            .ok_or("catalog unavailable")?
+            .roll_lapine(&target_id, &route_id, &key)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_profile_save(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+    key: String,
+    profile: ro_core::core::tools::lapine::Profile,
+    confirm_overflow: bool,
+) -> Result<ro_host_core::catalog::LapineProfileView, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let path = probability_path(&app)?;
+        let state = app.state::<HostState>();
+        let mut catalog = lock(&state.catalog)?;
+        catalog
+            .as_mut()
+            .ok_or("catalog unavailable")?
+            .update_probability_profile(
+                &path,
+                &target_id,
+                &route_id,
+                &key,
+                profile,
+                confirm_overflow,
+            )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_profile_reload(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let path = probability_path(&app)?;
+        let state = app.state::<HostState>();
+        let mut catalog = lock(&state.catalog)?;
+        catalog
+            .as_mut()
+            .ok_or("catalog unavailable")?
+            .load_probability_overlay(&path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn lapine_profile_preview(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+    key: String,
+    profile: ro_core::core::tools::lapine::Profile,
+) -> Result<ro_host_core::catalog::ProbabilityPreview, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let catalog = lock(&state.catalog)?;
+        let catalog = catalog.as_ref().ok_or("catalog unavailable")?;
+        if catalog.lapine_profile(&target_id, &route_id)?.key != key {
+            return Err("probability route has changed".into());
+        }
+        catalog.probability_preview(&profile)
     })
     .await
 }

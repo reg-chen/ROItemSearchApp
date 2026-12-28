@@ -2362,6 +2362,7 @@ name = "ro-host-core"
 version = "0.1.0"
 dependencies = [
  "csv",
+ "getrandom 0.3.4",
  "ro-core",
  "serde",
  "serde_json",

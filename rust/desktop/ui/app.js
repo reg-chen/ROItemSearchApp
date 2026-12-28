@@ -1,6 +1,7 @@
+import {functionEditorView,createFunctionEditorSession} from './views/function-editor.js';
 import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from './state/native-project.js';
 import {preservationSummary,slotPreservationView,migrationReasonLabel,effectiveEnhancementView,activeSlotEnchantView} from './views/native-project.js';
-import {searchSession,searchKindForSlot,clearSearch} from './state/catalog-search.js';
+import {searchSession,searchKindForSlot,clearSearch,applyCatalogSelection} from './state/catalog-search.js';
 import {workspaceSearchView} from './views/workspace-search.js';
 import {skillChoices} from './state/skill-choices.js';
 import {openSkillEditor} from './views/skill-editor.js';
@@ -28,13 +29,14 @@ const workspace=newWorkspace();
 const analysisSessions=new Map(),searchSessions=new Map();
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
 let buffRows=null,buffLoading=false;
-const characterCache=new Map();let mergeBonuses=false;const triggerCache=new Map();
+const functionSessions=new Map();
+const characterCache=new Map(),damageChoiceCache=new Map();let mergeBonuses=false;const triggerCache=new Map();
 const enhancementCache=enhancementPreviews();
-const enchantSlotCache=new Map();let activeEnchant=null,querySequence=0,queryListenersInstalled=false;
+const enchantSlotCache=new Map();let activeEnchant=null,activeLapine=null,querySequence=0,queryListenersInstalled=false;
 const treeCache=new Map();let customSkillRows=[];
 function syncHostStatus(status){
-  nativeStatus=status;characterCache.clear();enchantSlotCache.clear();activeEnchant=null;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffRows=null;triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
-  if(status?.catalogReady&&nativeHost.runeChoices)nativeHost.runeChoices().then(rows=>{runeRows=rows;}).catch(()=>{});
+  nativeStatus=status;functionSessions.clear();characterCache.clear();damageChoiceCache.clear();enchantSlotCache.clear();activeEnchant=null;activeLapine=null;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffRows=null;triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
+  if(status?.catalogReady&&nativeHost.runeChoices)nativeHost.runeChoices().then(rows=>{runeRows=rows;renderPanels();}).catch(()=>{});
   if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
@@ -124,7 +126,7 @@ const scrollByTab=new Map();
 let draggedTab=null;
 let selectedSlot=null,selectedSocket=null;
 const names=new Map(),monsterNames=new Map(),presetNames=new Map();let namesEpoch=0,nameLoading=false,runeRows=[];
-let selectedPreview=null;const sourceCache=new Map();
+let selectedPreview=null,effectPreview=null;const sourceCache=new Map();
 function itemName(id,placeholder=t('empty')){return id?names.get(String(id))??'#'+id:placeholder;}
 function updateNames(){
   if(nameLoading||!nativeStatus?.catalogReady||!nativeHost?.names)return;
@@ -137,7 +139,7 @@ function updateNames(){
   const epoch=namesEpoch;nameLoading=true;nativeHost.names(missing.slice(0,200)).then(rows=>{if(epoch!==namesEpoch)return;for(const id of missing.slice(0,200))names.set(id,rows?.[id]??'#'+id);renderPanel(tabColumn(layout,'equipment'));}).catch(()=>{}).finally(()=>{nameLoading=false;});
 }
 function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
-  selectedSlot=slot;selectedSocket=socket;const project=current(workspace),session=searchSession(searchSessions,project);session.includeOther=!!project.draft.force;session.kind=kind;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?project.draft.equipment[slot]?.itemId:kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
+  selectedSlot=slot;selectedSocket=socket;selectedPreview=null;effectPreview=null;const project=current(workspace),session=searchSession(searchSessions,project);session.includeOther=!!project.draft.force;session.kind=kind;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?project.draft.equipment[slot]?.itemId:kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
   const column=tabColumn(layout,'search');layout.active[column]='search';persistLayout();renderPanels();$(column).querySelector('input[type=search]')?.focus();
 }
 function clearSearchField(){if(selectedSlot===null)return;const session=searchSession(searchSessions,current(workspace));commit(d=>{if(session.kind==='equipment')replaceEquipmentItem(d,selectedSlot,null);else if(['card','enchant','attachment'].includes(session.kind)){replaceEquipmentAttachment(d,selectedSlot,selectedSocket??0,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==selectedSlot||r.socket!==(selectedSocket??0));}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')d.targetId=null;},true);}
@@ -192,29 +194,45 @@ function installQueryListeners(){
  if(queryListenersInstalled||!event?.listen)return;
  queryListenersInstalled=true;
  event.listen('ro-query-selection',async e=>{
-   const token=e.payload,binding=activeEnchant;
+   const token=e.payload,binding=activeEnchant?.token===token?activeEnchant:activeLapine?.token===token?activeLapine:null;
    let succeeded=false,message='';
    try{
      const project=current(workspace);
      if(!binding||binding.token!==token||binding.project!==project||binding.sessionId!==project.nativeId)throw Error(t('q.scopeMismatch'));
      const before=JSON.stringify(project.draft),draft=structuredClone(project.draft);
-     const patch=await nativeHost.queryWindow.apply(token,draft);
-     if(activeEnchant!==binding||current(workspace)!==project||project.nativeId!==binding.sessionId||JSON.stringify(project.draft)!==before||
-        patch.sessionId!==binding.sessionId||patch.slot!==binding.slot||patch.socket!==binding.socket||patch.hostId!==binding.hostId||patch.expectedItemId!==binding.expectedItemId)throw Error(t('q.scopeMismatch'));
-     // Native returns a validated draft copy. Preserve one undoable change.
-     applyEdit(project,d=>Object.assign(d,structuredClone(patch.draft)));
-     binding.expectedItemId=patch.itemId;message=t('q.applied');succeeded=true;hostMessage=message;
-     renderAll();
+     const result=await nativeHost.queryWindow.apply(token,draft),patch=result.patch,lapinePatch=result.lapinePatch;
+     if((activeEnchant!==binding&&activeLapine!==binding)||current(workspace)!==project||project.nativeId!==binding.sessionId||JSON.stringify(project.draft)!==before)throw Error(t('q.scopeMismatch'));
+     if(patch){
+       const origin=binding.menuScopes?binding.menuScopes.find(s=>s.socket===patch.socket):binding;
+       if(!origin||patch.sessionId!==origin.sessionId||patch.slot!==origin.slot||patch.socket!==origin.socket||patch.hostId!==origin.hostId||patch.expectedItemId!==origin.expectedItemId)throw Error(t('q.scopeMismatch'));
+       applyEdit(project,d=>Object.assign(d,structuredClone(patch.draft)));
+       origin.expectedItemId=patch.itemId;
+     }
+     if(lapinePatch){
+       if(binding!==activeLapine||lapinePatch.sessionId!==binding.sessionId||lapinePatch.slot!==binding.slot||lapinePatch.hostId!==binding.hostId||lapinePatch.expectedNote!==binding.expectedNote)throw Error(t('q.scopeMismatch'));
+       applyEdit(project,d=>Object.assign(d,structuredClone(lapinePatch.draft)));
+       binding.expectedNote=lapinePatch.draft.equipment[binding.slot].note;
+     }
+     message=result.outcome?.attempts?result.outcome.attempts.map(a=>a.group+' '+(a.selected?.display_text??t('q.rollFailed'))).join('\n'):result.outcome?t('q.rollResult',{item:patch?itemName(patch.itemId):t('q.rollFailed'),roll:result.outcome.roll,range:result.outcome.rollRange}):t('q.applied');
+     succeeded=true;hostMessage=message;renderAll();
    }catch(error){message=error.message??String(error);hostMessage=message;renderStatus();}
    await nativeHost.queryWindow.finish(token,succeeded,message).catch(()=>{});
  });
- event.listen('ro-query-closed',e=>{if(e.payload==='query-enchant')activeEnchant=null;});
+ event.listen('ro-query-closed',e=>{if(e.payload==='query-enchant')activeEnchant=null;if(e.payload==='query-lapine')activeLapine=null;});
 }
 function showQueryWindow(kind,scope=null){
  if(!nativeHost?.queryWindow)return openQueryTool(kind,{element,t,button,adapter:queryAdapter});
- const token=String(++querySequence)+'-'+Date.now();
- if(kind==='enchant')activeEnchant=scope?{...scope,token,project:current(workspace)}:null;
- nativeHost.queryWindow.open(kind,token,scope).catch(error=>{if(activeEnchant?.token===token)activeEnchant=null;hostMessage=error.message;renderStatus();});
+ const token=String(++querySequence)+'-'+Date.now(),project=current(workspace);
+ let lapineScope=null,menuScopes=null;
+ if(kind==='lapine'&&selectedSlot!==null&&selectedSocket===null&&project.nativeId&&project.draft.equipment[selectedSlot]?.itemId){
+   const piece=project.draft.equipment[selectedSlot];lapineScope={sessionId:project.nativeId,slot:selectedSlot,hostId:piece.itemId,expectedNote:piece.note??'',previousLines:[]};
+ }
+ if(kind==='enchant'&&!scope&&selectedSlot!==null&&selectedSocket===null&&project.nativeId&&project.draft.equipment[selectedSlot]?.itemId){
+    const piece=project.draft.equipment[selectedSlot];menuScopes=[0,1,2,3].map(socket=>({sessionId:project.nativeId,slot:selectedSlot,socket,hostId:piece.itemId,expectedItemId:piece.enchants[socket]??project.draft.slotEnchants?.find(r=>r.slot===selectedSlot&&r.socket===socket)?.itemId??null}));
+ }
+ if(kind==='enchant')activeEnchant=scope?{...scope,token,project}:menuScopes?{...menuScopes[0],menuScopes,token,project}:null;
+ if(kind==='lapine')activeLapine=lapineScope?{...lapineScope,token,project}:null;
+ nativeHost.queryWindow.open(kind,token,scope,lapineScope,menuScopes).catch(error=>{if(activeEnchant?.token===token)activeEnchant=null;if(activeLapine?.token===token)activeLapine=null;hostMessage=error.message;renderStatus();});
 }
 function openSlotEnchant(id,socket){
  const project=current(workspace),piece=project.draft.equipment[id];if(!project.nativeId||!piece?.itemId||!enchantSlotCache.get(piece.itemId)?.includes(socket))return;
@@ -292,17 +310,32 @@ function skillTreeDialog(){
    const change=(row,delta)=>{if(current(workspace)!==project||project.draft.jobId!==job||!row.id||row.quest)return;const level=(levels().get(row.id)??0)+delta;if(level<0||level>row.maximum)return;commit(d=>{d.skills=(d.skills??[]).filter(v=>v.id!==row.id);if(level)d.skills.push({id:row.id,level});});refresh();};
    function hover(code){for(const card of cards.values())card.querySelector('.skill-prereq').textContent='';if(!code)return;const seen=new Set();const mark=current=>{if(seen.has(current))return;seen.add(current);for(const pre of nodes.get(current)?.requires??[]){const card=cards.get(pre.code);if(card)card.querySelector('.skill-prereq').textContent='+'+pre.level;mark(pre.code);}};mark(code);}
    body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+job)}),element('span',{text:t('workspace.skillProfileMode')})]));
+   let otherGrid=null;
    for(const [group,entries] of grouped){
      const grid=element('div',{class:'skill-tree-grid'});
      for(const entry of entries){const row=nodes.get(entry.code);if(!row)continue;
        const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'',title:[row.code,...(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv.'+r.level)].join('\n'),onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:()=>hover(row.code),onmouseleave:()=>hover(null)},[element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
        card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);cards.set(row.code,card);
      }
-     const stageNames=tree.groups?.[group]??[];body.append(element('h3',{text:stageNames.join(' / ')||t('workspace.otherSkills')}),grid);
+     const stageNames=tree.groups?.[group]??[];
+     if(!stageNames.length){otherGrid??=element('div',{class:'skill-tree-grid'});for(const card of [...grid.children]){card.style.gridColumn='';card.style.gridRow='';otherGrid.append(card);}}
+     else body.append(element('h3',{text:stageNames.join(' / ')}),grid);
    }
    const knownIds=new Set([...nodes.values()].map(x=>x.id).filter(Boolean));
    const learnedOutside=(project.draft.skills??[]).filter(x=>!knownIds.has(x.id));
-   if(learnedOutside.length)body.append(element('h3',{text:t('workspace.otherSkills')}),element('div',{class:'skill-tree-grid'},learnedOutside.map(row=>element('div',{class:'skill-tree-card learned'},[element('span',{text:'#'+row.id}),element('output',{text:'Lv '+row.level})]))));
+   function populateOutside(projection){
+     if(!dialog.isConnected)return;
+     const labels=new Map((projection?.skills??[]).map(r=>[String(r.id),r.name]));
+     otherGrid??=element('div',{class:'skill-tree-grid'});
+     for(const row of learnedOutside){
+       let card=otherGrid.querySelector('[data-outside-skill="'+row.id+'"]');
+       const name=labels.get(row.id)??'#'+row.id;
+       if(!card){card=element('div',{class:'skill-tree-card learned','data-outside-skill':row.id},[element('span',{text:name}),element('output',{text:'Lv '+row.level})]);otherGrid.append(card);}else card.querySelector('span').textContent=name;
+     }
+   }
+   populateOutside(activeProjection(project)?.data);
+   if(otherGrid?.children.length)body.append(element('h3',{text:t('workspace.otherSkills')}),otherGrid);
+   if(learnedOutside.length&&!activeProjection(project)?.data)nativeHost.characterStats(structuredClone(project.draft)).then(populateOutside).catch(()=>{});
    body.append(element('p',{class:'notice',text:t('workspace.skillPointsBoundary')}),...(tree.gaps?.length?[element('p',{class:'notice',text:t('skills.treeGaps')})]:[]));refresh();
  }).catch(error=>{body.textContent=error.message;});
 }
@@ -314,9 +347,9 @@ function updateCharacterProjection(){
  const entry={key,project,data:null,error:''};characterCache.set(project.id,entry);paintCharacterProjection();
  entry.timer=setTimeout(async()=>{
    if(characterCache.get(project.id)!==entry||JSON.stringify(project.draft)!==key){if(characterCache.get(project.id)===entry)characterCache.delete(project.id);return;}
-   try{const data=await nativeHost.characterStats(structuredClone(project.draft));if(characterCache.get(project.id)!==entry||JSON.stringify(project.draft)!==key)return;entry.data=data;}
+   try{const data=await nativeHost.characterStats(structuredClone(project.draft));if(characterCache.get(project.id)!==entry||JSON.stringify(project.draft)!==key)return;entry.data=data;damageChoiceCache.set(project.id,{key:damageChoicesKey(project),rows:data.damageSkills??[]});}
    catch(error){entry.error=error.message??String(error);}
-   if(current(workspace)===project)paintCharacterProjection();
+   if(current(workspace)===project){paintCharacterProjection();updateEffectPreview();}
  },60);
 }
 function paintCharacterProjection(){
@@ -325,16 +358,17 @@ function paintCharacterProjection(){
  const show=v=>v==null?'?':(String(v).startsWith('-')?String(v):'+'+v);
  for(const out of document.querySelectorAll('[data-stat-projection]')){
    const row=data?.rows?.find(x=>x.stat===out.dataset.statProjection);
-   if(!row){out.textContent='= ?';continue;}
-   // Preserve actual native components. Merge is a view-only option; never
-   // fabricate total when Core returns null. BigInt only formats revealed sums.
-   let left=show(row.job)+' '+show(row.equipment)+' '+show(row.other);
-   if(mergeBonuses&&[row.job,row.equipment,row.other].every(v=>v!=null)){
-     try{left=show((BigInt(row.job)+BigInt(row.equipment)+BigInt(row.other)).toString());}catch{}
+   const cells=out.querySelectorAll('span');
+   const values=row?[show(row.job),show(row.equipment),show(row.other),'= '+(row.total??'?')]:['?','?','?','= ?'];
+   out.classList.toggle('merged',mergeBonuses);
+   if(row&&mergeBonuses&&[row.job,row.equipment,row.other].every(v=>v!=null)){
+     try{values[0]=show((BigInt(row.job)+BigInt(row.equipment)+BigInt(row.other)).toString());}catch{}
    }
-   out.textContent=left+' = '+(row.total??'?');
+   cells.forEach((cell,index)=>cell.textContent=values[index]);
+   if(!row)continue;
    out.title=t('workspace.statJob')+': '+(row.job??'?')+'; '+t('workspace.statGear')+': '+(row.equipment??'?')+'; '+t('workspace.statOther')+': '+(row.other??'?')+'; '+t('workspace.statTotal')+': '+(row.total??'?');
  }
+ paintDamageChoices();paintEvaluatedEffects();
  const note=document.getElementById('character-projection-status');if(note){note.textContent=currentEntry?.error??'';if(data)note.textContent=(data.complete?'':t('workspace.statPartial')+' ')+(data.warnings??[]).join(' · ');note.hidden=!note.textContent;}
 }
 function character(){
@@ -349,8 +383,8 @@ function character(){
     row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>commit(x=>x.baseLevel=v),0),[element('output',{text:t('workspace.statPoints')})]),
     row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>commit(x=>x.jobLevel=v),0),[element('output',{text:t('workspace.jobLevelInput')})]),
     row('JOB',jobs,[button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady),check('HPSP',hpVisible,v=>combatFlag('hpsp_input_widget',v))]),
-    element('div',{class:'stat-component-legend',text:t('workspace.statLegend')}),
-    ...STAT_CODES.map(code=>row(code,numeric(!d.jobId&&d.stats[code]===0&&STAT_CODES.slice(0,6).includes(code)?1:d.stats[code],v=>commit(x=>x.stats[code]=v)),[element('output',{class:'stat-projection','data-stat-projection':code,text:'= ?'})])),
+    element('div',{class:'stat-component-legend'},[element('span'),element('span',{class:'stat-projection'},['statJobShort','statGearShort','statOtherShort','statTotalShort'].map(key=>element('span',{text:t('workspace.'+key)})))]),
+    ...STAT_CODES.map(code=>row(code,numeric(!d.jobId&&d.stats[code]===0&&STAT_CODES.slice(0,6).includes(code)?1:d.stats[code],v=>commit(x=>x.stats[code]=v)),[element('output',{class:'stat-projection','data-stat-projection':code},['?','?','?','= ?'].map(value=>element('span',{text:value})))])),
     element('p',{id:'character-projection-status',class:'muted',hidden:true}),
     ...(hpVisible?[check(t('workspace.logoutHp'),!!d.combatSettings?.use_logout_hpsp,v=>combatFlag('use_logout_hpsp',v)),element('div',{class:'native-inline'},[numberField('MHP',d.mhp,v=>commit(x=>x.mhp=v)),numberField('MSP',d.msp,v=>commit(x=>x.msp=v))]),...['hpPercent','spPercent'].map(key=>element('label',{class:'row'},[element('span',{text:key==='hpPercent'?'HP':'SP'}),element('input',{type:'range',min:0,max:100,value:d[key],oninput:e=>e.target.nextElementSibling.value=e.target.value+'%',onchange:e=>commit(x=>x[key]=Number(e.target.value))}),element('output',{text:d[key]+'%'})]))]:[]),
     element('div',{class:'native-stat-checks'},[check(t('workspace.mergeBonus'),mergeBonuses,v=>{mergeBonuses=v;paintCharacterProjection();}),check(t('includeJobBonus'),d.includeJobBonus,v=>commit(x=>x.includeJobBonus=v))])
@@ -378,16 +412,40 @@ function equipment(){
         const independentId=d.slotEnchants?.find(r=>r.slot===id&&r.socket===i)?.itemId,selected=piece.cards[i]??piece.enchants[i]??independentId;
         section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.cardName',{index:i+1}),selected,()=>focusSearch(id,'attachment',i),selectedSlot===id&&selectedSocket===i),...(piece.itemId&&enchantSlotCache.get(piece.itemId)?.includes(i)?[button(t('enchant'),()=>openSlotEnchant(id,i),!!piece.cards[i])]:[]),button(t('clear'),()=>commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));
       }
-      const note=element('textarea',{'aria-label':t('preset.note'),rows:1,placeholder:t('workspace.option'),onchange:e=>patch(id,x=>x.note=e.target.value)});note.value=piece.note??'';
+      const note=element('textarea',{'aria-label':t('preset.note'),rows:1,placeholder:t('workspace.option'),onfocus:()=>focusFunctions(id),onchange:e=>patch(id,x=>x.note=e.target.value)});note.value=piece.note??'';
       section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
       section.append(...effectiveEnhancementView(project,id,{element,t,preview:nativeStatus?.equipmentReady?(p,slot)=>enhancementCache.get(p,slot,request=>nativeHost.equipment.preview(request),value=>{
         if(current(workspace)===p&&(value.occupiedSlots.length||p.nativeMetadata?.occupiedSlots?.some(row=>row.hostSlot===slot))){const col=tabColumn(layout,'equipment');if(layout.active[col]==='equipment')renderPanel(col);}
       }):null}),...slotPreservationView(project,id,{element,t}));
-    }else if(group==='rune'||group==='pet'){
-      const value=group==='rune'?d.rune:d.pet;
-      section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.'+group+'Name'),value?.itemId,()=>focusSearch(id,group),selectedSlot===id),button(t('clear'),()=>commit(x=>x[group]=null,true))]));
-      if(value){const controls=group==='rune'?[['refine',0,20],['groups',0,runeRows.find(r=>r.itemId===value.itemId)?.maxGroups??6]]:[['intimacy',0,4]];section.append(element('div',{class:'native-inline'},controls.map(([key,min,max])=>numberField(t('workspace.'+key),value[key],v=>{if(v!==null)commit(x=>x[group][key]=v);},min,max))));}
-    }else if(group==='skill')section.append(button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady));
+    }else if(['rune','pet','skill'].includes(group)){
+      const value=group==='skill'?(d.skills??[]):d[group];
+      const key=project.id+':'+id,preset=element('input',{placeholder:t('workspace.presetName'),value:presetNames.get(key)??'',oninput:e=>presetNames.set(key,e.target.value)});
+      const ready=!!nativeStatus?.equipmentReady&&!!nativeHost?.categoryPreset;
+      section.append(element('div',{class:'native-inline preset-strip category-preset'},[
+        preset,button(t('save'),()=>nativeOperation(async()=>{
+          const payload={kind:group,value:structuredClone(group==='skill'?project.draft.skills??[]:project.draft[group])};
+          if(await nativeHost.categoryPreset.save(payload,preset.value))hostMessage=t('native.saved');
+        }),!ready||!(group==='skill'?value.length:value?.itemId)),
+        button(t('workspace.loadEquipment'),()=>nativeOperation(async()=>{
+          const result=await nativeHost.categoryPreset.open(group);
+          if(!result||current(workspace)!==project||result.preset?.kind!==group)return;
+          commit(x=>{x[group==='skill'?'skills':group]=structuredClone(result.preset.value);},true);
+          presetNames.set(key,result.name);hostMessage=t('native.opened');
+        }),!ready)
+      ]));
+      if(group==='skill'){section.append(button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady));}
+      else{
+        const options=group==='rune'?Array.from({length:(runeRows.find(r=>r.itemId===value?.itemId)?.maxGroups??6)+1},(_,i)=>String(i)):
+          Array.from({length:5},(_,i)=>t('workspace.intimacy.'+i));
+        const select=element('select',{class:group==='rune'?'short-grade':'pet-intimacy','aria-label':t('workspace.'+(group==='rune'?'groups':'intimacy')),title:t('workspace.'+(group==='rune'?'groups':'intimacy')),disabled:!value,onchange:e=>commit(x=>x[group][group==='rune'?'groups':'intimacy']=Number(e.target.value),true)},options.map((name,i)=>element('option',{value:i,text:name})));
+        select.value=String(value?.[group==='rune'?'groups':'intimacy']??(group==='pet'?4:0));
+        const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:value?.refine??0,disabled:!value,'aria-label':t('refine'),title:t('refine'),onchange:e=>{if(e.target.validity.valid)commit(x=>x.rune.refine=Number(e.target.value),true);}});
+        section.append(element('div',{class:'native-inline category-field'},[
+          nameBox(t('workspace.'+group+'Name'),value?.itemId,()=>focusSearch(id,group),selectedSlot===id),
+          button(t('clear'),()=>commit(x=>x[group]=null,true)),...(group==='rune'?[refine]:[]),select
+        ]));
+      }
+    }
     if(occupied) section.append(element('p',{class:'notice',text:t('native.occupiedConflict',{slot:t('slot.'+occupied.hostSlot),id:occupied.hostId})}));
     result.push(section);
   }
@@ -397,26 +455,29 @@ function search(){
  const project=current(workspace),session=searchSession(searchSessions,project);
  return workspaceSearchView({element,t,button,project,slot:selectedSlot,session,ready:!!nativeStatus?.catalogReady,active:selectedSlot!==null,
    invoke:request=>nativeHost.choices(request),loadSource:id=>nativeHost.itemSources([id]),clearField:clearSearchField,
-   onSelected:row=>{if(row){selectedPreview=row;if(session.kind==='monster')monsterNames.set(row.id,row.name);else names.set(row.id,row.name);refreshSourceView();}},
+   onSelected:row=>{if(row){selectedPreview=row;if(session.kind==='monster')monsterNames.set(row.id,row.name);else names.set(row.id,row.name);refreshSourceView();}else{selectedPreview=null;effectPreview=null;paintEvaluatedEffects();}},
    onForce:v=>commit(d=>d.force=v),onChanged:()=>{hostMessage='';renderAll();},isCurrent:p=>current(workspace)===p
  });
 }
+function activeProjection(project=current(workspace)){
+ const entry=characterCache.get(project.id);
+ return entry?.key===JSON.stringify(project.draft)?entry:null;
+}
+function damageChoicesKey(project){return JSON.stringify([project.draft.jobId,project.draft.skills??[]]);}
+function paintDamageChoices(){
+ const select=document.querySelector('[data-damage-skill]');if(!select)return;
+ const project=current(workspace),entry=activeProjection(project),cached=damageChoiceCache.get(project.id),source=entry?.data?.damageSkills??(cached?.key===damageChoicesKey(project)?cached.rows:[]),rows=skillChoices(source,customSkillRows);
+ const d=project.draft,selected=d.attackSkill&&Number.isInteger(d.attackLevel)?JSON.stringify([String(d.attackSkill),d.attackLevel]):'';
+ const exact=rows.find(r=>r.key===selected),sameSkill=rows.find(r=>r.id===String(d.attackSkill));
+ const available=!!(exact||sameSkill);
+ select.replaceChildren(element('option',{value:'',text:t('skills.choose')}),...rows.map(row=>element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+' ('+row.sources.map(source=>t('skills.'+source)).join(' / ')+')'+(row.formulaAvailable===false?' — '+t('workspace.formulaUnavailable'):'')})));
+ select.value=exact?selected:(sameSkill?.key??'');
+ const level=document.getElementById('damage-skill-level');if(level){level.value=available?String(d.attackLevel??sameSkill?.level??''):'';level.disabled=!available;level.max=String(sameSkill?Math.max(...rows.filter(r=>r.id===sameSkill.id).map(r=>r.level)):65535);}
+ const note=document.getElementById('damage-skill-status');if(note)note.textContent=entry?.error??(!entry?.data&&d.jobId?t('catalog.loading'):selected&&!available?t('skills.stale'):'');
+}
 function damageSkillSelector(){
- const project=current(workspace),job=project.draft.jobId;
- if(nativeStatus?.catalogReady&&job&&!treeCache.has(job)){
-  treeCache.set(job,{pending:true});
-  const record=treeCache.get(job);
-  nativeHost.jobTree(job).then(tree=>{if(treeCache.get(job)!==record)return;treeCache.set(job,{tree});renderPanels();}).catch(error=>{if(treeCache.get(job)!==record)return;treeCache.set(job,{error:error.message});renderPanels();});
- }
- const info=treeCache.get(job),rows=skillChoices(info?.tree,project.draft.skills,customSkillRows);
- const selected=(project.draft.attackSkill&&Number.isInteger(project.draft.attackLevel)?JSON.stringify([String(project.draft.attackSkill),project.draft.attackLevel]):undefined);
- const select=element('select',{'aria-label':t('skills.damageSelect'),onchange:e=>{const key=e.target.value;const pair=key?JSON.parse(key):[null,null];commit(draft=>{draft.attackSkill=pair[0];draft.attackLevel=pair[1];});}},[
-  element('option',{value:'',text:t('skills.choose')}),
-  ...rows.map(row=>element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+' ('+row.sources.map(source=>t('skills.'+source)).join(' / ')+')'})),
-  ...(selected&&!rows.some(row=>row.key===selected)?[element('option',{value:selected,text:t('skills.stale')+' '+selected})]:[])
- ]);
- select.value=selected??'';
- return [select,...(info?.error?[element('p',{class:'notice',text:info.error})]:[]),...(info?.tree?.gaps?.length?[element('p',{class:'notice',text:t('skills.treeGaps')})]:[])];
+ const select=element('select',{'data-damage-skill':'1','aria-label':t('skills.damageSelect'),onchange:e=>{const pair=e.target.value?JSON.parse(e.target.value):[null,null];commit(draft=>{draft.attackSkill=pair[0];draft.attackLevel=pair[1];},true);}});
+ return [select];
 }
 function buffs(){
  const project=current(workspace),d=project.draft,body=element('div',{class:'workspace-choice-list'}),filter=element('input',{type:'search',placeholder:t('workspace.buffSearch'),'aria-label':t('workspace.buffSearch')});
@@ -442,11 +503,20 @@ function triggerView(){
  if(record?.key!==key&&nativeStatus?.catalogReady&&nativeHost?.triggers){record={key};triggerCache.set(p.id,record);const expected=record;nativeHost.triggers(d).then(rows=>{if(triggerCache.get(p.id)!==expected)return;expected.rows=rows;fill();}).catch(error=>{expected.error=error.message;fill();});}
  fill();return [filter,element('p',{class:'muted',text:t('workspace.triggerPreview')}),body];
 }
+function focusFunctions(slot){
+ selectedSlot=slot;selectedSocket=null;const column=tabColumn(layout,'function');
+ layout.active[column]='function';persistLayout();renderPanel(column);
+}
 function functionsView(){
- const d=current(workspace).draft,piece=d.equipment[selectedSlot??10]??emptyEquipment();
- const textarea=element('textarea',{class:'native-textbox workspace-function-input',rows:12,placeholder:t('workspace.option'),'aria-label':t('workspace.option'),onchange:e=>commit(x=>{x.equipment[selectedSlot??10]??=emptyEquipment();x.equipment[selectedSlot??10].note=e.target.value;})});
- textarea.value=piece.note??'';
- return [element('div',{class:'native-inline'},[element('strong',{text:t('slot.'+(selectedSlot??10))}),button(t('clear'),()=>{commit(x=>{x.equipment[selectedSlot??10]??=emptyEquipment();x.equipment[selectedSlot??10].note='';},true);})]),element('label',{class:'field'},[element('span',{text:t('workspace.option')}),textarea]),element('p',{class:'muted',text:t('workspace.functionBoundary')})];
+ const project=current(workspace),slot=selectedSlot??null;
+ const source=slot===null?'':project.draft.equipment[slot]?.note??'';
+ const key=project.id+':'+slot;let session=functionSessions.get(key);
+ if(!session){session=createFunctionEditorSession(source);functionSessions.set(key,session);}
+ const isCurrent=()=>current(workspace)===project&&selectedSlot===slot;
+ return functionEditorView({element,t,button,adapter:nativeStatus?.catalogReady?nativeHost.functions:null,session,slotLabel:slot===null?null:t('slot.'+slot),source,isCurrent,
+  onApply:value=>{if(!isCurrent()||slot===null)return false;commit(x=>{x.equipment[slot]??=emptyEquipment();x.equipment[slot].note=value;},true);return true;},
+  onClear:()=>{if(!isCurrent()||slot===null)return false;commit(x=>{x.equipment[slot]??=emptyEquipment();x.equipment[slot].note='';},true);return true;}
+ });
 }
 const targetCodes={size:['small','medium','large'],element:['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'],race:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class:['normal','boss']};
 function combatPatch(key,value,monster=false){
@@ -461,7 +531,7 @@ function results(key){
  const d=current(workspace).draft,controls=[];
  if(key==='damage'||key==='defense'){
    if(key==='damage'){
-     controls.push(element('div',{class:'native-inline'},[...damageSkillSelector(),numberField(t('workspace.skillLevel'),d.attackLevel,v=>{if(v!==null)commit(x=>x.attackLevel=v);},1,65535)]));
+     controls.push(element('div',{class:'native-inline'},[...damageSkillSelector(),element('label',{class:'field'},[element('span',{text:t('workspace.skillLevel')}),element('input',{id:'damage-skill-level',type:'number',step:1,min:1,max:65535,value:d.attackLevel??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')commit(x=>x.attackLevel=Number(e.target.value));}})])]));
      const attack=element('select',{'aria-label':t('workspace.attackElement'),onchange:e=>combatPatch('attack_element',Number(e.target.value))},targetCodes.element.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));attack.value=String(d.combatSettings?.attack_element??0);
      const formula=element('input',{placeholder:t('workspace.selectOverride'),value:d.formulaOverride??'',onchange:e=>commit(x=>x.formulaOverride=e.target.value||null)});
      controls.push(element('div',{class:'native-inline'},[element('label',{class:'field'},[element('span',{text:t('workspace.attackElement')}),attack]),element('label',{class:'field'},[element('span',{text:t('workspace.selectOverride')}),formula])]));
@@ -470,10 +540,7 @@ function results(key){
    controls.push(element('div',{class:'native-inline'},[button(t('workspace.monsterSearch'),()=>focusSearch(selectedSlot??10,'monster')),element('span',{text:d.targetId?(monsterNames.get(d.targetId)??'#'+d.targetId):t('workspace.noMonster')})]),...targetControls());
    return [...controls,element('div',{class:'native-textbox results-text',text:t('workspace.notImplemented')})];
  }
- if(key==='total_effect'){
-   const rows=Object.entries(d.equipment).filter(([,p])=>p.itemId).map(([slot,p])=>t('slot.'+slot)+'  '+itemName(p.itemId)+'  +'+p.refine+' '+['N','D','C','B','A'][p.grade]+'\n'+[...p.cards,...p.enchants].filter(Boolean).map(id=>'  '+itemName(id)).join('\n'));
-   return [element('div',{class:'native-textbox results-text',id:'source-total-effect',text:rows.length?t('workspace.sourceSummary')+'\n'+rows.join('\n')+'\n\n'+t('workspace.aggregationPending'):''})];
- }
+
  return [element('div',{class:'native-textbox results-text',id:'source-'+key,text:''})];
 }
 function projectSourceIds(project){
@@ -496,28 +563,76 @@ function sourceReport(ids,callback){
  sourceCache.get(key)?.promise.then(callback).catch(()=>{});
 }
 function setText(set){return '#'+set.id+'  '+set.members.map(m=>(m.present?'✓ ':'○ ')+(m.name??'#'+m.id)).join(' + ')+'\n'+(set.sourceComplete?'':t('workspace.sourceMissing')+'\n')+set.rawProgram.join('\n');}
+function updateEffectPreview(){
+ if(!document.getElementById('source-current_effect')||selectedSlot===null||!nativeStatus?.catalogReady)return;
+ const project=current(workspace),session=searchSession(searchSessions,project);
+ const row=session.page?.rows.find(r=>r.id===selectedPreview?.id&&r.kind===selectedPreview?.kind);
+ if(!row||!['equipment','card','enchant'].includes(row.kind)){effectPreview=null;paintEvaluatedEffects();return;}
+ const key=JSON.stringify([project.id,project.draft,selectedSlot,selectedSocket,row.id,row.kind]);
+ if(effectPreview?.key===key)return;
+ if(effectPreview?.timer)clearTimeout(effectPreview.timer);
+ const temp={id:project.id,draft:structuredClone(project.draft),past:[],future:[]};
+ if(!applyCatalogSelection(temp,selectedSlot,session,row)){effectPreview=null;paintEvaluatedEffects();return;}
+ const entry={key,project,slot:selectedSlot,socket:selectedSocket,id:row.id,data:null};effectPreview=entry;
+ entry.timer=setTimeout(async()=>{
+   try{const data=await nativeHost.characterStats(temp.draft);if(effectPreview===entry&&current(workspace)===project&&selectedSlot===entry.slot&&selectedSocket===entry.socket&&selectedPreview?.id===entry.id){entry.data=data;paintEvaluatedEffects();}}
+   catch(error){if(effectPreview===entry){entry.error=error.message;paintEvaluatedEffects();}}
+ },100);
+}
+function paintEvaluatedEffects(){
+ const project=current(workspace),entry=activeProjection(project),data=entry?.data,effects=data?.effects;
+ const currentNode=document.getElementById('source-current_effect'),sets=document.getElementById('source-set_effect'),total=document.getElementById('source-total_effect');
+ function fill(node,rows){
+   if(!node)return;
+   const english=locale==='en-US';
+   node.replaceChildren(...(rows??[]).filter(row=>!(hidePhysicalEffects&&row.category==='physical')&&!(hideMagicEffects&&row.category==='magical')).map(row=>{
+     const label=english?row.labelEn??row.label:row.label,display=english?row.displayEn??row.display:row.display;
+     const sources=showEffectSources&&node!==currentNode?row.sources??[]:[];
+     if(!sources.length)return element('div',{class:'effect-value',text:label+' '+display});
+     return element('div',{class:'effect-line'},[
+       ...sources.map(src=>element('div',{class:'effect-value',text:label+' '+(english?src.displayEn??src.display:src.display)+' ← 〔'+(english?src.labelEn??src.label:src.label)+'〕'})),
+       ...(sources.length>1?[element('div',{class:'effect-value',text:'🧮↳ '+label+' '+display+' ← 〔'+t('workspace.effectSum')+'〕'})]:[]),
+       ...(row.sourcesTruncated?[element('div',{class:'muted',text:t('workspace.sourceTruncated')})]:[])
+     ]);
+   }));
+   if(entry?.error)node.append(element('p',{class:'notice',text:entry.error}));
+   else if(data&&!effects)node.append(element('p',{class:'notice',text:t('workspace.aggregationPending')}));
+   else if(effects?.truncated)node.append(element('p',{class:'notice',text:t('workspace.sourceTruncated')}));
+   if(data&&!data.complete)node.append(element('p',{class:'muted',text:t('workspace.statPartial')+' '+(data.warnings??[]).join(' · ')}));
+ }
+ if(currentNode){
+   const preview=effectPreview?.project===project?effectPreview:null,shown=preview?.data?.effects??effects;
+   const selectedId=selectedPreview?.id??(selectedSocket===null?project.draft.equipment[selectedSlot]?.itemId:project.draft.equipment[selectedSlot]?.cards?.[selectedSocket]??project.draft.equipment[selectedSlot]?.enchants?.[selectedSocket]);
+   const selectedItem=shown?.items?.find(s=>Number(s.slot)===selectedSlot&&String(s.itemId)===String(selectedId)&&(s.socket==null?selectedSocket===null:s.socket===selectedSocket))??shown?.items?.find(s=>Number(s.slot)===selectedSlot&&String(s.itemId)===String(selectedId));
+   fill(currentNode,selectedItem?.rows??(!shown?.items?shown?.slots?.find(s=>Number(s.slot)===selectedSlot)?.rows:[])??[]);
+   if(preview&&!preview.data)currentNode.textContent=preview.error??t('catalog.loading');
+ }
+ if(sets)fill(sets,effects?.setTotal??effects?.sets?.flatMap(s=>s.rows)??[]);
+ if(total)fill(total,effects?.total??[]);
+}
 function refreshSourceView(){
- const row=selectedPreview,project=current(workspace);
- const selected=document.getElementById('source-current_effect'),raw=document.getElementById('raw-item'),setList=document.getElementById('selected-set-list'),sets=document.getElementById('source-set_effect'),total=document.getElementById('source-total-effect');
- if(row&&['equipment','card','enchant','unknown'].includes(row.kind??'equipment')&&(selected||raw||setList))sourceReport([row.id],data=>{
+ const row=selectedPreview;
+ const raw=document.getElementById('raw-item'),setList=document.getElementById('selected-set-list');
+ if(row&&['equipment','card','enchant','unknown'].includes(row.kind??'equipment')&&(raw||setList))sourceReport([row.id],data=>{
    if(selectedPreview?.id!==row.id)return;
    const item=data.items[0];
-   if(selected?.isConnected)selected.textContent=item?[item.name??'#'+row.id,t('workspace.sourceOnly'),...item.rawProgram,...(item.programState==='available'?[]:[t('workspace.sourceMissing')])].join('\n'):row.description.join('\n');
    if(raw?.isConnected)raw.textContent=item?.rawProgram.join('\n')??'';
-   if(setList?.isConnected)setList.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+data.sets.map(setText).join('\n\n');
+   if(setList?.isConnected)setList.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+data.sets.map(set=> '#'+set.id+'  '+set.members.map(m=>(m.present?'✓ ':'○ ')+(m.name??'#'+m.id)).join(' + ')).join('\n\n');
  });
- if(sets||total){const ids=projectSourceIds(project),expected=JSON.stringify(ids);sourceReport(ids,data=>{
-   if(current(workspace)!==project||JSON.stringify(projectSourceIds(project))!==expected)return;
-   if(sets?.isConnected)sets.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+(data.sets.length?t('workspace.sourceOnly')+'\n'+data.sets.map(setText).join('\n\n'):'');
-   if(total?.isConnected)total.textContent=(data.truncated?t('workspace.sourceTruncated')+'\n':'')+(data.items.length?t('workspace.sourceOnly')+'\n'+data.items.map(item=>(item.name??'#'+item.id)+'\n'+item.rawProgram.join('\n')).join('\n\n')+'\n\n'+t('workspace.aggregationPending'):'');
- });}
+ updateEffectPreview();paintEvaluatedEffects();
 }
 function castStatus(){
  return element('div',{class:'native-cast'},[element('div',{class:'native-inline'},[element('span',{text:t('workspace.information')}),button(t('workspace.bar'),()=>{},true),button(t('workspace.text'),()=>{},true)]),element('p',{text:'固詠 / 變詠 —'}),element('p',{text:'共通延遲 / 技能冷卻 —'}),element('p',{text:'ASPD —'})]);
 }
-let showRawEffects=false;
+let showRawEffects=false,showEffectSources=true,hidePhysicalEffects=false,hideMagicEffects=false;
 function rawView(){return element('section',{class:'native-effects'},[...(showRawEffects?[element('div',{class:'native-section-label',text:t('workspace.rawEffects')}),element('div',{class:'native-textbox',id:'raw-item',text:t('workspace.notImplemented')}),element('div',{class:'native-textbox',text:t('workspace.notImplemented')})]:[]),element('div',{class:'native-section-label',text:t('workspace.effectParse')})]);}
-function resultFilters(){return element('div',{class:'native-result-filters'},[check(t('workspace.hideRaw'),!showRawEffects,v=>{showRawEffects=!v;renderPanel('right');}),check(t('workspace.sources'),true,()=>{},true),check(t('workspace.hidePhysical'),false,()=>{},true),check(t('workspace.hideMagic'),false,()=>{},true),element('span',{text:t('workspace.reduction')+': —'})]);}
+function resultFilters(){return element('div',{class:'native-result-filters'},[
+ check(t('workspace.hideRaw'),!showRawEffects,v=>{showRawEffects=!v;renderPanel('right');}),
+ check(t('workspace.sources'),showEffectSources,v=>{showEffectSources=v;paintEvaluatedEffects();}),
+ check(t('workspace.hidePhysical'),hidePhysicalEffects,v=>{hidePhysicalEffects=v;paintEvaluatedEffects();}),
+ check(t('workspace.hideMagic'),hideMagicEffects,v=>{hideMagicEffects=v;paintEvaluatedEffects();}),
+ element('span',{text:t('workspace.reduction')+': —'})
+]);}
 function moveAndRender(id,column,before=null){
   const selected=tabColumn(layout,id);
   if(!moveTab(layout,id,column,before))return;

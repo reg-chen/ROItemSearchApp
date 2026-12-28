@@ -1,0 +1,29 @@
+# Frozen original desktop workflow acceptance
+
+Source of truth: frozen `ItemSearchApp.py`, `enchant.py`, `lapine_upgrade.py`,
+`reform_viewer.py`, `rune_material_dialog.py` and the original app UI.
+No changes to source damage formulas or frozen oracle outputs.
+
+| Original surface | Current behavior / validation |
+| --- | --- |
+| Top menu/appearance and project tabs | Same ordered menu groups, themes and Undo/Redo in top-right, project controls below. Actual native open/save-as/save-current/duplicate/close. |
+| Character pane | Base/job fields, skill table, HPSP and controls; distinct aligned job/equipment/other/total columns, real Core stat projection, partial warnings. Narrow dark/light viewport geometry checked. |
+| Equipment pane | Original per-slot preset strip, name/clear/refine/grade/socket controls; rune/pet/skill same compact preset row and real categorized IO, legacy JSON accepted and stable ID-only v1 save. Rune groups and pet intimacy dropdowns. |
+| Equipment lookup | Clicking occupied field selects complete correct context, clears keyword, preselects existing result. All-items checkbox browses full source (does not bypass legality), actual apply and clear; one editable selection. Rich text uses safe DOM-only RO format decoder. |
+| Function command editor | Actual original 88 function entries and typed controls, native generation/parser preview, explicit apply; actual skill filter and variable assignment; malformed source rejected. Original hidden condition controls stay hidden. |
+| Buff/trigger tabs | Actual source metadata and persisted native selections, existing Core used where available. |
+| Current equipment effects | Evaluated Core item invocation for the selected field and read-only candidate preview using temporary draft. No raw Lua substituted for effects. |
+| Set / total effects | Existing native combo/total aggregate, human-readable exact numeric values, sources and typed physical/magic filters. Partial evaluation explicitly flagged. |
+| Damage skill dropdown | Original official job-prefix+Slv damage list only; observed actual levels restricted to same IDs; exact-pair dedup; editable skill level updates on selection. Skill tree shows all actual learned IDs and real names where available. Disabled formula remains explicitly labeled. |
+| Enchant tool | Real independent native window, original contextual target and socket routes, compact visible material/reset tables, exact direct regular/perfect/upgrade output applied to originating project. Existing Core random/upgrade selection uses OS randomness, scoped result only; menu context supports valid originating equipment sockets. |
+| Additional ability enchant tool | Actual original group/EnumVAR and profile editor, group/within rates, explicit overflow/delete confirmation, real native preview and roll, atomic AppData overlay, scoped note update; cancel no write; reload exact source. |
+| Reform / rune materials tools | Native independent lookup windows, actual source rows/materials, safe RO rich text including theme-aware reset. |
+| Replay | Existing real native file reader/query/view. |
+| Remaining explicit boundaries | Damage/defense and complete combat timing/ASPD, comparison and rotation calculations; automatic skill prerequisite and points allocation; pet effect evaluation; original probability editor batch-paste convenience (no authoritative native conversion parser), update mechanism / external site actions. These are not fake results. |
+
+Visual validation is performed against real source data in Chromium with a portable
+Rust host harness: platform-only dialog/window events simulated, not the catalog,
+calculation, persistence or selected result. Windows x64 native shell is
+cross-compiled and linked; OS-level WebView2 rendering/focus needs Windows
+acceptance. The original full executable is not replaced by this test package
+without user testing.

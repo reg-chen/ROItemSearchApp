@@ -28,11 +28,18 @@ export function createNativeHost(invoke){
     characterStats:draft=>call('character_stats',{draft}),
     enchantSlots:ids=>call('enchant_slots',{ids}),
     queryWindow:Object.freeze({
-      open:(kind,token,scope=null)=>call('query_window_open',{kind,token,scope}),
+      open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
       context:()=>call('query_window_context'),ready:()=>call('query_window_ready'),close:()=>call('query_window_close'),
       submit:(token,selection)=>call('query_window_submit',{token,selection}),
       apply:(token,draft)=>call('query_window_apply',{token,draft}),
       finish:(token,success,message='')=>call('query_window_finish',{token,success,message})
+    }),
+    lapine:Object.freeze({
+      profile:(targetId,routeId)=>call('lapine_profile',{targetId,routeId}),
+      roll:(targetId,routeId,key)=>call('lapine_roll',{targetId,routeId,key}),
+      save:(targetId,routeId,key,profile,confirmOverflow=false)=>call('lapine_profile_save',{targetId,routeId,key,profile,confirmOverflow}),
+      reload:()=>call('lapine_profile_reload'),
+      preview:(targetId,routeId,key,profile)=>call('lapine_profile_preview',{targetId,routeId,key,profile})
     }),
     itemSources:ids=>call('item_sources',{ids}),
     skills:Object.freeze({
@@ -53,6 +60,8 @@ export function createNativeHost(invoke){
       packetDetail:request=>call('replay_packet',{request}),
       close:id=>call('replay_close',{id})
     }),
+    functions:Object.freeze({catalog:()=>call('function_catalog'),generate:(id,args)=>call('function_generate',{id,args}),preview:source=>call('function_preview',{source})}),
+    categoryPreset:Object.freeze({open:kind=>call('category_preset_open',{kind}),save:(preset,suggestedName)=>call('category_preset_save',{preset,suggestedName})}),
     equipment:Object.freeze({
       preview:request=>call('equipment_enhancement_preview',{request}),
       open:(slot,player)=>call('equipment_open',{slot,player}),

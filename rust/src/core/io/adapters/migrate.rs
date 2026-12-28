@@ -244,16 +244,8 @@ pub fn migrate_representable(
                             if line.is_empty() {
                                 continue;
                             }
-                            let parsed = line
-                                .strip_prefix("EnableSkill(")
-                                .and_then(|s| s.strip_suffix(')'))
-                                .and_then(|s| s.split_once(','))
-                                .and_then(|(a, b)| {
-                                    Some((
-                                        a.trim().parse::<u32>().ok()?,
-                                        b.trim().parse::<u16>().ok()?,
-                                    ))
-                                });
+                            let parsed =
+                                crate::core::io::category_preset::parse_learned_skill_line(line);
                             if let Some((id, level)) = parsed {
                                 if id == 0 || learned.insert(id, level).is_some() {
                                     errors.push(format!(
