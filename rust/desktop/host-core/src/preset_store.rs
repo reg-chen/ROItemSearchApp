@@ -1,4 +1,7 @@
 //! Portable, part-scoped preset directory. IPC accepts names, never paths.
+use crate::persistence::{CategoryPresetDraft, EquipmentDraft, OpenedCategoryPreset, Persistence};
+use ro_core::{core::io::category_preset::PresetKind, legality::Player};
+use serde::Serialize;
 use std::{
     collections::BTreeSet,
     fs,
@@ -71,6 +74,20 @@ fn linked(meta: &fs::Metadata) -> bool {
     }
     false
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedEquipmentPreset {
+    #[serde(flatten)]
+    pub piece: EquipmentDraft,
+    pub legacy_name: Option<String>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedCategoryPreset {
+    #[serde(flatten)]
+    pub opened: OpenedCategoryPreset,
+    pub legacy_name: Option<String>,
+}
 pub struct PresetStore {
     root: PathBuf,
 }
@@ -88,6 +105,13 @@ impl PresetStore {
             Ok(()) => (),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
             Err(e) => return Err(e.to_string()),
+        }
+        Self::existing(root)
+    }
+    /// Read-only directory selection: never creates a folder.
+    pub fn existing(root: &Path) -> Result<Self, String> {
+        if !root.is_absolute() {
+            return Err("preset directory must be absolute".into());
         }
         let m = fs::symlink_metadata(root).map_err(|e| e.to_string())?;
         if linked(&m) || !m.is_dir() {
@@ -202,6 +226,156 @@ impl PresetStore {
         }
         Err("preset not found".into())
     }
+    fn opened_source(&self, slot: u16, name: &str) -> Result<(PathBuf, Option<String>), String> {
+        let path = self.open(slot, name)?;
+        let legacy_name = (path == self.legacy_path(slot, name)?).then(|| name.to_owned());
+        Ok((path, legacy_name))
+    }
+    pub fn open_equipment(
+        &self,
+        persistence: &Persistence,
+        slot: u16,
+        name: &str,
+        player: Player,
+    ) -> Result<NamedEquipmentPreset, String> {
+        let (path, legacy_name) = self.opened_source(slot, name)?;
+        let piece = persistence.open_equipment_for_player(&path, slot, player)?;
+        Ok(NamedEquipmentPreset { piece, legacy_name })
+    }
+    pub fn open_category(
+        &self,
+        persistence: &Persistence,
+        slot: u16,
+        name: &str,
+        kind: PresetKind,
+    ) -> Result<NamedCategoryPreset, String> {
+        let (path, legacy_name) = self.opened_source(slot, name)?;
+        let mut opened = persistence.open_category_preset(&path, kind)?;
+        opened.name = name.to_owned();
+        Ok(NamedCategoryPreset {
+            opened,
+            legacy_name,
+        })
+    }
+    /// Discover only exact original part-prefixed names. Include malformed
+    /// names as candidates so the batch preview can report them as blocked.
+    pub fn batch_candidates(&self) -> Result<Vec<(u16, String, PathBuf)>, String> {
+        let mut out = Vec::new();
+        for row in fs::read_dir(&self.root).map_err(|e| e.to_string())? {
+            let path = row.map_err(|e| e.to_string())?.path();
+            let Some(stem) = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.strip_suffix(".json"))
+            else {
+                continue;
+            };
+            let Some((slot, name)) = SLOTS.iter().find_map(|(slot, _, prefix)| {
+                stem.strip_prefix(&format!("{prefix}_"))
+                    .map(|name| (*slot, name.to_owned()))
+            }) else {
+                continue;
+            };
+            // A canonical name can begin with a legacy prefix. Only exclude
+            // it when payload-aware identity says it is the canonical path.
+            if Self::regular(&path).unwrap_or(false) {
+                if let Some((id, candidate)) = Self::file_identity(&path) {
+                    if self.path(id, &candidate).ok().as_ref() == Some(&path) {
+                        continue;
+                    }
+                }
+            }
+            if out.len() == 512 {
+                return Err(
+                    "more than 512 legacy preset candidates; select a smaller directory".into(),
+                );
+            }
+            out.push((slot, name, path));
+        }
+        out.sort();
+        Ok(out)
+    }
+    fn batch_source(&self, slot: u16, name: &str) -> Result<PathBuf, String> {
+        let normalized = safe_name(name)?;
+        if normalized != name {
+            return Err("invalid legacy preset name: surrounding whitespace".into());
+        }
+        let target = self.path(slot, name)?;
+        if Self::regular(&target)? {
+            return Err(EXISTS.into());
+        }
+        let source = self.legacy_path(slot, name)?;
+        if !Self::regular(&source)? || Self::file_identity(&source) != Some((slot, name.to_owned()))
+        {
+            return Err("legacy source not found or slot changed".into());
+        }
+        Ok(source)
+    }
+    fn batch_decode(
+        persistence: &Persistence,
+        slot: u16,
+        source: &Path,
+        player: Player,
+    ) -> Result<BatchDraft, String> {
+        let kind = match slot {
+            100 => Some(PresetKind::Rune),
+            101 => Some(PresetKind::Pet),
+            102 => Some(PresetKind::Skill),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            Ok(BatchDraft::Category(
+                persistence.open_category_preset(source, kind)?.preset,
+            ))
+        } else {
+            Ok(BatchDraft::Equipment(
+                persistence.open_equipment_for_player(source, slot, player)?,
+            ))
+        }
+    }
+    fn batch_snapshot(path: &Path, expected: &[u8]) -> Result<(), String> {
+        if crate::files::read_regular_bounded(path, 256 * 1024)? != expected {
+            return Err("legacy source changed since batch preview".into());
+        }
+        Ok(())
+    }
+    /// Dry-run through the same typed codecs and player placement validation.
+    pub fn batch_check(
+        &self,
+        persistence: &Persistence,
+        slot: u16,
+        name: &str,
+        player: Player,
+        expected: &[u8],
+    ) -> Result<(), String> {
+        let source = self.batch_source(slot, name)?;
+        Self::batch_snapshot(&source, expected)?;
+        Self::batch_decode(persistence, slot, &source, player)?;
+        Self::batch_snapshot(&source, expected)
+    }
+    /// Explicit migration. A batch can never overwrite an existing canonical
+    /// target, including a target created after the preview or during encoding.
+    pub fn batch_convert(
+        &self,
+        persistence: &Persistence,
+        slot: u16,
+        name: &str,
+        player: Player,
+        expected: &[u8],
+    ) -> Result<(), String> {
+        let source = self.batch_source(slot, name)?;
+        Self::batch_snapshot(&source, expected)?;
+        self.save_migrating_inner(slot, name, true, None, true, |stage| {
+            Self::batch_snapshot(&source, expected)?;
+            match Self::batch_decode(persistence, slot, &source, player)? {
+                BatchDraft::Category(preset) => persistence.save_category_preset(stage, &preset)?,
+                BatchDraft::Equipment(piece) => {
+                    persistence.save_equipment_for_player(stage, slot, &piece, player)?
+                }
+            }
+            Self::batch_snapshot(&source, expected)
+        })
+    }
     pub fn delete(&self, slot: u16, name: &str) -> Result<(), String> {
         fs::remove_file(self.open(slot, name)?).map_err(|e| e.to_string())
     }
@@ -212,17 +386,79 @@ impl PresetStore {
         replace: bool,
         writer: impl FnOnce(&Path) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.save_migrating(slot, name, replace, None, writer)
+    }
+    /// Same-name migration happens only on successful explicit save. When
+    /// renaming, the renderer supplies the exact previously loaded legacy
+    /// name after the user confirms retiring that original file.
+    pub fn save_migrating(
+        &self,
+        slot: u16,
+        name: &str,
+        replace: bool,
+        legacy_name: Option<&str>,
+        writer: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.save_migrating_inner(slot, name, replace, legacy_name, false, writer)
+    }
+    fn save_migrating_inner(
+        &self,
+        slot: u16,
+        name: &str,
+        replace: bool,
+        legacy_name: Option<&str>,
+        batch: bool,
+        writer: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<(), String> {
         let target = self.path(slot, name)?;
         let name = safe_name(name)?;
-        if Self::regular(&target)? && Self::file_identity(&target) != Some((slot, name.to_owned()))
-        {
-            return Err("preset filename conflicts with an existing legacy file".into());
-        }
-        if !replace && self.open(slot, name).is_ok() {
+        let target_exists = Self::regular(&target)?;
+        if batch && target_exists {
             return Err(EXISTS.into());
         }
-        // Even when a legacy name is replaced, write only the stable target.
-        // Existing legacy files are preserved; canonical files take precedence.
+        if target_exists && Self::file_identity(&target) != Some((slot, name.to_owned())) {
+            return Err("preset filename conflicts with an existing legacy file".into());
+        }
+        let same_legacy = self.legacy_path(slot, name)?;
+        let matching_legacy = Self::regular(&same_legacy)?
+            && Self::file_identity(&same_legacy) == Some((slot, name.to_owned()));
+        // A rename may remove only its explicitly selected dotted source.
+        // Never also remove another legacy preset at the destination name.
+        let (old, old_name) = if let Some(source) = legacy_name {
+            let source = safe_name(source)?;
+            if source == name {
+                return Err("explicit migration requires a different legacy name".into());
+            }
+            let old = self.legacy_path(slot, source)?;
+            if old == target || matching_legacy {
+                return Err(
+                    "choose a new preset name that does not conflict with another legacy file"
+                        .into(),
+                );
+            }
+            if !Self::regular(&old)? || Self::file_identity(&old) != Some((slot, source.to_owned()))
+            {
+                return Err("legacy rename source not found or slot changed".into());
+            }
+            (Some(old), source.to_owned())
+        } else if matching_legacy {
+            (Some(same_legacy), name.to_owned())
+        } else {
+            (None, name.to_owned())
+        };
+        if batch && !matching_legacy {
+            return Err("legacy source not found or slot changed".into());
+        }
+        if !replace && (target_exists || matching_legacy) {
+            return Err(EXISTS.into());
+        }
+        // Preserve the exact old file on cancellation, writer validation
+        // error, or failed commit. Capture bytes so a concurrent edit cannot
+        // be silently deleted after a lengthy validation/write.
+        let old_bytes = old
+            .as_ref()
+            .map(|path| crate::files::read_regular_bounded(path, 256 * 1024))
+            .transpose()?;
         let stage = self.root.join(format!(
             ".ro-preset-stage-{}-{}.json",
             std::process::id(),
@@ -235,8 +471,15 @@ impl PresetStore {
             .map_err(|e| e.to_string())?;
         let guard = Remove(stage.clone());
         writer(&stage)?;
-        if replace {
-            Self::regular(&target)?;
+        // Replacement is authorized only for the previously present canonical
+        // destination. For a new destination even a legacy overwrite uses
+        // atomic no-clobber commit rather than replacing another process's file.
+        if target_exists {
+            if !Self::regular(&target)?
+                || Self::file_identity(&target) != Some((slot, name.to_owned()))
+            {
+                return Err("preset destination changed during save".into());
+            }
             fs::rename(&stage, &target).map_err(|e| e.to_string())?;
         } else {
             fs::hard_link(&stage, &target).map_err(|e| {
@@ -248,8 +491,41 @@ impl PresetStore {
             })?;
         }
         drop(guard);
+        // Only after the new version is committed and synced at its final
+        // name, retire the exact matching legacy source. Cleanup failures explicitly
+        // report the already-committed new preset instead of claiming rollback.
+        if let (Some(old), Some(bytes)) = (old, old_bytes) {
+            let cleanup = || -> Result<(), String> {
+                // The existing writer syncs contents of its temporary output;
+                // sync the newly committed file itself before deleting source.
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(&target)
+                    .and_then(|file| file.sync_all())
+                    .map_err(|e| e.to_string())?;
+                #[cfg(unix)]
+                fs::File::open(&self.root)
+                    .and_then(|dir| dir.sync_all())
+                    .map_err(|e| e.to_string())?;
+                if !Self::regular(&old)? {
+                    return Ok(());
+                }
+                if Self::file_identity(&old) != Some((slot, old_name))
+                    || crate::files::read_regular_bounded(&old, 256 * 1024)? != bytes
+                {
+                    return Err("legacy source changed during save".into());
+                }
+                fs::remove_file(&old).map_err(|e| e.to_string())
+            };
+            cleanup()
+                .map_err(|error| format!("new preset saved; legacy file retained: {error}"))?;
+        }
         Ok(())
     }
+}
+enum BatchDraft {
+    Equipment(EquipmentDraft),
+    Category(CategoryPresetDraft),
 }
 struct Remove(PathBuf);
 impl Drop for Remove {
@@ -302,10 +578,7 @@ mod tests {
             s.open(10, "舊版").unwrap().file_name().unwrap(),
             "舊版.headgear_upper.json"
         );
-        assert_eq!(
-            fs::read_to_string(dir.join("頭上_舊版.json")).unwrap(),
-            "old"
-        );
+        assert!(!dir.join("頭上_舊版.json").exists());
         assert_eq!(
             fs::read_to_string(dir.join("舊版.headgear_upper.json")).unwrap(),
             "new"
@@ -326,10 +599,7 @@ mod tests {
         assert_eq!(s.list(10).unwrap(), vec!["舊版"]);
         s.delete(10, "舊版").unwrap();
         assert!(!dir.join("舊版.headgear_upper.json").exists());
-        assert_eq!(
-            s.open(10, "舊版").unwrap().file_name().unwrap(),
-            "頭上_舊版.json"
-        );
+        assert!(s.open(10, "舊版").is_err());
         for (slot, code, _) in SLOTS {
             s.save(slot, "test", false, |p| {
                 fs::write(p, "stable").map_err(|e| e.to_string())
@@ -338,6 +608,137 @@ mod tests {
             assert!(dir.join(format!("test.{code}.json")).is_file());
             assert!(s.list(slot).unwrap().contains(&"test".to_owned()));
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn save_migrates_only_exact_slot_and_preserves_source_on_failure() {
+        let dir = crate::files::test_dir("preset-migrate");
+        let s = PresetStore::new(&dir).unwrap();
+        let old = dir.join("頭上_預設.json");
+        let other = dir.join("鎧甲_預設.json");
+        fs::write(&old, "old").unwrap();
+        fs::write(&other, "other").unwrap();
+        assert_eq!(s.open(10, "預設").unwrap(), old);
+        assert_eq!(s.list(10).unwrap(), vec!["預設"]);
+        assert_eq!(fs::read_to_string(&old).unwrap(), "old");
+        assert_eq!(
+            s.save(10, "預設", false, |_| panic!("must not write"))
+                .unwrap_err(),
+            EXISTS
+        );
+        assert!(s
+            .save(10, "預設", true, |_| Err("validation failed".into()))
+            .is_err());
+        assert_eq!(fs::read_to_string(&old).unwrap(), "old");
+        assert!(!dir.join("預設.headgear_upper.json").exists());
+        s.save(10, "預設", true, |p| {
+            fs::write(p, "new").map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(!old.exists());
+        assert_eq!(fs::read_to_string(&other).unwrap(), "other");
+        assert_eq!(
+            fs::read_to_string(s.open(10, "預設").unwrap()).unwrap(),
+            "new"
+        );
+        // A reintroduced legacy duplicate is removed only after canonical overwrite.
+        fs::write(&old, "old again").unwrap();
+        s.save(10, "預設", true, |p| {
+            fs::write(p, "newer").map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(!old.exists());
+        let renamed = dir.join("頭上_renameable.json");
+        fs::write(&renamed, "old name").unwrap();
+        s.save_migrating(10, "renamed", false, Some("renameable"), |p| {
+            fs::write(p, "renamed file").map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(!renamed.exists() && dir.join("renamed.headgear_upper.json").exists());
+        let dot = dir.join("頭上_a.v1.json");
+        fs::write(&dot, "dotted").unwrap();
+        assert!(s
+            .save(10, "a.v1", true, |_| panic!("invalid name"))
+            .is_err());
+        assert!(dot.exists());
+        assert!(s
+            .save_migrating(10, "other", false, Some("a.v1"), |_| Err("bad".into()))
+            .is_err());
+        assert!(dot.exists());
+        s.save_migrating(10, "av1", false, Some("a.v1"), |p| {
+            fs::write(p, "new dot").map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(!dot.exists() && dir.join("av1.headgear_upper.json").exists());
+        // Concurrent source changes after validation must not be silently removed.
+        fs::write(&old, "old").unwrap();
+        let err = s
+            .save(10, "預設", true, |p| {
+                fs::write(&old, "changed externally").map_err(|e| e.to_string())?;
+                fs::write(p, "committed").map_err(|e| e.to_string())
+            })
+            .unwrap_err();
+        assert!(err.contains("new preset saved; legacy file retained"));
+        assert_eq!(fs::read_to_string(&old).unwrap(), "changed externally");
+        assert_eq!(
+            fs::read_to_string(s.open(10, "預設").unwrap()).unwrap(),
+            "committed"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn batch_discovery_is_read_only_and_commit_cannot_clobber() {
+        let dir = crate::files::test_dir("preset-batch");
+        let old = dir.join("頭上_legacy.json");
+        let dotted = dir.join("鎧甲_a.v1.json");
+        let canonical = dir.join("existing.armor.json");
+        let target = dir.join("legacy.headgear_upper.json");
+        fs::write(&old, "source").unwrap();
+        fs::write(&dotted, "dotted").unwrap();
+        fs::write(&canonical, "canonical").unwrap();
+        let store = PresetStore::existing(&dir).unwrap();
+        assert_eq!(
+            store.batch_candidates().unwrap(),
+            vec![
+                (2, "a.v1".into(), dotted.clone()),
+                (10, "legacy".into(), old.clone()),
+            ]
+        );
+        assert_eq!(fs::read_to_string(&old).unwrap(), "source");
+        assert!(store.batch_source(2, "a.v1").is_err());
+        assert!(store.batch_source(10, "legacy").is_ok());
+        assert!(PresetStore::existing(&dir.join("missing")).is_err());
+        assert!(!dir.join("missing").exists());
+        assert!(PresetStore::batch_snapshot(&old, b"changed").is_err());
+        assert!(store
+            .save_migrating_inner(10, "legacy", true, None, true, |stage| {
+                fs::write(&target, "race winner").unwrap();
+                fs::write(stage, "new").unwrap();
+                Ok(())
+            })
+            .is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "race winner");
+        assert_eq!(fs::read_to_string(&old).unwrap(), "source");
+        assert_eq!(store.batch_source(10, "legacy").unwrap_err(), EXISTS);
+        assert_eq!(
+            store
+                .save_migrating_inner(10, "legacy", true, None, true, |_| panic!(
+                    "collision must not encode"
+                ))
+                .unwrap_err(),
+            EXISTS
+        );
+        fs::remove_file(&target).unwrap();
+        store
+            .save_migrating_inner(10, "legacy", true, None, true, |stage| {
+                fs::write(stage, "new").unwrap();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
+        assert!(!old.exists());
+        assert_eq!(fs::read_to_string(&dotted).unwrap(), "dotted");
+        assert_eq!(fs::read_to_string(&canonical).unwrap(), "canonical");
         fs::remove_dir_all(dir).unwrap();
     }
 }

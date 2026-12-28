@@ -803,6 +803,7 @@ pub struct ProjectSession {
     pub id: String,
     pub name: String,
     pub can_save: bool,
+    pub save_block_reason: Option<String>,
     pub draft: Draft,
     /// Read-only data not yet projected into the editable renderer rows.
     pub preserved_slot_enchants: Vec<SlotEnchantView>,
@@ -910,11 +911,94 @@ impl From<&StoredUnverifiedEquipment> for UnverifiedEquipmentView {
 }
 #[derive(Clone)]
 struct Snapshot {
-    path: Option<PathBuf>,
+    source: Option<SourceFile>,
     name: String,
     original: NativeProject,
     draft: Draft,
 }
+#[derive(Clone)]
+struct SourceFile {
+    // Canonical native-selected source, never supplied by renderer.
+    path: PathBuf,
+    // Only regular JSON, validated on read, can be replaced in place.
+    writable: bool,
+    protect_save_as_destination: bool,
+    save_block_reason: Option<String>,
+    // Exact bounded source bytes protect against overwriting a stale file.
+    // PNG is never writable, so it needs only the source path.
+    bytes: Option<Arc<[u8]>>,
+}
+/// Protect source values which the legacy adapter otherwise treats as defaults.
+/// The frozen writer uses strings for names, notes, buffs and grades, while
+/// rune aliases can also be numeric. Unsupported non-default special-slot
+/// controls must not disappear during an in-place format conversion.
+fn validate_legacy_source(
+    input: &ro_core::core::io::legacy_json::LegacyInput,
+) -> Result<(), String> {
+    use serde_json::Value;
+    let fields = &input.fields;
+    for (key, value) in fields {
+        let text_field = key == "buff"
+            || key.ends_with("_note")
+            || (key.ends_with("_階級") && key != "符文石碑_階級");
+        if text_field && !value.is_null() && !value.is_string() {
+            return Err(format!(
+                "legacy field {key}: expected text; migration would discard source data"
+            ));
+        }
+    }
+    let number = |key: &str| -> Result<i64, String> {
+        match fields.get(key) {
+            None | Some(Value::Null) => Ok(0),
+            Some(Value::String(s)) if s.trim().is_empty() => Ok(0),
+            Some(Value::String(s)) => s
+                .trim()
+                .parse()
+                .map_err(|_| format!("invalid legacy field {key}")),
+            Some(value) => value
+                .as_i64()
+                .ok_or_else(|| format!("invalid legacy field {key}")),
+        }
+    };
+    let has_item = |key: &str| {
+        fields
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    };
+    let no_grade = |key: &str, defaults: &[&str]| {
+        fields
+            .get(key)
+            .is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| defaults.contains(&s.trim())))
+    };
+    if number("寵物蛋")? != 0
+        || number("技能")? != 0
+        || !no_grade("技能_階級", &["", "N"])
+        || (!has_item("寵物蛋_equip") && !no_grade("寵物蛋_階級", &["", "非常陌生"]))
+    {
+        return Err(
+            "legacy special-slot controls cannot be represented without losing source data".into(),
+        );
+    }
+    let old_refine = number("符文石碑")?;
+    let explicit_refine = number("石碑精煉")?;
+    let groups = number("符文石碑_階級")?;
+    let explicit_groups = number("石碑開啟格數")?;
+    if (!has_item("符文石碑_equip")
+        && [old_refine, explicit_refine, groups, explicit_groups]
+            .into_iter()
+            .any(|v| v != 0))
+        || (old_refine != 0
+            && fields
+                .get("石碑精煉")
+                .is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty()))
+            && old_refine != explicit_refine)
+    {
+        return Err("legacy rune controls cannot be represented without losing source data".into());
+    }
+    Ok(())
+}
+
 fn stored_item(id: &StoredId) -> Result<ItemId, String> {
     match id {
         StoredId::Official(id) => Ok(ItemId(Id::Official(
@@ -1282,7 +1366,14 @@ impl Persistence {
         let response = ProjectSession {
             id: id.clone(),
             name: snapshot.name.clone(),
-            can_save: snapshot.path.is_some(),
+            can_save: snapshot
+                .source
+                .as_ref()
+                .is_some_and(|source| source.writable),
+            save_block_reason: snapshot
+                .source
+                .as_ref()
+                .and_then(|source| source.save_block_reason.clone()),
             draft: snapshot.draft.clone(),
             preserved_slot_enchants: snapshot
                 .original
@@ -1462,7 +1553,11 @@ impl Persistence {
             .get(id)
             .cloned()
             .ok_or("unknown project session")?;
-        copy.path = None;
+        if let Some(source) = &mut copy.source {
+            source.writable = false;
+            source.bytes = None;
+            source.save_block_reason = None;
+        }
         Ok(self.insert(copy))
     }
     /// Read-only diagnostic for a blocked legacy file. Retains the original
@@ -1701,13 +1796,16 @@ impl Persistence {
         eligibility: Eligibility<'_>,
     ) -> Result<ProjectSession, String> {
         self.reserve_session()?;
-        let bytes = read_selected(path, &["json", "png"], PROJECT_LIMIT)?;
+        let selected = check_selected(path, &["json", "png"], true)?;
+        let bytes = read_selected(&selected, &["json", "png"], PROJECT_LIMIT)?;
         let read = read_project(&bytes)?;
-        let native_path = matches!(&read, ReadProject::Native(_))
-            && path
+        let mut save_block_reason = None;
+        let writable = !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+            && selected
                 .extension()
                 .and_then(|s| s.to_str())
                 .is_some_and(|s| s.eq_ignore_ascii_case("json"));
+        let protect_save_as_destination = !matches!(&read, ReadProject::Native(_)) || !writable;
         let original = match read {
             ReadProject::Native(project) => {
                 let mut project = *project;
@@ -1723,6 +1821,7 @@ impl Persistence {
                 project
             }
             ReadProject::Legacy(input) => {
+                save_block_reason = validate_legacy_source(&input).err().map(|error| format!("Cannot replace the legacy source: {error}. Use Save As to retain the original."));
                 let catalog = self
                     .catalogs
                     .as_ref()
@@ -1810,8 +1909,15 @@ impl Persistence {
             }
         };
         let draft = projection(&original)?;
+        let writable = writable && save_block_reason.is_none();
         Ok(self.insert(Snapshot {
-            path: native_path.then(|| path.to_owned()),
+            source: Some(SourceFile {
+                path: selected,
+                writable,
+                protect_save_as_destination,
+                save_block_reason,
+                bytes: writable.then(|| Arc::from(bytes)),
+            }),
             name: display_name(path)?,
             original,
             draft,
@@ -1833,7 +1939,7 @@ impl Persistence {
         };
         let draft = projection(&original)?;
         Ok(self.insert(Snapshot {
-            path: None,
+            source: None,
             name: "未命名".into(),
             original,
             draft,
@@ -1845,13 +1951,109 @@ impl Persistence {
         draft: &Draft,
         eligibility: Eligibility<'_>,
     ) -> Result<ProjectSession, String> {
-        let path = self
+        let source = self
             .sessions
             .get(id)
-            .and_then(|s| s.path.clone())
+            .and_then(|s| s.source.as_ref())
             .ok_or("Save As required")?;
-        self.save_project(&path, Some(id), draft, eligibility)
+        if !source.writable {
+            return Err(source
+                .save_block_reason
+                .clone()
+                .unwrap_or_else(|| "Save As required".into()));
+        }
+        let path = source.path.clone();
+        let expected = source
+            .bytes
+            .clone()
+            .ok_or("missing selected source snapshot")?;
+        self.save_project_inner(&path, Some(id), draft, eligibility, Some(expected.as_ref()))
     }
+    /// A batch operation must not modify a source currently associated with
+    /// an editor session (including a duplicate of an opened source).
+    pub fn batch_source_is_open(&self, path: &Path) -> Result<bool, String> {
+        let path = check_selected(path, &["json"], true)?;
+        let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+        Ok(self.sessions.values().any(|snapshot| {
+            snapshot.source.as_ref().is_some_and(|source| {
+                source.path == path || source.path.canonicalize().is_ok_and(|p| p == canonical)
+            })
+        }))
+    }
+
+    /// Read-only validation of exactly the source bytes held by a native
+    /// batch preview plan. A temporary editor snapshot never escapes.
+    pub fn batch_check_legacy_project(
+        &mut self,
+        path: &Path,
+        expected: &[u8],
+        eligibility: Eligibility<'_>,
+    ) -> Result<(), String> {
+        self.batch_legacy_project(path, expected, eligibility, false)
+    }
+
+    /// Replace a verified legacy JSON project with native V3, using the exact
+    /// source guard again at the existing atomic Save Current boundary.
+    pub fn batch_convert_legacy_project(
+        &mut self,
+        path: &Path,
+        expected: &[u8],
+        eligibility: Eligibility<'_>,
+    ) -> Result<(), String> {
+        self.batch_legacy_project(path, expected, eligibility, true)
+    }
+
+    fn batch_legacy_project(
+        &mut self,
+        path: &Path,
+        expected: &[u8],
+        eligibility: Eligibility<'_>,
+        convert: bool,
+    ) -> Result<(), String> {
+        if self.batch_source_is_open(path)? {
+            return Err("source is open in an editor; close it before batch conversion".into());
+        }
+        if expected.len() > PROJECT_LIMIT {
+            return Err("batch project exceeds file size limit".into());
+        }
+        // The project dispatcher accepts embedded PNG regardless of extension;
+        // batch JSON conversion must never overwrite the image container.
+        if expected.starts_with(b"\x89PNG\r\n\x1a\n")
+            || !matches!(read_project(expected)?, ReadProject::Legacy(_))
+        {
+            return Err(
+                "batch project conversion requires legacy JSON, not native V3 or PNG".into(),
+            );
+        }
+        if read_selected(path, &["json"], PROJECT_LIMIT)? != expected {
+            return Err("batch source changed after preview".into());
+        }
+        let opened = self.open_project(path, eligibility)?;
+        let result = (|| {
+            if !opened.can_save {
+                return Err(opened
+                    .save_block_reason
+                    .clone()
+                    .unwrap_or_else(|| "legacy source cannot be safely replaced".into()));
+            }
+            let source = self
+                .sessions
+                .get(&opened.id)
+                .and_then(|snapshot| snapshot.source.as_ref())
+                .ok_or("missing batch source snapshot")?;
+            if source.bytes.as_deref() != Some(expected) {
+                return Err("batch source changed during validation".into());
+            }
+            if convert {
+                let saved = self.save_current(&opened.id, &opened.draft, eligibility)?;
+                self.release(&saved.id);
+            }
+            Ok(())
+        })();
+        self.release(&opened.id);
+        result
+    }
+
     /// Export the exact canonical snapshot after the user saves edits. Cover is
     /// selected by the host dialog; an existing project PNG cannot silently be replaced.
     pub fn export_png(&self, id: &str, cover: &Path, output: &Path) -> Result<(), String> {
@@ -2374,8 +2576,19 @@ impl Persistence {
         draft: &Draft,
         eligibility: Eligibility<'_>,
     ) -> Result<ProjectSession, String> {
+        self.save_project_inner(path, id, draft, eligibility, None)
+    }
+    fn save_project_inner(
+        &mut self,
+        path: &Path,
+        id: Option<&str>,
+        draft: &Draft,
+        eligibility: Eligibility<'_>,
+        expected_source: Option<&[u8]>,
+    ) -> Result<ProjectSession, String> {
         self.reserve_session()?;
         validate_basic(draft)?;
+        let selected = check_selected(path, &["json"], false)?;
         let previous = id
             .map(|id| {
                 self.sessions
@@ -2383,6 +2596,25 @@ impl Persistence {
                     .ok_or("unknown project session; reopen the source before saving")
             })
             .transpose()?;
+        if expected_source.is_none() {
+            if let Some(source) = previous
+                .and_then(|snapshot| snapshot.source.as_ref())
+                .filter(|source| source.protect_save_as_destination)
+            {
+                // Save As cannot replace a legacy or PNG source, even from a duplicate.
+                // Existing native JSON Save As retains explicit dialog overwrite semantics.
+                let same_path = selected == source.path
+                    || match (selected.canonicalize(), source.path.canonicalize()) {
+                        (Ok(a), Ok(b)) => a == b,
+                        _ => false,
+                    };
+                if same_path {
+                    return Err(
+                        "Save As requires a different destination from the opened source".into(),
+                    );
+                }
+            }
+        }
         let mut project = previous
             .map(|s| s.original.clone())
             .unwrap_or_else(|| NativeProject {
@@ -2826,9 +3058,15 @@ impl Persistence {
         let bytes = project.encode()?;
         let canonical = projection(&project)?;
         let name = display_name(path)?;
-        write_selected(path, &["json"], &bytes, PROJECT_LIMIT)?;
+        write_selected_checked(&selected, &["json"], &bytes, PROJECT_LIMIT, expected_source)?;
         Ok(self.insert(Snapshot {
-            path: Some(path.to_owned()),
+            source: Some(SourceFile {
+                path: selected,
+                writable: true,
+                protect_save_as_destination: false,
+                save_block_reason: None,
+                bytes: Some(Arc::from(bytes)),
+            }),
             name,
             original: project,
             draft: canonical,
@@ -3086,6 +3324,15 @@ pub(crate) fn write_selected(
     bytes: &[u8],
     limit: usize,
 ) -> Result<(), String> {
+    write_selected_checked(path, extensions, bytes, limit, None)
+}
+fn write_selected_checked(
+    path: &Path,
+    extensions: &[&str],
+    bytes: &[u8],
+    limit: usize,
+    expected_source: Option<&[u8]>,
+) -> Result<(), String> {
     if bytes.len() > limit {
         return Err("output exceeds file size limit".into());
     }
@@ -3116,7 +3363,14 @@ pub(crate) fn write_selected(
             .and_then(|_| file.sync_all())
             .map_err(|e| format!("write selected-directory temporary file: {e}"))?;
         drop(file);
-        check_selected(&selected, extensions, false)?;
+        check_selected(&selected, extensions, expected_source.is_some())?;
+        if let Some(expected) = expected_source {
+            if read_selected(&selected, extensions, limit)? != expected {
+                return Err(
+                    "opened source was changed outside the editor; reopen it or use Save As".into(),
+                );
+            }
+        }
         fs::rename(&temp, &selected).map_err(|e| format!("replace selected file: {e}"))?;
         drop(guard);
         #[cfg(unix)]

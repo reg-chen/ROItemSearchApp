@@ -9,6 +9,7 @@ export function setNativeSnapshot(project,response,{draft= response.draft,keepDr
     throw new TypeError('Invalid native project session');
   project.nativeId=response.id;
   project.nativeCanSave=response.canSave===true;
+  project.nativeSaveBlockReason=typeof response.saveBlockReason==='string'?response.saveBlockReason:null;
   project.name=response.name;
   project.nativeMetadata=projectMetadata(response);
   project.nativeDraft=structuredClone(response.draft);

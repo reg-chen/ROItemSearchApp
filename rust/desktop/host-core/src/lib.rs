@@ -20,3 +20,5 @@ pub mod effect_projection;
 pub mod preset_store;
 
 pub mod cast_projection;
+
+pub mod batch_migration;

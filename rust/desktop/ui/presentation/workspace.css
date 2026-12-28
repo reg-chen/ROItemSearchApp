@@ -237,3 +237,13 @@ body {min-width:920px;background:var(--bg)}
 .cast-track-text{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:3px 5px;font-size:10px;min-height:24px}
 .cast-track-text span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
 .cast-track-text span:last-child{font-variant-numeric:tabular-nums}
+
+/* Native preview only; the service owns actual paths and conversion. */
+.batch-migration-dialog {width:min(700px,calc(100vw - 24px));box-sizing:border-box}
+.batch-migration-list {max-height:48vh;min-height:70px;overflow:auto;margin:8px 0;border:1px solid var(--border);border-radius:5px}
+.batch-migration-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:7px;border-bottom:1px solid var(--border)}
+.batch-migration-row strong,.batch-migration-row small {overflow-wrap:anywhere}
+.batch-migration-row small {grid-column:1/-1;color:var(--muted)}
+.batch-migration-row:last-child {border-bottom:none}
+.batch-status[data-batch-status=ready],.batch-status[data-batch-status=converted] {color:var(--accent)}
+.batch-status[data-batch-status=blocked],.batch-status[data-batch-status=failed] {color:var(--text);font-weight:600}

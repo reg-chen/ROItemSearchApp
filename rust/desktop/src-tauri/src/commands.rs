@@ -33,6 +33,7 @@ pub struct HostState {
     skills: Mutex<Option<SkillStore>>,
     pub(crate) persistence: Mutex<Persistence>,
     replay: Mutex<ReplayService>,
+    batch: Mutex<ro_host_core::batch_migration::BatchService>,
     eligibility: Option<Arc<dyn Fn(&Scope, u64) -> bool + Send + Sync>>,
 }
 
@@ -45,6 +46,7 @@ impl Default for HostState {
             skills: Mutex::new(None),
             persistence: Mutex::new(Persistence::new(None)),
             replay: Mutex::new(ReplayService::default()),
+            batch: Mutex::new(ro_host_core::batch_migration::BatchService::default()),
             eligibility: None,
         }
     }
@@ -545,12 +547,11 @@ pub async fn equipment_open(
     slot: u16,
     player: PlayerRequest,
     name: String,
-) -> Result<Option<EquipmentDraft>, String> {
+) -> Result<Option<ro_host_core::preset_store::NamedEquipmentPreset>, String> {
     worker(move || {
-        let path = preset_store()?.open(slot, &name)?;
         let state = app.state::<HostState>();
-        let result =
-            lock(&state.persistence)?.open_equipment_for_player(&path, slot, player.into())?;
+        let persistence = lock(&state.persistence)?;
+        let result = preset_store()?.open_equipment(&persistence, slot, &name, player.into())?;
         Ok(Some(result))
     })
     .await
@@ -560,12 +561,12 @@ pub async fn category_preset_open(
     app: AppHandle,
     kind: ro_core::core::io::category_preset::PresetKind,
     name: String,
-) -> Result<Option<ro_host_core::persistence::OpenedCategoryPreset>, String> {
+) -> Result<Option<ro_host_core::preset_store::NamedCategoryPreset>, String> {
     worker(move || {
-        let path = preset_store()?.open(category_slot(kind), &name)?;
         let state = app.state::<HostState>();
-        let mut result = lock(&state.persistence)?.open_category_preset(&path, kind)?;
-        result.name = name;
+        let persistence = lock(&state.persistence)?;
+        let result =
+            preset_store()?.open_category(&persistence, category_slot(kind), &name, kind)?;
         Ok(Some(result))
     })
     .await
@@ -576,6 +577,7 @@ pub async fn category_preset_save(
     preset: ro_host_core::persistence::CategoryPresetDraft,
     suggested_name: Option<String>,
     replace: Option<bool>,
+    legacy_name: Option<String>,
 ) -> Result<bool, String> {
     worker(move || {
         let state = app.state::<HostState>();
@@ -585,10 +587,11 @@ pub async fn category_preset_save(
             CategoryPresetDraft::Pet(_) => 101,
             CategoryPresetDraft::Skill(_) => 102,
         };
-        preset_store()?.save(
+        preset_store()?.save_migrating(
             slot,
             suggested_name.as_deref().unwrap_or(""),
             replace.unwrap_or(false),
+            legacy_name.as_deref(),
             |path| lock(&state.persistence)?.save_category_preset(path, &preset),
         )?;
         Ok(true)
@@ -603,13 +606,15 @@ pub async fn equipment_save(
     player: PlayerRequest,
     suggested_name: Option<String>,
     replace: Option<bool>,
+    legacy_name: Option<String>,
 ) -> Result<bool, String> {
     worker(move || {
         let state = app.state::<HostState>();
-        preset_store()?.save(
+        preset_store()?.save_migrating(
             slot,
             suggested_name.as_deref().unwrap_or(""),
             replace.unwrap_or(false),
+            legacy_name.as_deref(),
             |path| {
                 lock(&state.persistence)?.save_equipment_for_player(
                     path,
@@ -887,4 +892,48 @@ pub async fn lapine_profile_preview(
         catalog.probability_preview(&profile)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn batch_scan(
+    app: AppHandle,
+    mode: ro_host_core::batch_migration::BatchMode,
+    player: PlayerRequest,
+) -> Result<Option<ro_host_core::batch_migration::BatchReport>, String> {
+    worker(move || {
+        let Some(path) = selected(app.dialog().file().blocking_pick_folder())? else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let mut batch = lock(&state.batch)?;
+        let mut persistence = lock(&state.persistence)?;
+        batch
+            .scan(
+                &mut persistence,
+                &path,
+                mode,
+                player.into(),
+                state.eligibility(),
+            )
+            .map(Some)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn batch_execute(
+    app: AppHandle,
+    id: u32,
+) -> Result<ro_host_core::batch_migration::BatchReport, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let mut batch = lock(&state.batch)?;
+        let mut persistence = lock(&state.persistence)?;
+        batch.execute(&mut persistence, id, state.eligibility())
+    })
+    .await
+}
+#[tauri::command]
+pub fn batch_cancel(state: State<'_, HostState>, id: u32) -> Result<(), String> {
+    lock(&state.batch)?.cancel(id);
+    Ok(())
 }

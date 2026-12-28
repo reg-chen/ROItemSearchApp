@@ -1,3 +1,4 @@
+import {openBatchMigration} from './views/batch-migration.js';
 import {castStatusView,paintCastStatus} from './views/cast-status.js';
 import {SPECIAL_DAMAGE_KEYS,visibleWeights,skillMetadata,selectDamageSkill,targetValue,setTargetValue,betelgeuseVisible,setBetelgeuse} from './state/damage-inputs.js';
 import {openPresetManager,saveNamedPreset,presetNameInput} from './views/preset-manager.js';
@@ -81,12 +82,13 @@ function diagnoseNativeProject(){return nativeOperation(async()=>{
 function openNativeProject(){return nativeOperation(async()=>{
   const result=await nativeHost.openProject();
   if(result){
-    try{const project=addOpenedProject(workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);hostMessage=t(result.requiresReview?'native.openedReview':result.playerConfigured===false?'native.openedBlank':'native.opened');}
+    try{const project=addOpenedProject(workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);hostMessage=t(result.requiresReview?'native.openedReview':result.playerConfigured===false?'native.openedBlank':'native.opened');if(result.saveBlockReason)hostMessage+=' · '+result.saveBlockReason;}
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   }
 });}
 function saveNativeProject(as=false){return nativeOperation(async()=>{
   const project=current(workspace),draft=structuredClone(project.draft);
+  if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
   const result=(!as&&project.nativeCanSave&&project.nativeId&&nativeHost.saveCurrent)?await nativeHost.saveCurrent(project.nativeId,draft):await nativeHost.saveProject(project.nativeId??null,draft);
   if(!result)return;
   if(!workspace.projects.includes(project)){await nativeHost.closeProject(result.id);return;}
@@ -124,7 +126,7 @@ function openPreset(slot,anchor){
   hasData:()=>{const piece=d.equipment[slot];return !!(piece?.itemId||piece?.note||piece?.cards?.some(Boolean)||piece?.enchants?.some(Boolean));},
   load:name=>nativeHost.equipment.open(slot,player,name),
   replace:result=>applyEquipmentPreset(project,slot,result,baseline),
-  onLoaded:name=>{presetNames.set(project.id+':'+slot,name);hostMessage=t('native.opened');renderAll();}
+  onLoaded:(name,result)=>{rememberPresetName(project.id+':'+slot,name,result.legacyName);hostMessage=t('native.opened');renderAll();}
  });
 }
 function openTool(kind){const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
@@ -136,8 +138,10 @@ const resultTabs=new Set(['current_effect','set_effect','total_effect','damage',
 const scrollByTab=new Map();
 let draggedTab=null;
 let selectedSlot=null,selectedSocket=null;
-const names=new Map(),monsterNames=new Map(),presetNames=new Map();let namesEpoch=0,nameLoading=false,runeRows=[];
+const names=new Map(),monsterNames=new Map(),presetNames=new Map(),legacyPresetOrigins=new Map();let namesEpoch=0,nameLoading=false,runeRows=[];
 let selectedPreview=null,effectPreview=null;const sourceCache=new Map();
+function rememberPresetName(key,name,legacyName){presetNames.set(key,name);if(legacyName===name)legacyPresetOrigins.set(key,legacyName);else legacyPresetOrigins.delete(key);}
+function forgetPresetName(key){presetNames.delete(key);legacyPresetOrigins.delete(key);}
 function itemName(id,placeholder=t('empty')){return id?names.get(String(id))??'#'+id:placeholder;}
 function updateNames(){
   if(nameLoading||!nativeStatus?.catalogReady||!nativeHost?.names)return;
@@ -265,7 +269,8 @@ function toolsMenu(){
     ['replay.title',()=>openReplayTool({element,t,button,adapter:replayAdapter})],
     ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>showQueryWindow(kind)]),
     ['tool.compare',()=>openTool('tool.compare')],
-    ['tool.rotation',()=>openTool('tool.rotation')]
+    ['tool.rotation',()=>openTool('tool.rotation')],
+    ['batch.title',()=>{const draft=current(workspace).draft;if(!nativeHost?.batch||!nativeStatus?.catalogReady)return;openBatchMigration({element,t,button,adapter:nativeHost.batch,player:{jobId:draft.jobId,baseLevel:draft.baseLevel}});}]
   ];
   menu.append(element('summary',{text:t('toolsMenu')}),element('div',{class:'tools-menu-list'},entries.map(([key,callback])=>button(t(key),()=>open(callback)))));
   return menu;
@@ -411,7 +416,7 @@ function character(){
 function equipment(){
   const project=current(workspace),d=project.draft;
   const patch=(slot,update,rerender=false)=>commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
-  const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const ok=await saveNamedPreset(name,(key,replace)=>nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace),t);if(ok){presetNames.delete(project.id+':'+slot);hostMessage=t('native.saved');}});
+  const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),t,globalThis.confirm,legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);hostMessage=t('native.saved');}});
   const nav=element('select',{'aria-label':t('workspace.quickPart'),onchange:e=>document.getElementById('equip-'+e.target.value)?.scrollIntoView({block:'start'})},[element('option',{value:'',text:t('workspace.quickPart')}),...catalog.slots.map(x=>element('option',{value:x.id,text:t('slot.'+x.id)}))]);
   const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav]),...preservationSummary(project,{element,t,button})];
   const nameBox=(label,id,action,active=false,disabled=false)=>element('button',{type:'button',class:'name-field'+(active?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,onclick:action,disabled});
@@ -463,7 +468,7 @@ function equipment(){
       section.append(element('div',{class:'native-inline preset-strip category-preset'},[
         preset,button(t('save'),()=>nativeOperation(async()=>{
           const payload={kind:group,value:structuredClone(group==='skill'?project.draft.skills??[]:project.draft[group])};
-          if(await saveNamedPreset(preset.value,(name,replace)=>nativeHost.categoryPreset.save(payload,name,replace),t)){presetNames.delete(key);hostMessage=t('native.saved');}
+          if(await saveNamedPreset(preset.value,(name,replace,legacyName)=>nativeHost.categoryPreset.save(payload,name,replace,legacyName),t,globalThis.confirm,legacyPresetOrigins.get(key)??null)){forgetPresetName(key);hostMessage=t('native.saved');}
         }),!ready||!(group==='skill'?value.length:value?.itemId)),
         button(t('workspace.loadEquipment'),e=>{
           const field=group==='skill'?'skills':group,baseline=JSON.stringify(project.draft[field]??null);
@@ -472,7 +477,7 @@ function equipment(){
             hasData:()=>group==='skill'?(project.draft.skills??[]).length>0:!!project.draft[group]?.itemId,
             load:name=>nativeHost.categoryPreset.open(group,name),
             replace:result=>{if(result.preset?.kind!==group)throw Error(t('preset.invalid'));commit(x=>{x[field]=structuredClone(result.preset.value);},false);},
-            onLoaded:name=>{presetNames.set(key,name);hostMessage=t('native.opened');renderAll();}
+            onLoaded:(name,result)=>{rememberPresetName(key,name,result.legacyName);hostMessage=t('native.opened');renderAll();}
           });
         },!ready||!nativeHost?.presets)
       ]));

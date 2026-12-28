@@ -239,9 +239,7 @@ fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), Stri
         let [r, g, b] = background;
         // Set the native window and WebView2 backing color before revealing
         // the themed document, including custom and system-mode palettes.
-        if let Err(error) =
-            window.set_background_color(Some(tauri::window::Color(r, g, b, 255)))
-        {
+        if let Err(error) = window.set_background_color(Some(tauri::window::Color(r, g, b, 255))) {
             // A platform backing-color failure must not strand a hidden window.
             eprintln!("Unable to set initial window background: {error}");
         }

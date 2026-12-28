@@ -8,6 +8,7 @@ export function createNativeHost(invoke){
   };
   return Object.freeze({
     status:()=>call('host_status'),
+    batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
     mainWindowReady:background=>call('main_window_ready',{background}),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
@@ -63,11 +64,11 @@ export function createNativeHost(invoke){
     }),
     functions:Object.freeze({catalog:()=>call('function_catalog'),generate:(id,args)=>call('function_generate',{id,args}),preview:source=>call('function_preview',{source})}),
     presets:Object.freeze({list:slot=>call('preset_list',{slot}),remove:(slot,name)=>call('preset_delete',{slot,name})}),
-    categoryPreset:Object.freeze({open:(kind,name)=>call('category_preset_open',{kind,name}),save:(preset,suggestedName,replace=false)=>call('category_preset_save',{preset,suggestedName,replace})}),
+    categoryPreset:Object.freeze({open:(kind,name)=>call('category_preset_open',{kind,name}),save:(preset,suggestedName,replace=false,legacyName=null)=>call('category_preset_save',{preset,suggestedName,replace,legacyName})}),
     equipment:Object.freeze({
       preview:request=>call('equipment_enhancement_preview',{request}),
       open:(slot,player,name)=>call('equipment_open',{slot,player,name}),
-      save:(slot,piece,player,suggestedName,replace=false)=>call('equipment_save',{slot,piece,player,suggestedName,replace})
+      save:(slot,piece,player,suggestedName,replace=false,legacyName=null)=>call('equipment_save',{slot,piece,player,suggestedName,replace,legacyName})
     })
   });
 }

@@ -272,6 +272,7 @@ export default {
   "q.reload": "Reload",
   "preset.noDot": "Preset name must not contain a period (.)",
   "preset.enterName": "Enter a preset name",
+  "preset.confirmMigration": "Rename legacy preset “{old}” to “{name}” and delete the old file after the new version is saved?",
   "preset.confirmOverwrite": "Replace existing preset “{name}”?",
   "preset.manager": "{slot}: saved presets",
   "preset.list": "Saved presets",

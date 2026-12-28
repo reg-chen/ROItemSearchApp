@@ -272,6 +272,7 @@ export default {
   "q.reload": "重新載入",
   "preset.noDot": "儲存名稱不可包含句點（.）",
   "preset.enterName": "請輸入儲存名稱",
+  "preset.confirmMigration": "將舊預設「{old}」改為「{name}」，成功儲存新版後刪除原檔？",
   "preset.confirmOverwrite": "已存在「{name}」，確定要覆蓋？",
   "preset.manager": "{slot}：讀取裝備",
   "preset.list": "已儲存清單",

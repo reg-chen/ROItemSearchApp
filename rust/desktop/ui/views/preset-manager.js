@@ -1,14 +1,16 @@
 // Original shared-folder manager. The native service owns directory and
 // filename resolution, legal part filtering and all payload validation.
-export async function saveNamedPreset(name,save,t,confirm=globalThis.confirm){
+export async function saveNamedPreset(name,save,t,confirm=globalThis.confirm,legacyName=null){
   const key=String(name??'').trim();
   if(!key)throw Error(t('preset.enterName'));
   if(key.includes('.'))throw Error(t('preset.noDot'));
-  try{return await save(key,false);}
+  if(legacyName===key)legacyName=null;
+  if(legacyName&&!confirm(t('preset.confirmMigration',{old:legacyName,name:key})))return false;
+  try{return await save(key,false,legacyName);}
   catch(error){
     if(error?.message!=='preset already exists')throw error;
     if(!confirm(t('preset.confirmOverwrite',{name:key})))return false;
-    return save(key,true);
+    return save(key,true,legacyName);
   }
 }
 export function presetNameInput({element,t,value,onChanged}){
@@ -45,7 +47,7 @@ export function openPresetManager({element:el,t,button,slot,anchor,adapter,load,
     if(hasData()&&!confirm(t('preset.confirmReplace',{slot:t('slot.'+slot)})))return;
     const result=await load(name);
     if(closed||!isCurrent()||!result)return;
-    replace(result);onLoaded(name);dialog.close();
+    replace(result);onLoaded(name,result);dialog.close();
   });
   const loadButton=button(t('preset.load'),doLoad,true);
   const deleteButton=button(t('preset.delete'),()=>run(async()=>{
