@@ -8,7 +8,8 @@ import {calculationZhTW,calculationEnUS} from "./locales/calculation.js";
 import {skillTreeZhTW,skillTreeEnUS} from "./locales/skill-tree.js";
 import {monsterWindowZhTW,monsterWindowEnUS} from "./locales/monster-window.js";
 import {effectTooltipZhTW,effectTooltipEnUS} from "./locales/effect-tooltip.js";
-const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS};
+import {comparisonZhTW,comparisonEnUS} from "./locales/comparison.js";
+const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW,...comparisonZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS,...comparisonEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.

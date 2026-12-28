@@ -85,46 +85,55 @@ pub struct Catalog {
 }
 impl Catalog {
     pub fn load(data: &Path) -> Result<Self, String> {
-        let read = |name: &str| {
-            std::fs::read_to_string(data.join(name)).map_err(|err| format!("{name}: {err}"))
-        };
-        let names =
-            NameIndex::from_iteminfo(&read("iteminfo_new.lua")?, &read("USER_iteminfo_new.lua")?)?;
-        let db = item_db(&read("ItemDBNameTbl.lua")?)?;
-        let enchant = enchant::parse(&read("EnchantList.lua")?)?;
-        Self::load_parts(data, names, db, enchant)
+        Self::load_from_snapshot(&crate::io::source_snapshot::SourceSnapshot::capture(data)?)
+    }
+    pub fn load_from_snapshot(
+        source: &crate::io::source_snapshot::SourceSnapshot,
+    ) -> Result<Self, String> {
+        let names = NameIndex::from_iteminfo(
+            source.text("iteminfo_new.lua")?,
+            source.text("USER_iteminfo_new.lua")?,
+        )?;
+        let db = item_db(source.text("ItemDBNameTbl.lua")?)?;
+        let enchant = enchant::parse(source.text("EnchantList.lua")?)?;
+        Self::load_parts(source, names, db, enchant)
     }
     pub fn load_with_runtime(
         data: &Path,
         runtime: &crate::core::io::runtime_catalog::RuntimeCatalog,
     ) -> Result<Self, String> {
-        let read = |name: &str| {
-            std::fs::read_to_string(data.join(name)).map_err(|err| format!("{name}: {err}"))
-        };
-        let names =
-            NameIndex::from_iteminfo(&read("iteminfo_new.lua")?, &read("USER_iteminfo_new.lua")?)?;
+        Self::load_with_snapshot(
+            &crate::io::source_snapshot::SourceSnapshot::capture(data)?,
+            runtime,
+        )
+    }
+    pub fn load_with_snapshot(
+        source: &crate::io::source_snapshot::SourceSnapshot,
+        runtime: &crate::core::io::runtime_catalog::RuntimeCatalog,
+    ) -> Result<Self, String> {
+        if source.fingerprint() != runtime.source_fingerprint() {
+            return Err("query catalog source differs from loaded runtime snapshot".into());
+        }
         Self::load_parts(
-            data,
-            names,
+            source,
+            runtime.items.legacy_name_index().clone(),
             runtime.item_codes.clone(),
             enchant::merge_occurrences(runtime.enchant_occurrences.clone()),
         )
     }
     fn load_parts(
-        data: &Path,
+        source: &crate::io::source_snapshot::SourceSnapshot,
         names: NameIndex,
         db: BTreeMap<String, BTreeSet<u64>>,
         enchant: Vec<EnchantTable>,
     ) -> Result<Self, String> {
-        let read = |name: &str| {
-            std::fs::read_to_string(data.join(name)).map_err(|err| format!("{name}: {err}"))
-        };
-        let lapine = lapine::parse(&read("lapineupgradebox.lub")?)?;
-        let reform = reform::parse(&read("ItemReformSystem.lua")?)?;
-        let rune = rune::load(data)?;
-        let probabilities = ProbabilityStore::read(&read("lapine_random_options.json")?)?;
-        let option_names = lapine::name_table(&read("AddRandomOptionNameTable.lua")?);
-        let effect_names = lapine::name_table(&read("EnchantName.lua")?);
+        let read = |name: &str| source.text(name);
+        let lapine = lapine::parse(read("lapineupgradebox.lub")?)?;
+        let reform = reform::parse(read("ItemReformSystem.lua")?)?;
+        let rune = rune::load_from_snapshot(source)?;
+        let probabilities = ProbabilityStore::read(read("lapine_random_options.json")?)?;
+        let option_names = lapine::name_table(read("AddRandomOptionNameTable.lua")?);
+        let effect_names = lapine::name_table(read("EnchantName.lua")?);
         let mut c = Self {
             names,
             db,

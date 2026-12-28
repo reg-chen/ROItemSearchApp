@@ -1153,7 +1153,7 @@ fn main() {
                 - i128::from(two.calculation.skills[0].damage.total_damage)
         )
     );
-    let dto = serde_json::to_value(&synchronized.columns[0].delta.as_ref().unwrap()).unwrap();
+    let dto = serde_json::to_value(synchronized.columns[0].delta.as_ref().unwrap()).unwrap();
     assert_eq!(dto["damage"][0]["baseline_skill"], "19");
     assert!(dto["damage"][0]["maximum"]["absolute"].is_string());
     assert_eq!(roc_count, roc_expected.len());

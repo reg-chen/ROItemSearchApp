@@ -1,3 +1,5 @@
+import {comparisonScalar,comparisonRange,numericDelta,signedScalar,exactEffect,hasExactDifference,pairedSkillDelta,unpairedSkill,UNKNOWN} from '../presentation/comparison-result.js';
+import {comparisonDetails} from './comparison-details.js';
 import {openRotationTool} from './rotation-tool.js';
 import {toolSurface} from './tool-surface.js';
 import {catalog} from '../presentation/catalog.js';
@@ -49,26 +51,46 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
     await computeComparison();
   });
   const calculateCompare=()=>run(computeComparison);
-  const fmt=v=>v===null||v===undefined?'—':typeof v==='number'?v.toLocaleString(undefined,{maximumFractionDigits:3}):String(v);
-  const fmtDelta=d=>d?(' ('+(d.absolute>=0?'+':'')+fmt(d.absolute)+(d.relativePercent===null?'':(' / '+fmt(d.relativePercent)+'%'))+')'):'';
+  const fmt=comparisonScalar;
+  const appendDelta=(value,delta)=>delta==null?value:value+' ('+signedScalar(delta)+')';
+  const fmtDelta=d=>d?(' ('+numericDelta(d,t)+')'):'';
+  function issueText(issue){
+    const loc=issue.location??{};
+    const context=[loc.field,loc.slot==null?null:t('slot.'+loc.slot),loc.item_id?'#'+loc.item_id:null,loc.skill_id?'#'+loc.skill_id:null].filter(Boolean).join(' · ');
+    return [issue.code,context,issue.message].filter(Boolean).join(' | ');
+  }
   function renderedCompare(result,visible){
     if(!result)return pending();
     const cols=result.columns;
     const header=[t('tool.compareResults'),...visible.map(e=>e.name)];
     const row=(label,values)=>el('tr',{},[el('th',{scope:'row',text:label}),...values.map(v=>textCell(v))]);
-    const diagnostics=cols.flatMap(c=>c.error||c.complete===false?[el('details',{class:'notice compare-diagnostic'},[el('summary',{text:'#'+c.entryId+': '+t('tool.incomplete')+' · '+t('log.details')}),el('pre',{text:c.error??(c.blockingDiagnostics??[]).join('\n')})])]:[]);
-    const usable=validate=>cols.map(c=>c.complete===true?validate(c):'—');
-    const rows=['STR','AGI','VIT','INT','DEX','LUK','POW','STA','WIS','SPL','CON','CRT'].map((k,i)=>row(k,usable(c=>fmt(c.stats?.[i])+(c.delta?.stats?.[i]!=null?' ('+c.delta.stats[i]+')':''))));
-    for(const k of ['hp','sp','aspd'])rows.push(row(k.toUpperCase(),usable(c=>fmt(c[k])+(k==='aspd'?fmtDelta(c.delta?.aspd):c.delta?.[k]!=null?' ('+c.delta[k]+')':''))));
+    const diagnostics=cols.flatMap(c=>c.error||c.complete===false?[el('details',{class:'notice compare-diagnostic'},[el('summary',{text:'#'+c.entryId+': '+t('tool.incomplete')+' · '+t('log.details')}),el('pre',{text:c.blockingIssues?.length?c.blockingIssues.map(issueText).join('\n'):c.error??(c.blockingDiagnostics??[]).join('\n')})])]:[]);
+    const usable=validate=>cols.map(c=>c.complete===true?validate(c):UNKNOWN);
+    const rows=['STR','AGI','VIT','INT','DEX','LUK','POW','STA','WIS','SPL','CON','CRT'].map((k,i)=>row(k,usable(c=>appendDelta(fmt(c.stats?.[i]),c.delta?.stats?.[i]))));
+    for(const k of ['hp','sp','aspd'])rows.push(row(k.toUpperCase(),usable(c=>k==='aspd'?fmt(c[k])+fmtDelta(c.delta?.aspd):appendDelta(fmt(c[k]),c.delta?.[k]))));
     const skillCount=Math.max(0,...cols.map(c=>c.complete===true?c.skills?.length??0:0));
-    for(let i=0;i<skillCount;i++)rows.push(row(t('tool.skill')+' '+(i+1),usable(c=>{const skill=c.skills?.[i];return skill?('#'+skill.skillId+' Lv.'+skill.level+' · '+fmt(skill.minimum)+' – '+fmt(skill.maximum)+fmtDelta(c.delta?.damage?.[i]?.maximum)):'—';})));
+    for(let i=0;i<skillCount;i++)rows.push(row(t('tool.skill')+' '+(i+1),usable(c=>{
+      const skill=c.skills?.[i],pair=pairedSkillDelta(c,i),unpaired=unpairedSkill(c,i);
+      if(!skill)return unpaired?UNKNOWN+' · '+t('compare.unpaired'):UNKNOWN;
+      const total='#'+skill.skillId+' Lv.'+skill.level+' · '+comparisonRange(skill);
+      if(unpaired)return total+' · '+t('compare.unpaired');
+      return pair?total+' ('+t('compare.min')+': '+numericDelta(pair.minimum,t)+'; '+t('compare.max')+': '+numericDelta(pair.maximum,t)+')':total;
+    })));
     for(const effect of result.effects){
       const label=effect.label;
       if(filterQuery&&!((label+' '+effect.labelEn).toLowerCase().includes(filterQuery.toLowerCase())))continue;
-      if(session.comparison.onlyDiff&&!effect.deltas.some(d=>d&&d.absolute!==0))continue;
-      rows.push(row(label,cols.map((c,i)=>{if(c.complete!==true)return '—';const x=effect.values[i];return (x?(x.divisor===1?x.numerator:fmt(Number(x.numerator)/x.divisor)):'—')+fmtDelta(effect.deltas[i]);})));
+      if(session.comparison.onlyDiff&&!effect.exactDeltas?.some(hasExactDifference))continue;
+      rows.push(row(label,cols.map((c,i)=>{
+        if(c.complete!==true)return UNKNOWN;
+        const current=exactEffect(effect.values?.[i],effect.unit,t),difference=effect.exactDeltas?.[i];
+        return current+(difference?' ('+exactEffect(difference,effect.unit,t,true)+')':'');
+      })));
     }
-    return el('div',{},[...diagnostics,table(header,rows)]);
+    const details=cols.flatMap((c,i)=>{
+      const node=c.complete===true?comparisonDetails(c,visible[i]?.name??'#'+c.entryId,{el,t,table,textCell}):null;
+      return node?[node]:[];
+    });
+    return el('div',{},[...diagnostics,table(header,rows),...details]);
   }
   function renderCompare(){
     const s=session.comparison;

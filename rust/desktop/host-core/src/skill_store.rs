@@ -78,6 +78,26 @@ impl SkillStore {
                 }
             }
         }
+        Self::from_official(official, names, path)
+    }
+    pub(crate) fn from_runtime(
+        runtime: &ro_core::io::runtime_catalog::RuntimeCatalog,
+        path: PathBuf,
+    ) -> Result<Self, String> {
+        let official = runtime.skill_rules.clone();
+        let mut names = BTreeMap::new();
+        for row in runtime.skills.source_names() {
+            if row.canonical_id && official.get(&SkillId(Id::Official(row.id))).is_some() {
+                names.insert(row.id.to_string(), row.name.clone());
+            }
+        }
+        Self::from_official(official, names, path)
+    }
+    fn from_official(
+        official: SkillRuleCatalog,
+        names: BTreeMap<String, String>,
+        path: PathBuf,
+    ) -> Result<Self, String> {
         let overlay = match std::fs::symlink_metadata(&path) {
             Ok(_) => serde_json::from_slice(&read_regular_bounded(&path, LIMIT as u64)?)
                 .map_err(|e| e.to_string())?,

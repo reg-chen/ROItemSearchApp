@@ -1,17 +1,27 @@
 use ro_core::{
     aggregation::AggregatedEffects,
-    core::io::runtime_catalog::RuntimeCatalog,
     stats::{Stat, StatBreakdown, StatVector},
     status::{calculate_status, Hands, PoolInput, StatusInputs},
     timing::calculate_skill_timing,
 };
-use ro_host_core::{cast_projection, persistence::Draft, status_projection};
+use ro_host_core::{
+    persistence::{Draft, Persistence},
+    status_projection,
+};
 use std::path::Path;
 
 #[test]
 fn actual_core_timing_and_aspd_projection() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime = RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap();
+    let data = root.join("data").canonicalize().unwrap();
+    let loaded = ro_host_core::startup::LoadedData::load(
+        &data,
+        std::env::temp_dir().join(format!("ro-cast-test-overlay-{}.json", std::process::id())),
+    )
+    .unwrap();
+    let runtime = loaded.runtime;
+    let mut persistence = Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(runtime.clone()));
     let draft = Draft {
         job_id: 4255,
         base_level: 260,
@@ -39,7 +49,8 @@ fn actual_core_timing_and_aspd_projection() {
     };
     // The native editor projection must reach the same evaluated stage, and
     // exact source timing differs by actual skill level.
-    let ui = status_projection::project(&runtime, &draft).unwrap();
+    let ui =
+        status_projection::project_live(&persistence, None, &draft, &runtime.skill_rules).unwrap();
     assert_eq!(ui.stage, "evaluated", "{:?}", ui.warnings);
     let info = ui.cast_info;
     let dex = ui
@@ -109,7 +120,7 @@ fn actual_core_timing_and_aspd_projection() {
         &effects,
     )
     .unwrap();
-    let direct = cast_projection::project(&runtime, &draft, &[], &stats, &effects);
+    let direct = info;
     assert_eq!(
         direct.timing.as_ref().unwrap().fixed_ms,
         actual_timing.fixed.final_ms
@@ -154,7 +165,9 @@ fn actual_core_timing_and_aspd_projection() {
     let mut no_skill = draft.clone();
     no_skill.attack_skill = None;
     no_skill.attack_level = None;
-    let no = cast_projection::project(&runtime, &no_skill, &[], &stats, &effects);
+    let no = status_projection::project_live(&persistence, None, &no_skill, &runtime.skill_rules)
+        .unwrap()
+        .cast_info;
     assert!(no.aspd.is_some() && no.timing.is_none());
     assert_eq!(no.timing_error.as_deref(), Some("no_skill_selected"));
 }

@@ -155,3 +155,30 @@ including shared selection across two different professions, raw damage
 segments, exact deltas, diagnostics, six fixed rotations and 40 ROC
 projections. Two frozen synthetic damage tests requiring the CI-produced
 damage.json are left to existing CI (not regenerated locally).
+
+## Desktop integration of this contract
+
+The desktop branch consumes the immutable loaded data bundle through
+`RuntimeCatalog::calculation_catalog()`. Live projection and native tools pass
+machine-readable issues while retaining existing display messages and localized
+Log text. RRF omissions have a stable issue code and impact; an unreviewed
+capture may show a partial calculation, but incomplete results cannot be
+exported as complete. Original evidence remains accessible after review.
+
+The normal comparison benchmark is an immutable saved evaluated worksheet.
+It cannot be re-evaluated behind the user's back after a formula or catalog
+change. Its native presentation adapter selects numeric fields from the
+structured saved/current reports by value identity and delegates subtraction to
+Core NumericDelta; the WebView receives decimal-string integer amounts and the
+relative status. Synchronized comparison also carries the complete typed
+CombatComparison, including raw segments and stages. The frozen worksheet
+uses the original display-segment label/occurrence (earlier saved format had
+no raw round index); stage identity includes the attack kind and operation.
+Display formatting is not a source for computation. The full multi-project
+comparison uses the Core DTO independently of the worksheet's collapsed rows.
+
+The existing older noncanonical editor-preview helpers are still exercised by
+their original regression tests. Production live requests use the canonical
+project calculation, not those hypothetical preview-only paths. Migrating
+those tests to valid, complete skill allocations is a distinct cleanup; the
+legacy test path is not a fallback when the actual facade rejects inputs.

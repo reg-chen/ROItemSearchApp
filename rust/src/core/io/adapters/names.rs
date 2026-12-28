@@ -22,7 +22,7 @@ pub enum NameResult {
     ExplicitIdMismatch(u64),
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct NameIndex {
     by_id: BTreeMap<u64, BTreeSet<String>>,
     by_name: BTreeMap<String, BTreeSet<u64>>,
@@ -67,6 +67,13 @@ impl NameIndex {
         }
         let mut items = parse(base)?;
         items.extend(parse(overrides)?);
+        Self::from_lookup_records(items)
+    }
+
+    /// Construct the legacy projection using the already parsed iteminfo rows.
+    pub(crate) fn from_lookup_records(
+        items: BTreeMap<u64, (String, u32, String)>,
+    ) -> Result<Self, String> {
         let mut index = Self::default();
         for (id, (name, count, resource)) in items {
             if !resource.is_empty() {

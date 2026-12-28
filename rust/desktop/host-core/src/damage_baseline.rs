@@ -129,6 +129,30 @@ fn synchronized(saved: &NativeProject, current: &NativeProject) -> Result<Native
     previous.validate()?;
     Ok(previous)
 }
+pub fn compare_frozen(
+    host: &Persistence,
+    rules: &SkillRuleCatalog,
+    path: &Path,
+    source: Source,
+) -> Result<Value, String> {
+    let saved = load(path)?.ok_or("請先儲存比對基準")?;
+    let runtime = host.runtime().ok_or("Select runtime catalog first")?;
+    let result = host
+        .calculate_draft(
+            source.native_id.as_deref(),
+            &source.draft,
+            None,
+            rules,
+            false,
+        )
+        .map_err(|e| e.to_string())?;
+    let current = report(&result, runtime, rules)?;
+    let worksheet = crate::damage_worksheet::compare(&saved.report, &current);
+    Ok(
+        json!({"baseline":saved.report,"current":current,"worksheet":worksheet,"complete":saved.complete&&result.complete()}),
+    )
+}
+
 pub fn compare_synced(
     host: &Persistence,
     rules: &SkillRuleCatalog,
@@ -167,7 +191,12 @@ pub fn compare_synced(
         .result
         .as_ref()
         .map_err(|e| e.to_string())?;
+    let baseline = report(a, runtime, rules)?;
+    let current = report(b, runtime, rules)?;
+    let worksheet = crate::damage_worksheet::compare(&baseline, &current);
     Ok(
-        json!({"baseline":report(a,runtime,rules)?,"current":report(b,runtime,rules)?,"complete":a.complete()&&b.complete()}),
+        json!({"baseline":baseline,"current":current,"worksheet":worksheet,
+        "typedComparison":result.columns[1].delta,
+        "complete":a.complete()&&b.complete()}),
     )
 }

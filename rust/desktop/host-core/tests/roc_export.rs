@@ -40,21 +40,27 @@ fn export_live_legacy_draft_matches_core_without_mutating_source() {
         roc_export::prepare(&host, Some(&opened.id), &missing, rules)
             .err()
             .unwrap()
-            .contains("selected skill")
+            .issues
+            .iter()
+            .any(|issue| issue.code == "missing_roc_skill")
     );
     missing.attack_skill = Some("custom:1234567890abcdef1234567890abcdef".into());
     assert!(
         roc_export::prepare(&host, Some(&opened.id), &missing, rules)
             .err()
             .unwrap()
-            .contains("external skill code")
+            .issues
+            .iter()
+            .any(|issue| issue.code == "custom_skill_roc_unavailable"
+                && issue.location.skill_id.as_deref() == missing.attack_skill.as_deref())
     );
     let mut override_draft = opened.draft.clone();
     override_draft.formula_override = Some("100".into());
-    assert!(
-        roc_export::prepare(&host, Some(&opened.id), &override_draft, rules)
-            .unwrap()
-            .has_unexportable_formula
-    );
+    let prepared = roc_export::prepare(&host, Some(&opened.id), &override_draft, rules).unwrap();
+    assert!(prepared.has_unexportable_formula);
+    assert!(prepared
+        .issues
+        .iter()
+        .any(|issue| issue.code == "roc_custom_formula_unavailable" && !issue.blocks_completion()));
     fs::remove_dir_all(dir).unwrap();
 }

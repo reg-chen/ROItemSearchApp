@@ -1,0 +1,195 @@
+//! Native read-only catalog searches, source projections, and choices.
+use super::{lock, worker, HostState};
+use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
+use ro_core::core::tools::{Detail, QueryKind, Route, Target};
+use ro_host_core::{catalog::CatalogService, persistence::Draft};
+use serde::Deserialize;
+use tauri::{AppHandle, Manager};
+
+#[tauri::command]
+pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        runtime.search(&request)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_choices(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?
+            .search_choices(&request)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn item_sources(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<ro_core::core::io::item_sources::ItemSources, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?
+            .item_sources(&ids)
+    })
+    .await
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TargetRequest {
+    kind: QueryKind,
+    query: String,
+    show_all: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RouteRequest {
+    kind: QueryKind,
+    target_id: String,
+    show_all: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DetailRequest {
+    kind: QueryKind,
+    target_id: String,
+    route_id: String,
+}
+fn with_catalog<T>(
+    app: &AppHandle,
+    query: impl FnOnce(&CatalogService) -> Result<T, String>,
+) -> Result<T, String> {
+    let state = app.state::<HostState>();
+    let catalog = lock(&state.catalog)?;
+    query(
+        catalog
+            .as_ref()
+            .ok_or("Select a game data directory first")?,
+    )
+}
+#[tauri::command]
+pub async fn enchant_slots(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+    if ids.len() > 64 {
+        return Err("too many item IDs".into());
+    }
+    worker(move || {
+        with_catalog(&app, |c| {
+            let mut out = std::collections::BTreeMap::new();
+            for id in ids {
+                if !id
+                    .parse::<u64>()
+                    .is_ok_and(|n| n > 0 && n.to_string() == id)
+                {
+                    return Err("invalid item identity".into());
+                }
+                let slots = c
+                    .routes(QueryKind::Enchant, &id, false)?
+                    .iter()
+                    .filter_map(|row| row.id.rsplit_once(':')?.1.parse::<u8>().ok())
+                    .filter(|s| *s < 4)
+                    .collect::<std::collections::BTreeSet<_>>();
+                out.insert(id, slots.into_iter().collect());
+            }
+            Ok(out)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_targets(
+    app: AppHandle,
+    request: TargetRequest,
+) -> Result<Vec<Target>, String> {
+    worker(move || {
+        with_catalog(&app, |c| {
+            c.targets(request.kind, &request.query, request.show_all)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_routes(app: AppHandle, request: RouteRequest) -> Result<Vec<Route>, String> {
+    worker(move || {
+        with_catalog(&app, |c| {
+            c.routes(request.kind, &request.target_id, request.show_all)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<Detail, String> {
+    worker(move || {
+        with_catalog(&app, |c| {
+            c.detail(request.kind, &request.target_id, &request.route_id)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_names(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.item_names(&ids)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn monster_names(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.monster_names(&ids)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn rune_choices(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.rune_choices()?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn buff_choices(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.buff_choices()?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn available_attack_triggers(
+    app: AppHandle,
+    draft: Draft,
+) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.available_attack_triggers(&draft)?;
+        Ok(result)
+    })
+    .await
+}

@@ -114,7 +114,34 @@ impl RuntimeCatalog {
         self.calculation_catalog()
             .inspect_special_inputs(player, gear, extras)
     }
-    pub(crate) fn is_visual_only_attachment(&self, slot: u16, socket: u8, item: u64) -> bool {
+    /// Return exact scoped owner-confirmed attachment provenance only when
+    /// the immutable evidence and the current executable source both agree.
+    pub fn confirmed_replay_attachment(
+        &self,
+        slot: u16,
+        socket: u8,
+        host: u64,
+        item: u64,
+    ) -> Option<crate::core::io::project_json::StoredConfirmedAttachment> {
+        use crate::core::io::project_json::{StoredConfirmedAttachment, StoredId};
+        let (ledger, present) = self
+            .legacy_attachments
+            .confirmed_record(slot, socket, host, item)?;
+        if !present || self.programs.item_metadata(item).is_err() {
+            return None;
+        }
+        Some(StoredConfirmedAttachment {
+            slot,
+            socket,
+            host: StoredId::Official(host),
+            item: StoredId::Official(item),
+            ledger_id: ledger.into(),
+            program_status: "present".into(),
+            source: "user_confirmed_legacy".into(),
+        })
+    }
+
+    pub fn is_visual_only_attachment(&self, slot: u16, socket: u8, item: u64) -> bool {
         self.calculation_catalog()
             .is_visual_only_attachment(slot, socket, item)
     }

@@ -67,6 +67,17 @@ impl CastProjection {
         }
     }
 }
+fn aspd_code(error: ro_core::status::AspdUnavailable) -> &'static str {
+    use ro_core::status::AspdUnavailable::*;
+    match error {
+        MissingJob => "aspd_missing_job",
+        UnsupportedWeapon => "aspd_unsupported_weapon",
+        UnsupportedDualWeapons => "aspd_unsupported_dual_weapons",
+        NonPositiveBase => "aspd_nonpositive_base",
+        NonPositiveDualBase => "aspd_nonpositive_dual_base",
+        InvalidNumericInput => "aspd_invalid_input",
+    }
+}
 pub fn project(
     runtime: &RuntimeCatalog,
     draft: &Draft,
@@ -120,7 +131,7 @@ pub fn project(
                         attacks_per_second: aspd.attacks_per_second,
                     });
                 }
-                Err(e) => view.aspd_error = Some(format!("{e:?}")),
+                Err(e) => view.aspd_error = Some(aspd_code(e).into()),
             }
         }
         Err(e) => view.status_error = Some(e),
@@ -206,7 +217,7 @@ pub fn from_calculation(
                 attacks_per_second: aspd.attacks_per_second,
             })
         }
-        Err(e) => view.aspd_error = Some(format!("{e:?}")),
+        Err(e) => view.aspd_error = Some(aspd_code(e).into()),
     }
     match (result.calculation.skills.first(), skill_id) {
         (Some(skill), Some(id)) => match &skill.timing {
@@ -229,7 +240,7 @@ pub fn from_calculation(
                     cast_total_ms: t.cast_total_ms,
                 })
             }
-            Err(e) => view.timing_error = Some(format!("{e:?}")),
+            Err(e) => view.timing_error = Some(e.issue(&skill.id).code.into()),
         },
         (None, Some(_)) => {
             view.timing_error = Some("selected_skill_calculation_unavailable".into())

@@ -3,6 +3,7 @@
 mod commands;
 mod divine_pride;
 mod monster_window;
+mod prompt_window;
 mod query_windows;
 mod skill_icons;
 mod skill_tree_window;
@@ -16,6 +17,7 @@ fn main() {
         .manage(commands::HostState::default())
         .manage(window_geometry::WindowGeometry::default())
         .manage(monster_window::MonsterWindow::default())
+        .manage(prompt_window::PromptWindow::default())
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
         .manage(skill_tree_window::SkillTreeWindow::default())
@@ -30,10 +32,15 @@ fn main() {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
                     for (label, child) in window.app_handle().webview_windows() {
-                        if label.starts_with("query-") || label.starts_with("tool-") {
+                        if label.starts_with("query-")
+                            || label.starts_with("tool-")
+                            || label == prompt_window::LABEL
+                        {
                             let _ = child.close();
                         }
                     }
+                } else if window.label() == prompt_window::LABEL {
+                    prompt_window::closed(window.app_handle());
                 } else if window.label().starts_with("query-") {
                     query_windows::closed(window.app_handle(), window.label());
                 } else if window.label() == "tool-monster" {
@@ -73,25 +80,25 @@ fn main() {
             standalone_windows::tool_window_request_refresh,
             standalone_windows::tool_window_ready,
             standalone_windows::tool_window_close,
-            commands::host_status,
-            commands::job_tree,
-            commands::monster_snapshot,
-            commands::divine_pride_open,
-            commands::divine_pride_preferences,
-            commands::divine_pride_config,
-            commands::divine_pride_monster,
-            commands::skill_allocation_view,
-            commands::skill_rows,
-            commands::skill_official,
-            commands::skill_set,
-            commands::skill_remove,
-            commands::skill_restore,
-            commands::catalog_select,
-            commands::catalog_search,
-            commands::catalog_choices,
-            commands::character_stats,
-            commands::betelgeuse_reduction,
-            commands::enchant_slots,
+            commands::startup::host_status,
+            commands::skills::job_tree,
+            commands::monsters::monster_snapshot,
+            commands::monsters::divine_pride_open,
+            commands::monsters::divine_pride_preferences,
+            commands::monsters::divine_pride_config,
+            commands::monsters::divine_pride_monster,
+            commands::skills::skill_allocation_view,
+            commands::skills::skill_rows,
+            commands::skills::skill_official,
+            commands::skills::skill_set,
+            commands::skills::skill_remove,
+            commands::skills::skill_restore,
+            commands::startup::catalog_select,
+            commands::catalog::catalog_search,
+            commands::catalog::catalog_choices,
+            commands::analysis::character_stats,
+            commands::analysis::betelgeuse_reduction,
+            commands::catalog::enchant_slots,
             query_windows::query_window_open,
             query_windows::query_window_context,
             query_windows::query_window_ready,
@@ -102,58 +109,61 @@ fn main() {
             query_windows::query_window_submit,
             query_windows::query_window_apply,
             query_windows::query_window_finish,
-            commands::item_sources,
-            commands::catalog_targets,
-            commands::catalog_routes,
-            commands::catalog_detail,
-            commands::lapine_profile,
-            commands::lapine_roll,
-            commands::lapine_profile_save,
-            commands::lapine_profile_reload,
-            commands::lapine_profile_preview,
-            commands::project_compare,
-            commands::damage_baseline_restore,
-            commands::damage_baseline_save,
-            commands::damage_baseline_sync,
-            commands::project_rotation,
-            commands::rotation_catalog,
-            commands::workspace_restore,
-            commands::workspace_close,
-            commands::workspace_prompt,
-            commands::project_new,
-            commands::project_import_rrf,
-            commands::project_review_rrf,
-            commands::project_save_current,
-            commands::catalog_names,
-            commands::buff_choices,
-            commands::available_attack_triggers,
-            commands::project_export_roc,
-            commands::project_export_png,
-            commands::monster_names,
-            commands::rune_choices,
-            commands::project_open,
-            commands::batch_scan,
-            commands::batch_execute,
-            commands::batch_cancel,
-            commands::project_diagnose,
-            commands::project_save,
-            commands::project_duplicate,
-            commands::project_close,
-            commands::equipment_open,
-            commands::preset_list,
-            commands::preset_delete,
-            commands::equipment_enhancement_preview,
-            commands::equipment_save,
-            commands::category_preset_open,
-            commands::category_preset_save,
-            commands::function_catalog,
-            commands::function_generate,
-            commands::function_preview,
-            commands::replay_open,
-            commands::replay_refresh,
-            commands::replay_query,
-            commands::replay_packet,
-            commands::replay_close,
+            commands::catalog::item_sources,
+            commands::catalog::catalog_targets,
+            commands::catalog::catalog_routes,
+            commands::catalog::catalog_detail,
+            commands::lapine::lapine_profile,
+            commands::lapine::lapine_roll,
+            commands::lapine::lapine_profile_save,
+            commands::lapine::lapine_profile_reload,
+            commands::lapine::lapine_profile_preview,
+            commands::analysis::project_compare,
+            commands::analysis::damage_baseline_restore,
+            commands::analysis::damage_baseline_save,
+            commands::analysis::damage_baseline_sync,
+            commands::analysis::project_rotation,
+            commands::analysis::rotation_catalog,
+            commands::workspace::workspace_restore,
+            commands::workspace::workspace_close,
+            commands::workspace::workspace_prompt,
+            prompt_window::prompt_window_context,
+            prompt_window::prompt_window_ready,
+            prompt_window::prompt_window_answer,
+            commands::projects::project_new,
+            commands::projects::project_import_rrf,
+            commands::projects::project_review_rrf,
+            commands::projects::project_save_current,
+            commands::catalog::catalog_names,
+            commands::catalog::buff_choices,
+            commands::catalog::available_attack_triggers,
+            commands::projects::project_export_roc,
+            commands::projects::project_export_png,
+            commands::catalog::monster_names,
+            commands::catalog::rune_choices,
+            commands::projects::project_open,
+            commands::batch::batch_scan,
+            commands::batch::batch_execute,
+            commands::batch::batch_cancel,
+            commands::projects::project_diagnose,
+            commands::projects::project_save,
+            commands::projects::project_duplicate,
+            commands::projects::project_close,
+            commands::presets::equipment_open,
+            commands::presets::preset_list,
+            commands::presets::preset_delete,
+            commands::presets::equipment_enhancement_preview,
+            commands::presets::equipment_save,
+            commands::presets::category_preset_open,
+            commands::presets::category_preset_save,
+            commands::functions::function_catalog,
+            commands::functions::function_generate,
+            commands::functions::function_preview,
+            commands::replay::replay_open,
+            commands::replay::replay_refresh,
+            commands::replay::replay_query,
+            commands::replay::replay_packet,
+            commands::replay::replay_close,
         ])
         .run(tauri::generate_context!())
         .expect("desktop host failed");

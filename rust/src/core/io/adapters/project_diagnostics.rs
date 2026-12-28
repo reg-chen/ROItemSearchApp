@@ -14,6 +14,16 @@ impl ProjectDiagnostic {
     fn descriptor(&self) -> (&'static str, Severity, Impact, &'static str) {
         use ProjectDiagnostic as D;
         match self {
+            D::RrfImportOmissions { reviewed, .. } => (
+                "rrf_import_omissions",
+                Severity::Warning,
+                if *reviewed {
+                    Impact::None
+                } else {
+                    Impact::Incomplete
+                },
+                "rrf_import_evidence",
+            ),
             D::DormantAttachment {
                 requires_review: true,
                 ..
@@ -182,7 +192,9 @@ impl ProjectDiagnostic {
                     right_weapon_id: right_weapon.to_string(),
                 };
             }
-            D::EffectDiagnostics { count } => issue.facts = Facts::Count { count },
+            D::EffectDiagnostics { count } | D::RrfImportOmissions { count, .. } => {
+                issue.facts = Facts::Count { count }
+            }
             D::MigrationCorrection | D::IncomingDamageNotCalculated => {}
         }
         issue

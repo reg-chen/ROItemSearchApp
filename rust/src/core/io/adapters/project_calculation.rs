@@ -97,6 +97,12 @@ pub enum ProjectTargetSource {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectDiagnostic {
+    /// RRF observations omitted from the current editable Build. The user may
+    /// explicitly accept the omissions, but evidence is never an effect input.
+    RrfImportOmissions {
+        count: usize,
+        reviewed: bool,
+    },
     DormantAttachment {
         slot: u16,
         socket: u8,
@@ -532,21 +538,29 @@ impl RuntimeCatalog {
                 return Err(invalid(&format!("stats.{key}")));
             }
         }
-        // Replay evidence is never an evaluated input. A partial import may
-        // be saved as V3, but must not be reported as a verified calculation.
-        if let Some(evidence) = project.combat.get("rrf_import_evidence") {
-            if evidence.get("schema_version").and_then(Value::as_u64) != Some(1)
-                || (evidence.get("reviewed").and_then(Value::as_bool) != Some(true)
-                    && !evidence
-                        .get("warnings")
-                        .and_then(Value::as_array)
-                        .is_some_and(Vec::is_empty))
-            {
-                return Err(invalid(
-                    "RRF import has unresolved observations; review before calculation/export",
-                ));
-            }
-        }
+        // Replay evidence is never an evaluated input. Return supported
+        // partial effects before review, but do not mark the result complete
+        // or allow downstream export/rotation to treat omissions as verified.
+        let rrf_omissions = project
+            .combat
+            .get("rrf_import_evidence")
+            .map(|evidence| {
+                if evidence.get("schema_version").and_then(Value::as_u64) != Some(1) {
+                    return Err(invalid("rrf_import_evidence.schema_version"));
+                }
+                let warnings = evidence
+                    .get("warnings")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| invalid("rrf_import_evidence.warnings"))?;
+                if warnings.iter().any(|w| !w.is_string()) {
+                    return Err(invalid("rrf_import_evidence.warnings"));
+                }
+                Ok(ProjectDiagnostic::RrfImportOmissions {
+                    count: warnings.len(),
+                    reviewed: evidence.get("reviewed").and_then(Value::as_bool) == Some(true),
+                })
+            })
+            .transpose()?;
         fields(&project.combat, COMBAT_KEYS, "combat")?;
         let d = &project.details;
         let mut inactive_equipment = Vec::new();
@@ -914,6 +928,11 @@ impl RuntimeCatalog {
                 },
             })
             .collect::<Vec<_>>();
+        diagnostics.extend(
+            rrf_omissions.filter(
+                |d| matches!(d,ProjectDiagnostic::RrfImportOmissions{count,..} if *count>0),
+            ),
+        );
         diagnostics.extend(observed_diagnostics);
         diagnostics.extend(inactive_equipment);
         diagnostics.extend(zero_observations);

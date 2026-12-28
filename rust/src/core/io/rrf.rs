@@ -3,6 +3,7 @@ pub mod actor;
 pub mod import;
 pub mod observation;
 pub mod packet;
+pub mod random_options;
 
 use serde::Serialize;
 use std::fmt;

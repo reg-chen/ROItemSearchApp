@@ -4,15 +4,17 @@ export function createNativeHost(invoke){
   if(typeof invoke!=='function')throw new TypeError('Native invoke unavailable');
   const call=async(command,args={})=>{
     try{return await invoke(command,args);}
-    catch(error){throw new Error(typeof error==='string'?error:error?.message??'Native host operation failed');}
+    catch(error){const failure=new Error(typeof error==='string'?error:error?.message??'Native host operation failed');if(Array.isArray(error?.issues))failure.issues=error.issues;throw failure;}
   };
+  const compareBaseline=(source,synchronized)=>call('damage_baseline_sync',{source,synchronized});
   return Object.freeze({
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request}),rotationCatalog:jobId=>call('rotation_catalog',{jobId})}),
-    damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>call('damage_baseline_sync',{source})}),
+    damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>compareBaseline(source,true),compare:source=>compareBaseline(source,false)}),
     toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false)=>call('tool_window_open',{kind,workspace,player,refreshOnly}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
     monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),link:(token,id)=>call('monster_window_link',{token,id}),submit:(token,id)=>call('monster_window_submit',{token,id}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
     skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
     workspacePrompt:(kind,locale)=>call('workspace_prompt',{kind,locale}),
+    promptWindow:Object.freeze({context:()=>call('prompt_window_context'),ready:(token,background,dark)=>call('prompt_window_ready',{token,background,dark}),answer:(token,accepted)=>call('prompt_window_answer',{token,accepted})}),
     status:()=>call('host_status'),
     batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
     mainWindowTitle:locale=>call('main_window_title',{locale}),
