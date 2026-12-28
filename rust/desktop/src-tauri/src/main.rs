@@ -94,6 +94,7 @@ fn main() {
             commands::monsters::divine_pride_monster,
             commands::skills::skill_allocation_view,
             commands::skills::skill_rows,
+            commands::skills::skill_labels,
             commands::skills::skill_official,
             commands::skills::skill_set,
             commands::skills::skill_remove,

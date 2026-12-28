@@ -9,7 +9,8 @@ import {skillTreeZhTW,skillTreeEnUS} from "./locales/skill-tree.js";
 import {monsterWindowZhTW,monsterWindowEnUS} from "./locales/monster-window.js";
 import {effectTooltipZhTW,effectTooltipEnUS} from "./locales/effect-tooltip.js";
 import {comparisonZhTW,comparisonEnUS} from "./locales/comparison.js";
-const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW,...comparisonZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS,...comparisonEnUS};
+import {skillRuleFormZhTW,skillRuleFormEnUS} from './locales/skill-rule-form.js';
+const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW,...comparisonZhTW,...skillRuleFormZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS,...comparisonEnUS,...skillRuleFormEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.

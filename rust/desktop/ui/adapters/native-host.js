@@ -70,6 +70,7 @@ export function createNativeHost(invoke){
     itemSources:ids=>call('item_sources',{ids}),
     skills:Object.freeze({
       rows:()=>call('skill_rows'),
+      labels:()=>call('skill_labels'),
       official:id=>call('skill_official',{id}),
       set:(id,name,spec)=>call('skill_set',{id,name,spec}),
       remove:id=>call('skill_remove',{id}),

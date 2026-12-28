@@ -9,13 +9,13 @@ test('native bridge has a finite scoped command map and never accepts renderer p
   const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
   await host.status();await host.selectCatalog();await host.openProject();await host.diagnoseProject();await host.saveProject(null,{jobId:1},'裝備.json複製');
   await host.duplicateProject('id');await host.closeProject('id');
-  await host.jobTree(4252);await host.search({kind:'equipment',query:'example',slot:4});await host.skills.rows();await host.skills.official('1');await host.skills.set('1','name',{});await host.skills.remove('1');await host.skills.restore('1');
+  await host.jobTree(4252);await host.search({kind:'equipment',query:'example',slot:4});await host.skills.rows();await host.skills.labels();await host.skills.official('1');await host.skills.set('1','name',{});await host.skills.remove('1');await host.skills.restore('1');
   await host.query.targets({kind:'enchant',query:'x',showAll:false});
   await host.query.routes({kind:'enchant',targetId:'9007199254740993',showAll:true});
   await host.query.detail({kind:'enchant',targetId:'x',routeId:'y'});
   await host.replay.open();await host.replay.refresh({file:'id',latest:true});await host.replay.query({file:'id'});await host.replay.packetDetail({file:'id',id:'4'});await host.replay.close('id');
   await host.equipment.preview({slot:4,itemId:"123",refine:12,grade:4,player:{jobId:4252,baseLevel:260}});await host.equipment.open(4);await host.equipment.save(4,{itemId:'9007199254740993'});
-  assert.deepEqual(calls.map(x=>x.name),['host_status','catalog_select','project_open','project_diagnose','project_save','project_duplicate','project_close','job_tree','catalog_search','skill_rows','skill_official','skill_set','skill_remove','skill_restore','catalog_targets','catalog_routes','catalog_detail','replay_open','replay_refresh','replay_query','replay_packet','replay_close','equipment_enhancement_preview','equipment_open','equipment_save']);
+  assert.deepEqual(calls.map(x=>x.name),['host_status','catalog_select','project_open','project_diagnose','project_save','project_duplicate','project_close','job_tree','catalog_search','skill_rows','skill_labels','skill_official','skill_set','skill_remove','skill_restore','catalog_targets','catalog_routes','catalog_detail','replay_open','replay_refresh','replay_query','replay_packet','replay_close','equipment_enhancement_preview','equipment_open','equipment_save']);
   for(const name of ['catalog_select','project_open','replay_open'])assert.deepEqual(calls.find(x=>x.name===name).args,{});
   assert.equal(calls.find(x=>x.name==='project_save').args.preferredName,'裝備.json複製');
   assert.equal(calls.at(-1).args.piece.itemId,'9007199254740993');
@@ -93,7 +93,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'compare-tool':['tool-window-request-refresh','project-compare','project-open','project-duplicate','project-close','catalog-search'],
     'rotation-tool':['tool-window-request-refresh','project-rotation','rotation-catalog','project-duplicate','project-close','catalog-search'],
     'replay-tool':['replay-open','replay-refresh','replay-query','replay-packet','replay-close'],
-    'skills-tool':['skill-rows','skill-official','skill-set','skill-remove','skill-restore'],
+    'skills-tool':['skill-rows','skill-labels','skill-official','skill-set','skill-remove','skill-restore'],
     'batch-tool':['batch-scan','batch-execute','batch-cancel'],
     'log-tool':[],
     'trace-tool':[],

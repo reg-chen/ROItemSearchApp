@@ -45,6 +45,17 @@ pub fn skill_rows(state: State<'_, HostState>) -> Result<Vec<SkillRow>, String> 
         .rows())
 }
 #[tauri::command]
+pub fn skill_labels(
+    state: State<'_, HostState>,
+) -> Result<Vec<ro_host_core::skill_store::SkillLabelView>, String> {
+    let persistence = lock(&state.persistence)?;
+    let runtime = persistence
+        .runtime()
+        .ok_or("Select runtime catalog first")?;
+    Ok(ro_host_core::skill_store::skill_labels(&runtime.skills))
+}
+
+#[tauri::command]
 pub fn skill_official(state: State<'_, HostState>, id: String) -> Result<SkillRuleSpec, String> {
     lock(&state.skills)?
         .as_ref()

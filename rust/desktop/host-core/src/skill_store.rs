@@ -24,6 +24,30 @@ struct Overlay {
     version: u32,
     rules: BTreeMap<String, Entry>,
 }
+/// Lightweight read-only selector for conditional skill IDs, including skills
+/// without a damage formula. Conflicting names are not guessed.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct SkillLabelView {
+    pub id: String,
+    pub name: String,
+}
+pub fn skill_labels(index: &ro_core::skills::SkillIndex) -> Vec<SkillLabelView> {
+    let mut seen = std::collections::BTreeSet::new();
+    index
+        .labels()
+        .iter()
+        .filter_map(|row| {
+            let id = row.id.get();
+            if !seen.insert(id) {
+                return None;
+            }
+            index.name_by_id(id).map(|name| SkillLabelView {
+                id: id.to_string(),
+                name: name.to_owned(),
+            })
+        })
+        .collect()
+}
 #[derive(Serialize)]
 pub struct SkillRow {
     pub id: String,
@@ -260,6 +284,25 @@ impl SkillStore {
 mod tests {
     use super::*;
     use crate::files::test_dir;
+    #[test]
+    fn conditional_skill_labels_include_non_damage_and_reject_ambiguous_names() {
+        let index = ro_core::skills::SkillIndex::read(
+            b"ID,Code,Name,Slv,Calculation\n1,A,Attack,5,100\n2,B,Buff,,\n2,B,Buff,,\n3,C,First,,\n3,D,Second,,\n",
+        ).unwrap();
+        assert_eq!(
+            skill_labels(&index),
+            vec![
+                SkillLabelView {
+                    id: "1".into(),
+                    name: "Attack".into()
+                },
+                SkillLabelView {
+                    id: "2".into(),
+                    name: "Buff".into()
+                }
+            ]
+        );
+    }
     #[test]
     fn overlay_roundtrip_and_validation() {
         let dir = test_dir("skill-overlay");

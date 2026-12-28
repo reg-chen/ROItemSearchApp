@@ -37,6 +37,7 @@ fn main() {
             "divine_pride_monster",
             "skill_allocation_view",
             "skill_rows",
+            "skill_labels",
             "skill_official",
             "skill_set",
             "skill_remove",

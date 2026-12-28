@@ -51,6 +51,20 @@ fn prompt(kind: &str, locale: &str) -> Result<PromptView, String> {
     })
 }
 
+/// Compact logical content dimensions based on the localized warning length.
+fn prompt_dimensions(view: &PromptView) -> (f64, f64) {
+    let columns: usize = view
+        .message
+        .chars()
+        .map(|ch| if ch.is_ascii() { 1 } else { 2 })
+        .sum();
+    if columns > 90 {
+        (420.0, 178.0)
+    } else {
+        (370.0, 148.0)
+    }
+}
+
 struct Session {
     view: PromptView,
     sender: Sender<Result<bool, String>>,
@@ -212,11 +226,11 @@ pub async fn open(
 
     // Parent is a native owner, not an arbitrary renderer-selected window.
     // Build hidden, so a WebView2 white backing surface never flashes.
+    let (width, height) = prompt_dimensions(&view);
     let built =
         WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("prompt-window.html".into()))
             .title(view.title)
-            .inner_size(480., 230.)
-            .min_inner_size(420., 180.)
+            .inner_size(width, height)
             .resizable(false)
             .minimizable(false)
             .maximizable(false)
@@ -393,6 +407,16 @@ mod tests {
             assert_ne!(zh.message, en.message);
             assert_eq!(zh.inform, kind == "baseline_saved");
             assert_eq!(en.inform, zh.inform);
+        }
+        for locale in ["zh-TW", "en-US"] {
+            assert_eq!(
+                prompt_dimensions(&prompt("workspace_close_dirty", locale).unwrap()),
+                (420.0, 178.0)
+            );
+            assert_eq!(
+                prompt_dimensions(&prompt("workspace_close", locale).unwrap()),
+                (370.0, 148.0)
+            );
         }
         assert!(prompt("arbitrary text", "zh-TW").is_err());
         assert!(prompt("close_tab", "unknown").is_err());

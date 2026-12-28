@@ -28,7 +28,6 @@ export function createDamageController({state,ui,controllers}){
      c.baseline=await host.damageBaseline.save(source);
      c.shown=new WeakMap();c.observed=new WeakSet();
      state.host.message=ui.t('workspace.compareSaved');
-     await controllers.project.promptWorkspace('baseline_saved','workspace.compareSaved',true);
      c.continuous=true;
      const active=current(state.workspace);state.projection.character.delete(active.id);controllers.projection.updateCharacterProjection();
    }catch(error){state.host.message=error.message??String(error);}
