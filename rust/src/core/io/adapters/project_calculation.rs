@@ -186,6 +186,9 @@ impl std::error::Error for ProjectCalculationError {}
 #[derive(Debug)]
 pub struct ProjectCalculation {
     pub calculation: CombatCalculation,
+    pub job_id: u32,
+    pub base_level: u16,
+    pub job_level: u16,
     /// Ordinary validated gear actually supplied to the calculation. Special
     /// slots/attachments have their own typed result on CharacterCalculation.
     pub effective_equipment: Vec<Equipment>,
@@ -865,6 +868,9 @@ impl RuntimeCatalog {
         }
         Ok(ProjectCalculation {
             calculation,
+            job_id: build.job_id,
+            base_level: level("base_level")?,
+            job_level: level("job_level")?,
             effective_equipment: build.equipment,
             target_source,
             defense,

@@ -128,3 +128,45 @@ Actions 52286077496 passed rust, reference, evaluation and loadout-fuzz. The for
 `rotation_reference.py` uses the exact frozen scheduler AST without Qt and existing cached real-build damage/effect inputs for six representative cases (pure timing/scheduler only). The fixed `fixtures/rotation.json` contains 18 synthetic cases spanning scheduling modes, auto-cast, tied/different card IDs, waiting, no-interval/limits and boundaries, and six real timelines. No regenerated Python character/damage oracle or fuzz inputs. `cargo test --test rotation` checks full events and summary; the existing formal `calculation_audit` additionally compares six real timelines and two real comparison columns (including a rejected column), checks cross-skill override isolation/status-only, and validates the unchanged full real-build gap ledger. The previous 35/40 matching projections, five explicitly recorded differences, 14 original slot-rejected cases and one blank remain unchanged. Core tests and Clippy pass locally; CI validates Windows and the full differential suite on the pushed commit.
 
 Dot handoff: the three native methods above now supply calculation output for damage/status, multi-equipment comparison and multi-skill rotation. Wire typed commands/UI against them, not a second formula/simulator. For motion data and labels, reuse the existing UI/catalog projection; don't feed them back into scheduling gates. Native UI/IPC integration, ROC calculated export hookup, and Windows end-to-end acceptance remain separate work.
+
+
+### Calculated ROC projection (after 7435947)
+
+Actions #52337600055 passed rust, reference, evaluation and loadout-fuzz.
+`RuntimeCatalog::roc_projection(&ProjectCalculation, skill_index)` supplies
+the complete supported typed `RocProjection` from actual Core results; the
+existing `io::roc::export(template, &projection, &codes)` remains responsible
+for mapping and base64 encoding. Official selection, job/levels, effective
+weapon metadata, stat/effect buckets, raw weapon size factors and external
+code lookup use stable IDs. Shared outgoing-effect selectors and skill bonus
+terms are reused by damage and ROC, preserving each frozen float accumulation
+boundary. No second combat formula, UI globals, file writes or IPC changes.
+Incomplete results, absent selections and fully custom skill IDs are errors;
+custom formulas associated with official IDs are not themselves transportable
+by the external format.
+
+The fixed `fixtures/real_build_roc.json` is derived by running the frozen
+desktop ROC assignments and exporter from the existing cached Python
+real-build snapshots; `roc_calculation_reference.py --check` verifies
+reproducibility (see LEGACY_MIGRATION.md for invocation). The formal old JSON
+→ native Core → V3 save/reopen audit compares 40 ROC outputs and checks
+multiple selection indices, status-only and incomplete-result rejection.
+37/40 ROC exports match. 042/054 differ at effective grade/refine on empty
+slots; 018 differs at SizeMatkPercent (40 Rust / 41 frozen). A focused original
+source trace found 25 and 15 from equipment combos and +1 from skill 5312 at
+Lv.0. Frozen data/skillbuff.lua uses `temp_wp == 1 or temp_wp == 2 and temp > 0`
+with `temp * 1.45 + 1`, so a dagger satisfies the left condition at Lv.0.
+The existing general positive-level contract (context_levels) removes
+unlearned skills; no new case-specific logic was added. The old character
+oracle and existing gap reports are unchanged except the separate ROC
+diagnostics. The 55-project audit retains 35/40 matching character/damage
+projections, 40/40 matching defense projections, five known discrepancies,
+14 original slot-rejected (four incomplete), and one blank.
+
+Dot handoff: use the formal project calculation (including live draft),
+then `roc_projection` and existing `RocCodes::read` / `roc::export`; wire selected
+skill index, external format limitations/errors and the native independent
+file writer. Continue typed damage/status/defense, comparison/rotation,
+legacy IO/tool integration and Windows native end-to-end acceptance. Do not
+duplicate arithmetic or relax input validation. Edge cases verify the general
+formula, source and boundaries, not fixture-conditioned formula exceptions.

@@ -6,6 +6,7 @@ use ro_core::core::io::{
         ProjectCalculation, ProjectCalculationError, ProjectDiagnostic,
     },
     project_json::NativeProject,
+    roc::{self, RocCodes, RocProjectionError},
     runtime_catalog::RuntimeCatalog,
 };
 use ro_core::{
@@ -448,6 +449,25 @@ fn main() {
         .collect();
     assert_eq!(defenses.len(), 40);
 
+    let roc_oracle: Value =
+        serde_json::from_str(include_str!("../../../fixtures/real_build_roc.json")).unwrap();
+    assert_eq!(roc_oracle["baseline"], oracle["baseline"]);
+    let roc_expected: BTreeMap<_, _> = roc_oracle["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["case"].as_str().unwrap(), &row["expected"]))
+        .collect();
+    assert_eq!(roc_expected.len(), 40);
+    let roc_template = serde_json::from_str(include_str!("../../../../data/default.txt")).unwrap();
+    let roc_codes = RocCodes::read(
+        include_str!("../../../data/json/roc_job_codes.json"),
+        include_bytes!("../../../../data/skillneme.csv"),
+    )
+    .unwrap();
+    let mut roc_count = 0;
+    let mut roc_difference_count = 0;
+
     let rotation_oracle: Value =
         serde_json::from_str(include_str!("../../../fixtures/rotation.json")).unwrap();
     assert_eq!(rotation_oracle["baseline"], oracle["baseline"]);
@@ -621,6 +641,14 @@ fn main() {
                     .unwrap();
                 assert!(status.calculation.skills.is_empty());
                 assert_eq!(
+                    runtime.roc_projection(&status, 0),
+                    Err(RocProjectionError::MissingSkill(0))
+                );
+                assert_eq!(
+                    runtime.roc_projection(&multi.project, 2),
+                    Err(RocProjectionError::MissingSkill(2))
+                );
+                assert_eq!(
                     status.calculation.character.status,
                     multi.project.calculation.character.status
                 );
@@ -638,6 +666,10 @@ fn main() {
                     )
                     .unwrap();
                 assert_eq!(explicit.calculation.skills[0].damage, auto.damage);
+                assert_eq!(
+                    runtime.roc_projection(&multi.project, 1),
+                    runtime.roc_projection(&explicit, 0)
+                );
                 cards[0].enabled = false;
                 cards[1].enabled = false;
                 assert!(matches!(
@@ -812,6 +844,34 @@ fn main() {
                                 }
                                 report["defense_first"] = json!(diff);
                             }
+                        }
+                        if !a.complete() {
+                            assert_eq!(
+                                runtime.roc_projection(&a, 0),
+                                Err(RocProjectionError::IncompleteProject)
+                            );
+                        }
+                        if let Some(expected_roc) = roc_expected.get(name.as_str()) {
+                            let input = runtime
+                                .roc_projection(&a, 0)
+                                .unwrap_or_else(|e| panic!("{name} ROC projection: {e}"));
+                            assert_eq!(
+                                input,
+                                runtime.roc_projection(&b, 0).unwrap(),
+                                "{name} ROC roundtrip"
+                            );
+                            let mapped =
+                                roc::map_template(&roc_template, &input, &roc_codes).unwrap();
+                            assert_eq!(
+                                roc::export(&roc_template, &input, &roc_codes).unwrap(),
+                                roc::encode_roc(&mapped).unwrap()
+                            );
+                            let diff = difference(&Value::Object(mapped), expected_roc, "roc");
+                            if let Some(diff) = diff {
+                                report["roc_first"] = json!(diff);
+                                roc_difference_count += 1;
+                            }
+                            roc_count += 1;
                         }
                         // Preserve exactly why otherwise-equal projections are
                         // incomplete. Item names are intentionally not used.
@@ -1007,6 +1067,8 @@ fn main() {
             .unwrap_err(),
         ComparisonError::MissingBaseline(999)
     );
+    assert_eq!(roc_count, roc_expected.len());
+    println!("ROC: {roc_count} real exports checked; {roc_difference_count} first differences");
     println!("rotation real fixtures={rotation_count}; comparison fixtures=2 + rejected column");
     std::fs::remove_dir_all(dir).unwrap();
     println!("summary={counts:?}");

@@ -228,6 +228,7 @@
       "legacy_zero_skill_observations": [
         5382
       ],
+      "roc_first": "roc.Equip[0].effectlist[21].EffectNumber: 40 != 41",
       "state": "difference",
       "verified_legacy_grants": [
         {
@@ -675,6 +676,7 @@
     "report": {
       "complete": true,
       "first": "damage.inputs.right.grade: 0 != 4",
+      "roc_first": "roc.Weapon.grade.id: 0 != 4",
       "state": "difference"
     }
   },
@@ -848,6 +850,7 @@
     "report": {
       "complete": true,
       "first": "damage.inputs.left.refine: 0 != 10",
+      "roc_first": "roc.SubWeapon.refinelevel: 0 != 10",
       "state": "difference"
     }
   },

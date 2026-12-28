@@ -1,5 +1,5 @@
 //! Third-party ROCalculator export adapter. No combat formulas or UI state.
-//! Core callers project their already-calculated totals into these typed fields.
+//! The formal Core result is projected without a second character calculation.
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
@@ -128,6 +128,183 @@ pub struct RocProjection {
     pub weapon_mastery_atk: Option<Number>,
     pub main_weapon: RocMainWeapon,
     pub sub_weapon: RocSubWeapon,
+}
+
+/// ROC cannot represent arbitrary custom skills or an unresolved Build.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RocProjectionError {
+    IncompleteProject,
+    MissingSkill(usize),
+    CustomSkill,
+    Numeric(&'static str),
+}
+impl std::fmt::Display for RocProjectionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for RocProjectionError {}
+
+impl crate::io::runtime_catalog::RuntimeCatalog {
+    /// Project the chosen official skill from an already-calculated complete
+    /// project. The index is explicit even for a multi-skill calculation.
+    /// No labels, UI globals, synthetic damage, or second formula evaluation.
+    pub fn roc_projection(
+        &self,
+        project: &crate::io::adapters::project_calculation::ProjectCalculation,
+        skill_index: usize,
+    ) -> Result<RocProjection, RocProjectionError> {
+        use crate::{
+            aggregation::AggregateUnit,
+            damage::{roc_skill_equipment_bonus, OutgoingDamageEffects},
+            effects::{DamageKind as D, Direction, Metric},
+            execute::ResolvedTarget,
+            Id,
+        };
+        use RocProjectionError as E;
+        if !project.complete() {
+            return Err(E::IncompleteProject);
+        }
+        let skill = project
+            .calculation
+            .skills
+            .get(skill_index)
+            .ok_or(E::MissingSkill(skill_index))?;
+        let Id::Official(skill_id) = skill.id.0 else {
+            return Err(E::CustomSkill);
+        };
+        let character = &project.calculation.character;
+        let stat = character.effects.character.final_stats;
+        let fx = &character.effects.effects;
+        let numeric = |value, name| Number::from_f64(value).map(Some).ok_or(E::Numeric(name));
+        let integer = |value, name| Number::from_i128(value).map(Some).ok_or(E::Numeric(name));
+        let sum =
+            |metric, unit| fx.formula_sum(metric, ResolvedTarget::Global, Direction::Neutral, unit);
+        let flat = |id| sum(Metric::Parameter(id), AggregateUnit::Flat);
+        let percent = |id| sum(Metric::Parameter(id), AggregateUnit::Percent);
+        let outgoing = OutgoingDamageEffects::new(fx, skill.inputs.target);
+        let [str_, agi, vit, int_, dex, luk, pow, sta, wis, spl, con, crt] = stat.equip.0;
+        let effects = RocEffects {
+            equip_str: integer(str_, "equip_str")?,
+            equip_agi: integer(agi, "equip_agi")?,
+            equip_vit: integer(vit, "equip_vit")?,
+            equip_int: integer(int_, "equip_int")?,
+            equip_dex: integer(dex, "equip_dex")?,
+            equip_luk: integer(luk, "equip_luk")?,
+            equip_pow: integer(pow, "equip_pow")?,
+            equip_sta: integer(sta, "equip_sta")?,
+            equip_wis: integer(wis, "equip_wis")?,
+            equip_spl: integer(spl, "equip_spl")?,
+            equip_con: integer(con, "equip_con")?,
+            equip_crt: integer(crt, "equip_crt")?,
+            selected_skill_equipment_damage_percent: numeric(
+                roc_skill_equipment_bonus(&self.combat_tables, fx, skill_id.get()),
+                "selected_skill_equipment_damage_percent",
+            )?,
+            hp: numeric(flat(109), "hp")?,
+            hp_percent: numeric(percent(111), "hp_percent")?,
+            sp: numeric(flat(110), "sp")?,
+            sp_percent: numeric(percent(112), "sp_percent")?,
+            hp_regen_percent: numeric(percent(113), "hp_regen_percent")?,
+            sp_regen_percent: numeric(percent(114), "sp_regen_percent")?,
+            smatk: numeric(flat(243), "smatk")?,
+            armor_matk: numeric(skill.attack.matk_armor, "armor_matk")?,
+            matk_percent: numeric(skill.attack.matk_percent, "matk_percent")?,
+            race_matk_percent: numeric(outgoing.race(D::Magical), "race_matk_percent")?,
+            size_matk_percent: numeric(outgoing.size(D::Magical), "size_matk_percent")?,
+            level_matk_percent: numeric(outgoing.enemy_class(D::Magical), "level_matk_percent")?,
+            elemental_matk_percent: numeric(
+                outgoing.enemy_element(D::Magical),
+                "elemental_matk_percent",
+            )?,
+            elemental_magic_percent: numeric(
+                outgoing.magic_attack_element(skill.inputs.attack_element),
+                "elemental_magic_percent",
+            )?,
+            target_monster_matk_percent: numeric(
+                outgoing.global(D::SpecificMonsterMagical),
+                "target_monster_matk_percent",
+            )?,
+            patk: numeric(flat(242), "patk")?,
+            c_rate: numeric(flat(253), "c_rate")?,
+            armor_atk: numeric(skill.attack.atk_armor, "armor_atk")?,
+            atk_percent: numeric(skill.attack.atk_percent, "atk_percent")?,
+            race_atk_percent: numeric(outgoing.race(D::Physical), "race_atk_percent")?,
+            size_atk_percent: numeric(outgoing.size(D::Physical), "size_atk_percent")?,
+            level_atk_percent: numeric(outgoing.enemy_class(D::Physical), "level_atk_percent")?,
+            elemental_atk_percent: numeric(
+                outgoing.enemy_element(D::Physical),
+                "elemental_atk_percent",
+            )?,
+            critical_damage_percent: numeric(
+                outgoing.global(D::Critical),
+                "critical_damage_percent",
+            )?,
+            melee_attack_damage: numeric(outgoing.global(D::Melee), "melee_attack_damage")?,
+            range_attack_damage: numeric(outgoing.global(D::Ranged), "range_attack_damage")?,
+            target_monster_atk_percent: numeric(
+                outgoing.global(D::SpecificMonsterPhysical),
+                "target_monster_atk_percent",
+            )?,
+            hit_atk_damage_percent: numeric(outgoing.global(D::Hit), "hit_atk_damage_percent")?,
+        };
+        let [str_, agi, vit, int_, dex, luk, pow, sta, wis, spl, con, crt] = stat.base.0;
+        let status = RocBaseStatus {
+            base_level: Some(Number::from(project.base_level)),
+            job_level: Some(Number::from(project.job_level)),
+            base_str: integer(str_, "base_str")?,
+            base_agi: integer(agi, "base_agi")?,
+            base_vit: integer(vit, "base_vit")?,
+            base_int: integer(int_, "base_int")?,
+            base_dex: integer(dex, "base_dex")?,
+            base_luk: integer(luk, "base_luk")?,
+            base_pow: integer(pow, "base_pow")?,
+            base_sta: integer(sta, "base_sta")?,
+            base_wis: integer(wis, "base_wis")?,
+            base_spl: integer(spl, "base_spl")?,
+            base_con: integer(con, "base_con")?,
+            base_crt: integer(crt, "base_crt")?,
+        };
+        let right = character.right_weapon;
+        let left = character.left_weapon;
+        // ROC exports the weapon's raw per-size table, not the selected
+        // target's effective size multiplier after perfect-size effects.
+        let size = |target, name| {
+            numeric(
+                self.combat_tables.size_multiplier(right.class, target) * 100.0,
+                name,
+            )
+        };
+        Ok(RocProjection {
+            effects,
+            status,
+            job_id: Some(project.job_id),
+            selected_skill_id: Some(skill_id.get()),
+            weapon_mastery_atk: numeric(
+                sum(Metric::MasteryAtk, AggregateUnit::Flat),
+                "weapon_mastery_atk",
+            )?,
+            main_weapon: RocMainWeapon {
+                class: Some(right.class),
+                size_small_percent: size(0, "size_small_percent")?,
+                size_middle_percent: size(1, "size_middle_percent")?,
+                size_large_percent: size(2, "size_large_percent")?,
+                level: Some(Number::from(right.level)),
+                grade: Some(Number::from(right.grade)),
+                atk: Some(Number::from(right.atk)),
+                matk: Some(Number::from(right.matk)),
+                refine: Some(Number::from(right.refine)),
+                ammo_atk: numeric(skill.attack.ammo_atk, "ammo_atk")?,
+            },
+            sub_weapon: RocSubWeapon {
+                class: Some(left.class),
+                level: Some(Number::from(left.level)),
+                grade: Some(Number::from(left.grade)),
+                matk: Some(Number::from(left.matk)),
+                refine: Some(Number::from(left.refine)),
+            },
+        })
+    }
 }
 
 /// Exact external calculator codes keyed by official IDs, independent of names.
