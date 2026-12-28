@@ -35,6 +35,10 @@
           "path": "equipment_overrides.json",
           "sha256": "3cffe3332e0887b08f2174238583670547e8d1343b0fbec989c8c0a5a166f2c2"
         },
+        "monster_aliases": {
+          "path": "monster_aliases.json",
+          "sha256": "f5a0ae88faf2ddab3406e423473f68966db4f37626b4873168b8542a8112b30a"
+        },
         "skill_tree_profile": {
           "path": "skill_tree_profile.json",
           "sha256": "15418419ec047014c685ddef2d1ff810f155db4122789fb83d419633061e753c"
@@ -92,6 +96,10 @@
         {
           "path": "data/job_dict.py",
           "sha256": "bcc25f4deaee7b65e00f324e808c4716ef10d057b09d6dba0fafb9bad4143945"
+        },
+        {
+          "path": "ro_core.py",
+          "sha256": "9214ff7ac249204d5e33f8f36e155c0f75092b455f48848be9833a93c705f537"
         }
       ],
       "custom_lua": [

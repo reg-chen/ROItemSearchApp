@@ -297,6 +297,22 @@ def parse_buffs(source, skills):
     return {"schema_version": 1, "entries": rows}
 
 
+def monster_aliases(source):
+    # Read literal transport label aliases from the frozen Python parser.
+    # No Python function or source expression executes.
+    tree = ast.parse(read_text(source / "ro_core.py"))
+    parser = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                  and n.name == "stage18_parse_monster_payload")
+    return {
+        group: ast.literal_eval(next(
+            n.value for n in parser.body if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == group + "_aliases"
+                    for t in n.targets)
+        ))
+        for group in ("element", "size", "race", "class")
+    }
+
+
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -331,6 +347,7 @@ def main():
         "buff_entries.json": parse_buffs(source, skill_data),
         "attack_triggers.json": parse_attack(source),
         "equipment_overrides.json": parse_equipment(source),
+        "monster_aliases.json": monster_aliases(source),
     }
     original_equipment = read_text(source / "data/USER_EquipmentProperties.lua")
     script = re.search(r"(?ms)^  \[410211\] = \{.*?^  \},", original_equipment)
@@ -364,7 +381,7 @@ def main():
     inputs = [
         "data/USER_SkillTriggers.lua", "data/USER_AttackTriggers.lua",
         "data/USER_EquipmentProperties.lua", "data/USER_iteminfo_new.lua", "data/skillneme.csv",
-        "data/all_skill_entries.py", "data/job_dict.py",
+        "data/all_skill_entries.py", "data/job_dict.py", "ro_core.py",
     ]
     def data_hash(name):
         return hashlib.sha256(dumps(outputs[name]).encode()).hexdigest() if name in outputs else sha(OUT / name)

@@ -85,13 +85,6 @@ pub struct JobStats {
 pub struct JobCatalog(HashMap<u32, JobStats>);
 
 impl JobCatalog {
-    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        Self::read(&text).map_err(|error| format!("{}: {error}", path.display()))
-    }
-
     pub fn read(json: &str) -> Result<Self, String> {
         let rows: Vec<JobStats> = serde_json::from_str(json).map_err(|error| error.to_string())?;
         let mut jobs = HashMap::new();

@@ -7,5 +7,4 @@ body {display:block;background:var(--bg);color:var(--text)}
 .prompt-indicator.inform {color:var(--accent);border-color:var(--accent)}
 .prompt-actions {flex:none;display:flex;justify-content:flex-end;align-items:center;gap:8px;background:var(--surface);border-top:1px solid var(--border);padding:8px 12px}
 .prompt-actions button {min-width:76px;padding:6px 12px}
-.prompt-actions .prompt-confirm {background:var(--accent);color:var(--selected);border-color:var(--accent)}
 .prompt-error {margin:0;padding:6px 20px;color:var(--warning)}

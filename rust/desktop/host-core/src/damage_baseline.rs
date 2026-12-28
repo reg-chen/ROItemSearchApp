@@ -6,7 +6,10 @@ use crate::{
     persistence::{write_selected, Persistence},
 };
 use ro_core::{
-    core::io::{adapters::project_comparison::ComparisonCandidate, project_json::NativeProject},
+    core::io::{
+        adapters::project_comparison::ComparisonCandidate, project_json::NativeProject,
+        runtime_catalog::RuntimeCatalog,
+    },
     skill_rules::SkillRuleCatalog,
 };
 use serde::{Deserialize, Serialize};
@@ -56,6 +59,14 @@ pub fn save(
 ) -> Result<Value, String> {
     let project = host.resolve_draft(source.native_id.as_deref(), &source.draft)?;
     let runtime = host.runtime().ok_or("Select runtime catalog first")?;
+    save_resolved(runtime, rules, path, project)
+}
+pub fn save_resolved(
+    runtime: &RuntimeCatalog,
+    rules: &SkillRuleCatalog,
+    path: &Path,
+    project: NativeProject,
+) -> Result<Value, String> {
     let result = runtime
         .compare_projects(
             &[ComparisonCandidate {
@@ -135,16 +146,19 @@ pub fn compare_frozen(
     path: &Path,
     source: Source,
 ) -> Result<Value, String> {
-    let saved = load(path)?.ok_or("請先儲存比對基準")?;
     let runtime = host.runtime().ok_or("Select runtime catalog first")?;
-    let result = host
-        .calculate_draft(
-            source.native_id.as_deref(),
-            &source.draft,
-            None,
-            rules,
-            false,
-        )
+    let project = host.resolve_draft(source.native_id.as_deref(), &source.draft)?;
+    compare_frozen_resolved(runtime, rules, path, project)
+}
+pub fn compare_frozen_resolved(
+    runtime: &RuntimeCatalog,
+    rules: &SkillRuleCatalog,
+    path: &Path,
+    project: NativeProject,
+) -> Result<Value, String> {
+    let saved = load(path)?.ok_or("請先儲存比對基準")?;
+    let result = runtime
+        .calculate_project(&project, None, rules, false)
         .map_err(|e| e.to_string())?;
     let current = report(&result, runtime, rules)?;
     let worksheet = crate::damage_worksheet::compare(&saved.report, &current);
@@ -159,10 +173,18 @@ pub fn compare_synced(
     path: &Path,
     source: Source,
 ) -> Result<Value, String> {
-    let saved = load(path)?.ok_or("請先儲存比對基準")?;
-    let current = host.resolve_draft(source.native_id.as_deref(), &source.draft)?;
-    let previous = synchronized(&saved.project, &current)?;
     let runtime = host.runtime().ok_or("Select runtime catalog first")?;
+    let current = host.resolve_draft(source.native_id.as_deref(), &source.draft)?;
+    compare_synced_resolved(runtime, rules, path, current)
+}
+pub fn compare_synced_resolved(
+    runtime: &RuntimeCatalog,
+    rules: &SkillRuleCatalog,
+    path: &Path,
+    current: NativeProject,
+) -> Result<Value, String> {
+    let saved = load(path)?.ok_or("請先儲存比對基準")?;
+    let previous = synchronized(&saved.project, &current)?;
     let result = runtime
         .compare_projects(
             &[

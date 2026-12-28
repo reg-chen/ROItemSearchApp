@@ -27,6 +27,7 @@ impl Persistence {
 
     /// Resolve an editable draft without writing files or changing its native session.
     pub fn resolve_draft(&self, id: Option<&str>, draft: &Draft) -> Result<NativeProject, String> {
+        draft.validate_calculation_bounds()?;
         validate_basic(draft)?;
         let previous = id
             .map(|id| self.sessions.get(id).ok_or("unknown project session"))

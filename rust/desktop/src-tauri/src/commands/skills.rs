@@ -70,19 +70,23 @@ pub fn skill_set(
     name: String,
     spec: SkillRuleSpec,
 ) -> Result<(), String> {
-    lock(&state.skills)?
-        .as_mut()
-        .ok_or("Select skill data directory first")?
-        .set(id, name, spec)?;
+    std::sync::Arc::make_mut(
+        lock(&state.skills)?
+            .as_mut()
+            .ok_or("Select skill data directory first")?,
+    )
+    .set(id, name, spec)?;
     let _ = app.emit_to("main", "ro-skills-changed", ());
     Ok(())
 }
 #[tauri::command]
 pub fn skill_remove(app: AppHandle, state: State<'_, HostState>, id: String) -> Result<(), String> {
-    lock(&state.skills)?
-        .as_mut()
-        .ok_or("Select skill data directory first")?
-        .remove(&id)?;
+    std::sync::Arc::make_mut(
+        lock(&state.skills)?
+            .as_mut()
+            .ok_or("Select skill data directory first")?,
+    )
+    .remove(&id)?;
     let _ = app.emit_to("main", "ro-skills-changed", ());
     Ok(())
 }
@@ -92,10 +96,12 @@ pub fn skill_restore(
     state: State<'_, HostState>,
     id: String,
 ) -> Result<(), String> {
-    lock(&state.skills)?
-        .as_mut()
-        .ok_or("Select skill data directory first")?
-        .restore(&id)?;
+    std::sync::Arc::make_mut(
+        lock(&state.skills)?
+            .as_mut()
+            .ok_or("Select skill data directory first")?,
+    )
+    .restore(&id)?;
     let _ = app.emit_to("main", "ro-skills-changed", ());
     Ok(())
 }

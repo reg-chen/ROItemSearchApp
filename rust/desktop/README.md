@@ -3,7 +3,7 @@ The main window preserves the frozen application's three-pane workflow and menu 
 File / Tools / Settings / Update / calculation history / Debug at left, theme and history at right; project list and add/duplicate/reset below; character stats, equipment and buffs on the left; contextual equipment search, function inputs and triggers in the center; current item, sets, total effects, damage and defense on the right. Panes and tabs can be resized/moved; themes and locale are independent of project data.
 
 ## Portable test build
-Extract the whole package. Keep the EXE, WebView2Loader.dll and data/ together. The package's data is the source snapshot, not a network download. The native shell auto-loads fixed source inputs adjacent to the executable, or the user can select an alternate data directory. The Windows WebView2 Runtime must be installed. No updater is activated.
+Extract the whole package. Keep the EXE, WebView2Loader.dll and data/ together. The package's data is the source snapshot, not a network download. The native shell auto-loads fixed source inputs adjacent to the executable, or the user can select an alternate data directory. The Windows WebView2 Runtime must be installed. No native updater is implemented. Optional local skill icons are not distributed; when supplied in data/skill-icons/<SkillID>.png, missing icons fall back to skill names.
 
 ## Real IO and catalog workflows
 - New, Open JSON/PNG, Save, Save As, duplicate, close. Rust owns native file dialogs, reads/writes, validation and opaque sessions; an explicitly opened, safely representable JSON project may be saved in place as v3. The native host checks that the original bytes are unchanged and refuses unsafe conversion. Opening or closing never changes the source. Save As writes a new selected JSON path, leaving a legacy source untouched; PNG sources and duplicated sessions require Save As.
@@ -12,9 +12,23 @@ Extract the whole package. Keep the EXE, WebView2Loader.dll and data/ together. 
 - Current learned skill levels, attack skill and level, rune/pet settings, buff and attack trigger selections, custom formula and supported combat settings persist in v3. Native source catalog validates identities/ranges and retains unknown original fields.
 - Actual read-only query tools and replay viewer use the canonical Rust catalog and replay service. Formula editor stores a separate validated custom-rule overlay without changing official data.
 
-## Explicit evaluation limits
-Standalone character stats, allocation points and selected-skill cast/delay/ASPD use the existing Core and frozen allocation rules. Partial evaluation is explicitly indicated. Buffs retain the original learned/equipment/profession/special/other ordering.
-Damage/defense, complete evaluated effects/sets, computed comparison/rotation, ROC export requiring evaluated projections, main RRF-to-character import, and unconnected tool actions are not represented as completed calculations. Actual source labels, raw parsed item instructions and set membership must not be confused with evaluated effects. No fake numeric damage or parallel JS game engine is used. Unverified legacy attachments/gear remain separately preserved and inactive, visible with diagnostic status. See NATIVE_HOST.md for the selection and persistence boundary.
+## Computation and explicit limits
+
+Live effects, character status, damage, incoming reduction, rotation,
+comparison and ROC export all consume the canonical typed Core facade. The
+skill tree uses the Core allocation/legality rules. User-specific skill
+formula overlays use structured editing controls and Core-only compilation;
+official data remains unchanged. Stable numeric identities and exact integer
+display values are retained across IPC. The RRF viewer and RRF project
+import preserve original observations and distinguish partial/unreviewed
+evidence; complete-only exports reject unresolved numeric input.
+
+Unverified attachments, ambiguous source data and unsupported fields stay
+preserved and explicitly inactive or partial. No fake numeric damage or
+parallel JS game engine is used. Update mechanism and HTTP service are not
+implemented. See [IPC_CONTRACT.md](IPC_CONTRACT.md),
+[PARITY_CHECKLIST.md](PARITY_CHECKLIST.md) and the shared
+[calculation contract](../CORE_CALCULATION_CONTRACT.md).
 
 ## Development
 ```sh

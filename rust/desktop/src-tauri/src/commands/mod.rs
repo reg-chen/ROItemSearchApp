@@ -31,12 +31,21 @@ pub use monsters::divine_pride_monster;
 pub use projects::project_diagnose;
 
 type EligibilityGate = dyn Fn(&Scope, u64) -> bool + Send + Sync;
+// Snapshot authority and input are captured together while catalog replacement
+// and skill-overlay edits are excluded. Calculators own them independently.
+type CalculationInput<T> = (
+    Arc<ro_core::core::io::runtime_catalog::RuntimeCatalog>,
+    Option<Arc<SkillStore>>,
+    T,
+);
 
 pub struct HostState {
     startup_attempted: Mutex<bool>,
     startup_error: Mutex<Option<String>>,
     pub(crate) catalog: Mutex<Option<CatalogService>>,
-    skills: Mutex<Option<SkillStore>>,
+    skills: Mutex<Option<Arc<SkillStore>>>,
+    baseline: Mutex<()>,
+    active_calculations: Arc<std::sync::atomic::AtomicUsize>,
     divine_pride: Mutex<crate::divine_pride::DivinePride>,
     pub(crate) persistence: Mutex<Persistence>,
     eligibility: Option<Arc<EligibilityGate>>,
@@ -49,6 +58,8 @@ impl Default for HostState {
             startup_error: Mutex::new(None),
             catalog: Mutex::new(None),
             skills: Mutex::new(None),
+            baseline: Mutex::new(()),
+            active_calculations: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             divine_pride: Mutex::new(crate::divine_pride::DivinePride::default()),
             persistence: Mutex::new(Persistence::new(None)),
             eligibility: None,
@@ -57,10 +68,47 @@ impl Default for HostState {
 }
 
 impl HostState {
+    // Bound simultaneous expensive requests without queuing unbounded native workers.
+    fn calculation_permit(&self) -> Result<CalculationPermit, String> {
+        use std::sync::atomic::Ordering;
+        let mut active = self.active_calculations.load(Ordering::Acquire);
+        loop {
+            if active >= 4 {
+                return Err("Too many active calculations; retry shortly".to_string());
+            }
+            match self.active_calculations.compare_exchange_weak(
+                active,
+                active + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(CalculationPermit(self.active_calculations.clone())),
+                Err(actual) => active = actual,
+            }
+        }
+    }
+    fn calculation_input<T>(
+        &self,
+        resolve: impl FnOnce(&Persistence) -> T,
+    ) -> Result<CalculationInput<T>, String> {
+        let persistence = lock(&self.persistence)?;
+        let skills = lock(&self.skills)?;
+        let runtime = persistence
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        let project = resolve(&persistence);
+        Ok((runtime, skills.clone(), project))
+    }
     fn eligibility(&self) -> Eligibility<'_> {
         self.eligibility
             .as_deref()
             .map(|gate| gate as &dyn Fn(&Scope, u64) -> bool)
+    }
+}
+struct CalculationPermit(Arc<std::sync::atomic::AtomicUsize>);
+impl Drop for CalculationPermit {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::Release);
     }
 }
 pub(crate) fn lock<T>(value: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {

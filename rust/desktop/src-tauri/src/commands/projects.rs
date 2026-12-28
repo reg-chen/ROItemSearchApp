@@ -73,17 +73,21 @@ pub async fn project_export_roc(
     id: Option<String>,
     draft: Draft,
 ) -> Result<Option<RocExportResult>, ro_host_core::roc_export::RocFailure> {
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
         Ok((|| {
             let prepared = {
                 let state = app.state::<HostState>();
-                let persistence = lock(&state.persistence)?;
-                let skills = lock(&state.skills)?;
-                let rules = skills
-                    .as_ref()
-                    .ok_or("Select runtime catalog first")?
-                    .rules();
-                ro_host_core::roc_export::prepare(&persistence, id.as_deref(), &draft, rules)?
+                let _permit = permit;
+                let (runtime, skills, project) =
+                    state.calculation_input(|p| p.resolve_draft(id.as_deref(), &draft))?;
+                let skills = skills.ok_or("Select runtime catalog first")?;
+                ro_host_core::roc_export::prepare_resolved(
+                    &runtime,
+                    project,
+                    &draft,
+                    skills.rules(),
+                )?
             };
             let Some(output) = selected(
                 app.dialog()

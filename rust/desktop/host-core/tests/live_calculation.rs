@@ -109,6 +109,38 @@ fn live_draft_projects_same_core_result_with_native_preservation() {
         expected.damage.total_damage.to_string()
     );
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    // The desktop may replace data or mutate skill rules as a calculation is
+    // in flight. Captured runtime, resolved native project and compiled rules
+    // remain paired and valid, independent of the current persistence state.
+    let snapshot = p.runtime_snapshot().unwrap();
+    let native = p.resolve_draft(Some(&session.id), &session.draft);
+    let mut skill_store = std::sync::Arc::new(loaded.skills.clone());
+    let old_skills = skill_store.clone();
+    let skill_id = session.draft.attack_skill.as_deref().unwrap();
+    std::sync::Arc::make_mut(&mut skill_store)
+        .remove(skill_id)
+        .unwrap();
+    assert_ne!(
+        old_skills.rules().get(&expected.id).is_some(),
+        skill_store.rules().get(&expected.id).is_some()
+    );
+    p.replace_runtime(None);
+    assert!(p.runtime_snapshot().is_none());
+    let captured = ro_host_core::status_projection::project_resolved(
+        &snapshot,
+        native,
+        &session.draft,
+        old_skills.rules(),
+    )
+    .unwrap();
+    assert_eq!(
+        captured.calculation.damage.unwrap().total_max,
+        expected.damage.total_damage.to_string()
+    );
+    std::fs::remove_file(
+        std::env::temp_dir().join(format!("ro-live-calc-{}.json", std::process::id())),
+    )
+    .unwrap();
 }
 
 #[test]

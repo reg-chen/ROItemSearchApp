@@ -13,7 +13,7 @@
 .lapine-option-box {flex:1;display:flex;flex-direction:column;min-height:220px;gap:4px}
 .lapine-group-tabs {display:flex;overflow:auto;gap:3px;flex:none}
 .lapine-group-tabs button {min-width:70px;white-space:nowrap}
-.lapine-group-tabs button[aria-selected=true] {border-color:var(--accent);background:var(--accent-soft)}
+.lapine-group-tabs button[aria-selected=true] {--control-border:var(--accent);--control-bg:var(--accent-soft)}
 .lapine-row-table {overflow:auto;min-height:125px;flex:1}
 .lapine-probability-table {border-collapse:collapse;width:100%;table-layout:auto}
 .lapine-row-table table {min-width:1060px}
@@ -28,8 +28,7 @@
 .lapine-group-table td:nth-child(3) {width:160px}
 .lapine-probability-table tr.selected {background:var(--accent-soft)}
 .lapine-probability-dialog .analysis-controls {gap:5px;margin:5px 0 0;flex:none}
-.lapine-probability-dialog button {min-height:25px;padding:3px 8px;white-space:nowrap;background:var(--surface);color:var(--text)}
-.lapine-probability-dialog button:hover:not(:disabled) {background:var(--subtle)}
+.lapine-probability-dialog button {min-height:25px;padding:3px 8px;white-space:nowrap;--control-bg:var(--surface)}
 .lapine-group-total {margin-left:auto;font-size:12px}
 .lapine-probability-footer {display:flex;align-items:center;justify-content:flex-end;gap:7px;padding:7px 12px;border-top:1px solid var(--border);flex:none}
 .lapine-probability-status {flex:1;margin:0;font-size:12px;overflow-wrap:anywhere}

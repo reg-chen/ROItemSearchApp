@@ -91,29 +91,35 @@ export function createProjectController({state,ui,controllers}){
       catch(error){await state.host.client.closeProject(result.id);throw error;}
     }
   });}
-  function importNativeReplay(){return nativeOperation(async()=>{
-    const result=await state.host.client.importRrf();
-    if(!result)return;
-    const session=result.session;
-    try{const project=addOpenedProject(state.workspace,session.draft,session.name,session.id);setNativeSnapshot(project,session);}
-    catch(error){await state.host.client.closeProject(session.id);throw error;}
-    state.host.message=ui.t('workspace.rrfImported');
-    if(result.warnings?.length)showReplayReview();
-  });}
-  function showReplayReview(){
-    const project=current(state.workspace),warnings=project.nativeMetadata?.rrfWarnings??[];
-    if(!project.nativeMetadata?.rrfReviewPending)return;
-    const dialog=ui.element('dialog',{class:'analysis-dialog','aria-label':ui.t('workspace.rrfWarnings')});
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-    dialog.append(ui.element('header',{class:'analysis-head'},[ui.element('h2',{text:ui.t('workspace.rrfWarnings')}),ui.button(ui.t('workspace.rrfReviewLater'),()=>dialog.close())]),
-      ui.element('div',{class:'analysis-body'},[ui.element('p',{text:ui.t('workspace.rrfReviewExplain')}),ui.element('ul',{},warnings.map(w=>ui.element('li',{text:String(w)})))]),
-      ui.button(ui.t('workspace.rrfReviewAccept'),()=>{dialog.close();nativeOperation(async()=>{
-        await state.host.client.reviewRrf(project.nativeId,structuredClone(project.draft));
+  async function importNativeReplay(){
+    let importedProject=null;
+    await nativeOperation(async()=>{
+      const result=await state.host.client.importRrf();
+      if(!result)return;
+      const session=result.session;
+      try{const project=addOpenedProject(state.workspace,session.draft,session.name,session.id);setNativeSnapshot(project,session);importedProject=project;}
+      catch(error){await state.host.client.closeProject(session.id);throw error;}
+      state.host.message=ui.t('workspace.rrfImported');
+    });
+    if(importedProject&&current(state.workspace)===importedProject&&importedProject.nativeMetadata?.rrfReviewPending)await showReplayReview();
+  }
+  async function showReplayReview(){
+    const project=current(state.workspace),id=project.nativeId;
+    if(!id||!project.nativeMetadata?.rrfReviewPending||state.host.busy||workspacePromptBusy)return;
+    workspacePromptBusy=true;
+    try{
+      // Details remain in the project Log; the native themed prompt only
+      // requests the explicit acknowledgement. No internal wide modal.
+      const accepted=await promptWorkspace('rrf_review','workspace.rrfReviewExplain');
+      if(!accepted||current(state.workspace)!==project||project.nativeId!==id||!project.nativeMetadata?.rrfReviewPending)return;
+      await nativeOperation(async()=>{
+        await state.host.client.reviewRrf(id,structuredClone(project.draft));
         project.nativeMetadata.rrfReviewPending=false;
         state.projection.character.delete(project.id);
         state.host.message=ui.t('workspace.rrfReviewed');
-      });}));
-    document.body.append(dialog);dialog.showModal();
+      });
+    }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
+    finally{workspacePromptBusy=false;}
   }
   function saveNativeProject(as=false){return nativeOperation(async()=>{
     const project=current(state.workspace),draft=structuredClone(project.draft);

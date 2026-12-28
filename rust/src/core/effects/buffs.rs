@@ -7,7 +7,6 @@ use crate::script::parse_lines;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -113,13 +112,6 @@ pub struct BuffResult {
 }
 
 impl BuffCatalog {
-    pub fn load(selected: impl AsRef<Path>, passive: impl AsRef<Path>) -> Result<Self, String> {
-        Self::read(
-            &std::fs::read(selected).map_err(|e| e.to_string())?,
-            &std::fs::read_to_string(passive).map_err(|e| e.to_string())?,
-        )
-    }
-
     pub fn read(selected: &[u8], passive: &str) -> Result<Self, String> {
         let doc: Document = serde_json::from_slice(selected).map_err(|e| e.to_string())?;
         Self::read_document(doc, passive)

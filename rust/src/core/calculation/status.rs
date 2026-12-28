@@ -33,13 +33,6 @@ impl JobStatusCatalog {
         Ok(Self(jobs))
     }
 
-    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        Self::read(&text).map_err(|error| format!("{}: {error}", path.display()))
-    }
-
     /// Highest level with actual HP/SP source rows, for character-independent
     /// preset validation; not an invented player level.
     pub fn max_supported_level(&self, job_id: u32) -> Option<u16> {

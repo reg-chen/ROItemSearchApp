@@ -1,5 +1,5 @@
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
-import {hasPreservation,snapshotMatches,slotPreservation,effectiveEnhancement,enhancementRequest} from '../state/native-project.js';
+import {slotPreservation,effectiveEnhancement,enhancementRequest} from '../state/native-project.js';
 const text=value=>String(value??'');
 const label=(t,key)=>{const result=t(key);return result===key?key.split('.').at(-1):result;};
 function table(element,t,keys,rows){
@@ -10,15 +10,6 @@ function table(element,t,keys,rows){
 }
 const itemId=row=>row.itemId??row.item;
 export const migrationReasonLabel=(t,value)=>{const key='native.category.'+value,result=t(key);return result===key?text(value):result;};
-export function preservationSummary(project,{element,t,button}){
-  if(!hasPreservation(project))return [];
-  return [element('div',{class:'notice'},[
-    element('strong',{text:t('native.preservation')}),
-    element('p',{text:t(snapshotMatches(project)?'native.preservationSnapshot':'native.preservationStale')}),
-    ...(project.nativeMetadata?.requiresReview?[element('p',{class:'migration-warning',text:t('native.requiresReview')})]:[]),
-    button(t('native.preservationDetails'),()=>openPreservation(project,{element,t,button}))
-  ])];
-}
 export function slotPreservationView(project,slot,{element,t}){
   const data=slotPreservation(project,slot),rows=[];
   for(const row of (Array.isArray(project.draft.slotEnchants)?[]:data.hostless))rows.push(element('li',{text:t('native.hostlessRow',{socket:row.socket+1,id:itemId(row)})}));
@@ -44,15 +35,6 @@ export function preservationDetails(data,snapshotCurrent,{element,t}){
   appendRows(body,'native.blockers',(data.migrationBlockers??[]).map(row=>[row.field,migrationReasonLabel(t,row.category),(row.candidates??[]).join(', '),row.detail]),element,t,['native.field','native.category','native.candidates','native.reason']);
   return body;
 }
-export function openPreservation(project,{element,t,button}){
-  const data=project.nativeMetadata??{};
-  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.preservationDetails')});
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  const body=preservationDetails(data,snapshotMatches(project),{element,t});
-  dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('native.preservationDetails')}),button(t('tool.close'),()=>dialog.close())]),body);
-  document.body.append(dialog);dialog.showModal();
-}
-
 const grade=value=>value==null?'':['N','D','C','B','A'][value]??String(value);
 export function effectiveEnhancementView(project,slot,{element,t,preview}){
  const row=effectiveEnhancement(project,slot);

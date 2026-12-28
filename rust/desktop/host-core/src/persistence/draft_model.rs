@@ -331,6 +331,27 @@ pub struct Draft {
     pub equipment: BTreeMap<u16, EquipmentDraft>,
     pub force: bool,
 }
+impl Draft {
+    /// Desktop computation limits apply before resolving or projecting drafts;
+    /// historical on-disk projects retain their separate persistence bounds.
+    pub(crate) fn validate_calculation_bounds(&self) -> Result<(), String> {
+        if self.equipment.len() > 24
+            || self.skills.len() > 512
+            || self.selected_buffs.len() > 256
+            || self.attack_selections.len() > 256
+            || self.dynamic_skills.len() > 512
+            || self.slot_enchants.len() > 32
+            || self.stats.len() > 32
+            || self
+                .formula_override
+                .as_ref()
+                .is_some_and(|s| s.len() > PRESET_LIMIT)
+        {
+            return Err("character calculation input exceeds bounds".into());
+        }
+        Ok(())
+    }
+}
 pub(super) fn default_region() -> String {
     "TWRO".into()
 }

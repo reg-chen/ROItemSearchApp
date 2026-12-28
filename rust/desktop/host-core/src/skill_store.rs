@@ -55,6 +55,7 @@ pub struct SkillRow {
     pub source: String,
     pub spec: Option<SkillRuleSpec>,
 }
+#[derive(Clone)]
 pub struct SkillStore {
     official: SkillRuleCatalog,
     effective: SkillRuleCatalog,

@@ -52,6 +52,33 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
         let slot = taekwon.layout.iter().find(|row| row.code == code).unwrap();
         assert_eq!((slot.group, slot.index), (0, position));
     }
+    // Both ingress paths must assemble the same immutable catalog from the
+    // same captured sources and declared default ruleset.
+    let assets = ro_core::io::rulesets::RulesetAssets::load(&root.join("data")).unwrap();
+    let external = RuntimeCatalog::load_from_snapshot(&source, &assets).unwrap();
+    assert_eq!(external.source_fingerprint(), catalog.source_fingerprint());
+    assert_eq!(external.item_codes, catalog.item_codes);
+    assert_eq!(external.items.len(), catalog.items.len());
+    assert_eq!(external.attacks.rule_count(), catalog.attacks.rule_count());
+    assert_eq!(
+        external.skill_triggers.rule_count(),
+        catalog.skill_triggers.rule_count()
+    );
+    assert_eq!(external.skill_descriptions, catalog.skill_descriptions);
+    for id in catalog.trees.job_ids() {
+        let expected = catalog.trees.for_job(id, &catalog.skills);
+        let actual = external.trees.for_job(id, &external.skills);
+        assert_eq!(
+            actual.map(|view| serde_json::to_value(view).unwrap()),
+            expected.map(|view| serde_json::to_value(view).unwrap()),
+            "job {id}"
+        );
+        assert_eq!(
+            external.skill_allocation(id).err(),
+            catalog.skill_allocation(id).err(),
+            "job {id}"
+        );
+    }
     assert!(catalog.trees.for_job(u32::MAX, &catalog.skills).is_err());
     assert!(catalog.gaps.iter().any(|g| g.state == GapState::Incomplete));
     println!("catalog iteminfo {}, equipment {}, cards {}, enchants {}, slot enchants {}, runes {}, job trees {}, gaps {}",catalog.items.len(),catalog.placements.catalog.equipment_count(),catalog.placements.catalog.card_count(),catalog.placements.catalog.enchant_count(),catalog.placements.catalog.slot_enchant_count(),catalog.runes.limits().len(),catalog.trees.job_ids().count(),catalog.gaps.len());

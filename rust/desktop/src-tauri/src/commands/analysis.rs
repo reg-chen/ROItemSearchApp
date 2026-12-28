@@ -11,23 +11,18 @@ pub async fn character_stats(
     draft: Draft,
     id: Option<String>,
 ) -> Result<ro_host_core::status_projection::CharacterProjection, String> {
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
+        let _permit = permit;
         let state = app.state::<HostState>();
-        let persistence = lock(&state.persistence)?;
-        let skills = lock(&state.skills)?;
-        let runtime = persistence
-            .runtime()
-            .ok_or("Select runtime catalog first")?;
+        let (runtime, skills, native) =
+            state.calculation_input(|p| p.resolve_draft(id.as_deref(), &draft))?;
         let rules = skills
             .as_ref()
             .map(|s| s.rules())
             .unwrap_or(&runtime.skill_rules);
-        let mut projection = ro_host_core::status_projection::project_live(
-            &persistence,
-            id.as_deref(),
-            &draft,
-            rules,
-        )?;
+        let mut projection =
+            ro_host_core::status_projection::project_resolved(&runtime, native, &draft, rules)?;
         if let Some(skills) = skills.as_ref() {
             skills.annotate_damage_choices(&mut projection.damage_skills);
             if let Some(damage) = projection.calculation.damage.as_mut() {
@@ -49,23 +44,31 @@ fn damage_baseline_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 #[tauri::command]
 pub async fn damage_baseline_restore(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
-    worker(move || ro_host_core::damage_baseline::restore(&damage_baseline_path(&app)?)).await
+    worker(move || {
+        let state = app.state::<HostState>();
+        let _baseline = lock(&state.baseline)?;
+        ro_host_core::damage_baseline::restore(&damage_baseline_path(&app)?)
+    })
+    .await
 }
 #[tauri::command]
 pub async fn damage_baseline_save(
     app: AppHandle,
     source: ro_host_core::analysis::Source,
 ) -> Result<serde_json::Value, String> {
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
+        let _permit = permit;
         let state = app.state::<HostState>();
-        let persistence = lock(&state.persistence)?;
-        let skills = lock(&state.skills)?;
-        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
-        ro_host_core::damage_baseline::save(
-            &persistence,
-            rules,
+        let _baseline = lock(&state.baseline)?;
+        let (runtime, skills, project) = state
+            .calculation_input(|p| p.resolve_draft(source.native_id.as_deref(), &source.draft))?;
+        let skills = skills.ok_or("Skill rules unavailable")?;
+        ro_host_core::damage_baseline::save_resolved(
+            &runtime,
+            skills.rules(),
             &damage_baseline_path(&app)?,
-            source,
+            project?,
         )
     })
     .await
@@ -76,17 +79,25 @@ pub async fn damage_baseline_sync(
     source: ro_host_core::analysis::Source,
     synchronized: Option<bool>,
 ) -> Result<serde_json::Value, String> {
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
+        let _permit = permit;
         let state = app.state::<HostState>();
-        let persistence = lock(&state.persistence)?;
-        let skills = lock(&state.skills)?;
-        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        let _baseline = lock(&state.baseline)?;
+        let (runtime, skills, project) = state
+            .calculation_input(|p| p.resolve_draft(source.native_id.as_deref(), &source.draft))?;
+        let skills = skills.ok_or("Skill rules unavailable")?;
         let compare = if synchronized.unwrap_or(true) {
-            ro_host_core::damage_baseline::compare_synced
+            ro_host_core::damage_baseline::compare_synced_resolved
         } else {
-            ro_host_core::damage_baseline::compare_frozen
+            ro_host_core::damage_baseline::compare_frozen_resolved
         };
-        compare(&persistence, rules, &damage_baseline_path(&app)?, source)
+        compare(
+            &runtime,
+            skills.rules(),
+            &damage_baseline_path(&app)?,
+            project?,
+        )
     })
     .await
 }
@@ -97,8 +108,11 @@ pub async fn project_compare(
     window: WebviewWindow,
     request: ro_host_core::analysis::CompareRequest,
 ) -> Result<serde_json::Value, String> {
+    ro_host_core::analysis::comparison_index(&request)?;
     let context = standalone_windows::project_context(&window)?;
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
+        let _permit = permit;
         let child = context.as_ref().map(|c| lock(c)).transpose()?;
         if let Some(c) = child.as_ref() {
             for entry in &request.entries {
@@ -106,10 +120,11 @@ pub async fn project_compare(
             }
         }
         let state = app.state::<HostState>();
-        let persistence = lock(&state.persistence)?;
-        let skills = lock(&state.skills)?;
-        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
-        ro_host_core::analysis::compare(&persistence, rules, request)
+        let (runtime, skills, projects) =
+            state.calculation_input(|p| ro_host_core::analysis::resolve_comparison(p, &request))?;
+        drop(child);
+        let skills = skills.ok_or("Skill rules unavailable")?;
+        ro_host_core::analysis::compare_resolved(&runtime, skills.rules(), request, projects?)
     })
     .await
 }
@@ -121,17 +136,14 @@ pub async fn rotation_catalog(
     job_id: u32,
 ) -> Result<serde_json::Value, String> {
     standalone_windows::context(&window, Some(Kind::Rotation))?;
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
+        let _permit = permit;
         let state = app.state::<HostState>();
-        let persistence = lock(&state.persistence)?;
-        let runtime = persistence
-            .runtime()
-            .ok_or("Select runtime catalog first")?;
-        let skills = lock(&state.skills)?;
+        let (runtime, skills, ()) = state.calculation_input(|_| ())?;
+        let skills = skills.ok_or("Skill rules unavailable")?;
         Ok(ro_host_core::analysis::rotation_catalog(
-            runtime,
-            skills.as_ref().ok_or("Skill rules unavailable")?,
-            job_id,
+            &runtime, &skills, job_id,
         ))
     })
     .await
@@ -142,17 +154,22 @@ pub async fn project_rotation(
     window: WebviewWindow,
     request: ro_host_core::analysis::RotationRequest,
 ) -> Result<serde_json::Value, String> {
+    ro_host_core::analysis::validate_rotation(&request)?;
     let context = standalone_windows::project_context(&window)?;
+    let permit = app.state::<HostState>().calculation_permit()?;
     worker(move || {
+        let _permit = permit;
         let child = context.as_ref().map(|c| lock(c)).transpose()?;
         if let Some(c) = child.as_ref() {
             c.require_project(request.source.native_id.as_deref())?;
         }
         let state = app.state::<HostState>();
-        let persistence = lock(&state.persistence)?;
-        let skills = lock(&state.skills)?;
-        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
-        ro_host_core::analysis::rotation(&persistence, rules, request)
+        let (runtime, skills, project) = state.calculation_input(|p| {
+            p.resolve_draft(request.source.native_id.as_deref(), &request.source.draft)
+        })?;
+        drop(child);
+        let skills = skills.ok_or("Skill rules unavailable")?;
+        ro_host_core::analysis::rotation_resolved(&runtime, skills.rules(), request, project?)
     })
     .await
 }

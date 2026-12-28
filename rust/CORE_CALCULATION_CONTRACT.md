@@ -1,9 +1,6 @@
-# Core calculation contract — second-stage handoff
+# Core calculation contract
 
-Baseline before this stage: `864528d5311ca474d67e8b9fc1d853700d10262c`,
-Actions 52392893280 succeeded. Frozen reference remains
-`699d06cb35eac5f1b1651f56493b8877d01a3273`. No Python oracle, fixture or
-gap-ledger change; no desktop UI, host production code, loader, or CI edit.
+Shared in-process contracts for the desktop and future API. The frozen Python reference is defined by [BASELINE](BASELINE); verification is described in [VALIDATION.md](VALIDATION.md).
 
 ## Immutable source boundary
 
@@ -14,10 +11,7 @@ skill rules and combat tables. `LoadedCalculationSources: Sync` provides
 read-only ID lookup of allocation, timing and exact attachment evidence;
 implementations must not load files, perform network requests, use localized
 names, or modify shared user state on a calculation request. The
-`io::adapters::calculation_facade` bridge is the only new RuntimeCatalog
-adapter. The loader's layout and loading methods are unchanged. Dot can
-change the loader implementation behind this bridge without changing the
-calculation modules.
+`io::adapters::calculation_facade` bridge adapts RuntimeCatalog to this contract. The loader implementation can evolve behind this bridge without changing the calculation modules.
 
 Existing RuntimeCatalog character/combat/project/compare/rotation/ROC APIs
 continue to delegate to the same numerical pipeline. New clients can obtain
@@ -39,7 +33,7 @@ reference and is not assigned into the shared default rules. The concurrent
 overlay test verifies two request-local contexts and independent skill
 results. This is an in-process contract, not a new HTTP API or a loader.
 
-## Comparison DTO (Dot's report adapter)
+## Comparison DTO
 
 `core::calculation::comparison::CombatComparison::between` compares two
 already evaluated typed CombatCalculation values. It rejects incomplete
@@ -136,29 +130,14 @@ format-specific error types; no persistence or UI redesign was attempted.
 
 ## Verification contract
 
-No reference regeneration or gap-ledger edits in this stage. Existing
-anonymized real-build audit re-executes actual Rust outcomes against cached
-frozen JSON and fixed defense/ROC/rotation expectations; the first
-investigated 55-case audit preserved 35 calculated matches, 5 recorded
-differences, 14 frozen slot rejections, one blank, 40 matching defense and
-37 matching ROC. New regressions cover exact differences above JS safe
-integer range, opposite i64 extremes, zero baseline, repeated/unmatched
-stage keys and physical-vs-magic stage separation; concurrent per-request
-skill overlays, status-only, mismatched resolved identity and stable
-diagnostics. The final run and commit status are recorded in the handoff.
-
-Final local verification: Core fmt and Clippy all-targets passed; 61 Core
-unit/integration/fixed-reference tests passed including the two cached
-real-damage tests explicitly replayed; Host analysis_integration 1/1 passed.
-The full formal legacy-to-V3 calculation_audit --check passed unchanged,
-including shared selection across two different professions, raw damage
-segments, exact deltas, diagnostics, six fixed rotations and 40 ROC
-projections. Two frozen synthetic damage tests requiring the CI-produced
-damage.json are left to existing CI (not regenerated locally).
+Use the fixed oracles and independent per-stage, precision, overlay-isolation
+and diagnostics regressions described in [VALIDATION.md](VALIDATION.md).
+Preserve recorded original defects and unresolved evidence; do not edit
+frozen outputs or regenerate reference data for a mechanical refactor.
 
 ## Desktop integration of this contract
 
-The desktop branch consumes the immutable loaded data bundle through
+The desktop consumes the immutable loaded data bundle through
 `RuntimeCatalog::calculation_catalog()`. Live projection and native tools pass
 machine-readable issues while retaining existing display messages and localized
 Log text. RRF omissions have a stable issue code and impact; an unreviewed
@@ -177,8 +156,6 @@ no raw round index); stage identity includes the attack kind and operation.
 Display formatting is not a source for computation. The full multi-project
 comparison uses the Core DTO independently of the worksheet's collapsed rows.
 
-The existing older noncanonical editor-preview helpers are still exercised by
-their original regression tests. Production live requests use the canonical
-project calculation, not those hypothetical preview-only paths. Migrating
-those tests to valid, complete skill allocations is a distinct cleanup; the
-legacy test path is not a fallback when the actual facade rejects inputs.
+Production live requests use the canonical project calculation. A rejected
+skill selection may request status-only evaluation through that same facade;
+an invalid project never falls back to an alternate hypothetical calculator.
