@@ -12,3 +12,5 @@ pub mod legacy_attachment_evidence;
 pub mod calculation_inputs;
 
 pub mod project_calculation;
+
+pub mod project_comparison;

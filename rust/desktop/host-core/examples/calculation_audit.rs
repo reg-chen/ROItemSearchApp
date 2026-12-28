@@ -8,7 +8,17 @@ use ro_core::core::io::{
     project_json::NativeProject,
     runtime_catalog::RuntimeCatalog,
 };
+use ro_core::{
+    io::adapters::{
+        project_calculation::ProjectSkillSelection,
+        project_comparison::{ComparisonCandidate, ComparisonError},
+    },
+    rotation::{RotationCard, RotationError},
+};
 use ro_host_core::persistence::{Persistence, PersistenceCatalogs};
+#[path = "../../../tests/support/rotation_fixture.rs"]
+mod rotation_fixture;
+
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -438,6 +448,17 @@ fn main() {
         .collect();
     assert_eq!(defenses.len(), 40);
 
+    let rotation_oracle: Value =
+        serde_json::from_str(include_str!("../../../fixtures/rotation.json")).unwrap();
+    assert_eq!(rotation_oracle["baseline"], oracle["baseline"]);
+    let rotations: BTreeMap<_, _> = rotation_oracle["real"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["case"].as_str().unwrap(), row))
+        .collect();
+    assert_eq!(rotations.len(), 6);
+
     let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
     let mut host = Persistence::new(Some(
         PersistenceCatalogs::load_embedded_jobs(&data).unwrap(),
@@ -483,6 +504,9 @@ fn main() {
     std::fs::create_dir(&dir).unwrap();
     let mut counts = BTreeMap::<&str, usize>::new();
     let mut results = Vec::new();
+    let mut comparison_projects = Vec::new();
+    let mut rotation_count = 0;
+
     for (index, c) in cases.iter().enumerate() {
         let n = index + 1;
         let name = format!("case-{n:03}.json");
@@ -498,6 +522,150 @@ fn main() {
         } else {
             None
         };
+        if let Some(expected) = rotations.get(name.as_str()) {
+            let native = host.calculation_snapshot(&session.id).unwrap();
+            let before = native.encode().unwrap();
+            let spec = &expected["skills"][0];
+            let mut cards = vec![RotationCard {
+                entry_id: 1,
+                skill_id: rotation_fixture::id(&spec["skill_id"]),
+                level: spec["level"].as_u64().unwrap() as u16,
+                element_override: None,
+                enabled: true,
+                uses_aspd: true,
+                auto_cast_target: None,
+                auto_only: false,
+                motion_ms: None,
+            }];
+            let rotation = runtime
+                .calculate_project_rotation(
+                    native,
+                    None,
+                    &runtime.skill_rules,
+                    &cards,
+                    rotation_fixture::options(expected),
+                    true,
+                )
+                .unwrap_or_else(|e| panic!("{name}: rotation {e}"));
+            assert_eq!(
+                rotation.aspd_ms,
+                expected["aspd_ms"].as_u64().unwrap() as u32,
+                "{name}"
+            );
+            rotation_fixture::verify(&rotation.timeline, &expected["expected"], &name);
+            assert_eq!(
+                projection(&rotation.project),
+                projection(first.as_ref().unwrap().as_ref().unwrap()),
+                "{name} rotation project"
+            );
+            if n == 1 {
+                // The original main-screen formula belongs to its selected
+                // skill, not every rotation card. The actual level and own
+                // element must match an independent single-skill project.
+                let other_id = rotation_fixture::id(&json!(19));
+                cards[0].auto_cast_target = Some(2);
+                cards.push(RotationCard {
+                    entry_id: 2,
+                    skill_id: other_id.clone(),
+                    level: 1,
+                    element_override: Some(7),
+                    enabled: true,
+                    uses_aspd: true,
+                    auto_cast_target: None,
+                    auto_only: true,
+                    motion_ms: Some(50),
+                });
+                let multi = runtime
+                    .calculate_project_rotation(
+                        native,
+                        None,
+                        &runtime.skill_rules,
+                        &cards,
+                        rotation_fixture::options(expected),
+                        true,
+                    )
+                    .unwrap();
+                let main = &multi.project.calculation.skills[0];
+                assert_eq!(main.damage, rotation.project.calculation.skills[0].damage);
+                let mut separate = native.clone();
+                separate.details.attack_skill =
+                    Some(ro_core::io::project_json::StoredId::Official(19));
+                separate.details.attack_level = Some(1);
+                separate.details.formula_override = None;
+                separate
+                    .combat
+                    .insert("attack_element_auto".into(), json!(false));
+                separate.combat.insert("attack_element".into(), json!(7));
+                let standalone = runtime
+                    .calculate_project(&separate, None, &runtime.skill_rules, true)
+                    .unwrap();
+                let auto = &multi.project.calculation.skills[1];
+                assert_eq!(auto.damage, standalone.calculation.skills[0].damage);
+                assert_eq!(
+                    auto.timing.as_ref().unwrap(),
+                    standalone.calculation.skills[0].timing.as_ref().unwrap()
+                );
+                assert_eq!(auto.inputs.attack_element, 7);
+                assert_eq!(
+                    multi.project.calculation.character.effects.character,
+                    rotation.project.calculation.character.effects.character
+                );
+                assert!(multi
+                    .timeline
+                    .events
+                    .iter()
+                    .any(|event| event.entry_id == 2 && event.triggered_by_entry == Some(1)));
+                // Status-only is a valid selection; no fake skill row.
+                let status = runtime
+                    .calculate_project_with_skills(native, None, &runtime.skill_rules, &[], true)
+                    .unwrap();
+                assert!(status.calculation.skills.is_empty());
+                assert_eq!(
+                    status.calculation.character.status,
+                    multi.project.calculation.character.status
+                );
+                let explicit = runtime
+                    .calculate_project_with_skills(
+                        native,
+                        None,
+                        &runtime.skill_rules,
+                        &[ProjectSkillSelection {
+                            id: other_id,
+                            level: 1,
+                            element_override: Some(7),
+                        }],
+                        true,
+                    )
+                    .unwrap();
+                assert_eq!(explicit.calculation.skills[0].damage, auto.damage);
+                cards[0].enabled = false;
+                cards[1].enabled = false;
+                assert!(matches!(
+                    runtime.calculate_project_rotation(
+                        native,
+                        None,
+                        &runtime.skill_rules,
+                        &cards,
+                        rotation_fixture::options(expected),
+                        false
+                    ),
+                    Err(
+                        ro_core::io::adapters::project_calculation::ProjectRotationError::Rotation(
+                            RotationError::NoActiveCards
+                        )
+                    )
+                ));
+            }
+            assert_eq!(
+                before,
+                native.encode().unwrap(),
+                "{name} rotation mutated project"
+            );
+            rotation_count += 1;
+        }
+        if matches!(n, 1 | 3) {
+            comparison_projects.push((n, host.calculation_snapshot(&session.id).unwrap().clone()));
+        }
         if let Some(original) = &first {
             let live = host.calculate_draft(
                 Some(&session.id),
@@ -770,6 +938,76 @@ fn main() {
         host.release(&saved.id);
         host.release(&reopened.id);
     }
+    assert_eq!(rotation_count, rotations.len());
+    // Compare independent real snapshots with the baseline on the right;
+    // the rejected column may not poison the valid columns or become zero.
+    assert_eq!(comparison_projects.len(), 2);
+    let mut rejected = comparison_projects[0].1.clone();
+    rejected.region = "unsupported".into();
+    let candidates = [
+        ComparisonCandidate {
+            entry_id: 1,
+            project: &comparison_projects[0].1,
+            target: None,
+        },
+        ComparisonCandidate {
+            entry_id: 3,
+            project: &comparison_projects[1].1,
+            target: None,
+        },
+        ComparisonCandidate {
+            entry_id: 99,
+            project: &rejected,
+            target: None,
+        },
+    ];
+    let comparison = runtime
+        .compare_projects(&candidates, 3, &runtime.skill_rules, None, true)
+        .unwrap();
+    assert_eq!(comparison.baseline_entry, 3);
+    assert!(comparison.columns[1].delta.is_none());
+    assert!(comparison.columns[2].result.is_err() && comparison.columns[2].delta.is_none());
+    let delta = comparison.columns[0].delta.as_ref().unwrap();
+    let a = cases[0]["damage"]["total_damage"].as_f64().unwrap();
+    let b = cases[2]["damage"]["total_damage"].as_f64().unwrap();
+    assert_eq!(delta.damage[0].maximum.absolute, a - b);
+    assert_eq!(
+        delta.damage[0].maximum.relative_percent,
+        Some((a - b) / b * 100.0)
+    );
+    for (column, index) in comparison.columns.iter().zip([0, 2]) {
+        let actual = projection(column.result.as_ref().unwrap());
+        assert_eq!(
+            projection_difference(&actual, &oracle_stages(&cases[index], &actual)),
+            None
+        );
+    }
+    assert!(comparison
+        .equipment
+        .iter()
+        .any(|r| r.differs[0] == Some(true)));
+    for row in &comparison.equipment {
+        assert_eq!(row.differs[0], Some(row.values[0] != row.values[1]));
+        assert!(row.differs[1].is_none() && row.differs[2].is_none() && row.values[2].is_none());
+    }
+    assert!(comparison.effects.iter().any(|r| r.deltas[0].is_some()));
+    for row in &comparison.effects {
+        assert!(row.deltas[1].is_none() && row.deltas[2].is_none() && row.values[2].is_none());
+        if let Some(delta) = row.deltas[0] {
+            assert_eq!(
+                delta.absolute,
+                row.values[0].unwrap().as_f64() - row.values[1].unwrap().as_f64()
+            );
+            assert_eq!(delta.relative_percent, None);
+        }
+    }
+    assert_eq!(
+        runtime
+            .compare_projects(&candidates, 999, &runtime.skill_rules, None, false)
+            .unwrap_err(),
+        ComparisonError::MissingBaseline(999)
+    );
+    println!("rotation real fixtures={rotation_count}; comparison fixtures=2 + rejected column");
     std::fs::remove_dir_all(dir).unwrap();
     println!("summary={counts:?}");
     let mut args = std::env::args_os().skip(2);

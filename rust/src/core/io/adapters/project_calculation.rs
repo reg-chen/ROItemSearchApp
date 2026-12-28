@@ -13,6 +13,10 @@ use crate::{
         runtime_catalog::{ExternalSkillKind, RuntimeCatalog},
     },
     monster::Monster,
+    rotation::{
+        aspd_interval_ms, simulate_rotation, RotationCard, RotationError, RotationOptions,
+        RotationResult, RotationSkill,
+    },
     rune_rules::RuneSelection,
     skill_rules::SkillRuleCatalog,
     special::{CharacterExtras, LegacyAttachmentState},
@@ -182,10 +186,44 @@ impl std::error::Error for ProjectCalculationError {}
 #[derive(Debug)]
 pub struct ProjectCalculation {
     pub calculation: CombatCalculation,
+    /// Ordinary validated gear actually supplied to the calculation. Special
+    /// slots/attachments have their own typed result on CharacterCalculation.
+    pub effective_equipment: Vec<Equipment>,
     pub target_source: ProjectTargetSource,
     pub defense: std::result::Result<DefenseProfile, &'static str>,
     pub diagnostics: Vec<ProjectDiagnostic>,
 }
+/// Session-only selected skill; the main editor's saved formula/element is
+/// applied only to the same skill ID, unless this selection overrides element.
+#[derive(Clone, Debug)]
+pub struct ProjectSkillSelection {
+    pub id: SkillId,
+    pub level: u16,
+    pub element_override: Option<u32>,
+}
+
+#[derive(Debug)]
+pub struct ProjectRotation {
+    pub project: ProjectCalculation,
+    pub aspd_ms: u32,
+    pub timeline: RotationResult,
+}
+
+#[derive(Debug)]
+pub enum ProjectRotationError {
+    Calculation(ProjectCalculationError),
+    Rotation(RotationError),
+}
+impl std::fmt::Display for ProjectRotationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Calculation(e) => e.fmt(f),
+            Self::Rotation(e) => e.fmt(f),
+        }
+    }
+}
+impl std::error::Error for ProjectRotationError {}
+
 impl ProjectCalculation {
     /// Completeness refers to the outgoing/status calculation, not incoming
     /// damage or whether a historical migration required review.
@@ -397,6 +435,31 @@ impl RuntimeCatalog {
         rules: &SkillRuleCatalog,
         traced: bool,
     ) -> Result<ProjectCalculation> {
+        self.calculate_project_selected(project, resolved, rules, None, traced)
+    }
+
+    /// Evaluate one immutable project and a caller-selected ordered set of
+    /// damage skills. No changes to learned skills, equipment or saved editor.
+    /// An empty selection computes status/effects/defense only.
+    pub fn calculate_project_with_skills(
+        &self,
+        project: &NativeProject,
+        resolved: Option<&Monster>,
+        rules: &SkillRuleCatalog,
+        selections: &[ProjectSkillSelection],
+        traced: bool,
+    ) -> Result<ProjectCalculation> {
+        self.calculate_project_selected(project, resolved, rules, Some(selections), traced)
+    }
+
+    fn calculate_project_selected(
+        &self,
+        project: &NativeProject,
+        resolved: Option<&Monster>,
+        rules: &SkillRuleCatalog,
+        selections: Option<&[ProjectSkillSelection]>,
+        traced: bool,
+    ) -> Result<ProjectCalculation> {
         project
             .validate()
             .map_err(ProjectCalculationError::Invalid)?;
@@ -574,45 +637,69 @@ impl RuntimeCatalog {
                 return Err(invalid(key));
             }
         }
+        let current_id = d
+            .attack_skill
+            .as_ref()
+            .map(|id| stable_id(id, "attack_skill").map(SkillId))
+            .transpose()?;
+        let uses_current = current_id
+            .as_ref()
+            .is_some_and(|id| selections.is_none_or(|rows| rows.iter().any(|row| &row.id == id)));
+        let current_element = if !uses_current
+            || flag("attack_element_auto", false)?
+            || c.get("attack_element").is_none_or(Value::is_null)
+        {
+            None
+        } else {
+            Some(u32::try_from(int("attack_element", 0)?).map_err(|_| invalid("attack_element"))?)
+        };
+        let current_formula = d
+            .formula_override
+            .as_deref()
+            .filter(|s| !s.trim().is_empty());
+        if current_id.is_none() && (d.attack_level.is_some() || current_formula.is_some()) {
+            return Err(invalid("attack selection"));
+        }
+        let skill_weights = if selections.map_or(current_id.is_some(), |rows| !rows.is_empty()) {
+            SkillWeights {
+                weapon: weight("weapon")?,
+                cart: weight("cart")?,
+                shield: weight("shield")?,
+            }
+        } else {
+            SkillWeights::default()
+        };
+        let skill_use = |id: SkillId, level, override_element: Option<u32>| {
+            let current = current_id.as_ref() == Some(&id);
+            SkillUse {
+                id,
+                level,
+                element_override: override_element.or(if current { current_element } else { None }),
+                formula_override: if current { current_formula } else { None },
+                weights: skill_weights,
+            }
+        };
         let mut skills = Vec::new();
-        if let Some(id) = d.attack_skill.as_ref() {
-            let id = SkillId(stable_id(id, "attack_skill")?);
+        if let Some(selections) = selections {
+            for selected in selections {
+                skills.push(skill_use(
+                    selected.id.clone(),
+                    selected.level,
+                    selected.element_override,
+                ));
+            }
+        } else if let Some(id) = current_id.clone() {
             let rule = rules.get(&id).ok_or_else(|| {
                 ProjectCalculationError::Combat(CombatError::Skill {
                     id: id.clone(),
                     reason: "unknown damage rule".into(),
                 })
             })?;
-            let element_override = if flag("attack_element_auto", false)?
-                || c.get("attack_element").is_none_or(Value::is_null)
-            {
-                None
-            } else {
-                Some(
-                    u32::try_from(int("attack_element", 0)?)
-                        .map_err(|_| invalid("attack_element"))?,
-                )
-            };
-            skills.push(SkillUse {
+            skills.push(skill_use(
                 id,
-                level: d.attack_level.unwrap_or(rule.spec().max_level),
-                element_override,
-                formula_override: d
-                    .formula_override
-                    .as_deref()
-                    .filter(|s| !s.trim().is_empty()),
-                weights: SkillWeights {
-                    weapon: weight("weapon")?,
-                    cart: weight("cart")?,
-                    shield: weight("shield")?,
-                },
-            });
-        } else if d.attack_level.is_some()
-            || d.formula_override
-                .as_ref()
-                .is_some_and(|s| !s.trim().is_empty())
-        {
-            return Err(invalid("attack selection"));
+                d.attack_level.unwrap_or(rule.spec().max_level),
+                None,
+            ));
         }
         let modifiers = DamageModifiers {
             multiplier_percent: number(
@@ -778,9 +865,82 @@ impl RuntimeCatalog {
         }
         Ok(ProjectCalculation {
             calculation,
+            effective_equipment: build.equipment,
             target_source,
             defense,
             diagnostics,
+        })
+    }
+
+    /// One formal project computation for all active cards; timing and
+    /// damage are never accepted from the UI. A missing timing or incomplete
+    /// effect model is an explicit error, not a zero-time/zero-damage card.
+    pub fn calculate_project_rotation(
+        &self,
+        project: &NativeProject,
+        resolved: Option<&Monster>,
+        rules: &SkillRuleCatalog,
+        cards: &[RotationCard],
+        options: RotationOptions,
+        traced: bool,
+    ) -> std::result::Result<ProjectRotation, ProjectRotationError> {
+        use ProjectRotationError as E;
+        let active: Vec<_> = cards.iter().filter(|c| c.enabled).collect();
+        if active.is_empty() {
+            return Err(E::Rotation(RotationError::NoActiveCards));
+        }
+        let selections: Vec<_> = active
+            .iter()
+            .map(|c| ProjectSkillSelection {
+                id: c.skill_id.clone(),
+                level: c.level,
+                element_override: c.element_override,
+            })
+            .collect();
+        let project = self
+            .calculate_project_with_skills(project, resolved, rules, &selections, traced)
+            .map_err(E::Calculation)?;
+        if !project.complete() {
+            return Err(E::Rotation(RotationError::IncompleteProject));
+        }
+        let aspd = project
+            .calculation
+            .character
+            .status
+            .aspd
+            .as_ref()
+            .map_err(|_| E::Rotation(RotationError::MissingAspd))?;
+        let aspd_ms = aspd_interval_ms(aspd.capped_int);
+        // Frozen rotation truncates the actual floating-point desktop runtime
+        // milliseconds to integers, not the displayed/rounded label.
+        let ms = |v: f64| {
+            (v.is_finite() && v >= 0.0 && v < f64::from(u32::MAX) + 1.0).then_some(v as u32)
+        };
+        let mut skills = Vec::with_capacity(active.len());
+        for (card, result) in active.iter().zip(&project.calculation.skills) {
+            let unavailable = || E::Rotation(RotationError::MissingTiming(card.entry_id));
+            let t = result.timing.as_ref().map_err(|_| unavailable())?;
+            skills.push(RotationSkill {
+                entry_id: card.entry_id,
+                skill_id: result.id.clone(),
+                level: result.level,
+                cast_ms: ms(t.cast_total_ms).ok_or_else(unavailable)?,
+                gcd_ms: ms(t.delays.global_post_ms).ok_or_else(unavailable)?,
+                cooldown_ms: ms(t.delays.cooldown_ms).ok_or_else(unavailable)?,
+                damage: result.damage.total_damage as f64,
+                min_damage: result.damage.total_damage_min as f64,
+                enabled: true,
+                uses_aspd: card.uses_aspd,
+                auto_cast_target: card.auto_cast_target,
+                auto_only: card.auto_only,
+                motion_ms: card.motion_ms,
+            });
+        }
+        let timeline = simulate_rotation(&skills, options, aspd_ms).map_err(E::Rotation)?;
+        Ok(ProjectRotation {
+            project,
+            aspd_ms,
+            timeline,
         })
     }
 }

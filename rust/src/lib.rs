@@ -8,6 +8,7 @@ pub use core::effects::buffs;
 pub mod core;
 pub use core::calculation::damage;
 pub use core::calculation::defense;
+pub use core::calculation::rotation;
 pub use core::calculation::skill_formula;
 pub use core::calculation::skill_rules;
 pub use core::calculation::special;

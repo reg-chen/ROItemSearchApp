@@ -25,3 +25,12 @@ Source: original frozen `ItemSearchApp.py`, particularly 16647–17370
 The real host persistence interface accepts these keys unchanged. No Core
 calculation source was modified. Windows WebView2 acceptance remains separate
 from the portable Chromium/native host integration script.
+
+## Core integration contract (post-f7a8f6b)
+The remaining numerical UI rows above are still unwired in Desktop. The Core
+already exposes `RuntimeCatalog::calculate_project` (including typed defense),
+`calculate_project_with_skills`, `compare_projects`, and
+`calculate_project_rotation`. The latter two use the same calculation,
+return typed independent column results or a timeline/summary, and isolate
+unavailable data. See `../CONTINUATION.md` for the verified fixture coverage.
+Do not implement formulas or a second scheduler in the UI.

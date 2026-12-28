@@ -18,7 +18,7 @@ pub struct SkillId(pub Id);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MonsterId(pub Id);
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Equipment {
     pub slot: u16,
     pub item: ItemId,
