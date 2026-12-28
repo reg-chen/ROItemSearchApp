@@ -10,7 +10,6 @@ use crate::{Id, SkillId};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
-use std::path::Path;
 use std::sync::Arc;
 
 pub const SKILL_RULE_SCHEMA_VERSION: u32 = 1;
@@ -677,11 +676,6 @@ impl CsvRule {
 #[derive(Clone, Default)]
 pub struct SkillRuleCatalog(HashMap<SkillId, Arc<SkillRule>>);
 impl SkillRuleCatalog {
-    pub fn load_csv(path: impl AsRef<Path>) -> Result<Self, String> {
-        let bytes = std::fs::read(path.as_ref())
-            .map_err(|e| format!("{}: {e}", path.as_ref().display()))?;
-        Self::read_csv(&bytes)
-    }
     pub fn read_csv(data: &[u8]) -> Result<Self, String> {
         let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(data);
         let mut rules = HashMap::new();

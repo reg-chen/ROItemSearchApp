@@ -3,7 +3,6 @@
 //! across requests. The Core never embeds or silently reloads this file.
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 pub const COMBAT_TABLE_SCHEMA_VERSION: u32 = 1;
 
@@ -115,13 +114,6 @@ impl CombatTables {
             }
         }
         Ok(())
-    }
-
-    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        Self::read(&text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
     pub fn read(json: &str) -> Result<Self, String> {
