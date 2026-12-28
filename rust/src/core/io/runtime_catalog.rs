@@ -373,6 +373,8 @@ pub struct RuntimeCatalog {
     pub skill_triggers: SkillTriggerCatalog,
     pub skills: SkillIndex,
     pub skill_rules: SkillRuleCatalog,
+    pub(crate) legacy_attachments:
+        crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,
     pub combat_tables: CombatTables,
     pub skill_timing: Result<SkillTimingCatalog, String>,
     pub monsters: Vec<crate::monster::Preset>,
@@ -439,6 +441,9 @@ impl RuntimeCatalog {
                     }
                     "equipment_overrides.json" => {
                         include_bytes!("../../../data/json/equipment_overrides.json")
+                    }
+                    "legacy_confirmed_attachments.json" => {
+                        include_bytes!("../../../data/json/legacy_confirmed_attachments.json")
                     }
                     "combat_tables.json" => include_bytes!("../../../data/json/combat_tables.json"),
                     "jobs.json" => include_bytes!("../../../data/json/jobs.json"),
@@ -532,6 +537,10 @@ impl RuntimeCatalog {
             Err(e) => return Err(e.to_string()),
         };
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
+        let legacy_attachments =
+            crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence::read(
+                &json("legacy_confirmed_attachments.json")?,
+            )?;
         let mut gaps = vec![];
         let mut add = |domain: &str, reason: String, state: GapState, ids: Vec<String>| {
             if !ids.is_empty() {
@@ -667,6 +676,7 @@ impl RuntimeCatalog {
             skill_triggers,
             skills,
             skill_rules,
+            legacy_attachments,
             combat_tables,
             skill_timing,
             monsters,

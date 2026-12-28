@@ -1,6 +1,11 @@
 //! Run the anonymous original projects through native host import without
 //! permissive fixture gates. Print case number and category counts, never raw names/notes.
-use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+use ro_core::{
+    core::io::{project_json::NativeProject, runtime_catalog::RuntimeCatalog},
+    legality::Player,
+    special::{CharacterExtras, LegacyAttachmentState},
+    Equipment,
+};
 use ro_host_core::persistence::{Persistence, PersistenceCatalogs};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -14,7 +19,7 @@ fn main() {
     let mut host = Persistence::new(Some(
         PersistenceCatalogs::load_embedded_jobs(&data).unwrap(),
     ));
-    host.replace_runtime(Some(runtime));
+    host.replace_runtime(Some(runtime.clone()));
     let dir = std::env::temp_dir().join(format!("ro-migration-audit-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let mut pass = 0;
@@ -31,6 +36,8 @@ fn main() {
     let mut affected = BTreeMap::<String, usize>::new();
     let cases = root.join("rust/fixtures/real_builds");
     let ledger = std::env::args().any(|arg| arg == "--ledger-json");
+    let special_inputs = std::env::args().any(|arg| arg == "--special-inputs");
+    let mut special_counts = BTreeMap::<String, usize>::new();
     for n in 1..=55 {
         let path = cases.join(format!("case-{n:03}.json"));
         match host.open_project(&path, None) {
@@ -71,6 +78,54 @@ fn main() {
                 unverified += saved.unverified_equipment.len();
                 corrected += saved.migration_corrections.len();
                 println!("case-{n:03}: migrated review={} player={} dormant={} unverified={} confirmed={} corrections={}",saved.requires_review,saved.player_configured,saved.dormant_attachments.len(),saved.unverified_equipment.len(),saved.confirmed_legacy_attachments.len(),saved.migration_corrections.len());
+                if special_inputs && saved.player_configured {
+                    let native = NativeProject::decode(&std::fs::read(&dst).unwrap()).unwrap();
+                    let extras = CharacterExtras::try_from(&native.details).unwrap();
+                    let gear = native
+                        .equipment
+                        .iter()
+                        .map(Equipment::try_from)
+                        .collect::<Result<Vec<_>, _>>()
+                        .unwrap();
+                    let player = Player {
+                        job_id: native.job_id,
+                        base_level: u16::try_from(native.stats["base_level"]).unwrap(),
+                    };
+                    match runtime.inspect_special_inputs(player, &gear, &extras) {
+                        Ok(report) => {
+                            *special_counts.entry("preflight_pass".into()).or_default() += 1;
+                            *special_counts.entry("pet".into()).or_default() +=
+                                usize::from(report.pet.is_some());
+                            *special_counts.entry("slot_enchants".into()).or_default() +=
+                                report.slot_enchants.len();
+                            for attachment in report.legacy_attachments {
+                                let key = match attachment.state {
+                                    LegacyAttachmentState::Eligible => "confirmed_eligible",
+                                    LegacyAttachmentState::DormantHost => "confirmed_dormant",
+                                    LegacyAttachmentState::SourceProgramMissing => {
+                                        "confirmed_missing_program"
+                                    }
+                                    LegacyAttachmentState::Applied => {
+                                        panic!("preflight must not claim execution")
+                                    }
+                                };
+                                *special_counts.entry(key.into()).or_default() += 1;
+                            }
+                        }
+                        Err(error) => {
+                            use ro_core::special::SpecialInputError as E;
+                            let key = match error {
+                                E::Pet(_) => "pet_error",
+                                E::Placement(_) => "placement_error",
+                                E::InvalidSharedSlot(_) => "shared_slot_error",
+                                E::UnconfirmedLegacyAttachment(_) => "unconfirmed_attachment",
+                                E::SocketConflict { .. } => "socket_conflict",
+                            };
+                            *special_counts.entry(key.into()).or_default() += 1;
+                            println!("case-{n:03}: special preflight {key}");
+                        }
+                    }
+                }
                 if ledger {
                     let persisted: serde_json::Value =
                         serde_json::from_slice(&std::fs::read(&dst).unwrap()).unwrap();
@@ -114,4 +169,7 @@ fn main() {
     println!("review={review}, unsupplied_player={blank}, dormant={dormant}, unverified={unverified}, confirmed={confirmed}, corrections={corrected}, enhancement_preferences={preferences}, occupied_slots={occupied}");
     println!("blocker counts={counts:?}");
     println!("affected cases={affected:?}");
+    if special_inputs {
+        println!("special input preflight={special_counts:?}");
+    }
 }

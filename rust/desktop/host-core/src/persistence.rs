@@ -924,20 +924,9 @@ fn stored_item(id: &StoredId) -> Result<ItemId, String> {
     }
 }
 pub(crate) fn equipment_core(piece: &StoredEquipment) -> Result<Equipment, String> {
-    let attachments = |ids: &[Option<StoredId>]| {
-        ids.iter()
-            .map(|id| id.as_ref().map(stored_item).transpose())
-            .collect::<Result<Vec<_>, String>>()
-    };
-    Ok(Equipment {
-        slot: piece.slot,
-        item: stored_item(&piece.item)?,
-        refine: piece.refine,
-        grade: piece.grade,
-        cards: attachments(&piece.cards)?,
-        enchants: attachments(&piece.enchants)?,
-    })
+    Equipment::try_from(piece)
 }
+
 fn placement_candidate(runtime: &RuntimeCatalog, player: Player, scope: &Scope, id: u64) -> bool {
     let Some(id) = NonZeroU64::new(id) else {
         return false;

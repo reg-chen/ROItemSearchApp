@@ -29,7 +29,7 @@ pub struct Requirements {
 }
 
 impl Requirements {
-    fn check(&self, player: Player) -> Result<(), Violation> {
+    pub(crate) fn check(&self, player: Player) -> Result<(), Violation> {
         if matches!(&self.jobs, Jobs::Only(ids) if !ids.contains(&player.job_id)) {
             return Err(Violation::WrongJob(player.job_id));
         }

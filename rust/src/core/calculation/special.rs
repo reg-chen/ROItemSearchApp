@@ -1,0 +1,298 @@
+//! Typed non-ordinary effect occurrences and exact legacy compatibility.
+//! Ordinary equipment legality remains unchanged. A compatibility tuple
+//! never changes the catalog's positive placement rules.
+use crate::{
+    io::runtime_catalog::RuntimeCatalog,
+    legality::{Attachment, LegalityError, Player, Violation},
+    loadout::ExtraAttachment,
+    official_placement::SourceKind,
+    Equipment, Id, ItemId,
+};
+use std::{collections::HashSet, num::NonZeroU64};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PetSelection {
+    pub item: NonZeroU64,
+    /// Frozen ordinal: very unfamiliar = 0, loyal = 4; not a raw intimacy score.
+    pub intimacy: u8,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotEnchantSelection {
+    pub slot: u16,
+    pub socket: u8,
+    pub item: NonZeroU64,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegacyAttachmentSelection {
+    pub slot: u16,
+    pub socket: u8,
+    pub host: NonZeroU64,
+    pub item: NonZeroU64,
+    pub ledger_id: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SharedCostumeSlot {
+    pub anchor: u16,
+    pub occupied: u16,
+    pub item: NonZeroU64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CharacterExtras {
+    pub pet: Option<PetSelection>,
+    pub slot_enchants: Vec<SlotEnchantSelection>,
+    pub confirmed_legacy_attachments: Vec<LegacyAttachmentSelection>,
+    pub shared_costume_slots: Vec<SharedCostumeSlot>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LegacyAttachmentState {
+    /// Positive source and actual host, no execution yet.
+    Eligible,
+    Applied,
+    DormantHost,
+    SourceProgramMissing,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegacyAttachmentOutcome {
+    pub selection: LegacyAttachmentSelection,
+    pub state: LegacyAttachmentState,
+}
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SpecialEffects {
+    pub pet: Option<PetSelection>,
+    pub slot_enchants: Vec<SlotEnchantSelection>,
+    pub legacy_attachments: Vec<LegacyAttachmentOutcome>,
+}
+
+#[derive(Debug)]
+pub enum SpecialInputError {
+    Pet(Violation),
+    Placement(LegalityError),
+    InvalidSharedSlot(u16),
+    UnconfirmedLegacyAttachment(LegacyAttachmentSelection),
+    SocketConflict { slot: u16, socket: u8 },
+}
+impl std::fmt::Display for SpecialInputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for SpecialInputError {}
+
+pub(crate) struct PreparedSpecial {
+    pub pet: Option<Equipment>,
+    pub attachments: Vec<ExtraAttachment>,
+    pub report: SpecialEffects,
+}
+
+impl RuntimeCatalog {
+    /// Positive source pet classification, a valid ordinal and an executable
+    /// program; never treat intimacy as an armor grade in the public Build.
+    pub fn validate_pet(&self, player: Player, pet: PetSelection) -> Result<(), SpecialInputError> {
+        use SpecialInputError::Pet;
+        if self.jobs.get(player.job_id).is_none() {
+            return Err(Pet(Violation::UnknownJob(player.job_id)));
+        }
+        if player.base_level == 0 {
+            return Err(Pet(Violation::InvalidBaseLevel));
+        }
+        let requirement = self
+            .placements
+            .pets
+            .get(&pet.item.get())
+            .ok_or(Pet(Violation::UnknownEquipment))?;
+        requirement.check(player).map_err(Pet)?;
+        if pet.intimacy > 4 {
+            return Err(Pet(Violation::Grade {
+                actual: pet.intimacy,
+                maximum: 4,
+            }));
+        }
+        self.programs
+            .item_metadata(pet.item.get())
+            .map_err(|e| Pet(Violation::MissingProgram(e)))?;
+        Ok(())
+    }
+
+    /// Preflight only (no Lua execution). Also verifies ordinary loadout
+    /// legality; result states describe eligibility to execute, not calculated
+    /// effects. The calculation facade uses the identical preparation.
+    pub fn inspect_special_inputs(
+        &self,
+        player: Player,
+        gear: &[Equipment],
+        extras: &CharacterExtras,
+    ) -> Result<SpecialEffects, SpecialInputError> {
+        self.placements
+            .catalog
+            .validate_loadout(&self.programs, player, gear)
+            .map_err(SpecialInputError::Placement)?;
+        Ok(self.prepare_special(player, gear, extras)?.report)
+    }
+
+    /// Called only after the ordinary gear has passed full placement checks.
+    pub(crate) fn prepare_special(
+        &self,
+        player: Player,
+        gear: &[Equipment],
+        extras: &CharacterExtras,
+    ) -> Result<PreparedSpecial, SpecialInputError> {
+        use SpecialInputError as E;
+        let pet = extras
+            .pet
+            .map(|pet| {
+                self.validate_pet(player, pet)?;
+                Ok(Equipment {
+                    slot: 101,
+                    item: ItemId(Id::Official(pet.item)),
+                    refine: 0,
+                    grade: pet.intimacy,
+                    cards: vec![],
+                    enchants: vec![],
+                })
+            })
+            .transpose()?;
+        let mut report = SpecialEffects {
+            pet: extras.pet,
+            ..Default::default()
+        };
+        let mut attachments = Vec::new();
+        let mut shared_slots = HashSet::new();
+        for shared in &extras.shared_costume_slots {
+            let item = ItemId(Id::Official(shared.item));
+            if !shared_slots.insert(shared.occupied)
+                || gear.iter().any(|p| p.slot == shared.occupied)
+                || !gear
+                    .iter()
+                    .any(|p| p.slot == shared.anchor && p.item == item)
+                || !self.placements.catalog.shared_costume_occupancy(
+                    player,
+                    shared.anchor,
+                    shared.occupied,
+                    &item,
+                )
+            {
+                return Err(E::InvalidSharedSlot(shared.occupied));
+            }
+        }
+
+        let mut occupied = HashSet::new();
+        for piece in gear {
+            for (i, _) in piece
+                .cards
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.is_some())
+                .chain(
+                    piece
+                        .enchants
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, v)| v.is_some()),
+                )
+            {
+                occupied.insert((piece.slot, i as u8));
+            }
+        }
+        for selected in &extras.slot_enchants {
+            let item = ItemId(Id::Official(selected.item));
+            self.placements
+                .catalog
+                .validate_slot_enchant(
+                    &self.programs,
+                    player,
+                    selected.slot,
+                    selected.socket,
+                    &item,
+                )
+                .map_err(E::Placement)?;
+            if !occupied.insert((selected.slot, selected.socket)) {
+                return Err(E::SocketConflict {
+                    slot: selected.slot,
+                    socket: selected.socket,
+                });
+            }
+            attachments.push(ExtraAttachment {
+                slot: selected.slot,
+                socket: selected.socket,
+                item: selected.item,
+                position: Attachment::Enchant,
+            });
+            report.slot_enchants.push(*selected);
+        }
+
+        // A stored ledger entry is not positive evidence by itself. The
+        // immutable ruleset must independently confirm the entire tuple.
+        let mut legacy_positions = HashSet::new();
+        for selected in &extras.confirmed_legacy_attachments {
+            let (ledger, source_has_program) = self
+                .legacy_attachments
+                .confirmed_record(
+                    selected.slot,
+                    selected.socket,
+                    selected.host.get(),
+                    selected.item.get(),
+                )
+                .ok_or_else(|| E::UnconfirmedLegacyAttachment(selected.clone()))?;
+            if ledger != selected.ledger_id {
+                return Err(E::UnconfirmedLegacyAttachment(selected.clone()));
+            }
+            if !legacy_positions.insert((selected.slot, selected.socket)) {
+                return Err(E::SocketConflict {
+                    slot: selected.slot,
+                    socket: selected.socket,
+                });
+            }
+            let host = ItemId(Id::Official(selected.host));
+            let host_matches = gear
+                .iter()
+                .any(|p| p.slot == selected.slot && p.item == host)
+                || extras
+                    .shared_costume_slots
+                    .iter()
+                    .any(|s| s.occupied == selected.slot && s.item == selected.host);
+            if host_matches && !occupied.insert((selected.slot, selected.socket)) {
+                return Err(E::SocketConflict {
+                    slot: selected.slot,
+                    socket: selected.socket,
+                });
+            }
+            let state = if !host_matches {
+                LegacyAttachmentState::DormantHost
+            } else if !source_has_program
+                || self.programs.item_metadata(selected.item.get()).is_err()
+            {
+                LegacyAttachmentState::SourceProgramMissing
+            } else {
+                // Use the registered source category, never the localized old
+                // name. Exact confirmed route authorizes only this occurrence.
+                let card = self
+                    .placements
+                    .search_kinds
+                    .get(&selected.item.get())
+                    .is_some_and(|kinds| kinds.contains(&SourceKind::Card));
+                attachments.push(ExtraAttachment {
+                    slot: selected.slot,
+                    socket: selected.socket,
+                    item: selected.item,
+                    position: if card {
+                        Attachment::Card
+                    } else {
+                        Attachment::Enchant
+                    },
+                });
+                LegacyAttachmentState::Eligible
+            };
+            report.legacy_attachments.push(LegacyAttachmentOutcome {
+                selection: selected.clone(),
+                state,
+            });
+        }
+        Ok(PreparedSpecial {
+            pet,
+            attachments,
+            report,
+        })
+    }
+}

@@ -109,22 +109,32 @@ impl Sets {
 
     pub fn active<'a>(&self, gear: &'a [Equipment]) -> Vec<Activation<'a>> {
         let owners = item_owners(gear);
-        let mut sources: Vec<_> = owners.into_iter().collect();
-        sources.sort_by_key(|(id, piece)| (piece.slot != 4, *id));
+        let slots = owners.iter().map(|(&id, piece)| (id, piece.slot)).collect();
+        self.active_slots(&slots)
+            .into_iter()
+            .map(|(combo, source, _)| Activation {
+                combo,
+                source,
+                owner: owners[&source],
+            })
+            .collect()
+    }
+
+    /// Exact set membership from actual executable item occurrences, including
+    /// a slot-scoped enchant that has no physical equipment host.
+    pub(crate) fn active_slots(&self, owners: &HashMap<u64, u16>) -> Vec<(u64, u64, u16)> {
+        let mut sources: Vec<_> = owners.iter().map(|(&id, &slot)| (id, slot)).collect();
+        sources.sort_by_key(|(id, slot)| (*slot != 4, *id));
         let equipped: HashSet<_> = sources.iter().map(|(id, _)| *id).collect();
         let mut claimed = HashSet::new();
         let mut active = Vec::new();
-        for (source, owner) in sources {
+        for (source, slot) in sources {
             for &combo in self.references.get(&source).into_iter().flatten() {
                 let Some(required) = self.requirements.get(&combo) else {
                     continue;
                 };
                 if required.is_subset(&equipped) && claimed.insert(combo) {
-                    active.push(Activation {
-                        combo,
-                        source,
-                        owner,
-                    });
+                    active.push((combo, source, slot));
                 }
             }
         }

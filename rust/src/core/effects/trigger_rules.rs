@@ -5,6 +5,7 @@ use crate::effects::{lower_program, EffectOrigin, EquipmentInstruction, Flag, In
 use crate::equipment::item_owners;
 use crate::eval::{Context, GradeInput, Scope, Value};
 use crate::execute::{execute_with_scope, EvaluatedAction, Report};
+use crate::loadout::{occurrence_owners, Invocation, InvocationPosition};
 use crate::script::{parse_lines, Statement};
 use crate::triggers::{Effect, Loadout, Rule};
 use crate::{Equipment, Id, ItemId};
@@ -245,11 +246,49 @@ impl SkillTriggerCatalog {
         context: &Context,
         job: u32,
     ) -> Result<Loadout, String> {
-        Ok(Loadout {
-            items: item_owners(gear)
+        Self::loadout_from_items(
+            item_owners(gear)
                 .into_iter()
                 .map(|(id, p)| (id, (p.refine, p.grade)))
                 .collect(),
+            learned,
+            context,
+            job,
+        )
+    }
+
+    pub(crate) fn loadout_occurrences(
+        plan: &[Invocation],
+        learned: &HashMap<u32, i128>,
+        context: &Context,
+        job: u32,
+    ) -> Result<Loadout, String> {
+        let items = occurrence_owners(plan)
+            .into_iter()
+            .map(|(id, slot)| {
+                let slot = u32::from(slot);
+                Ok((
+                    id,
+                    (
+                        u8::try_from(context.refine[&slot])
+                            .map_err(|_| "invalid occurrence refine")?,
+                        u8::try_from(context.slot_grades[&slot])
+                            .map_err(|_| "invalid occurrence grade")?,
+                    ),
+                ))
+            })
+            .collect::<Result<_, String>>()?;
+        Self::loadout_from_items(items, learned, context, job)
+    }
+
+    fn loadout_from_items(
+        items: HashMap<u64, (u8, u8)>,
+        learned: &HashMap<u32, i128>,
+        context: &Context,
+        job: u32,
+    ) -> Result<Loadout, String> {
+        Ok(Loadout {
+            items,
             learned: learned
                 .iter()
                 .map(|(&id, &lv)| {
@@ -633,7 +672,7 @@ impl AttackTriggerCatalog {
         )
     }
 
-    fn requirements_met(rule: &AttackRule, owners: &HashMap<u64, &Equipment>) -> bool {
+    fn requirements_met<T>(rule: &AttackRule, owners: &HashMap<u64, T>) -> bool {
         rule.requires.is_empty()
             || rule
                 .requires
@@ -647,6 +686,17 @@ impl AttackTriggerCatalog {
         selections: &[AttackSelection],
     ) -> Result<(), String> {
         let owners = item_owners(gear);
+        self.validate_sources(selections, &owners, |selection, item| {
+            occurrence(gear, selection) == Some(&ItemId(Id::Official(item)))
+        })
+    }
+
+    fn validate_sources<T>(
+        &self,
+        selections: &[AttackSelection],
+        owners: &HashMap<u64, T>,
+        has_occurrence: impl Fn(AttackSelection, NonZeroU64) -> bool,
+    ) -> Result<(), String> {
         let mut seen = HashSet::new();
         for &selection in selections {
             if !seen.insert(selection) {
@@ -656,12 +706,12 @@ impl AttackTriggerCatalog {
                 .rules
                 .get(&selection.rule)
                 .ok_or("unknown attack trigger ID")?;
-            if occurrence(gear, selection) != Some(&ItemId(Id::Official(rule.item)))
+            if !has_occurrence(selection, rule.item)
                 || !Self::matches_kind(selection.socket, rule.kind)
             {
                 return Err(format!("attack trigger owner mismatch: {:?}", selection));
             }
-            if !Self::requirements_met(rule, &owners) {
+            if !Self::requirements_met(rule, owners) {
                 return Err(format!(
                     "attack trigger requirements not met: {:?}",
                     selection
@@ -670,6 +720,26 @@ impl AttackTriggerCatalog {
         }
         Ok(())
     }
+    pub(crate) fn validate_occurrences(
+        &self,
+        plan: &[Invocation],
+        selections: &[AttackSelection],
+    ) -> Result<(), String> {
+        let owners = occurrence_owners(plan);
+        self.validate_sources(selections, &owners, |selection, item| {
+            plan.iter().any(|p| {
+                p.slot == selection.slot
+                    && p.item == item.get()
+                    && match (p.position, selection.socket) {
+                        (InvocationPosition::Equipment, Socket::Equipment) => true,
+                        (InvocationPosition::Card(a), Socket::Card(b))
+                        | (InvocationPosition::Enchant(a), Socket::Enchant(b)) => a == b,
+                        _ => false,
+                    }
+            })
+        })
+    }
+
     pub(crate) fn execute(
         &self,
         selection: AttackSelection,

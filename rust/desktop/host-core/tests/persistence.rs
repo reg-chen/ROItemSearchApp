@@ -566,6 +566,41 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
         get(&output)["details"]["shared_occupancy"][0]["occupied_slot"],
         42
     );
+    // Formal original legacy -> saved v3 -> Core typed special inputs.
+    let native =
+        ro_core::io::project_json::NativeProject::decode(&std::fs::read(&output).unwrap()).unwrap();
+    let extras = ro_core::special::CharacterExtras::try_from(&native.details).unwrap();
+    let gear = native
+        .equipment
+        .iter()
+        .map(Equipment::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let special = runtime
+        .inspect_special_inputs(
+            Player {
+                job_id: native.job_id,
+                base_level: u16::try_from(native.stats["base_level"]).unwrap(),
+            },
+            &gear,
+            &extras,
+        )
+        .unwrap();
+    assert!(special
+        .slot_enchants
+        .iter()
+        .any(|s| s.slot == 42 && s.socket == 1));
+    assert!(special
+        .legacy_attachments
+        .iter()
+        .any(|a| a.selection.ledger_id == "M070"
+            && a.state == ro_core::special::LegacyAttachmentState::SourceProgramMissing));
+    assert_eq!(
+        gear.iter()
+            .filter(|p| p.item == ItemId(Id::Official(NonZeroU64::new(430001).unwrap())))
+            .count(),
+        1
+    );
     let item = ItemId(Id::Official(NonZeroU64::new(430001).unwrap()));
     let piece = |slot| Equipment {
         slot,

@@ -5,10 +5,14 @@ use ro_core::{
         CombatRequest, CustomTarget, DamageModifiers, SkillUse, SkillWeights, TimingUnavailable,
     },
     damage::SpecialDamage,
-    io::{runtime_catalog::RuntimeCatalog, skill_timing_source::SkillTimingCatalog},
+    io::{
+        project_json::BuildDetails, runtime_catalog::RuntimeCatalog,
+        skill_timing_source::SkillTimingCatalog,
+    },
     loadout::SlotNote,
     monster::Monster,
     skills::SkillIndex,
+    special::{CharacterExtras, LegacyAttachmentState, PetSelection, SlotEnchantSelection},
     stats::StatVector,
     status::PoolInput,
     Build, Equipment, Id, ItemId, MonsterId, SkillId,
@@ -70,6 +74,8 @@ struct Case {
     #[serde(default)]
     notes: Vec<(u16, String)>,
     target: TargetFixture,
+    #[serde(default)]
+    details: BuildDetails,
     expected: Value,
 }
 #[derive(Deserialize)]
@@ -256,7 +262,29 @@ fn timing_source_reports_missing_and_ambiguous_ids() {
 
 #[test]
 fn frozen_build_to_attack_damage_and_timing() {
-    for case in &FIXTURE.cases {
+    verify_combat_cases(&FIXTURE.cases);
+}
+
+#[derive(Deserialize)]
+struct SpecialFixture {
+    schema_version: u32,
+    frozen_sha: String,
+    cases: Vec<Case>,
+}
+static SPECIAL_FIXTURE: LazyLock<SpecialFixture> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../fixtures/special_inputs.json")).unwrap()
+});
+
+#[test]
+fn frozen_special_inputs_to_damage_and_timing() {
+    assert_eq!(SPECIAL_FIXTURE.schema_version, FIXTURE.schema_version);
+    assert_eq!(SPECIAL_FIXTURE.frozen_sha, FIXTURE.frozen_sha);
+    assert_eq!(SPECIAL_FIXTURE.cases.len(), 10);
+    verify_combat_cases(&SPECIAL_FIXTURE.cases);
+}
+
+fn verify_combat_cases(cases: &[Case]) {
+    for case in cases {
         let build = case.build();
         let skills = [case.skill()];
         let notes = case
@@ -271,8 +299,9 @@ fn frozen_build_to_attack_damage_and_timing() {
             .collect::<Vec<_>>();
         let mut request = case.request(&build, &skills);
         request.character.notes = &notes;
+        let extras = CharacterExtras::try_from(&case.details).unwrap();
         let result = RUNTIME
-            .calculate_combat(request)
+            .calculate_combat_with_extras(request, &extras, &RUNTIME.skill_rules)
             .unwrap_or_else(|e| panic!("{}: {e}", case.name));
         let actual = &result.skills[0];
         let expected = &case.expected;
@@ -378,6 +407,42 @@ fn frozen_build_to_attack_damage_and_timing() {
             .abs()
                 < 1e-6
         );
+
+        if let Some(combos) = case.expected.get("combos") {
+            assert_eq!(
+                json!(result
+                    .character
+                    .effects
+                    .character
+                    .loadout
+                    .effects
+                    .invocations
+                    .iter()
+                    .filter(|i| i.combo)
+                    .map(|i| i.item)
+                    .collect::<Vec<_>>()),
+                *combos,
+                "{} combos",
+                case.name
+            );
+            assert_eq!(
+                result.character.status.hp.maximum,
+                case.expected["hp"].as_i64().unwrap() as i128
+            );
+            assert_eq!(
+                result.character.status.sp.maximum,
+                case.expected["sp"].as_i64().unwrap() as i128
+            );
+            assert_eq!(result.character.special_effects.pet, extras.pet);
+            for outcome in &result.character.special_effects.legacy_attachments {
+                let expected = if case.name == "confirmed-missing-program" {
+                    LegacyAttachmentState::SourceProgramMissing
+                } else {
+                    LegacyAttachmentState::Applied
+                };
+                assert_eq!(outcome.state, expected);
+            }
+        }
     }
 }
 
@@ -496,4 +561,168 @@ fn official_target_uses_same_numeric_path_and_checks_id() {
     request.custom_target = None;
     request.character.target = Some(&monster);
     assert!(RUNTIME.calculate_combat(request).is_err());
+}
+
+#[test]
+fn special_inputs_are_scoped_and_removable() {
+    let case = SPECIAL_FIXTURE
+        .cases
+        .iter()
+        .find(|c| c.name == "confirmed-exact-hat")
+        .unwrap();
+    let mut build = case.build();
+    let skills = [case.skill()];
+    let mut extras = CharacterExtras::try_from(&case.details).unwrap();
+    let calc = |build: &Build, extras: &CharacterExtras| {
+        RUNTIME.calculate_combat_with_extras(
+            case.request(build, &skills),
+            extras,
+            &RUNTIME.skill_rules,
+        )
+    };
+    let first = calc(&build, &extras).unwrap();
+    assert!(first
+        .character
+        .special_effects
+        .legacy_attachments
+        .iter()
+        .all(|s| s.state == LegacyAttachmentState::Applied));
+    for selection in &extras.confirmed_legacy_attachments {
+        assert_eq!(
+            first
+                .character
+                .effects
+                .character
+                .loadout
+                .effects
+                .invocations
+                .iter()
+                .filter(|i| i.slot == selection.slot && i.item == selection.item.get())
+                .count(),
+            1
+        );
+    }
+    // Confirmation does not become ordinary item eligibility.
+    let selected = &extras.confirmed_legacy_attachments[0];
+    build.equipment[0].enchants.resize(4, None);
+    build.equipment[0].enchants[usize::from(selected.socket)] =
+        Some(ItemId(Id::Official(selected.item)));
+    assert!(calc(&build, &CharacterExtras::default()).is_err());
+    build.equipment[0].enchants.clear();
+    extras.confirmed_legacy_attachments[0].ledger_id.push('x');
+    assert!(calc(&build, &extras).is_err());
+    extras = CharacterExtras::try_from(&case.details).unwrap();
+    build.equipment.clear();
+    let dormant = calc(&build, &extras).unwrap();
+    assert!(dormant
+        .character
+        .special_effects
+        .legacy_attachments
+        .iter()
+        .all(|s| s.state == LegacyAttachmentState::DormantHost));
+    assert_eq!(
+        dormant.skills[0].damage,
+        calc(&build, &CharacterExtras::default()).unwrap().skills[0].damage
+    );
+    build = case.build();
+    extras
+        .confirmed_legacy_attachments
+        .push(extras.confirmed_legacy_attachments[0].clone());
+    assert!(calc(&build, &extras).is_err());
+
+    let pet = PetSelection {
+        item: NonZeroU64::new(9134).unwrap(),
+        intimacy: 4,
+    };
+    let extras = CharacterExtras {
+        pet: Some(pet),
+        ..Default::default()
+    };
+    let with_pet = calc(&build, &extras).unwrap();
+    assert_eq!(with_pet.character.special_effects.pet, Some(pet));
+    let plain = calc(&build, &CharacterExtras::default()).unwrap();
+    assert!(!plain
+        .character
+        .effects
+        .character
+        .loadout
+        .effects
+        .invocations
+        .iter()
+        .any(|i| i.slot == 101));
+    let mut invalid = extras.clone();
+    invalid.pet.as_mut().unwrap().intimacy = 5;
+    assert!(calc(&build, &invalid).is_err());
+    invalid.pet = Some(PetSelection {
+        item: NonZeroU64::new(19482).unwrap(),
+        intimacy: 4,
+    });
+    assert!(calc(&build, &invalid).is_err());
+    build.equipment.push(Equipment {
+        slot: 101,
+        item: ItemId(Id::Official(pet.item)),
+        refine: 0,
+        grade: 4,
+        cards: vec![],
+        enchants: vec![],
+    });
+    assert!(calc(&build, &CharacterExtras::default()).is_err());
+}
+
+#[test]
+fn hostless_enchants_are_independent_and_do_not_fake_a_host() {
+    let case = SPECIAL_FIXTURE
+        .cases
+        .iter()
+        .find(|c| c.name == "hostless-anniversary-combo")
+        .unwrap();
+    let build = case.build();
+    let skills = [case.skill()];
+    let mut extras = CharacterExtras::try_from(&case.details).unwrap();
+    let calc = |extras: &CharacterExtras| {
+        RUNTIME.calculate_combat_with_extras(
+            case.request(&build, &skills),
+            extras,
+            &RUNTIME.skill_rules,
+        )
+    };
+    let first = calc(&extras).unwrap();
+    let invocations = &first
+        .character
+        .effects
+        .character
+        .loadout
+        .effects
+        .invocations;
+    assert_eq!(
+        invocations
+            .iter()
+            .filter(|i| i.slot == 44 && !i.combo)
+            .count(),
+        2
+    );
+    assert!(!invocations
+        .iter()
+        .any(|i| i.slot == 44
+            && matches!(i.position, ro_core::loadout::InvocationPosition::Equipment)));
+    assert!(invocations.iter().any(|i| i.item == 2000004595 && i.combo));
+    extras.slot_enchants.pop();
+    let one = calc(&extras).unwrap();
+    assert!(!one
+        .character
+        .effects
+        .character
+        .loadout
+        .effects
+        .invocations
+        .iter()
+        .any(|i| i.item == 2000004595));
+    extras.slot_enchants.push(SlotEnchantSelection {
+        slot: 44,
+        socket: 0,
+        item: NonZeroU64::new(313524).unwrap(),
+    });
+    assert!(calc(&extras).is_err());
+    extras.slot_enchants[1].slot = 41;
+    assert!(calc(&extras).is_err());
 }

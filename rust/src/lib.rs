@@ -9,6 +9,7 @@ pub mod core;
 pub use core::calculation::damage;
 pub use core::calculation::skill_formula;
 pub use core::calculation::skill_rules;
+pub use core::calculation::special;
 pub use core::calculation::stats;
 pub use core::calculation::status;
 pub use core::calculation::timing;

@@ -11,6 +11,7 @@ use crate::{
     monster::Monster,
     rune_rules::{RuneError, RuneLimit, RuneSelection},
     skill_allocation::{LearnedSkill, SkillAllocationReport},
+    special::{CharacterExtras, LegacyAttachmentState, SpecialEffects, SpecialInputError},
     stats::{CharacterStatInputs, StatVector},
     status::{calculate_status, CharacterStatus, Hands, PoolInput, StatusInputs},
     trigger_rules::AttackSelection,
@@ -54,6 +55,7 @@ pub enum CharacterError {
     SkillSource(String),
     Skills(SkillAllocationReport),
     Rune(RuneError),
+    Special(SpecialInputError),
     Effects(String),
     Status(&'static str),
 }
@@ -66,6 +68,7 @@ impl std::fmt::Display for CharacterError {
             Self::SkillSource(e) | Self::Effects(e) => f.write_str(e),
             Self::Skills(report) => write!(f, "invalid learned skills: {:?}", report.violations),
             Self::Rune(e) => write!(f, "invalid rune: {e:?}"),
+            Self::Special(e) => e.fmt(f),
         }
     }
 }
@@ -82,6 +85,7 @@ pub struct CharacterCalculation {
     pub right_weapon: Weapon,
     pub left_weapon: Weapon,
     pub rune_limit: Option<RuneLimit>,
+    pub special_effects: SpecialEffects,
     pub enabled_skills: HashMap<u32, i128>,
     pub used_skills: HashSet<u32>,
 }
@@ -90,6 +94,14 @@ impl RuntimeCatalog {
     pub fn calculate_character(
         &self,
         request: CharacterRequest<'_>,
+    ) -> Result<CharacterCalculation, CharacterError> {
+        self.calculate_character_with_extras(request, &CharacterExtras::default())
+    }
+
+    pub fn calculate_character_with_extras(
+        &self,
+        request: CharacterRequest<'_>,
+        extras: &CharacterExtras,
     ) -> Result<CharacterCalculation, CharacterError> {
         let target_element = match (&request.build.target, request.target) {
             (None, None) => 0,
@@ -105,7 +117,7 @@ impl RuntimeCatalog {
             }
         };
 
-        self.calculate_character_for_target(request, target_element)
+        self.calculate_character_for_target(request, target_element, extras)
     }
 
     /// Only a resolved, validated combat target may supply this seed.
@@ -113,6 +125,7 @@ impl RuntimeCatalog {
         &self,
         request: CharacterRequest<'_>,
         target_element: i64,
+        extras: &CharacterExtras,
     ) -> Result<CharacterCalculation, CharacterError> {
         use CharacterError as E;
         let build = request.build;
@@ -129,7 +142,7 @@ impl RuntimeCatalog {
             || request
                 .notes
                 .iter()
-                .any(|note| matches!(note.slot, 101 | 102))
+                .any(|note| note.slot == 102 || (note.slot == 101 && extras.pet.is_none()))
         {
             return Err(E::InvalidInput("special slot requires a typed input"));
         }
@@ -144,12 +157,23 @@ impl RuntimeCatalog {
                 "invalid character level, stats or pool input",
             ));
         }
-        let slots: HashSet<_> = build
-            .equipment
+        self.placements
+            .catalog
+            .validate_loadout(&self.programs, player, &build.equipment)
+            .map_err(E::Placement)?;
+        let special = self
+            .prepare_special(player, &build.equipment, extras)
+            .map_err(E::Special)?;
+        let mut canonical_gear = build.equipment.clone();
+        if let Some(pet) = special.pet {
+            canonical_gear.push(pet);
+        }
+        let slots: HashSet<_> = canonical_gear
             .iter()
             .map(|piece| piece.slot)
             .chain(request.notes.iter().map(|note| note.slot))
             .chain(request.rune.iter().map(|_| 100))
+            .chain(special.attachments.iter().map(|attachment| attachment.slot))
             .collect();
         if slots.iter().any(|slot| !EFFECT_SLOT_ORDER.contains(slot)) {
             return Err(E::InvalidInput("unknown effect slot ID"));
@@ -159,17 +183,11 @@ impl RuntimeCatalog {
             .copied()
             .filter(|slot| slots.contains(slot))
             .collect();
-        let mut canonical_gear = build.equipment.clone();
         canonical_gear.sort_by_key(|piece| {
             EFFECT_SLOT_ORDER
                 .iter()
                 .position(|slot| *slot == piece.slot)
         });
-        let gear = self
-            .placements
-            .catalog
-            .validate_loadout(&self.programs, player, &canonical_gear)
-            .map_err(E::Placement)?;
         let tree = self
             .skill_allocation(build.job_id)
             .map_err(|e| E::SkillSource(e.to_owned()))?;
@@ -222,7 +240,7 @@ impl RuntimeCatalog {
             slot_order: Some(&order),
         };
         let evaluation = CharacterEvaluation {
-            gear: gear.gear(),
+            gear: &canonical_gear,
             stats: CharacterStatInputs {
                 job_id: build.job_id,
                 base: request.base_stats,
@@ -235,23 +253,18 @@ impl RuntimeCatalog {
             traced: request.traced,
         };
         let mut context = Context::default();
-        let effects = match rune {
-            Some(rune) => self.programs.evaluate_character_effects_with_rune(
+        let effects = self
+            .programs
+            .evaluate_character_effects_with_attachments(
                 evaluation,
                 &self.buffs,
                 &aux,
                 rune,
+                &special.attachments,
                 &mut context,
-            ),
-            None => self.programs.evaluate_character_effects(
-                evaluation,
-                &self.buffs,
-                &aux,
-                &mut context,
-            ),
-        }
-        .map_err(E::Effects)?;
-        let hands = self.programs.hands(gear.gear()).map_err(E::Effects)?;
+            )
+            .map_err(E::Effects)?;
+        let hands = self.programs.hands(&canonical_gear).map_err(E::Effects)?;
         let status = calculate_status(
             &self.job_status,
             StatusInputs {
@@ -266,6 +279,12 @@ impl RuntimeCatalog {
             &effects.effects,
         )
         .map_err(E::Status)?;
+        let mut special_effects = special.report;
+        for outcome in &mut special_effects.legacy_attachments {
+            if outcome.state == LegacyAttachmentState::Eligible {
+                outcome.state = LegacyAttachmentState::Applied;
+            }
+        }
         Ok(CharacterCalculation {
             effects,
             status,
@@ -273,6 +292,7 @@ impl RuntimeCatalog {
             right_weapon: Weapon::from_context(&context, 4).map_err(E::Status)?,
             left_weapon: Weapon::from_context(&context, 3).map_err(E::Status)?,
             rune_limit: rune.map(|r| r.limit()),
+            special_effects,
             enabled_skills: context.enabled_skills,
             used_skills: context.used_skills,
         })

@@ -10,6 +10,7 @@ use crate::{
         compile_skill_formula, FormulaValues, Projectile, SkillDamage, SkillDamageEnvironment,
         SkillPlan, SkillRuleCatalog,
     },
+    special::CharacterExtras,
     stats::Stat,
     timing::{calculate_skill_timing, SkillTiming},
     Id, SkillId,
@@ -119,6 +120,17 @@ impl RuntimeCatalog {
         request: CombatRequest<'_>,
         rules: &SkillRuleCatalog,
     ) -> Result<CombatCalculation, CombatError> {
+        self.calculate_combat_with_extras(request, &CharacterExtras::default(), rules)
+    }
+
+    /// The IO adapter can supply typed special occurrences and a compiled
+    /// skill overlay together; both use the same character and damage path.
+    pub fn calculate_combat_with_extras(
+        &self,
+        request: CombatRequest<'_>,
+        extras: &CharacterExtras,
+        rules: &SkillRuleCatalog,
+    ) -> Result<CombatCalculation, CombatError> {
         use CombatError as E;
         let build = request.character.build;
         let (target, mdefc) = match (
@@ -164,7 +176,7 @@ impl RuntimeCatalog {
         let base_level = request.character.base_level;
         let job_level = request.character.job_level;
         let character = self
-            .calculate_character_for_target(request.character, i64::from(target.element))
+            .calculate_character_for_target(request.character, i64::from(target.element), extras)
             .map_err(E::Character)?;
         let effects = &character.effects.effects;
         let stats = character.effects.character.final_stats;
