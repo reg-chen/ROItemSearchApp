@@ -10,6 +10,7 @@ body {display:block}
 .skill-stage-head output {font-variant-numeric:tabular-nums;font-weight:600}
 .skill-stage-head output.negative {color:#e14b4b}
 .skill-tree-icon {width:28px;height:28px;object-fit:contain}
+.skill-tree-icon[hidden]{display:none}
 .native-tool-surface .skill-tree-card {min-height:84px}
 .skill-hover {position:fixed;z-index:20;width:min(340px,calc(100vw - 16px));max-height:min(430px,calc(100vh - 16px));overflow:auto;box-sizing:border-box;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 18px #0004;padding:10px;font-size:12px}
 .skill-hover[hidden]{display:none}

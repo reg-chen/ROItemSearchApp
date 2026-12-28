@@ -1,6 +1,6 @@
 import {createNativeHost} from './adapters/native-host.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
-import {stageName,skillPointBalance,skillIconUrl,skillIconDataUrl,skillIconIds} from './presentation/skill-tree.js';
+import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 import {roRichText} from './presentation/ro-rich-text.js';
@@ -106,7 +106,7 @@ if(typeof tauri?.core?.invoke==='function'){
    const grid=element('div',{class:'skill-tree-grid'});
    for(const entry of entries){
     const row=nodes.get(entry.code);if(!row)continue;
-    const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'',title:[row.code,...(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv.'+r.level)].join('\n'),onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:e=>{hover(row.code);showTip(row,e.currentTarget);},onmouseleave:()=>{hover(null);scheduleHide();},onfocus:e=>showTip(row,e.currentTarget),onblur:hideTip},[element('img',{class:'skill-tree-icon',src:skillIconUrl(row.id),'data-local-skill-icon':row.id??'',alt:''}),element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
+    const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'',title:[row.code,...(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv.'+r.level)].join('\n'),onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:e=>{hover(row.code);showTip(row,e.currentTarget);},onmouseleave:()=>{hover(null);scheduleHide();},onfocus:e=>showTip(row,e.currentTarget),onblur:hideTip},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
     card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);cards.set(row.code,card);
    }
    if(!tree.groups?.[group]?.length){for(const card of [...grid.children]){card.style.gridColumn='';card.style.gridRow='';otherGrid.append(card);}}
@@ -115,7 +115,7 @@ if(typeof tauri?.core?.invoke==='function'){
   // A point group without skill positions still receives a signed balance.
   for(const [i,group] of tree.groups.entries())if(!body.querySelector('[data-stage-balance="'+i+'"]'))body.append(element('div',{class:'skill-stage-head'},[element('h3',{text:stageName(group,t,i)}),element('output',{'data-stage-balance':i})]));
   const knownIds=new Set([...nodes.values()].map(x=>x.id).filter(Boolean));
-  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(element('div',{class:'skill-tree-card learned'},[element('img',{class:'skill-tree-icon',src:skillIconUrl(row.id),'data-local-skill-icon':row.id??'',alt:''}),element('span',{text:names[row.id]??'#'+row.id}),element('output',{text:'Lv '+row.level})]));
+  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(element('div',{class:'skill-tree-card learned'},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:names[row.id]??'#'+row.id}),element('output',{text:'Lv '+row.level})]));
   extraPage.append(otherGrid.children.length?otherGrid:element('p',{text:t('skills.noExtra')}));
   selectStage(sections.has(activeStage)?activeStage:(tree.groups.length?0:'extra'));
   allocation=element('p',{class:'notice','aria-live':'polite'});
@@ -131,10 +131,9 @@ if(typeof tauri?.core?.invoke==='function'){
    try{rows=await adapter.icons(token,ids.slice(i,i+32));}catch{return;}
    if(view?.token!==token)return;
    for(const [id,bytes] of Object.entries(rows??{})){
-    const url=skillIconDataUrl(bytes);if(!url||!/^\d+$/.test(id))continue;
+    if(!/^\d+$/.test(id))continue;
     for(const image of body.querySelectorAll('[data-local-skill-icon="'+id+'"]')){
-     image.addEventListener('error',()=>{image.src=skillIconUrl(id);},{once:true});
-     image.src=url;
+     applySkillIcon(image,bytes);
     }
    }
   }

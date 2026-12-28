@@ -1,4 +1,3 @@
-import {skillIcons} from '../assets/skills/manifest.js';
 // Skills use stable lineage codes; translations are display-only.
 export function stageName(codes,t,index){
  return codes?.length?codes.map(code=>t('skillJob.'+code)).join(' / '):t('skills.stage',{stage:index+1});
@@ -9,11 +8,6 @@ export function skillPointBalance(point){
 }
 export function skillTreeScopeMatches(project,scope){
  return project?.id===scope.projectId&&(project.nativeId??null)===(scope.nativeId??null)&&project.draft.jobId===scope.jobId&&JSON.stringify(project.draft.skills??[])===JSON.stringify(scope.levels);
-}
-
-export function skillIconUrl(id){
- const key=String(id??''),file=Object.hasOwn(skillIcons,key)?skillIcons[key]:null;
- return './assets/skills/'+(/^[1-9][0-9]*$/.test(key)&&file&&/^[1-9][0-9]*\.(png|webp|svg)$/.test(file)?file:'placeholder.svg');
 }
 
 // Only native-validated PNG bytes enter a data URL, never renderer-supplied
@@ -28,4 +22,15 @@ export function skillIconIds(view){
  for(const row of view?.tree?.nodes??[])if(/^[1-9][0-9]*$/.test(row.id??'')&&Number(row.id)<=4294967295)ids.add(Number(row.id));
  for(const row of view?.scope?.levels??[])if(Object.hasOwn(view?.names??{},row.id)&&/^[1-9][0-9]*$/.test(row.id??'')&&Number(row.id)<=4294967295)ids.add(Number(row.id));
  return [...ids];
+}
+
+// Missing or invalid local assets never occupy layout space.
+export function applySkillIcon(image,bytes){
+ const url=skillIconDataUrl(bytes);
+ image.hidden=true;
+ if(!url)return false;
+ image.addEventListener('load',()=>{image.hidden=false;},{once:true});
+ image.addEventListener('error',()=>{image.hidden=true;image.removeAttribute('src');},{once:true});
+ image.src=url;
+ return true;
 }
