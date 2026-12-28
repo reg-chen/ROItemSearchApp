@@ -16,6 +16,7 @@ fn main() {
             "query_window_open",
             "query_window_context",
             "query_window_ready",
+            "main_window_ready",
             "query_window_close",
             "query_window_submit",
             "query_window_apply",

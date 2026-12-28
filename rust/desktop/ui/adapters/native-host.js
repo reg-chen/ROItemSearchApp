@@ -8,6 +8,7 @@ export function createNativeHost(invoke){
   };
   return Object.freeze({
     status:()=>call('host_status'),
+    mainWindowReady:background=>call('main_window_ready',{background}),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
     newProject:()=>call('project_new'),
@@ -29,7 +30,7 @@ export function createNativeHost(invoke){
     enchantSlots:ids=>call('enchant_slots',{ids}),
     queryWindow:Object.freeze({
       open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
-      context:()=>call('query_window_context'),ready:()=>call('query_window_ready'),close:()=>call('query_window_close'),
+      context:()=>call('query_window_context'),ready:background=>call('query_window_ready',{background}),close:()=>call('query_window_close'),
       submit:(token,selection)=>call('query_window_submit',{token,selection}),
       apply:(token,draft)=>call('query_window_apply',{token,draft}),
       finish:(token,success,message='')=>call('query_window_finish',{token,success,message})

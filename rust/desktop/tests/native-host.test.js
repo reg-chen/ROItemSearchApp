@@ -66,5 +66,8 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   assert.deepEqual(config.app.security.capabilities,['main-window','query-windows','lapine-window']);
   assert.match(config.app.security.csp,/connect-src ipc: http:\/\/ipc\.localhost;/);
   assert.equal(config.app.withGlobalTauri,true);
+  assert.equal(config.app.windows.find(w=>w.label==='main').visible,false);
+  assert.ok(acl.permissions.includes('allow-main-window-ready'));
+  assert.ok(!child.permissions.includes('allow-main-window-ready'));
   assert.equal(config.bundle.active,false);
 });

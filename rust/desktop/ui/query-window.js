@@ -3,9 +3,10 @@ import {createQueryAdapter} from './adapters/query-tools.js';
 import {openQueryTool} from './views/query-tools.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import './views/appearance.js';
+import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 const root=document.getElementById('native-query-root');
 const tauri=globalThis.__TAURI__;
-let context=null,pending=null;
+let context=null,pending=null,refreshSequence=0;
 let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
 const t=(key,params)=>translate(locale,key,params);
 const el=(tag,props={},children=[])=>{
@@ -21,9 +22,12 @@ const button=(text,action,disabled=false)=>el('button',{type:'button',text,oncli
 if(typeof tauri?.core?.invoke==='function'){
  const native=createNativeHost(tauri.core.invoke);
  async function refresh(){
+  const sequence=++refreshSequence;
   if(pending){pending.reject(Error(t('q.scopeMismatch')));pending=null;}
   try{
-   context=await native.queryWindow.context();
+   const next=await native.queryWindow.context();
+   if(sequence!==refreshSequence)return;
+   context=next;
    const linked=request=>new Promise((resolve,reject)=>{
     if(pending||request.targetId!==context.initialTargetId||(request.action==='apply'&&!request.itemId)){reject(Error(t('q.scopeMismatch')));return;}
     const token=context.token;
@@ -41,9 +45,9 @@ if(typeof tauri?.core?.invoke==='function'){
       throw Error(t('q.failed'));
    }:context.scoped?linked:undefined;
    const adapter=createQueryAdapter({...native.query,...(action?{action}:{}),...(context.kind==='lapine'?{lapine:native.lapine}:{})});
-   openQueryTool(context.kind,{element:el,t,button,adapter,hostContainer:root,context,onClose:()=>native.queryWindow.close()});
-  }catch(error){root.replaceChildren(el('p',{text:String(error.message??error)}),button(t('tool.close'),()=>native.queryWindow.close()));}
-  finally{await native.queryWindow.ready().catch(()=>{});}
+   await new Promise(resolve=>openQueryTool(context.kind,{element:el,t,button,adapter,hostContainer:root,context,onClose:()=>native.queryWindow.close(),onReady:resolve}));
+  }catch(error){if(sequence!==refreshSequence)return;root.replaceChildren(el('p',{text:String(error.message??error)}),button(t('tool.close'),()=>native.queryWindow.close()));}
+  finally{if(sequence===refreshSequence){await afterFirstPaint();if(sequence===refreshSequence)await native.queryWindow.ready(windowBackground()).catch(()=>{});}}
  }
  // Rust emits targeted events only. The child cannot emit to or edit a main project.
  await tauri.event.listen('ro-query-context',refresh);

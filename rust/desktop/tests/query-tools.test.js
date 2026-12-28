@@ -85,3 +85,48 @@ test('query view renders backend columns and conditional materials, skips empty 
     assert.ok(find(enchant,x=>x.text==='q.apply'&&x.disabled).length);
   }finally{globalThis.document=savedDocument;}
 });
+
+test('changing enchant target retains the prior completed pane until the latest detail arrives',async()=>{
+  const savedDocument=globalThis.document;
+  const node=(tag,props={},children=[])=>({
+    tag,...props,children:[...children],style:{},inert:false,replacements:0,
+    querySelector(selector){return this.children.find(child=>child.class?.split(" ").includes(selector.slice(1)))??null;},
+    append(...items){this.children.push(...items);},
+    replaceChildren(...items){this.children=items;this.replacements++;},
+    setAttribute(key,value){this[key]=value;},
+    addEventListener(){},showModal(){},remove(){}
+  });
+  globalThis.document={body:node('body'),createTextNode:text=>({text}),createDocumentFragment:()=>node('#fragment'),createElement:tag=>node(tag)};
+  const button=(text,onclick,disabled)=>node('button',{text,onclick,disabled});
+  const find=(n,predicate)=>[...(predicate(n)?[n]:[]),...(n.children??[]).flatMap(child=>find(child,predicate))];
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+  const routes={B:deferred(),C:deferred()},details={C:deferred()};
+  let ready=false;
+  const adapter=createQueryAdapter({
+    targets:()=>['A','B','C'].map(id=>({id,label:id})),
+    routes:({targetId})=>routes[targetId]?.promise??[{id:'r',label:'route'}],
+    detail:({targetId})=>details[targetId]?.promise??{rows:[{id:'shared',cells:['type','detail-'+targetId,'100%']}]}
+  });
+  try{
+    const modal=openQueryTool('enchant',{element:node,t:key=>key,button,adapter,onReady:()=>{ready=true;}});
+    await tick();
+    assert.equal(ready,true);
+    const pane=find(modal,x=>x.class?.includes('query-detail-pane'))[0];
+    const targets=find(modal,x=>x.tag==='select'&&x.size===12)[0];
+    const previous=pane.children, count=pane.replacements;
+    assert.ok(find(pane,x=>x.text==='detail-A').length);
+    targets.onchange({target:{value:'B'}});
+    assert.equal(pane.children,previous);assert.equal(pane.inert,true);
+    targets.onchange({target:{value:'C'}});
+    routes.B.resolve([{id:'r',label:'obsolete'}]);await tick();
+    assert.equal(pane.replacements,count);
+    routes.C.resolve([{id:'r',label:'latest'}]);await tick();
+    assert.equal(pane.children,previous);assert.equal(pane.inert,true);
+    details.C.resolve({rows:[{id:'shared',cells:['type','detail-C','100%']}]});await tick();
+    assert.equal(pane.replacements,count+1);
+    assert.equal(pane.inert,false);
+    assert.ok(find(pane,x=>x.text==='detail-C').length);
+    assert.equal(find(pane,x=>x.text==='detail-A').length,0);
+  }finally{globalThis.document=savedDocument;}
+});
