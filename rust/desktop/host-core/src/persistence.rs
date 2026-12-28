@@ -1719,7 +1719,8 @@ impl Persistence {
                 .and_then(|s| s.to_str())
                 .is_some_and(|s| s.eq_ignore_ascii_case("json"));
         let original = match read {
-            ReadProject::Native(mut project) => {
+            ReadProject::Native(project) => {
+                let mut project = *project;
                 if let Some(runtime) = self.runtime.as_deref().filter(|_| project.region == "TWRO")
                 {
                     // Older V3 may have raw requested controls without the new preference field.

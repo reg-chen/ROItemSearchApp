@@ -38,6 +38,26 @@
         "skill_tree_profile": {
           "path": "skill_tree_profile.json",
           "sha256": "874ea322fd082fead5afff0c2d7fe6e47966226e0a94266f34eef96d62aa2353"
+        },
+        "placement_profiles": {
+          "path": "placement_profiles.json",
+          "sha256": "58b78731cf52ed4f4b4b6d42887b3b6f8a7104e5ec2859298dda20f17db11521"
+        },
+        "legacy_job_names": {
+          "path": "legacy_job_names.json",
+          "sha256": "f1230fa72c3d0e55530c8cb718e4a9942c4db91a04cb7fbf67efe5c5f4f6bc57"
+        },
+        "legacy_confirmed_attachments": {
+          "path": "legacy_confirmed_attachments.json",
+          "sha256": "31580a835bbe4c650ad4085df5ed0dd01af5d2b462dcacdbaeeb929b0a66ca51"
+        },
+        "roc_job_codes": {
+          "path": "roc_job_codes.json",
+          "sha256": "5834ccea9b52af10b3856e7c05ff5b338d3931d95a79c7cb26f1fa44e50fa4a1"
+        },
+        "damage_job_prefixes": {
+          "path": "damage_job_prefixes.json",
+          "sha256": "8d26222eb98432946970e0f45c3efe7f1105cd730075885c8b3852c785cf5f8b"
         }
       },
       "migration_sources": [

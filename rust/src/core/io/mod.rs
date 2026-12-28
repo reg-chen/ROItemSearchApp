@@ -16,7 +16,9 @@ use serde_json::Value;
 #[derive(Debug)]
 pub enum ReadProject {
     Legacy(LegacyInput),
-    Native(project_json::NativeProject),
+    // Keep the large native payload indirect; the common legacy dispatch
+    // should not reserve its size in every enum value.
+    Native(Box<project_json::NativeProject>),
 }
 
 pub fn read_project(bytes: &[u8]) -> Result<ReadProject, String> {
@@ -34,7 +36,9 @@ pub fn read_project(bytes: &[u8]) -> Result<ReadProject, String> {
         .and_then(Value::as_u64)
         == Some(3)
     {
-        project_json::NativeProject::decode(input).map(ReadProject::Native)
+        project_json::NativeProject::decode(input)
+            .map(Box::new)
+            .map(ReadProject::Native)
     } else {
         import_json(input).map(ReadProject::Legacy)
     }

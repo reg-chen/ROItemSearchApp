@@ -143,7 +143,26 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
     assert_eq!(registry["default_ruleset_id"], profile["id"]);
     assert_eq!(profile["region"], "TWRO");
     let catalogs = profile["catalogs"].as_object().unwrap();
-    assert_eq!(catalogs.len(), 8);
+    let expected = [
+        "combat_tables",
+        "jobs",
+        "job_status",
+        "skill_triggers",
+        "buff_entries",
+        "attack_triggers",
+        "equipment_overrides",
+        "skill_tree_profile",
+        "placement_profiles",
+        "legacy_job_names",
+        "legacy_confirmed_attachments",
+        "roc_job_codes",
+        "damage_job_prefixes",
+    ];
+    assert_eq!(catalogs.len(), expected.len());
+    for key in expected {
+        assert_eq!(catalogs[key]["path"], format!("{key}.json"));
+        assert!(typed.select(None).unwrap().catalogs.contains_key(key));
+    }
     assert_eq!(
         catalogs["skill_tree_profile"]["path"],
         "skill_tree_profile.json"

@@ -501,7 +501,7 @@ mod tests {
         else {
             panic!("expected native v3")
         };
-        assert_eq!(reloaded, converted);
+        assert_eq!(*reloaded, converted);
         assert_eq!(
             reloaded.equipment[0].cards,
             vec![Some(StoredId::Official(300066)), None, None, None]
