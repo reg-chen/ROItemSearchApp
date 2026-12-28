@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn exact_scope_only_and_pending_is_not_positive() {
         let e = LegacyAttachmentEvidence::embedded().unwrap();
-        assert_eq!(e.counts(), (48, 23));
+        assert_eq!(e.counts(), (49, 23));
         assert_eq!(
             e.confirmed_record(10, 1, 19482, 29074),
             Some(("M027", true))
@@ -140,11 +140,15 @@ mod tests {
             e.confirmed_record(44, 3, 20517, 314172),
             Some(("M040", false))
         );
-        assert_eq!(e.confirmed_record(10, 3, 19482, 4700), None);
+        assert_eq!(e.confirmed_record(10, 3, 19482, 4700), Some(("M026", true)));
+        assert_eq!(e.confirmed_record(10, 3, 19482, 4768), None);
         assert!(e.confirmed_executable(10, 1, 19482, 29074));
         assert!(!e.confirmed_executable(10, 0, 19482, 29074));
         assert!(!e.confirmed_executable(10, 1, 19484, 29074));
-        assert!(!e.confirmed_executable(10, 3, 19482, 4700));
+        assert!(e.confirmed_executable(10, 3, 19482, 4700));
+        assert!(!e.confirmed_executable(10, 2, 19482, 4700));
+        assert!(!e.confirmed_executable(10, 3, 19484, 4700));
+        assert!(!e.confirmed_executable(10, 3, 19482, 4768));
         assert!(e.confirmed_inactive(44, 3, 20517, 314172));
         assert!(!e.confirmed_executable(44, 3, 20517, 314172));
     }

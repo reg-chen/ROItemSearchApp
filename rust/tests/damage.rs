@@ -494,3 +494,174 @@ fn real_skill_plans() {
     }
     assert_eq!(count, 40);
 }
+
+// Official IDs 5235 (AG_CRIMSON_ARROW) and 5236 (AG_CRIMSON_ARROW_ATK)
+// have separate equipment bonuses, although their display names overlap.
+// The frozen desktop substring lookup erroneously adds both. Preserve the
+// numeric ID boundary through calculation, not just in the effect map.
+#[test]
+fn crimson_arrow_equipment_bonus_isolated_by_skill_id() {
+    use ro_core::damage::Stage;
+    let corpus: Value =
+        serde_json::from_str(include_str!("../fixtures/combat_facade.json")).unwrap();
+    let case = &corpus["cases"][0]["expected"];
+    let inputs: AttackInputs = serde_json::from_value(case["inputs"].clone()).unwrap();
+    let base: AttackBase = serde_json::from_value(case["attack"].clone()).unwrap();
+    let mut segment = Segment {
+        label: "skill_id_collision".into(),
+        round: 0,
+        skill: serde_json::from_value(case["segment_inputs"][0].clone()).unwrap(),
+        target_damage: TargetDamage {
+            mdefc: 0.0,
+            damage_multiplier_percent: 100.0,
+            betelgeuse_reduction_percent: 0.0,
+        },
+        special: SpecialDamage::default(),
+        terms: vec![Term {
+            kind: "skill_equipment".into(),
+            selector: Some("skill".into()),
+            index: Some(5235),
+            percent: true,
+            tenths: 1250,
+        }],
+        enabled: HashMap::new(),
+        used: HashSet::new(),
+        expected: Value::Null,
+    };
+    let evaluate = |segment: &Segment| {
+        calculate_damage_segment(
+            &TABLES,
+            inputs,
+            &base,
+            &segment.effects(),
+            segment.skill,
+            segment.target_damage,
+            segment.special,
+            &segment.enabled,
+            &segment.used,
+        )
+        .unwrap()
+    };
+    segment.skill.skill_id = Some(5235);
+    let selected_only = evaluate(&segment);
+    segment.terms.push(Term {
+        kind: "skill_equipment".into(),
+        selector: Some("skill".into()),
+        index: Some(5236),
+        percent: true,
+        tenths: 1250,
+    });
+    let both = evaluate(&segment);
+    assert_eq!(both, selected_only);
+    let stage = both
+        .steps
+        .iter()
+        .find(|s| s.stage == Stage::SkillEquipment)
+        .unwrap();
+    assert_eq!(stage.max.bonus, 125.0);
+    assert_eq!(stage.min.unwrap().bonus, 125.0);
+    segment.terms[1].tenths = 700;
+    assert_eq!(evaluate(&segment), selected_only);
+    segment.skill.skill_id = Some(5236);
+    let other = evaluate(&segment);
+    let stage = other
+        .steps
+        .iter()
+        .find(|s| s.stage == Stage::SkillEquipment)
+        .unwrap();
+    assert_eq!(stage.max.bonus, 70.0);
+    assert_eq!(stage.min.unwrap().bonus, 70.0);
+    segment.terms.remove(0);
+    assert_eq!(evaluate(&segment), other);
+}
+
+#[test]
+fn explicit_chain_lightning_damage_target_is_replaceable_and_scoped() {
+    use ro_core::damage::Stage;
+    let corpus: Value =
+        serde_json::from_str(include_str!("../fixtures/combat_facade.json")).unwrap();
+    let case = &corpus["cases"][0]["expected"];
+    let inputs: AttackInputs = serde_json::from_value(case["inputs"].clone()).unwrap();
+    let base: AttackBase = serde_json::from_value(case["attack"].clone()).unwrap();
+    let mut skill: SkillSegmentInput =
+        serde_json::from_value(case["segment_inputs"][0].clone()).unwrap();
+    let target = TargetDamage {
+        mdefc: 0.0,
+        damage_multiplier_percent: 100.0,
+        betelgeuse_reduction_percent: 0.0,
+    };
+    let term = |kind: &str, id, tenths| Term {
+        kind: kind.into(),
+        selector: Some("skill".into()),
+        index: Some(id),
+        percent: true,
+        tenths,
+    };
+    let segment = Segment {
+        label: "chain_lightning_damage_target".into(),
+        round: 0,
+        skill,
+        target_damage: target,
+        special: SpecialDamage::default(),
+        terms: vec![
+            term("skill_equipment", 2215, 2270),
+            term("skill_equipment", 2214, 100),
+            term("skill_passive", 2215, 990),
+            term("skill_equipment", 5235, 1250),
+        ],
+        enabled: HashMap::new(),
+        used: HashSet::new(),
+        expected: Value::Null,
+    };
+    let effects = segment.effects();
+    let calc = |tables: &CombatTables, skill| {
+        calculate_damage_segment(
+            tables,
+            inputs,
+            &base,
+            &effects,
+            skill,
+            target,
+            SpecialDamage::default(),
+            &segment.enabled,
+            &segment.used,
+        )
+        .unwrap()
+    };
+    let bonus = |result: &ro_core::damage::DamageSegment, stage| {
+        result
+            .steps
+            .iter()
+            .find(|s| s.stage == stage)
+            .unwrap()
+            .max
+            .bonus
+    };
+    skill.skill_id = Some(2214);
+    let linked = calc(&TABLES, skill);
+    assert_eq!(bonus(&linked, Stage::SkillEquipment), 237.0);
+    // Exact link applies only to equipment damage, not passive, timing,
+    // skill allocation, or original effect bucket identities.
+    assert_eq!(bonus(&linked, Stage::SkillPassive), 0.0);
+    let mut data: Value =
+        serde_json::from_str(include_str!("../data/json/combat_tables.json")).unwrap();
+    data["equipment_skill_damage_targets"] = serde_json::json!([]);
+    let removed = CombatTables::read(&data.to_string()).unwrap();
+    assert_eq!(bonus(&calc(&removed, skill), Stage::SkillEquipment), 10.0);
+    data["equipment_skill_damage_targets"] =
+        serde_json::json!([{"selected_skill_id":2214,"additional_damage_id":5235}]);
+    let replaced = CombatTables::read(&data.to_string()).unwrap();
+    assert_eq!(bonus(&calc(&replaced, skill), Stage::SkillEquipment), 135.0);
+    skill.skill_id = Some(5235);
+    assert_eq!(calc(&TABLES, skill), calc(&removed, skill));
+    assert_eq!(calc(&TABLES, skill), calc(&replaced, skill));
+    // Bad mappings cannot create recursive aliases or duplicate charges.
+    for bad in [
+        serde_json::json!([{"selected_skill_id":2214,"additional_damage_id":2214}]),
+        serde_json::json!([{"selected_skill_id":2214,"additional_damage_id":2215},{"selected_skill_id":2214,"additional_damage_id":5235}]),
+        serde_json::json!([{"selected_skill_id":2214,"additional_damage_id":2215},{"selected_skill_id":2215,"additional_damage_id":5235}]),
+    ] {
+        data["equipment_skill_damage_targets"] = bad;
+        assert!(CombatTables::read(&data.to_string()).is_err());
+    }
+}

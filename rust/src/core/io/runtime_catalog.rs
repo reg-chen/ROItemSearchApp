@@ -573,6 +573,9 @@ impl RuntimeCatalog {
         let combat_tables = CombatTables::read(
             &String::from_utf8(json("combat_tables.json")?).map_err(|e| e.to_string())?,
         )?;
+        combat_tables.validate_equipment_skill_damage_targets(|id| {
+            skills.labels().iter().any(|skill| skill.id.get() == id)
+        })?;
         let skill_timing =
             raw("skilldelaylist.lua").and_then(|source| SkillTimingCatalog::read(&source, &skills));
         let monsters_path = raw_dir.join("monsters.json");

@@ -142,6 +142,74 @@ fn difference(a: &Value, b: &Value, path: &str) -> Option<String> {
         _ => Some(format!("{path}: value/type mismatch")),
     }
 }
+/// Compare segments in execution order: expression result, each rounding
+/// lane at its actual stage, then per-hit and total output.
+fn segment_difference(actual: &Value, expected: &Value, path: &str) -> Option<String> {
+    let (Some(a), Some(b)) = (actual.as_array(), expected.as_array()) else {
+        return difference(actual, expected, path);
+    };
+    if a.len() != b.len() {
+        return Some(format!("{path}: length {} != {}", a.len(), b.len()));
+    }
+    for (i, (a, b)) in a.iter().zip(b).enumerate() {
+        let segment = format!("{path}[{i}]");
+        if let Some(diff) = difference(
+            &a["skill_result"],
+            &b["skill_result"],
+            &format!("{segment}.skill_result"),
+        ) {
+            return Some(diff);
+        }
+        let (Some(steps_a), Some(steps_b)) = (a["steps"].as_array(), b["steps"].as_array()) else {
+            if let Some(diff) = difference(a, b, &segment) {
+                return Some(diff);
+            }
+            continue;
+        };
+        if steps_a.len() != steps_b.len() {
+            return Some(format!(
+                "{segment}.steps: length {} != {}",
+                steps_a.len(),
+                steps_b.len()
+            ));
+        }
+        for (j, (a, b)) in steps_a.iter().zip(steps_b).enumerate() {
+            let stage = format!(
+                "{segment}.steps[{j}:{}]",
+                b["stage"].as_str().unwrap_or("?")
+            );
+            for field in ["stage", "operation"] {
+                if let Some(diff) = difference(&a[field], &b[field], &format!("{stage}.{field}")) {
+                    return Some(diff);
+                }
+            }
+            for lane in ["max", "min"] {
+                if a[lane].is_object() && b[lane].is_object() {
+                    for field in ["before", "bonus", "unrounded", "after"] {
+                        if let Some(diff) = difference(
+                            &a[lane][field],
+                            &b[lane][field],
+                            &format!("{stage}.{lane}.{field}"),
+                        ) {
+                            return Some(diff);
+                        }
+                    }
+                }
+                if let Some(diff) = difference(&a[lane], &b[lane], &format!("{stage}.{lane}")) {
+                    return Some(diff);
+                }
+            }
+            if let Some(diff) = difference(a, b, &stage) {
+                return Some(diff);
+            }
+        }
+        if let Some(diff) = difference(a, b, &segment) {
+            return Some(diff);
+        }
+    }
+    None
+}
+
 fn select(source: &Value, keys: impl Iterator<Item = String>) -> Value {
     Value::Object(
         keys.map(|key| {
@@ -202,6 +270,132 @@ fn oracle_stages(c: &Value, actual: &Value) -> Value {
     e
 }
 
+fn projection_difference(actual: &Value, expected: &Value) -> Option<String> {
+    [
+        "stats",
+        "hpsp",
+        "no_cast",
+        "aspd",
+        "active_combos",
+        "armor",
+        "damage",
+    ]
+    .into_iter()
+    .find_map(|stage| {
+        if stage == "damage" && actual[stage].is_object() && expected[stage].is_object() {
+            [
+                "inputs",
+                "attack",
+                "segment_inputs",
+                "segments",
+                "total_damage_min",
+                "total_damage",
+                "timing",
+            ]
+            .into_iter()
+            .find_map(|field| {
+                if field == "segments" {
+                    segment_difference(
+                        &actual[stage][field],
+                        &expected[stage][field],
+                        "damage.segments",
+                    )
+                } else {
+                    difference(
+                        &actual[stage][field],
+                        &expected[stage][field],
+                        &format!("damage.{field}"),
+                    )
+                }
+            })
+        } else {
+            difference(&actual[stage], &expected[stage], stage)
+        }
+    })
+    // Retain exhaustive field/shape checks even if a new field is added
+    // outside the explicitly ordered projection.
+    .or_else(|| difference(actual, expected, "projection"))
+}
+
+/// Frozen ro_core.py:6737-6753 matches a substring of the selected
+/// skill name. Preserve its original result; identify only the proven
+/// ID 5235/5236 collision using independent exact effect buckets.
+fn crimson_arrow_collision(
+    c: &Value,
+    actual: &Value,
+    expected: &Value,
+    result: &ProjectCalculation,
+    first: &str,
+) -> Option<Value> {
+    use ro_core::{
+        aggregation::AggregateUnit,
+        effects::{DamageKind, Direction, Metric, SelectorKind},
+        execute::ResolvedTarget,
+    };
+    if !first.starts_with("damage.segments[0].steps[14:skill_equipment].max.bonus:")
+        || expected["damage"]["segment_inputs"][0]["skill_id"] != 5235
+    {
+        return None;
+    }
+    // Exact historical labels are used only to read the immutable oracle.
+    let oracle_percent = |label: &str| -> Option<f64> {
+        let rows = c["numeric_effects"].as_array()?;
+        let mut matching = rows.iter().filter(|row| row[0] == label && row[1] == "%");
+        let value = matching.next()?[2]
+            .as_array()?
+            .iter()
+            .try_fold(0.0, |sum, v| Some(sum + v.as_f64()?))?;
+        matching.next().is_none().then_some(value)
+    };
+    let core_percent = |id| {
+        result
+            .calculation
+            .character
+            .effects
+            .effects
+            .totals
+            .iter()
+            .filter(|bucket| {
+                bucket.key.metric == Metric::Damage(DamageKind::SkillEquipment)
+                    && bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, id)
+                    && bucket.key.direction == Direction::Outgoing
+                    && bucket.key.unit == AggregateUnit::Percent
+            })
+            .flat_map(|bucket| &bucket.contributions)
+            .fold(0.0, |sum, contribution| sum + contribution.value.as_f64())
+    };
+    let selected = oracle_percent("技能【豔紅魔矢】傷害(裝備段)")?;
+    let other = oracle_percent("技能【豔紅魔矢_ATK】傷害(裝備段)")?;
+    if other == 0.0 || selected != core_percent(5235) || other != core_percent(5236) {
+        return None;
+    }
+    let a = &actual["damage"]["segments"][0]["steps"][14];
+    let b = &expected["damage"]["segments"][0]["steps"][14];
+    if a["stage"] != "skill_equipment"
+        || b["stage"] != "skill_equipment"
+        || a["operation"] != "add_percent"
+        || b["operation"] != "add_percent"
+    {
+        return None;
+    }
+    for lane in ["max", "min"] {
+        let before = a[lane]["before"].as_f64()?;
+        if Some(before) != b[lane]["before"].as_f64()
+            || a[lane]["bonus"].as_f64()? != selected
+            || b[lane]["bonus"].as_f64()? != selected + other
+            || a[lane]["after"].as_f64()? != (before * (1.0 + selected / 100.0) + 1e-9).floor()
+            || b[lane]["after"].as_f64()?
+                != (before * (1.0 + (selected + other) / 100.0) + 1e-9).floor()
+        {
+            return None;
+        }
+    }
+    Some(json!({
+        "selected_id":5235,"other_id":5236,
+        "selected_percent":selected,"other_percent":other,"frozen_percent":selected+other
+    }))
+}
+
 fn classify(e: &ProjectCalculationError) -> String {
     use ro_core::{character::CharacterError as C, combat::CombatError as B};
     match e {
@@ -238,6 +432,37 @@ fn main() {
         PersistenceCatalogs::load_embedded_jobs(&data).unwrap(),
     ));
     host.replace_runtime(Some(runtime.clone()));
+    if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--probe")) {
+        let indices: Vec<usize> = std::env::args()
+            .skip(3)
+            .map(|n| n.parse().expect("case number"))
+            .collect();
+        assert!(!indices.is_empty(), "expected case number(s)");
+        for n in indices {
+            let c = &cases[n.checked_sub(1).expect("case numbers start at 1")];
+            let name = format!("case-{n:03}.json");
+            assert_eq!(c["case"], name);
+            let session = host
+                .open_project(&root.join("rust/fixtures/real_builds").join(&name), None)
+                .unwrap();
+            let native = host.calculation_snapshot(&session.id).unwrap();
+            match project(&runtime, native) {
+                Ok(result) if c["outcome"] == "calculated" => {
+                    let actual = projection(&result);
+                    let expected = oracle_stages(c, &actual);
+                    println!(
+                        "{name}: {:?}; diagnostics: {:?}",
+                        projection_difference(&actual, &expected),
+                        result.diagnostics
+                    );
+                }
+                Ok(_) => println!("{name}: Rust calculated, frozen {}", c["outcome"]),
+                Err(e) => println!("{name}: {}", classify(&e)),
+            }
+            host.release(&session.id);
+        }
+        return;
+    }
     let dir = std::env::temp_dir().join(format!("ro-calculation-audit-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let mut counts = BTreeMap::<&str, usize>::new();
@@ -369,45 +594,15 @@ fn main() {
                             json!({"state":"frozen_slot_rejected","complete":a.complete()})
                         } else {
                             let expected = oracle_stages(c, &actual);
-                            // Ordered stages, not the alphabetical order of a JSON map.
-                            let diff = [
-                                "stats",
-                                "hpsp",
-                                "no_cast",
-                                "aspd",
-                                "active_combos",
-                                "armor",
-                                "damage",
-                            ]
-                            .into_iter()
-                            .find_map(|stage| {
-                                if stage == "damage"
-                                    && actual[stage].is_object()
-                                    && expected[stage].is_object()
-                                {
-                                    [
-                                        "inputs",
-                                        "attack",
-                                        "segment_inputs",
-                                        "segments",
-                                        "total_damage_min",
-                                        "total_damage",
-                                        "timing",
-                                    ]
-                                    .into_iter()
-                                    .find_map(|field| {
-                                        difference(
-                                            &actual[stage][field],
-                                            &expected[stage][field],
-                                            &format!("damage.{field}"),
-                                        )
-                                    })
-                                } else {
-                                    difference(&actual[stage], &expected[stage], stage)
-                                }
-                            });
+                            let diff = projection_difference(&actual, &expected);
                             if let Some(diff) = diff {
-                                json!({"state":"difference","first":diff,"complete":a.complete()})
+                                let mut report = json!({"state":"difference","first":diff,"complete":a.complete()});
+                                if let Some(evidence) =
+                                    crimson_arrow_collision(c, &actual, &expected, &a, &diff)
+                                {
+                                    report["legacy_name_collision"] = evidence;
+                                }
+                                report
                             } else if a.complete() {
                                 json!({"state":"match"})
                             } else {

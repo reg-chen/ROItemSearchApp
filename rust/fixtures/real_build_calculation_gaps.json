@@ -11,7 +11,14 @@
     "frozen": "calculated",
     "report": {
       "complete": true,
-      "first": "damage.segments[0].damage_by_hit: 339466686 != 528059290",
+      "first": "damage.segments[0].steps[14:skill_equipment].max.bonus: 125 != 250",
+      "legacy_name_collision": {
+        "frozen_percent": 250.0,
+        "other_id": 5236,
+        "other_percent": 125.0,
+        "selected_id": 5235,
+        "selected_percent": 125.0
+      },
       "state": "difference"
     }
   },
@@ -26,9 +33,7 @@
     "case": "case-004.json",
     "frozen": "calculated",
     "report": {
-      "complete": false,
-      "first": "stats.STR.equip: 12 != 13",
-      "state": "difference"
+      "state": "match"
     }
   },
   {
@@ -93,9 +98,7 @@
     "case": "case-010.json",
     "frozen": "calculated",
     "report": {
-      "complete": false,
-      "first": "stats.STR.equip: 17 != 18",
-      "state": "difference"
+      "state": "match"
     }
   },
   {
@@ -118,7 +121,7 @@
     "case": "case-013.json",
     "frozen": "slot_rejected",
     "report": {
-      "complete": false,
+      "complete": true,
       "state": "frozen_slot_rejected"
     }
   },
@@ -148,9 +151,7 @@
     "case": "case-017.json",
     "frozen": "calculated",
     "report": {
-      "complete": false,
-      "first": "stats.STR.equip: 12 != 13",
-      "state": "difference"
+      "state": "match"
     }
   },
   {
@@ -179,9 +180,7 @@
     "case": "case-021.json",
     "frozen": "calculated",
     "report": {
-      "complete": false,
-      "first": "stats.STR.equip: 12 != 13",
-      "state": "difference"
+      "state": "match"
     }
   },
   {
@@ -202,7 +201,7 @@
     "case": "case-024.json",
     "frozen": "slot_rejected",
     "report": {
-      "complete": false,
+      "complete": true,
       "state": "frozen_slot_rejected"
     }
   },
@@ -351,7 +350,14 @@
     "frozen": "calculated",
     "report": {
       "complete": true,
-      "first": "damage.segments[0].damage_by_hit: 1023318204 != 1444684524",
+      "first": "damage.segments[0].steps[14:skill_equipment].max.bonus: 70 != 140",
+      "legacy_name_collision": {
+        "frozen_percent": 140.0,
+        "other_id": 5236,
+        "other_percent": 70.0,
+        "selected_id": 5235,
+        "selected_percent": 70.0
+      },
       "state": "difference"
     }
   },
@@ -478,9 +484,7 @@
     "case": "case-046.json",
     "frozen": "calculated",
     "report": {
-      "complete": false,
-      "first": "stats.STR.equip: 29 != 30",
-      "state": "difference"
+      "state": "match"
     }
   },
   {
@@ -516,9 +520,7 @@
     "case": "case-050.json",
     "frozen": "calculated",
     "report": {
-      "complete": false,
-      "first": "stats.STR.equip: 12 != 13",
-      "state": "difference"
+      "state": "match"
     }
   },
   {

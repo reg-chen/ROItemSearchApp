@@ -322,14 +322,22 @@ fn outgoing(effects: &AggregatedEffects, kind: DamageKind, target: ResolvedTarge
 
 /// Skill effects use the frozen sequential float addition boundary rather than
 /// Python sum(). Matching is by ID, not a substring of the display name.
-fn skill_bonus(effects: &AggregatedEffects, kind: DamageKind, id: u32) -> f64 {
+fn skill_bonus(
+    effects: &AggregatedEffects,
+    kind: DamageKind,
+    id: u32,
+    additional_id: Option<u32>,
+) -> f64 {
     effects
         .totals
         .iter()
         .filter(|bucket| {
             bucket.key.metric == Metric::Damage(kind)
                 && bucket.key.direction == Direction::Outgoing
-                && bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, id)
+                && (bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, id)
+                    || additional_id.is_some_and(|other| {
+                        bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, other)
+                    }))
                 && bucket.key.unit == AggregateUnit::Percent
         })
         .flat_map(|bucket| &bucket.contributions)
@@ -396,12 +404,17 @@ pub fn calculate_damage_segment(
             0.0
         }
     };
-    let skill_equip = skill
-        .skill_id
-        .map_or(0.0, |id| skill_bonus(effects, D::SkillEquipment, id));
+    let skill_equip = skill.skill_id.map_or(0.0, |id| {
+        skill_bonus(
+            effects,
+            D::SkillEquipment,
+            id,
+            tables.equipment_skill_damage_target(id),
+        )
+    });
     let skill_passive = skill
         .skill_id
-        .map_or(0.0, |id| skill_bonus(effects, D::SkillPassive, id));
+        .map_or(0.0, |id| skill_bonus(effects, D::SkillPassive, id, None));
     let flat = |metric| {
         effects.formula_sum(
             metric,

@@ -1,5 +1,8 @@
 {
   "schema_version": 1,
+  "equipment_skill_damage_targets": [
+    {"selected_skill_id": 2214, "additional_damage_id": 2215}
+  ],
   "element": [
     {"level": 1, "percent": [
       [100, 100, 100, 100, 100, 100, 100, 100, 90, 100],

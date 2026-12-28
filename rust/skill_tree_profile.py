@@ -1,12 +1,12 @@
 """Project the already-generated frozen skill reference into runtime-only data."""
 import csv
-import hashlib
 import re
 import json
 import runpy
 import sys
 import yaml
 from pathlib import Path
+from prepare_data_profiles import source_sha
 
 root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root))
@@ -54,7 +54,9 @@ with (root / "data/skillneme.csv").open(encoding="utf-8-sig", newline="") as str
 assert ids == {681}
 independent_skills = [{"id": 681, "code": code, "maximum": info["MaxLv"], "source_item_id": 7776}]
 source_paths = ["data/skillneme.csv", "data/iteminfo_new.lua", "data/SkillDescript.lub", "data/skill_tree.yml", "data/job_dict.py", "data/skilltreeview.lub", "data/SkillInfoList.lub", "skill_client_data.py", "ro_core.py"]
-output = {"schema_version": 1, "source_sha256": {p: hashlib.sha256((root/p).read_bytes()).hexdigest() for p in source_paths},
+# Hash canonical Git blobs, not OS-dependent checkout bytes. The shared
+# helper also rejects tracked modifications to the frozen source.
+output = {"schema_version": 1, "source_sha256": {p: source_sha(root, p) for p in source_paths},
           "sources": payload["sources"], "jobs": out_jobs, "independent_skills": independent_skills}
 destination = Path(sys.argv[3])
 encoded = (json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")

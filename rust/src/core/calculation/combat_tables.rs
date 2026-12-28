@@ -51,8 +51,17 @@ struct RefinementRows {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct EquipmentSkillDamageTarget {
+    selected_skill_id: u32,
+    additional_damage_id: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CombatRows {
     schema_version: u32,
+    #[serde(default)]
+    equipment_skill_damage_targets: Vec<EquipmentSkillDamageTarget>,
     element: Vec<ElementRow>,
     size: Vec<SizeRow>,
     dex_weapon_classes: Vec<u32>,
@@ -60,6 +69,7 @@ struct CombatRows {
 }
 
 pub struct CombatTables {
+    equipment_skill_damage_targets: HashMap<u32, u32>,
     elements: HashMap<u32, [[u16; 10]; 10]>,
     sizes: HashMap<u32, [u16; 3]>,
     dex_weapons: HashSet<u32>,
@@ -86,6 +96,27 @@ fn unique<K: std::hash::Hash + Eq + std::fmt::Debug, V>(
 }
 
 impl CombatTables {
+    /// An explicitly linked damage record for equipment skill modifiers only.
+    /// The selected cast ID remains valid (including request-local effects);
+    /// never infer links from names, suffixes, or numeric adjacency.
+    pub(crate) fn equipment_skill_damage_target(&self, selected: u32) -> Option<u32> {
+        self.equipment_skill_damage_targets.get(&selected).copied()
+    }
+
+    pub(crate) fn validate_equipment_skill_damage_targets(
+        &self,
+        known: impl Fn(u32) -> bool,
+    ) -> Result<(), String> {
+        for (&selected, &damage) in &self.equipment_skill_damage_targets {
+            if !known(selected) || !known(damage) {
+                return Err(format!(
+                    "unknown equipment skill damage target: {selected} -> {damage}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
         let path = path.as_ref();
         let text = std::fs::read_to_string(path)
@@ -100,6 +131,23 @@ impl CombatTables {
                 "unsupported combat table schema {}",
                 rows.schema_version
             ));
+        }
+        let equipment_skill_damage_targets = unique(
+            rows.equipment_skill_damage_targets
+                .into_iter()
+                .map(|r| (r.selected_skill_id, r.additional_damage_id)),
+            "equipment skill damage target",
+        )?;
+        if equipment_skill_damage_targets
+            .iter()
+            .any(|(selected, damage)| {
+                *selected == 0
+                    || *damage == 0
+                    || selected == damage
+                    || equipment_skill_damage_targets.contains_key(damage)
+            })
+        {
+            return Err("invalid or chained equipment skill damage target".into());
         }
         let elements = unique(
             rows.element.into_iter().map(|r| (r.level, r.percent)),
@@ -147,6 +195,7 @@ impl CombatTables {
             return Err("invalid graded refinement coefficients".into());
         }
         Ok(Self {
+            equipment_skill_damage_targets,
             elements,
             sizes,
             dex_weapons,

@@ -9,7 +9,7 @@
       "catalogs": {
         "combat_tables": {
           "path": "combat_tables.json",
-          "sha256": "e23891e1e67556e8472fc0652737fcef7d20e5877c82be56c458f32fecb21315"
+          "sha256": "dde1c9e012c270e32292cd2b26c299dab273388f5109eafb0d1681a47765126d"
         },
         "jobs": {
           "path": "jobs.json",
@@ -49,7 +49,7 @@
         },
         "legacy_confirmed_attachments": {
           "path": "legacy_confirmed_attachments.json",
-          "sha256": "31580a835bbe4c650ad4085df5ed0dd01af5d2b462dcacdbaeeb929b0a66ca51"
+          "sha256": "dfc88984e957d18a36463a38ac034b2c282a82ba4fe39809856bb37571ae9164"
         },
         "roc_job_codes": {
           "path": "roc_job_codes.json",
