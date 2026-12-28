@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {dismissToolbarMenus,bindToolbarMenus} from '../ui/state/toolbar-menus.js';
+test('toolbar menus are mutually exclusive and dismiss on external pointer/focus or Escape',()=>{
+ const listeners={};let focused=false;
+ const make=()=>({open:true,closest(){return this;},matches:()=>true,querySelector:()=>({focus:()=>focused=true})});
+ const file=make(),tools=make(),settings=make(),nodes=[file,tools,settings];
+ const toolbar={querySelectorAll:()=>nodes.filter(n=>n.open),querySelector:()=>nodes.find(n=>n.open),addEventListener:(type,fn)=>listeners[type]=fn};
+ const doc={addEventListener:(type,fn)=>listeners[type]=fn};
+ bindToolbarMenus(toolbar,doc);
+ listeners.toggle({target:tools});
+ assert.deepEqual(nodes.map(n=>n.open),[false,true,false]);
+ listeners.pointerdown({target:{closest:()=>settings}});
+ assert.ok(!tools.open);
+ settings.open=true;
+ listeners.focusin({target:{closest:()=>null}});
+ assert.ok(!settings.open);
+ file.open=true;
+ listeners.keydown({key:'Escape',preventDefault(){}});
+ assert.ok(!file.open&&focused);
+ tools.open=true;
+ dismissToolbarMenus(toolbar,{closest:()=>tools});
+ assert.ok(tools.open);
+});

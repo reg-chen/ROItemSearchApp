@@ -8,11 +8,14 @@ export function createNativeHost(invoke){
   };
   return Object.freeze({
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request})}),
+    toolWindow:Object.freeze({open:(kind,workspace=null,player=null)=>call('tool_window_open',{kind,workspace,player}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:background=>call('tool_window_ready',{background}),close:()=>call('tool_window_close')}),
     status:()=>call('host_status'),
     batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
     mainWindowReady:background=>call('main_window_ready',{background}),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
+    restoreWorkspace:()=>call('workspace_restore'),
+    closeWorkspace:request=>call('workspace_close',{request}),
     newProject:()=>call('project_new'),
     saveCurrent:(id,draft)=>call('project_save_current',{id,draft}),
     exportRoc:(id,draft)=>call('project_export_roc',{id,draft}),

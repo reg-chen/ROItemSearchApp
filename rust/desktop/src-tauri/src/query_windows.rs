@@ -234,7 +234,7 @@ pub fn query_window_context(
         .map(ToolContext::public)
         .ok_or("query context closed".into())
 }
-fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), String> {
+pub(crate) fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), String> {
     if !window.is_visible().map_err(|e| e.to_string())? {
         let [r, g, b] = background;
         // Set the native window and WebView2 backing color before revealing

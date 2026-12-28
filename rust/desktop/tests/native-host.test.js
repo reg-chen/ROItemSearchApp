@@ -51,23 +51,41 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
-  const registrations=[...main.matchAll(/(?:commands|query_windows)::([a-z_]+),/g)].map(x=>x[1]).sort();
+  const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows)::([a-z_]+),/g)].map(x=>x[1]).sort();
   const manifest=[...build.matchAll(/"([a-z_]+)"/g)].map(x=>x[1]).sort();
   assert.deepEqual(commands,registrations);
   assert.deepEqual(commands,manifest);
-  const all=new Set([...acl.permissions,...child.permissions,...lapine.permissions].filter(p=>p.startsWith('allow-')));
+  const all=new Set([...acl.permissions,...child.permissions,...lapine.permissions,...toolCaps.flatMap(cap=>cap.permissions)].filter(p=>p.startsWith('allow-')));
   assert.deepEqual([...all].sort(),commands.map(name=>'allow-'+name.replaceAll('_','-')).sort());
   assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit'].sort());
   assert.deepEqual(child.windows,['query-enchant','query-lapine','query-reform','query-rune']);assert.equal(child.remote,undefined);assert.deepEqual(lapine.windows,['query-lapine']);assert.ok(lapine.permissions.every(p=>p.startsWith('allow-lapine-')));
   assert.ok(!acl.permissions.includes('allow-query-window-submit'));
   assert.deepEqual(acl.windows,['main']);assert.equal(acl.remote,undefined);
-  assert.deepEqual(config.app.security.capabilities,['main-window','query-windows','lapine-window']);
+  assert.deepEqual(config.app.security.capabilities,['main-window','query-windows','lapine-window',...toolCaps.map(cap=>cap.identifier)]);
   assert.match(config.app.security.csp,/connect-src ipc: http:\/\/ipc\.localhost;/);
   assert.equal(config.app.withGlobalTauri,true);
   assert.equal(config.app.windows.find(w=>w.label==='main').visible,false);
   assert.ok(acl.permissions.includes('allow-main-window-ready'));
   assert.ok(!child.permissions.includes('allow-main-window-ready'));
   assert.equal(config.bundle.active,false);
+  const scoped={
+    'compare-tool':['tool-window-request-refresh','project-compare','project-open','project-duplicate','project-close','catalog-search'],
+    'rotation-tool':['tool-window-request-refresh','project-rotation','project-duplicate','project-close','catalog-search'],
+    'replay-tool':['replay-open','replay-refresh','replay-query','replay-packet','replay-close'],
+    'skills-tool':['skill-rows','skill-official','skill-set','skill-remove','skill-restore'],
+    'batch-tool':['batch-scan','batch-execute','batch-cancel'],
+    'log-tool':[],
+    'trace-tool':[]
+  };
+  for(const cap of toolCaps){
+    assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
+    assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['tool-window-context','tool-window-ready','tool-window-close',...scoped[cap.identifier]].map(s=>'allow-'+s).sort());
+    assert.equal(cap.remote,undefined);
+  }
+  assert.ok(!acl.permissions.some(s=>s.startsWith('allow-replay-')||s.startsWith('allow-batch-')));
+  assert.ok(!acl.permissions.includes('allow-tool-window-context'));
+
 });

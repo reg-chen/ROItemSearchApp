@@ -1,4 +1,3 @@
-import {openBatchMigration} from './views/batch-migration.js';
 import {paintCalculation,openCalculationTrace} from './views/calculation.js';
 import {castStatusView,paintCastStatus} from './views/cast-status.js';
 import {SPECIAL_DAMAGE_KEYS,visibleWeights,skillMetadata,selectDamageSkill,targetValue,setTargetValue,betelgeuseVisible,setBetelgeuse,clearMonster} from './state/damage-inputs.js';
@@ -6,7 +5,7 @@ import {openPresetManager,saveNamedPreset,presetNameInput} from './views/preset-
 import {equipmentBaseline,applyEquipmentPreset} from './state/equipment-preset.js';
 import {functionEditorView,createFunctionEditorSession} from './views/function-editor.js';
 import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from './state/native-project.js';
-import {preservationSummary,slotPreservationView,migrationReasonLabel,effectiveEnhancementView} from './views/native-project.js';
+import {migrationReasonLabel,effectiveEnhancementView} from './views/native-project.js';
 import {searchSession,searchKindForSlot,clearSearch,applyCatalogSelection} from './state/catalog-search.js';
 import {workspaceSearchView} from './views/workspace-search.js';
 import {skillChoices} from './state/skill-choices.js';
@@ -24,15 +23,21 @@ import {createQueryAdapter} from './adapters/query-tools.js';
 import {unavailableQueryAdapter} from './state/query-tools.js';
 import {appearanceControls} from './views/appearance.js';
 import {filterTotalEffectLines} from './views/total-effect-filter.js';
+import {workspaceRequest,restoreWorkspace} from './state/workspace-session.js';
+import {bindToolbarMenus} from './state/toolbar-menus.js';
+import {TAB_ICONS,addWorkspaceIcon} from './presentation/workspace-icons.js';
 
 const LOCALE_KEY='ro-desktop-locale-v1';
 let locale=DEFAULT_LOCALE;
 try{locale=normalizeLocale(localStorage.getItem(LOCALE_KEY));}catch{/* Optional browser preferences. */}
 const t=(key,params)=>translate(locale,key,params);
 const $=id=>document.getElementById(id);
+bindToolbarMenus($('toolbar'),document);
 const workspace=newWorkspace();
 const analysisSessions=new Map(),searchSessions=new Map();
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
+let logOpened=false,lastLogKey=null,logSequence=0;
+const logHistory=[];
 const buffOrderCache=new Map();
 const functionSessions=new Map();
 const characterCache=new Map(),damageChoiceCache=new Map(),damageSkillFilters=new Map();let mergeBonuses=false;const triggerCache=new Map();
@@ -46,9 +51,33 @@ function syncHostStatus(status){
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
 }
+let workspaceRecovered=false,workspaceClosing=false;
+async function requestWorkspaceClose(){
+ if(hostBusy||workspaceClosing||!nativeHost?.closeWorkspace)return;
+ if(!globalThis.confirm(t(workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery')))return;
+ workspaceClosing=true;
+ try{
+   await nativeHost.closeWorkspace(workspaceRecovered?workspaceRequest(workspace):null);
+ }catch(error){
+   workspaceClosing=false;
+   hostMessage=t('workspace.closeFailed')+' '+(error.message??String(error));
+   renderStatus();globalThis.alert(hostMessage);
+ }
+}
 export async function setNativeHost(host){
   nativeHost=host;installQueryListeners();hostBusy=true;$('workspace').inert=true;$('projects').inert=true;renderToolbar();
-  try{hostMessage=t('catalog.loading');renderStatus();const status=await host.status();syncHostStatus(status);hostMessage=status.startupError??'';if(host.newProject){const project=current(workspace),snapshot=await host.newProject();if(snapshot){setNativeSnapshot(project,snapshot);if(snapshot.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}}}}
+  try{
+    const event=globalThis.__TAURI__?.event;
+    if(event?.listen)await event.listen('ro-workspace-close',requestWorkspaceClose);
+    hostMessage=t('catalog.loading');renderStatus();const status=await host.status();syncHostStatus(status);hostMessage=status.startupError??'';
+    let recovered=null;
+    try{
+      recovered=host.restoreWorkspace?await host.restoreWorkspace():null;
+      if(recovered)restoreWorkspace(workspace,recovered);
+      workspaceRecovered=true;
+    }catch(error){recovered=null;hostMessage=t('workspace.restoreFailed')+' '+(error.message??String(error));}
+    if(!recovered&&host.newProject){const project=current(workspace),snapshot=await host.newProject();if(snapshot){setNativeSnapshot(project,snapshot);if(snapshot.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}}}
+  }
   catch(error){hostMessage=error.message;nativeStatus=null;}
   finally{hostBusy=false;$('workspace').inert=false;$('projects').inert=false;}
   renderAll();
@@ -130,7 +159,52 @@ function openPreset(slot,anchor){
   onLoaded:(name,result)=>{rememberPresetName(project.id+':'+slot,name,result.legacyName);hostMessage=t('native.opened');renderAll();}
  });
 }
-function openTool(kind){const project=current(workspace),host=nativeHost;const adapter=host?.analysis&&nativeStatus?.catalogReady&&nativeStatus?.skillsReady?{...host.analysis,snapshot:id=>host.duplicateProject(id),release:id=>host.closeProject(id),open:()=>host.openProject(),search:r=>host.search(r)}:undefined;openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button,adapter});}
+function openStandalone(kind){
+ const project=current(workspace),host=nativeHost;
+ if(!host?.toolWindow)return;
+ const payload=['compare','rotation'].includes(kind)?{active:project.id,projects:workspace.projects.map(p=>({id:p.id,name:p.name,nativeId:p.nativeId??null,draft:structuredClone(p.draft)}))}:null;
+ const player=kind==='batch'?{jobId:project.draft.jobId,baseLevel:project.draft.baseLevel}:null;
+ return host.toolWindow.open(kind,payload,player).catch(error=>{hostMessage=error.message??String(error);renderStatus();});
+}
+function openTool(kind){if(nativeHost?.toolWindow)return openStandalone(kind.slice(5));const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
+function currentLogSnapshot(){
+ const project=current(workspace),entry=activeProjection(project),data=entry?.data;
+ const metadata=structuredClone(project.nativeMetadata??{});
+ // Effective enhance/occupancy rows belong to live item presentation, not
+ // hidden diagnostics; migration records stay read-only.
+ delete metadata.effectiveEnhancements;
+ const warnings=[entry?.error,...(data?.warnings??[]),data?.calculation?.damageError==='no_skill_selected'?null:data?.calculation?.damageError,data?.calculation?.defenseError].filter(Boolean);
+ return {projectId:project.id,projectName:String(project.name),snapshotCurrent:snapshotMatches(project),metadata,calculationComplete:typeof data?.complete==='boolean'?data.complete:entry?.error?false:null,warnings:[...new Set(warnings)],status:hostMessage||''};
+}
+function publishLog(force=false){
+ if(!nativeHost?.toolWindow)return;
+ const log=currentLogSnapshot(),key=JSON.stringify(log),changed=key!==lastLogKey;
+ if(!force&&!changed)return;
+ if(changed){
+   lastLogKey=key;
+   const message=[log.status,...log.warnings].filter(Boolean).join(' · ').slice(0,1024)||t(log.calculationComplete===true?'log.complete':'log.waiting');
+   logHistory.unshift({time:new Date().toLocaleTimeString(),project:log.projectName.slice(0,256),message});logHistory.splice(64);
+ }
+ if(!logOpened)return;
+ const sequence=++logSequence;
+ nativeHost.toolWindow.logUpdate({...log,revision:sequence,history:logHistory.slice()}).then(open=>{if(sequence===logSequence&&!open)logOpened=false;}).catch(()=>{if(sequence===logSequence)logOpened=false;});
+}
+async function openLog(){
+ if(!nativeHost?.toolWindow)return;
+ try{await nativeHost.toolWindow.open('log');logOpened=true;publishLog(true);}
+ catch(error){hostMessage=error.message??String(error);renderStatus();}
+}
+async function openTraceWindow(){
+ const data=activeProjection(current(workspace))?.data;
+ if(!data?.calculation?.damage)return;
+ if(!nativeHost?.toolWindow)return openCalculationTrace(data,{element,t,button,english:locale==='en-US'});
+ try{await nativeHost.toolWindow.open('trace');await nativeHost.toolWindow.traceUpdate({complete:data.complete,calculation:{damage:structuredClone(data.calculation.damage)}});}
+ catch(error){hostMessage=error.message??String(error);renderStatus();}
+}
+function refreshSkillRules(){return nativeHost?.skills?.rows().then(rows=>{customSkillRows=rows;characterCache.clear();effectPreview=null;damageChoiceCache.clear();refreshDamageComparison(current(workspace));renderPanels();updateCharacterProjection();}).catch(()=>{});}
+function openFormulaEditor(){if(nativeHost?.toolWindow)return openStandalone('skills');openSkillEditor({element,t,button,adapter:null});}
+function openReplayWindow(){if(nativeHost?.toolWindow)return openStandalone('replay');openReplayTool({element,t,button,adapter:replayAdapter});}
+
 function damageComparisonResult(project){
  const comparison=analysisSession(analysisSessions,project).damageCompare;
  const result=comparison?.result;
@@ -226,7 +300,7 @@ function commit(edit,rerender=false) {
   if(applyEdit(current(workspace),edit)) {
     hostMessage='';refreshDamageComparison(current(workspace));
     if(rerender) renderPanels();
-    renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab)tab.textContent=t(id)+' ('+(id==='buff'?((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)):current(workspace).draft.attackSelections?.length??0)+')';}
+    renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=t(id)+' ('+(id==='buff'?((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)):current(workspace).draft.attackSelections?.length??0)+')';}}
   }
 }
 function numberField(label,value,onChange,min=0,max=999999999) {
@@ -255,6 +329,8 @@ function installQueryListeners(){
  const event=globalThis.__TAURI__?.event;
  if(queryListenersInstalled||!event?.listen)return;
  queryListenersInstalled=true;
+ event.listen('ro-tool-refresh',e=>{if(['compare','rotation'].includes(e.payload))void openStandalone(e.payload);});
+ event.listen('ro-skills-changed',()=>{void refreshSkillRules();});
  event.listen('ro-query-selection',async e=>{
    const token=e.payload,binding=activeEnchant?.token===token?activeEnchant:activeLapine?.token===token?activeLapine:null;
    let succeeded=false,message='';
@@ -312,12 +388,13 @@ function toolsMenu(){
   const menu=element('details',{class:'tools-menu'}),open=callback=>{menu.open=false;callback();};
   menu.inert=hostBusy;
   const entries=[
-    ['skills.title',()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;characterCache.clear();effectPreview=null;damageChoiceCache.clear();refreshDamageComparison(current(workspace));renderPanels();updateCharacterProjection();}).catch(()=>{})})],
-    ['replay.title',()=>openReplayTool({element,t,button,adapter:replayAdapter})],
+    ['log.title',openLog],
+    ['skills.title',openFormulaEditor],
+    ['replay.title',openReplayWindow],
     ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>showQueryWindow(kind)]),
     ['tool.compare',()=>openTool('tool.compare')],
     ['tool.rotation',()=>openTool('tool.rotation')],
-    ['batch.title',()=>{const draft=current(workspace).draft;if(!nativeHost?.batch||!nativeStatus?.catalogReady)return;openBatchMigration({element,t,button,adapter:nativeHost.batch,player:{jobId:draft.jobId,baseLevel:draft.baseLevel}});}]
+    ['batch.title',()=>{if(nativeStatus?.catalogReady)openStandalone('batch');}]
   ];
   menu.append(element('summary',{text:t('toolsMenu')}),element('div',{class:'tools-menu-list'},entries.map(([key,callback])=>button(t(key),()=>open(callback)))));
   return menu;
@@ -325,7 +402,7 @@ function toolsMenu(){
 function menu(label,entries){
   const node=element('details',{class:'tools-menu'});
   node.append(element('summary',{text:label}),element('div',{class:'tools-menu-list'},entries.map(([text,action,disabled])=>button(text,()=>{node.open=false;action();},disabled))));
-  node.addEventListener('toggle',()=>{if(node.open)for(const sibling of $('toolbar').querySelectorAll('details[open]'))if(sibling!==node)sibling.open=false;});
+
   return node;
 }
 function renderToolbar(){
@@ -340,7 +417,7 @@ function renderToolbar(){
     [t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]
   ]),toolsMenu(),menu(t('workspace.settings'),[[t('editSkin'),()=>appearanceControls(element,t,button,renderToolbar)[2].click()],[t('language'),()=>{const box=element('dialog',{class:'skin-editor'});box.append(title('language'),languageControl(),button(t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[t('native.catalog'),selectCatalog,!nativeHost||hostBusy],[t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
   menu(t('workspace.update'),[[t('workspace.notImplemented'),()=>{},true]]),
-  element('button',{id:'calculation-trace-button',type:'button',text:t('workspace.damageHistory'),onclick:()=>openCalculationTrace(activeProjection(current(workspace))?.data,{element,t,button,english:locale==='en-US'}),disabled:!activeProjection(p)?.data?.calculation?.damage}),menu(t('workspace.debug'),[[t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]]),
+  addWorkspaceIcon(element('button',{id:'calculation-trace-button',type:'button',text:t('workspace.damageHistory'),onclick:openTraceWindow,disabled:!activeProjection(p)?.data?.calculation?.damage}),'total'),menu(t('workspace.debug'),[[t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]]),
   element('div',{class:'toolbar-end'},[
     ...appearanceControls(element,t,button,renderToolbar).slice(0,2),
     button('↶ '+t('undo')+' '+p.past.length,()=>{if(undo(p)){hostMessage='';refreshDamageComparison(p);renderAll();}},!p.past.length||hostBusy),
@@ -436,7 +513,7 @@ function updateCharacterProjection(){
    if(characterCache.get(project.id)!==entry||projectionKey(project)!==key){if(characterCache.get(project.id)===entry)characterCache.delete(project.id);return;}
    try{const data=await nativeHost.characterStats(structuredClone(project.draft),project.nativeId??null);if(characterCache.get(project.id)!==entry||projectionKey(project)!==key)return;entry.data=data;if(data.buffOrder)buffOrderCache.set(project.id,data.buffOrder);damageChoiceCache.set(project.id,{key:damageChoicesKey(project),rows:data.damageSkills??[]});}
    catch(error){entry.error=error.message??String(error);}
-   if(current(workspace)===project){paintCharacterProjection();updateEffectPreview();}
+   if(current(workspace)===project){paintCharacterProjection();renderStatus();updateEffectPreview();}
  },60);
 }
 function paintCharacterProjection(){
@@ -460,10 +537,10 @@ function paintCharacterProjection(){
    if(!row)continue;
    out.title=t('workspace.statJob')+': '+(row.job??'?')+'; '+t('workspace.statGear')+': '+(row.equipment??'?')+'; '+t('workspace.statOther')+': '+(row.other??'?')+'; '+t('workspace.statTotal')+': '+(row.total??'?');
  }
- paintDamageChoices();paintEvaluatedEffects();paintCalculation(currentEntry,{t,english:locale==='en-US'});
+ paintEquipmentNotes(p,data);paintDamageChoices();paintEvaluatedEffects();paintCalculation(currentEntry,{t,english:locale==='en-US'});
  const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,currentEntry,castMode,{element,t});
  document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
- const note=document.getElementById('character-projection-status');if(note){note.textContent=currentEntry?.error??'';if(data)note.textContent=(data.complete?'':t('workspace.statPartial')+' ')+(data.warnings??[]).join(' · ');note.hidden=!note.textContent;}
+ const note=document.getElementById('character-projection-status');if(note){note.textContent=currentEntry?.error||data?.complete===false?t('log.incomplete'):data?.warnings?.length?t('log.details'):'';note.hidden=!note.textContent;}publishLog();
 }
 function character(){
  const d=current(workspace).draft;
@@ -489,7 +566,7 @@ function equipment(){
   const patch=(slot,update,rerender=false)=>commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
   const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),t,globalThis.confirm,legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);hostMessage=t('native.saved');}});
   const nav=element('select',{'aria-label':t('workspace.quickPart'),onchange:e=>document.getElementById('equip-'+e.target.value)?.scrollIntoView({block:'start'})},[element('option',{value:'',text:t('workspace.quickPart')}),...catalog.slots.map(x=>element('option',{value:x.id,text:t('slot.'+x.id)}))]);
-  const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav]),...preservationSummary(project,{element,t,button})];
+  const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav])];
   const nameBox=(label,id,action,active=false,disabled=false)=>element('button',{type:'button',class:'name-field'+(active?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,onclick:action,disabled});
   for(const {id,group} of catalog.slots){
     const supportsPreset=['equipment','shadow','costume'].includes(group),piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,enhancementCache);
@@ -513,9 +590,9 @@ function equipment(){
           button(t('clear'),()=>commit(x=>{if(!independent)replaceEquipmentAttachment(x,physical,i,'cards',null);else x.slotEnchants=(x.slotEnchants??[]).filter(row=>row.slot!==id||row.socket!==i);},true))
         ]));
       }
-      const note=element('textarea',{'aria-label':t('preset.note'),rows:1,placeholder:t('workspace.option'),onfocus:()=>focusFunctions(id),onchange:e=>patch(id,x=>x.note=e.target.value)});note.value=piece.note??'';
+      const note=equipmentNoteField(id,piece);
       section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
-      section.append(...slotPreservationView(project,id,{element,t}));result.push(section);continue;
+      result.push(section);continue;
     }
     if(supportsPreset){
       const key=project.id+':'+id,preset=presetNameInput({element,t,value:presetNames.get(key)??'',onChanged:name=>presetNames.set(key,name)});
@@ -527,11 +604,11 @@ function equipment(){
         const independentId=d.slotEnchants?.find(r=>r.slot===id&&r.socket===i)?.itemId,selected=piece.cards[i]??piece.enchants[i]??independentId;
         section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.cardName',{index:i+1}),selected,()=>focusSearch(id,independentId?'enchant':'attachment',i,!!independentId),selectedSlot===id&&selectedSocket===i),...(piece.itemId&&enchantSlotCache.get(piece.itemId)?.includes(i)?[button(t('enchant'),()=>openSlotEnchant(id,i),!!piece.cards[i])]:[]),button(t('clear'),()=>commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));
       }
-      const note=element('textarea',{'aria-label':t('preset.note'),rows:1,placeholder:t('workspace.option'),onfocus:()=>focusFunctions(id),onchange:e=>patch(id,x=>x.note=e.target.value)});note.value=piece.note??'';
+      const note=equipmentNoteField(id,piece);
       section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
       section.append(...effectiveEnhancementView(project,id,{element,t,preview:nativeStatus?.equipmentReady?(p,slot)=>enhancementCache.get(p,slot,request=>nativeHost.equipment.preview(request),value=>{
         if(current(workspace)===p&&(value.occupiedSlots.length||p.nativeMetadata?.occupiedSlots?.some(row=>row.hostSlot===slot))){const col=tabColumn(layout,'equipment');if(layout.active[col]==='equipment')renderPanel(col);}
-      }):null}),...slotPreservationView(project,id,{element,t}));
+      }):null}));
     }else if(['rune','pet','skill'].includes(group)){
       const value=group==='skill'?(d.skills??[]):d[group];
       const key=project.id+':'+id,preset=presetNameInput({element,t,value:presetNames.get(key)??'',onChanged:name=>presetNames.set(key,name)});
@@ -645,6 +722,25 @@ function triggerView(){
  if(record?.key!==key&&nativeStatus?.catalogReady&&nativeHost?.triggers){record={key};triggerCache.set(p.id,record);const expected=record;nativeHost.triggers(d).then(rows=>{if(triggerCache.get(p.id)!==expected)return;expected.rows=rows;fill();}).catch(error=>{expected.error=error.message;fill();});}
  fill();return [filter,element('p',{class:'muted',text:t('workspace.triggerPreview')}),body];
 }
+// As in the original desktop, the equipment list shows evaluated descriptions.
+ // The editable function source remains exclusively in the function page.
+function equipmentNoteField(slot,piece){
+ const node=element('button',{type:'button',class:'name-field note-field'+(piece.note?'':' empty-field'),'data-slot-note':slot,'aria-label':t('preset.note'),text:piece.note?t('workspace.noteSet'):t('workspace.option')});
+ node.addEventListener('click',()=>focusFunctions(slot));
+ return node;
+}
+function paintEquipmentNotes(project,data){
+ const effects=data?.effects;
+ for(const node of document.querySelectorAll('[data-slot-note]')){
+   const slot=Number(node.dataset.slotNote),source=project.draft.equipment[slot]?.note;
+   const note=effects?.notes?.find(row=>Number(row.slot)===slot);
+   const english=locale==='en-US';
+   const lines=(note?.rows??[]).map(row=>[english?row.labelEn??row.label:row.label,english?row.displayEn??row.display:row.display].filter(Boolean).join(' '));
+   const summary=!source?.trim()?t('workspace.option'):lines.length?lines.join('\n'):data?.complete&&effects?.stage==='evaluated'?t('workspace.noteInactive'):t('workspace.noteSet');
+   node.textContent=summary;node.title=summary;
+   node.classList.toggle('empty-field',!source?.trim());
+ }
+}
 function focusFunctions(slot){
  selectedSlot=slot;selectedSocket=null;const column=tabColumn(layout,'function');
  layout.active[column]='function';persistLayout();renderPanel(column);
@@ -708,11 +804,11 @@ function results(key){
    const session=analysisSession(analysisSessions,project);session.damageCompare??={baseline:null,continuous:false};
    const comparison=session.damageCompare;
    controls.push(element('div',{class:'damage-tools damage-separator'},[
-     button(t('workspace.multiCompare'),()=>openTool('tool.compare')),
+     addWorkspaceIcon(button(t('workspace.multiCompare'),()=>openTool('tool.compare')),'compare'),
      button(t('workspace.saveCompare'),()=>saveDamageComparison(project),!nativeHost?.analysis),
      check(t('workspace.continuousCompare'),comparison.continuous,v=>{comparison.continuous=v;refreshDamageComparison(project);}),
      button(t('workspace.runCompare'),()=>runDamageComparison(project),!comparison.baseline||!nativeHost?.analysis),
-     button(t('workspace.editSkill'),()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;characterCache.clear();effectPreview=null;damageChoiceCache.clear();refreshDamageComparison(current(workspace));renderPanels();updateCharacterProjection();}).catch(()=>{})}))
+     button(t('workspace.editSkill'),openFormulaEditor)
    ]));
    controls.push(element('p',{id:'damage-comparison-result',role:'status',text:comparison.error??damageComparisonResult(project)}));
    controls.push(element('div',{class:'damage-special damage-separator'},SPECIAL_DAMAGE_KEYS.map(k=>check(t('workspace.special.'+k),combat.special?.[k]===true,v=>commit(x=>{x.combatSettings??={};x.combatSettings.special??={};x.combatSettings.special[k]=v;})))));
@@ -726,7 +822,7 @@ function results(key){
      }},Array.from({length:max+1},(_,i)=>element('option',{value:i,text:i})));select.value=String(combat[key]??0);return damageField('workspace.'+key,select);};
      controls.push(element('div',{class:'damage-target-attributes'},[choose('betelgeuse_def',5),choose('betelgeuse_soul',10),damageField('workspace.betelgeuse_reduction',element('output',{text:String(combat.betelgeuse_reduction_percent??0)+'%'}))]));
    }
-   controls.push(monsterButton,element('div',{class:'damage-actions'},[button(t('workspace.openRotation'),()=>openTool('tool.rotation')),button(t('workspace.calculate'),()=>{characterCache.delete(project.id);updateCharacterProjection();})]));
+   controls.push(monsterButton,element('div',{class:'damage-actions'},[addWorkspaceIcon(button(t('workspace.openRotation'),()=>openTool('tool.rotation')),'damage'),button(t('workspace.calculate'),()=>{characterCache.delete(project.id);updateCharacterProjection();})]));
    return [...controls,calculationOutput('damage')];
  }
 
@@ -795,10 +891,10 @@ function paintEvaluatedEffects(){
      ])];
    });
    node.replaceChildren(...rendered);
-   if(entry?.error)node.append(element('p',{class:'notice',text:entry.error}));
+   if(entry?.error)node.append(element('p',{class:'notice',text:t('log.incomplete')}));
    else if(data&&!effects)node.append(element('p',{class:'notice',text:t('calc.unavailable')}));
    else if(effects?.truncated)node.append(element('p',{class:'notice',text:t('workspace.sourceTruncated')}));
-   if(data&&!data.complete)node.append(element('p',{class:'muted',text:t('workspace.statPartial')+' '+(data.warnings??[]).join(' · ')}));
+   if(data&&!data.complete)node.append(element('p',{class:'muted',text:t('log.incomplete')}));
  }
  if(currentNode){
    const preview=effectPreview?.project===project?effectPreview:null,shown=preview?.data?.effects??effects;
@@ -851,6 +947,8 @@ function tabButton(id,column,key){
   const node=element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
     id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id)+(id==='buff'?' ('+(((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)))+')':id==='triggers'?' ('+(current(workspace).draft.attackSelections?.length??0)+')':''),
     title:t('moveTabHint'),onclick:()=>{layout.active[column]=id;persistLayout();renderPanel(column);$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
+  const label=element('span',{'data-tab-label':'1',text:node.textContent});
+  node.replaceChildren(label);addWorkspaceIcon(node,TAB_ICONS[id]);
   node.addEventListener('dragstart',e=>{
     draggedTab=id;e.dataTransfer.effectAllowed='move';
     e.dataTransfer.setData('text/plain',id);
@@ -914,7 +1012,10 @@ for(const column of COLUMN_IDS){
 function renderStatus(){
   const project=current(workspace);
   const n=Object.values(project.draft.equipment).filter(x=>x.itemId!==null).length;
-  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{'aria-live':'polite',text:hostMessage||t(project.nativeMetadata?.requiresReview?'native.requiresReview':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':nativeStatus&&!nativeStatus.catalogReady?'native.catalogPending':nativeStatus?.catalogReady?'workspace.dataReady':'pending')}));
+  const live=activeProjection(project),complete=live?.data?.complete;
+  const diagnostic=live?.error||complete===false?t('log.incomplete'):complete===true?(live.data.warnings?.length?t('log.details'):''):project.nativeMetadata?.requiresReview?t('log.details'):'';
+  $('status').replaceChildren(element('span',{text:t('draftStatus',{count:n})}),element('span',{'aria-live':'polite',text:hostMessage||t(project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':nativeStatus&&!nativeStatus.catalogReady?'native.catalogPending':nativeStatus?.catalogReady?'workspace.dataReady':'pending')}),...(diagnostic?[button(diagnostic,openLog,!nativeHost?.toolWindow)]:[]));publishLog();
+
 }
 function renderAll(){
   document.documentElement.lang=locale;document.title=t('title');

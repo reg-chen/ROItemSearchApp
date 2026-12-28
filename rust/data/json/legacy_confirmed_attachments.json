@@ -717,6 +717,11 @@
     314213,
     314813
   ],
+  "source_visual_only_item_ids": [
+    300419,
+    300714,
+    314214
+  ],
   "inactive_projectile_presets": [
     {
       "job_id": 4260,

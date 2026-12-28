@@ -26,6 +26,7 @@ fn real_hat_effects_and_damage_menu_source_parity() {
         ..Default::default()
     };
     d.equipment.insert(10, equipped("400958", 13, 4));
+    d.equipment.get_mut(&10).unwrap().note = "SubDamage_Property(0, 2, 1)".into();
     for id in [
         1, 142, 681, 2005, 2038, 2053, 2478, 107, 93, 108, 5075, 5076, 2214,
     ] {
@@ -52,6 +53,18 @@ fn real_hat_effects_and_damage_menu_source_parity() {
             .formula_available
     );
     let effects = p.effects.unwrap();
+    let note = effects.notes.iter().find(|note| note.slot == 10).unwrap();
+    assert!(
+        note.rows
+            .iter()
+            .any(|row| row.label.contains("地") && row.display.contains("1%")),
+        "{note:?}"
+    );
+    assert!(note
+        .rows
+        .iter()
+        .all(|row| row.sources.iter().all(|source| source.id == "note:10")));
+
     let hat = &effects
         .items
         .iter()

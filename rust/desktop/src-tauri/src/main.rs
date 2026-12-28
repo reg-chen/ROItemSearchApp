@@ -2,27 +2,44 @@
 
 mod commands;
 mod query_windows;
-use tauri::Manager;
+mod standalone_windows;
+use tauri::{Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::HostState::default())
         .manage(query_windows::QueryWindows::default())
+        .manage(standalone_windows::StandaloneWindows::default())
         .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.emit("ro-workspace-close", ());
+                }
+            }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
                     for (label, child) in window.app_handle().webview_windows() {
-                        if label.starts_with("query-") {
+                        if label.starts_with("query-") || label.starts_with("tool-") {
                             let _ = child.close();
                         }
                     }
                 } else if window.label().starts_with("query-") {
                     query_windows::closed(window.app_handle(), window.label());
+                } else if window.label().starts_with("tool-") {
+                    standalone_windows::closed(window.app_handle(), window.label());
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            standalone_windows::tool_window_open,
+            standalone_windows::tool_window_log_update,
+            standalone_windows::tool_window_trace_update,
+            standalone_windows::tool_window_context,
+            standalone_windows::tool_window_request_refresh,
+            standalone_windows::tool_window_ready,
+            standalone_windows::tool_window_close,
             commands::host_status,
             commands::job_tree,
             commands::monster_snapshot,
@@ -57,6 +74,8 @@ fn main() {
             commands::lapine_profile_preview,
             commands::project_compare,
             commands::project_rotation,
+            commands::workspace_restore,
+            commands::workspace_close,
             commands::project_new,
             commands::project_save_current,
             commands::catalog_names,

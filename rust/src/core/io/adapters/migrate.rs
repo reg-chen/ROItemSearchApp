@@ -463,6 +463,87 @@ pub fn migrate_representable(
     Ok(project)
 }
 
+/// Convert legacy checkbox persistence to stable IDs at the IO boundary.
+impl crate::io::runtime_catalog::RuntimeCatalog {
+    pub fn restore_legacy_selections(
+        &self,
+        project: &mut NativeProject,
+        restore_numbered: bool,
+    ) -> Result<(), String> {
+        fn strings(value: Option<&Value>, field: &str) -> Result<Vec<String>, String> {
+            let Some(value) = value else {
+                return Ok(Vec::new());
+            };
+            if value.is_null() {
+                return Ok(Vec::new());
+            }
+            value
+                .as_array()
+                .ok_or_else(|| format!("invalid legacy {field}: expected array"))?
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .ok_or_else(|| format!("invalid legacy {field}: expected nonempty string"))
+                })
+                .collect()
+        }
+        let codes = strings(
+            project.combat.get("skill_trigger_codes"),
+            "skill_trigger_codes",
+        )?;
+        let labels = strings(project.combat.get("unnumbered_buffs"), "unnumbered_buffs")?;
+        let mut dynamic = project.details.dynamic_skills.clone();
+        let allowed: BTreeSet<_> = self
+            .skill_triggers
+            .dynamic_display_order()
+            .into_iter()
+            .collect();
+        for code in codes {
+            let id = match self.skills.resolve(&code)? {
+                crate::SkillId(crate::Id::Official(id)) if allowed.contains(&id.get()) => id.get(),
+                _ => {
+                    return Err(format!(
+                        "legacy skill trigger {code}: not a dynamic trigger choice"
+                    ))
+                }
+            };
+            if !dynamic.contains(&id) {
+                dynamic.push(id);
+            }
+        }
+        let mut selected = if restore_numbered {
+            self.buffs
+                .restore_legacy_ids(&project.details.legacy_buff_ids)
+        } else {
+            project.details.selected_buffs.clone()
+        };
+        for label in labels {
+            let mut matches = self
+                .buffs
+                .displays()
+                .filter(|row| row.buff_ids.is_empty() && row.label == label);
+            let row = matches
+                .next()
+                .ok_or_else(|| format!("unknown legacy unnumbered buff: {label}"))?;
+            if matches.next().is_some() {
+                return Err(format!("ambiguous legacy unnumbered buff: {label}"));
+            }
+            if !selected.contains(&row.id) {
+                selected.push(row.id);
+            }
+        }
+        self.buffs.validate_selection(&selected)?;
+        // Only remove the source fields after ALL selections were validated.
+        project.details.selected_buffs = selected;
+        project.details.dynamic_skills = dynamic;
+        project.combat.remove("skill_trigger_codes");
+        project.combat.remove("unnumbered_buffs");
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

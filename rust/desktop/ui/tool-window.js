@@ -1,0 +1,81 @@
+import {createNativeHost} from './adapters/native-host.js';
+import {openAnalysisTool} from './views/analysis-tools.js';
+import {openReplayTool} from './views/replay-tool.js';
+import {openSkillEditor} from './views/skill-editor.js';
+import {openCalculationTrace} from './views/calculation.js';
+import {openLogTool} from './views/log-tool.js';
+import {openBatchMigration} from './views/batch-migration.js';
+import {analysisSession} from './state/analysis-drafts.js';
+import {normalizeLocale,translate} from './presentation/strings.js';
+import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
+import './views/appearance.js';
+
+const root=document.getElementById('native-tool-root');
+const tauri=globalThis.__TAURI__;
+let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const t=(key,params)=>translate(locale,key,params);
+const element=(tag,props={},children=[])=>{
+ const node=document.createElement(tag);
+ for(const [key,val] of Object.entries(props)){
+  if(key==='text')node.textContent=val;
+  else if(key==='class')node.className=val;
+  else if(key.startsWith('on'))node.addEventListener(key.slice(2),val);
+  else if(['checked','disabled','open','readOnly','inert'].includes(key))node[key]=val;
+  else if(val!==null&&val!==undefined)node.setAttribute(key,val);
+ }
+ node.append(...children);return node;
+};
+const button=(text,action,disabled=false)=>element('button',{type:'button',text,onclick:action,disabled});
+if(typeof tauri?.core?.invoke==='function'){
+ const host=createNativeHost(tauri.core.invoke);
+ const common={element,t,button,hostContainer:root,onClose:()=>host.toolWindow.close().catch(()=>{})};
+ try{
+  const context=await host.toolWindow.context();
+  switch(context.kind){
+   case 'compare':case 'rotation':{
+    const workspace=context.workspace;
+    const active=workspace.projects.find(p=>p.id===workspace.active);
+    const project=active?{...active}:null;
+    if(!project)throw Error('No source project');
+    let pending=null;
+    await tauri.event.listen('ro-tool-context',async()=>{
+      try{
+        const fresh=(await host.toolWindow.context()).workspace;
+        workspace.active=fresh.active;workspace.projects=fresh.projects;
+        const current=workspace.projects.find(p=>p.id===workspace.active);
+        if(current)Object.assign(project,current);
+        pending?.resolve();
+      }catch(e){pending?.reject(e);}
+    });
+    const refresh=()=>new Promise((resolve,reject)=>{
+      if(pending){reject(Error('Source refresh already pending'));return;}
+      const timer=setTimeout(()=>{pending=null;reject(Error('Editor source refresh timed out'));},7000);
+      const finish=(callback,value)=>{clearTimeout(timer);pending=null;callback(value);};
+      pending={resolve:()=>finish(resolve),reject:e=>finish(reject,e)};
+      host.toolWindow.requestRefresh().catch(e=>pending?.reject(e));
+    });
+    const adapter={...host.analysis,refresh,snapshot:id=>host.duplicateProject(id),release:id=>host.closeProject(id),open:()=>host.openProject(),search:r=>host.search(r)};
+    openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
+    break;
+   }
+   case 'replay':openReplayTool({...common,adapter:host.replay});break;
+   case 'skills':openSkillEditor({...common,adapter:host.skills});break;
+   case 'trace':{
+    const update=async()=>{const trace=(await host.toolWindow.context()).trace;if(trace)openCalculationTrace(trace,{...common,english:locale==='en-US'});};
+    await tauri.event.listen('ro-tool-trace',()=>update().catch(()=>{}));
+    root.replaceChildren(element('p',{text:t('log.waiting')}),button(t('tool.close'),common.onClose));
+    await update();
+    break;
+   }
+   case 'log':{
+    const log=openLogTool(common);
+    await tauri.event.listen('ro-tool-log',async()=>{try{log.update((await host.toolWindow.context()).log);}catch{}});
+    log.update((await host.toolWindow.context()).log);
+    break;
+   }
+   case 'batch':openBatchMigration({...common,adapter:host.batch,player:context.player});break;
+   default:throw Error('Unknown tool');
+  }
+ }catch(error){root.replaceChildren(element('p',{text:error.message??String(error)}),button(t('tool.close'),common.onClose));}
+ await afterFirstPaint();await host.toolWindow.ready(windowBackground()).catch(()=>{});
+}else root.textContent=t('tool.corePending');

@@ -311,7 +311,7 @@ impl PresetStore {
         persistence: &Persistence,
         slot: u16,
         source: &Path,
-        player: Player,
+        _player: Player,
     ) -> Result<BatchDraft, String> {
         let kind = match slot {
             100 => Some(PresetKind::Rune),
@@ -324,9 +324,8 @@ impl PresetStore {
                 persistence.open_category_preset(source, kind)?.preset,
             ))
         } else {
-            Ok(BatchDraft::Equipment(
-                persistence.open_equipment_for_player(source, slot, player)?,
-            ))
+            let (piece, witness) = persistence.open_equipment_for_preset_migration(source, slot)?;
+            Ok(BatchDraft::Equipment(piece, witness))
         }
     }
     fn batch_snapshot(path: &Path, expected: &[u8]) -> Result<(), String> {
@@ -335,7 +334,7 @@ impl PresetStore {
         }
         Ok(())
     }
-    /// Dry-run through the same typed codecs and player placement validation.
+    /// Dry-run through typed codecs and source-supported joint placement evidence.
     pub fn batch_check(
         &self,
         persistence: &Persistence,
@@ -365,8 +364,8 @@ impl PresetStore {
             Self::batch_snapshot(&source, expected)?;
             match Self::batch_decode(persistence, slot, &source, player)? {
                 BatchDraft::Category(preset) => persistence.save_category_preset(stage, &preset)?,
-                BatchDraft::Equipment(piece) => {
-                    persistence.save_equipment_for_player(stage, slot, &piece, player)?
+                BatchDraft::Equipment(piece, witness) => {
+                    persistence.save_equipment_for_player(stage, slot, &piece, witness)?
                 }
             }
             Self::batch_snapshot(&source, expected)
@@ -520,7 +519,7 @@ impl PresetStore {
     }
 }
 enum BatchDraft {
-    Equipment(EquipmentDraft),
+    Equipment(EquipmentDraft, Player),
     Category(CategoryPresetDraft),
 }
 struct Remove(PathBuf);

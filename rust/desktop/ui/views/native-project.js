@@ -31,11 +31,8 @@ function appendRows(body,title,rows,element,t,keys){
   if(rows.length)body.append(element('h3',{text:t(title)}),table(element,t,keys,rows));
 }
 function slotName(t,row){return label(t,'slot.'+row.slot);}
-export function openPreservation(project,{element,t,button}){
-  const data=project.nativeMetadata??{};
-  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.preservationDetails')});
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  const body=element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t(snapshotMatches(project)?'native.preservationSnapshot':'native.preservationStale')}),...(data.requiresReview?[element('p',{class:'migration-warning',text:t('native.requiresReview')})]:[])]);
+export function preservationDetails(data,snapshotCurrent,{element,t}){
+  const body=element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t(snapshotCurrent?'native.preservationSnapshot':'native.preservationStale')}),...(data.requiresReview?[element('p',{class:'migration-warning',text:t('native.requiresReview')})]:[])]);
   appendRows(body,'native.dormant', (data.dormantAttachments??[]).map(row=>[slotName(t,row),row.socket+1,itemId(row),row.sourceName,(row.candidates??[]).join(', '),row.intendedHost,migrationReasonLabel(t,row.reason)]),element,t,['native.slot','native.socket','native.itemId','native.sourceName','native.candidates','native.intendedHost','native.reason']);
   appendRows(body,'native.confirmedLegacy',(data.confirmedLegacyAttachments??[]).map(row=>[slotName(t,row),row.socket+1,row.hostId,row.itemId,row.ledgerId,migrationReasonLabel(t,row.programStatus),migrationReasonLabel(t,row.source)]),element,t,['native.slot','native.socket','native.intendedHost','native.itemId','native.ledgerId','native.programStatus','native.sourceEvidence']);
   appendRows(body,'native.occupied',(data.occupiedSlots??[]).map(row=>[slotName(t,row),label(t,'slot.'+row.hostSlot),row.hostId,row.sourceName??row.source,row.requestedRefine,grade(row.requestedGrade)]),element,t,['native.slot','native.primarySlot','native.intendedHost','native.sourceName','refine','grade']);
@@ -44,6 +41,13 @@ export function openPreservation(project,{element,t,button}){
   appendRows(body,'native.unverified', (data.unverifiedEquipment??[]).map(row=>[slotName(t,row),itemId(row),row.sourceName,migrationReasonLabel(t,row.reason)]),element,t,['native.slot','native.itemId','native.sourceName','native.reason']);
   appendRows(body,'native.corrections', (data.migrationCorrections??[]).map(row=>[row.field,row.from,row.to,migrationReasonLabel(t,row.reason)]),element,t,['native.field','native.from','native.to','native.reason']);
   appendRows(body,'native.blockers',(data.migrationBlockers??[]).map(row=>[row.field,migrationReasonLabel(t,row.category),(row.candidates??[]).join(', '),row.detail]),element,t,['native.field','native.category','native.candidates','native.reason']);
+  return body;
+}
+export function openPreservation(project,{element,t,button}){
+  const data=project.nativeMetadata??{};
+  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.preservationDetails')});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  const body=preservationDetails(data,snapshotMatches(project),{element,t});
   dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('native.preservationDetails')}),button(t('tool.close'),()=>dialog.close())]),body);
   document.body.append(dialog);dialog.showModal();
 }
@@ -54,8 +58,8 @@ export function effectiveEnhancementView(project,slot,{element,t,preview}){
  if(!row)return [];
  const node=element('p',{class:'muted enhancement-status','aria-live':'polite'});
  const update=value=>{
-  if(value.pending)node.textContent=t('native.enhancementPending');
-  else if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent=t('native.enhancementApplied',{effective:'+'+value.effectiveRefine+' / '+grade(value.effectiveGrade)});
+  if(value.pending)node.textContent='';
+  else if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent='';
   else node.textContent=t('native.enhancementEffective',{requested:'+'+value.requestedRefine+' / '+grade(value.requestedGrade),effective:'+'+value.effectiveRefine+' / '+grade(value.effectiveGrade)});
   node.hidden=!node.textContent;
  };

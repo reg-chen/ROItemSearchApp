@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newWorkspace,addProject,applyEdit,current} from '../ui/state/workspace.js';
+import {workspaceRequest,restoreWorkspace} from '../ui/state/workspace-session.js';
+test('session preserves tab order, active selection, baseline, and history without paths',()=>{
+ const w=newWorkspace(),first=current(w);
+ first.nativeId='1';first.name='first';const baseline=structuredClone(first.draft);
+ applyEdit(first,d=>d.stats.STR=23);
+ addProject(w);const second=current(w);second.nativeId='2';second.name='second';
+ const request=workspaceRequest(w);
+ assert.equal(request.active,1);assert.equal(request.projects[0].past.length,1);
+ assert.equal(request.projects[0].draft.stats.STR,23);
+ assert.equal(request.projects[0].path,undefined);
+ const response={active:1,projects:request.projects.map((p,i)=>({...p,session:{id:String(i+10),name:p.name,draft:i===0?baseline:p.draft,canSave:i===0}}))};
+ const restored=newWorkspace();restoreWorkspace(restored,response);
+ assert.equal(current(restored).name,'second');
+ assert.equal(restored.projects[0].nativeDraft.stats.STR,1);
+ assert.equal(restored.projects[0].draft.stats.STR,23);
+ assert.equal(restored.projects[0].nativeId,'10');
+ assert.equal(restored.projects[0].past.length,1);
+ assert.throws(()=>restoreWorkspace(restored,{active:0,projects:[]}));
+ assert.equal(restored.projects.length,2);
+});

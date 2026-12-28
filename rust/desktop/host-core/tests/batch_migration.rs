@@ -78,7 +78,16 @@ fn batch_preview_cancel_and_execute_preserve_conflicts_and_changed_files() {
     fs::write(&conflict, &equipment).unwrap();
     fs::write(&target, b"existing").unwrap();
     let report = batch
-        .scan(&mut host, &presets, BatchMode::Presets, player, None)
+        .scan(
+            &mut host,
+            &presets,
+            BatchMode::Presets,
+            Player {
+                job_id: 0,
+                base_level: 0,
+            },
+            None,
+        )
         .unwrap();
     assert_eq!(report.ready, 1, "{:?}", report.rows);
     assert_eq!(fs::read(&old).unwrap(), equipment);

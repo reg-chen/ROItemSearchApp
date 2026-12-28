@@ -1,4 +1,5 @@
 // Native entry adapter only: file/folder paths come from OS dialogs, never IPC.
+use crate::standalone_windows::{self, Kind};
 use ro_core::core::io::adapters::plan::Scope;
 use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
 use ro_core::core::io::runtime_catalog::JobTreeView;
@@ -14,7 +15,6 @@ use ro_host_core::{
         Draft, EffectiveEnhancementView, Eligibility, EquipmentDraft, LegacyDiagnostic,
         Persistence, ProjectSession,
     },
-    replay::ReplayService,
     skill_store::{SkillRow, SkillStore},
     startup::{portable_data_dir, LoadedData},
 };
@@ -23,7 +23,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 type EligibilityGate = dyn Fn(&Scope, u64) -> bool + Send + Sync;
@@ -34,8 +34,6 @@ pub struct HostState {
     pub(crate) catalog: Mutex<Option<CatalogService>>,
     skills: Mutex<Option<SkillStore>>,
     pub(crate) persistence: Mutex<Persistence>,
-    replay: Mutex<ReplayService>,
-    batch: Mutex<ro_host_core::batch_migration::BatchService>,
     eligibility: Option<Arc<EligibilityGate>>,
 }
 
@@ -47,8 +45,6 @@ impl Default for HostState {
             catalog: Mutex::new(None),
             skills: Mutex::new(None),
             persistence: Mutex::new(Persistence::new(None)),
-            replay: Mutex::new(ReplayService::default()),
-            batch: Mutex::new(ro_host_core::batch_migration::BatchService::default()),
             eligibility: None,
         }
     }
@@ -335,6 +331,50 @@ pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<De
     .await
 }
 
+fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("workspace-session.json"))
+}
+
+#[tauri::command]
+pub async fn workspace_restore(
+    app: AppHandle,
+) -> Result<Option<ro_host_core::persistence::WorkspaceRestored>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let path = workspace_path(&app)?;
+        let mut persistence = lock(&state.persistence)?;
+        persistence.restore_workspace(&path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_close(
+    app: AppHandle,
+    request: Option<ro_host_core::persistence::WorkspaceRequest>,
+) -> Result<(), String> {
+    // When recovery failed, the main renderer may explicitly choose to close
+    // without overwriting the previous session. Ordinary closes always save.
+    if let Some(request) = request {
+        let handle = app.clone();
+        worker(move || {
+            let state = handle.state::<HostState>();
+            let path = workspace_path(&handle)?;
+            let persistence = lock(&state.persistence)?;
+            persistence.save_workspace(&path, request)
+        })
+        .await?;
+    }
+    app.get_webview_window("main")
+        .ok_or("main window unavailable")?
+        .destroy()
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn project_new(state: State<'_, HostState>) -> Result<ProjectSession, String> {
     lock(&state.persistence)?.new_project()
@@ -477,19 +517,31 @@ pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>
 }
 
 #[tauri::command]
-pub async fn project_open(app: AppHandle) -> Result<Option<ProjectSession>, String> {
+pub async fn project_open(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<ProjectSession>, String> {
+    let context = standalone_windows::project_context(&window)?;
     worker(move || {
         let Some(path) = selected(
             app.dialog()
                 .file()
+                .set_parent(&window)
                 .add_filter("RO project", &["json", "png"])
                 .blocking_pick_file(),
         )?
         else {
             return Ok(None);
         };
+        let mut child = context.as_ref().map(|c| lock(c)).transpose()?;
+        if let Some(c) = child.as_ref() {
+            c.check()?;
+        }
         let state = app.state::<HostState>();
         let result = lock(&state.persistence)?.open_project(&path, state.eligibility())?;
+        if let Some(c) = child.as_mut() {
+            c.remember(result.id.clone());
+        }
         Ok(Some(result))
     })
     .await
@@ -525,13 +577,35 @@ pub async fn project_save(
 #[tauri::command]
 pub fn project_duplicate(
     state: State<'_, HostState>,
+    window: WebviewWindow,
     id: String,
 ) -> Result<ProjectSession, String> {
-    lock(&state.persistence)?.duplicate(&id)
+    let ctx = standalone_windows::project_context(&window)?;
+    let mut child = ctx.as_ref().map(|c| lock(c)).transpose()?;
+    if let Some(c) = child.as_ref() {
+        c.require_project(Some(&id))?;
+    }
+    let duplicate = lock(&state.persistence)?.duplicate(&id)?;
+    if let Some(c) = child.as_mut() {
+        c.remember(duplicate.id.clone());
+    }
+    Ok(duplicate)
 }
 #[tauri::command]
-pub fn project_close(state: State<'_, HostState>, id: String) -> Result<(), String> {
+pub fn project_close(
+    state: State<'_, HostState>,
+    window: WebviewWindow,
+    id: String,
+) -> Result<(), String> {
+    let ctx = standalone_windows::project_context(&window)?;
+    let mut child = ctx.as_ref().map(|c| lock(c)).transpose()?;
+    if let Some(c) = child.as_ref() {
+        c.require_project(Some(&id))?;
+    }
     lock(&state.persistence)?.release(&id);
+    if let Some(c) = child.as_mut() {
+        c.forget(&id);
+    }
     Ok(())
 }
 
@@ -726,20 +800,25 @@ pub fn job_tree(state: State<'_, HostState>, job_id: u32) -> Result<JobTreeView,
 }
 
 #[tauri::command]
-pub async fn replay_open(app: AppHandle) -> Result<Option<Metadata>, String> {
+pub async fn replay_open(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<Metadata>, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
     worker(move || {
         let Some(path) = selected(
             app.dialog()
                 .file()
+                .set_parent(&window)
                 .add_filter("RO replay", &["rrf"])
                 .blocking_pick_file(),
         )?
         else {
             return Ok(None);
         };
-        let state = app.state::<HostState>();
-        let result = lock(&state.replay)?.open(&path)?;
-        Ok(Some(result))
+        let mut context = lock(&ctx)?;
+        context.check()?;
+        context.replay.open(&path).map(Some)
     })
     .await
 }
@@ -751,23 +830,24 @@ pub struct ReplayRefreshRequest {
 }
 #[tauri::command]
 pub async fn replay_refresh(
-    app: AppHandle,
+    window: WebviewWindow,
     request: ReplayRefreshRequest,
 ) -> Result<Metadata, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let result = lock(&state.replay)?.refresh(&request.file, request.latest)?;
-        Ok(result)
+        let mut c = lock(&ctx)?;
+        c.check()?;
+        c.replay.refresh(&request.file, request.latest)
     })
     .await
 }
-
 #[tauri::command]
-pub async fn replay_query(app: AppHandle, request: Query) -> Result<View, String> {
+pub async fn replay_query(window: WebviewWindow, request: Query) -> Result<View, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let result = lock(&state.replay)?.query(&request)?;
-        Ok(result)
+        let c = lock(&ctx)?;
+        c.check()?;
+        c.replay.query(&request)
     })
     .await
 }
@@ -778,12 +858,18 @@ pub struct PacketRequest {
     id: String,
 }
 #[tauri::command]
-pub fn replay_packet(state: State<'_, HostState>, request: PacketRequest) -> Result<View, String> {
-    lock(&state.replay)?.packet_detail(&request.file, &request.id)
+pub fn replay_packet(window: WebviewWindow, request: PacketRequest) -> Result<View, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    let c = lock(&ctx)?;
+    c.check()?;
+    c.replay.packet_detail(&request.file, &request.id)
 }
 #[tauri::command]
-pub fn replay_close(state: State<'_, HostState>, id: String) -> Result<(), String> {
-    lock(&state.replay)?.close(&id)
+pub fn replay_close(window: WebviewWindow, id: String) -> Result<(), String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    let mut c = lock(&ctx)?;
+    c.check()?;
+    c.replay.close(&id)
 }
 
 #[tauri::command]
@@ -802,6 +888,7 @@ pub fn skill_official(state: State<'_, HostState>, id: String) -> Result<SkillRu
 }
 #[tauri::command]
 pub fn skill_set(
+    app: AppHandle,
     state: State<'_, HostState>,
     id: String,
     name: String,
@@ -810,21 +897,31 @@ pub fn skill_set(
     lock(&state.skills)?
         .as_mut()
         .ok_or("Select skill data directory first")?
-        .set(id, name, spec)
+        .set(id, name, spec)?;
+    let _ = app.emit_to("main", "ro-skills-changed", ());
+    Ok(())
 }
 #[tauri::command]
-pub fn skill_remove(state: State<'_, HostState>, id: String) -> Result<(), String> {
+pub fn skill_remove(app: AppHandle, state: State<'_, HostState>, id: String) -> Result<(), String> {
     lock(&state.skills)?
         .as_mut()
         .ok_or("Select skill data directory first")?
-        .remove(&id)
+        .remove(&id)?;
+    let _ = app.emit_to("main", "ro-skills-changed", ());
+    Ok(())
 }
 #[tauri::command]
-pub fn skill_restore(state: State<'_, HostState>, id: String) -> Result<(), String> {
+pub fn skill_restore(
+    app: AppHandle,
+    state: State<'_, HostState>,
+    id: String,
+) -> Result<(), String> {
     lock(&state.skills)?
         .as_mut()
         .ok_or("Select skill data directory first")?
-        .restore(&id)
+        .restore(&id)?;
+    let _ = app.emit_to("main", "ro-skills-changed", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -1004,17 +1101,26 @@ pub async fn lapine_profile_preview(
 #[tauri::command]
 pub async fn batch_scan(
     app: AppHandle,
+    window: WebviewWindow,
     mode: ro_host_core::batch_migration::BatchMode,
     player: PlayerRequest,
 ) -> Result<Option<ro_host_core::batch_migration::BatchReport>, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Batch))?;
     worker(move || {
-        let Some(path) = selected(app.dialog().file().blocking_pick_folder())? else {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .blocking_pick_folder(),
+        )?
+        else {
             return Ok(None);
         };
+        let mut c = lock(&ctx)?;
+        c.check()?;
         let state = app.state::<HostState>();
-        let mut batch = lock(&state.batch)?;
         let mut persistence = lock(&state.persistence)?;
-        batch
+        c.batch
             .scan(
                 &mut persistence,
                 &path,
@@ -1029,28 +1135,42 @@ pub async fn batch_scan(
 #[tauri::command]
 pub async fn batch_execute(
     app: AppHandle,
+    window: WebviewWindow,
     id: u32,
 ) -> Result<ro_host_core::batch_migration::BatchReport, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Batch))?;
     worker(move || {
+        let mut c = lock(&ctx)?;
+        c.check()?;
         let state = app.state::<HostState>();
-        let mut batch = lock(&state.batch)?;
         let mut persistence = lock(&state.persistence)?;
-        batch.execute(&mut persistence, id, state.eligibility())
+        c.batch.execute(&mut persistence, id, state.eligibility())
     })
     .await
 }
 #[tauri::command]
-pub fn batch_cancel(state: State<'_, HostState>, id: u32) -> Result<(), String> {
-    lock(&state.batch)?.cancel(id);
+pub fn batch_cancel(window: WebviewWindow, id: u32) -> Result<(), String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Batch))?;
+    let mut c = lock(&ctx)?;
+    c.check()?;
+    c.batch.cancel(id);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn project_compare(
     app: AppHandle,
+    window: WebviewWindow,
     request: ro_host_core::analysis::CompareRequest,
 ) -> Result<serde_json::Value, String> {
+    let context = standalone_windows::project_context(&window)?;
     worker(move || {
+        let child = context.as_ref().map(|c| lock(c)).transpose()?;
+        if let Some(c) = child.as_ref() {
+            for entry in &request.entries {
+                c.require_project(entry.source.native_id.as_deref())?;
+            }
+        }
         let state = app.state::<HostState>();
         let persistence = lock(&state.persistence)?;
         let skills = lock(&state.skills)?;
@@ -1063,9 +1183,15 @@ pub async fn project_compare(
 #[tauri::command]
 pub async fn project_rotation(
     app: AppHandle,
+    window: WebviewWindow,
     request: ro_host_core::analysis::RotationRequest,
 ) -> Result<serde_json::Value, String> {
+    let context = standalone_windows::project_context(&window)?;
     worker(move || {
+        let child = context.as_ref().map(|c| lock(c)).transpose()?;
+        if let Some(c) = child.as_ref() {
+            c.require_project(request.source.native_id.as_deref())?;
+        }
         let state = app.state::<HostState>();
         let persistence = lock(&state.persistence)?;
         let skills = lock(&state.skills)?;

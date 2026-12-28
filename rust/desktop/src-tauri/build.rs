@@ -1,6 +1,13 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "tool_window_open",
+            "tool_window_log_update",
+            "tool_window_trace_update",
+            "tool_window_context",
+            "tool_window_request_refresh",
+            "tool_window_ready",
+            "tool_window_close",
             "host_status",
             "job_tree",
             "monster_snapshot",
@@ -35,6 +42,8 @@ fn main() {
             "lapine_profile_preview",
             "project_compare",
             "project_rotation",
+            "workspace_restore",
+            "workspace_close",
             "project_new",
             "project_save_current",
             "catalog_names",

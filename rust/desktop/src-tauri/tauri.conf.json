@@ -25,7 +25,14 @@
       "capabilities": [
         "main-window",
         "query-windows",
-        "lapine-window"
+        "lapine-window",
+        "compare-tool",
+        "rotation-tool",
+        "replay-tool",
+        "skills-tool",
+        "batch-tool",
+        "log-tool",
+        "trace-tool"
       ]
     }
   },

@@ -903,6 +903,52 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                 RUNTIME.calculate_project(&observed, None, &RUNTIME.skill_rules, false),
                 Err(ProjectCalculationError::UnverifiedLegacySkills(_))
             ));
+            // A historic equipment-granted Cart Boost note may coexist
+            // with a manually selected buff from a different profession.
+            let buff = RUNTIME
+                .buffs
+                .displays()
+                .find(|b| b.skill_ids.contains(&2478))
+                .unwrap()
+                .id;
+            let mut manual = project.clone();
+            manual.details.selected_buffs.push(buff);
+            manual.details.legacy_buff_ids.push(118);
+            let without_observation = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            manual.skills.push((StoredId::Official(2478), 3));
+            manual.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(2478, 3)".into());
+            let with_observation = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(
+                with_observation.calculation.skills[0].damage.raw_segments,
+                without_observation.calculation.skills[0]
+                    .damage
+                    .raw_segments
+            );
+            assert!(!with_observation
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&2478));
+            assert!(with_observation.diagnostics.contains(&ro_core::io::adapters::project_calculation::ProjectDiagnostic::LegacyBuffObservation { id: 2478, reported: 3 }));
+            // Unchecking the buff never converts the old note into a learned skill.
+            manual.details.selected_buffs.retain(|id| *id != buff);
+            let unchecked = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(
+                unchecked.calculation.skills[0].damage.raw_segments,
+                result.calculation.skills[0].damage.raw_segments
+            );
+            assert!(!unchecked
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&2478));
             // Known external observations are not player grants; a matching
             // preserved legacy note may coexist with the normal buff inputs.
             let mut external = project.clone();

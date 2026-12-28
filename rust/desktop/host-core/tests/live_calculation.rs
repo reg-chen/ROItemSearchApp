@@ -91,3 +91,55 @@ fn rejected_draft_never_presents_partial_calculation_as_complete() {
             && view.effects.is_none()
     );
 }
+
+#[test]
+fn legacy_trigger_codes_and_unnumbered_buffs_roundtrip_as_ids() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let dir = std::env::temp_dir().join(format!("ro-legacy-trigger-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let loaded = LoadedData::load(&root.join("data"), dir.join("overlay.json")).unwrap();
+    let runtime = loaded.runtime.clone();
+    let mut p = Persistence::new(loaded.persistence_catalogs);
+    p.replace_runtime(Some(loaded.runtime));
+    let mut source: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(root.join("rust/fixtures/real_builds/case-001.json")).unwrap(),
+    )
+    .unwrap();
+    source["_roitemsearch_combat"]["skill_trigger_codes"] = serde_json::json!(["NV_HELPANGEL"]);
+    source["_roitemsearch_combat"]["unnumbered_buffs"] = serde_json::json!(["追跡狀態"]);
+    let original = dir.join("legacy.json");
+    let bytes = serde_json::to_vec(&source).unwrap();
+    std::fs::write(&original, &bytes).unwrap();
+    let session = p.open_project(&original, None).unwrap();
+    let native = p.calculation_snapshot(&session.id).unwrap().clone();
+    let buff = runtime
+        .buffs
+        .displays()
+        .find(|b| b.label == "追跡狀態")
+        .unwrap()
+        .id;
+    assert_eq!(native.details.dynamic_skills, vec![5076]);
+    assert!(native.details.selected_buffs.contains(&buff));
+    assert!(!native.combat.contains_key("skill_trigger_codes"));
+    assert!(!native.combat.contains_key("unnumbered_buffs"));
+    // Mapping is not the same as authorization: an unavailable dynamic trigger
+    // is still checked by the existing Core equipment rule at calculation.
+    let saved = dir.join("v3.json");
+    p.save_project(&saved, Some(&session.id), &session.draft, None)
+        .unwrap();
+    let reopened = p.open_project(&saved, None).unwrap();
+    assert_eq!(session.draft.dynamic_skills, reopened.draft.dynamic_skills);
+    assert_eq!(session.draft.selected_buffs, reopened.draft.selected_buffs);
+    assert_eq!(std::fs::read(&original).unwrap(), bytes);
+    let mut invalid = native;
+    invalid.combat.insert(
+        "skill_trigger_codes".into(),
+        serde_json::json!(["NOT_A_SKILL"]),
+    );
+    let before = invalid.clone();
+    assert!(runtime
+        .restore_legacy_selections(&mut invalid, false)
+        .is_err());
+    assert_eq!(invalid, before);
+    std::fs::remove_dir_all(dir).unwrap();
+}

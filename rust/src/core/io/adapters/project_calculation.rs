@@ -132,6 +132,12 @@ pub enum ProjectDiagnostic {
         reported: u16,
         kind: ExternalSkillKind,
     },
+    /// An unchanged historical skill note associated with a separately
+    /// selected legacy buff checkbox. It grants neither skills nor points.
+    LegacyBuffObservation {
+        id: u32,
+        reported: u16,
+    },
     /// An exact source row at level zero is not a learned skill.
     LegacyZeroSkillObservation {
         id: u32,
@@ -775,6 +781,20 @@ impl RuntimeCatalog {
                     reported,
                     kind,
                 });
+            } else if self.buffs.displays().any(|buff| {
+                buff.skill_ids.contains(&id)
+                    && (d.selected_buffs.contains(&buff.id)
+                        || buff
+                            .buff_ids
+                            .iter()
+                            .any(|id| d.legacy_buff_ids.contains(id)))
+            }) {
+                // The old editor stored equipment-provided availability with
+                // learned notes. A matching checkbox is independent evidence
+                // of a manually selected effect, not of learning/granting
+                // this skill. Its catalog effect already ran exactly once.
+                observed_diagnostics
+                    .push(ProjectDiagnostic::LegacyBuffObservation { id, reported });
             } else {
                 unresolved.push(UnverifiedLegacySkill {
                     id,

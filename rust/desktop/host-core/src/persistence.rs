@@ -33,6 +33,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 use std::{num::NonZeroU64, sync::Arc};
+mod workspace_session;
+pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const CATALOG_TOTAL_LIMIT: usize = 128 * 1024 * 1024;
 const PROJECT_LIMIT: usize = 32 * 1024 * 1024;
@@ -1712,6 +1714,9 @@ impl Persistence {
                     }
                 }
                 Ok(mut project) => {
+                    if let Err(error) = runtime.restore_legacy_selections(&mut project, true) {
+                        blockers.push(blocker("combat", "unsupported_mapping", vec![], error));
+                    }
                     if let Err(error) = normalize_requested(runtime, &mut project) {
                         blockers.push(blocker(
                             "enhancement_projection",
@@ -1821,6 +1826,12 @@ impl Persistence {
                 {
                     // Older V3 may have raw requested controls without the new preference field.
                     // Preserve unknown out-of-catalog snapshots unchanged instead of guessing.
+                    // Earlier V3 writers retained legacy checkbox fields in combat.
+                    if project.combat.contains_key("skill_trigger_codes")
+                        || project.combat.contains_key("unnumbered_buffs")
+                    {
+                        runtime.restore_legacy_selections(&mut project, false)?;
+                    }
                     let mut candidate = project.clone();
                     if normalize_requested(runtime, &mut candidate).is_ok() {
                         project = candidate;
@@ -1907,9 +1918,7 @@ impl Persistence {
                     migrated.validate()?;
                 }
                 if let Some(runtime) = self.runtime.as_deref() {
-                    migrated.details.selected_buffs = runtime
-                        .buffs
-                        .restore_legacy_ids(&migrated.details.legacy_buff_ids);
+                    runtime.restore_legacy_selections(&mut migrated, true)?;
                     normalize_requested(runtime, &mut migrated)?;
                     validate_project_gear(runtime, &migrated)?;
                 }
@@ -3184,6 +3193,50 @@ impl Persistence {
                 })
                 .collect(),
         })
+    }
+    /// A standalone preset has no owning character. Resolve names against
+    /// all source-supported placements, then prove that the whole piece
+    /// (including its attachments) is legal for at least one actual job.
+    /// Any ambiguity across jobs is rejected rather than selecting one by
+    /// the active desktop profile. Actual use still validates that player.
+    pub(crate) fn open_equipment_for_preset_migration(
+        &self,
+        path: &Path,
+        slot: u16,
+    ) -> Result<(EquipmentDraft, Player), String> {
+        let runtime = self.runtime.as_deref().ok_or(PENDING)?;
+        let mut candidates = runtime
+            .jobs
+            .ids()
+            .filter_map(|job_id| {
+                runtime
+                    .job_status
+                    .max_supported_level(job_id)
+                    .map(|base_level| Player { job_id, base_level })
+            })
+            .collect::<Vec<_>>();
+        candidates.sort_by_key(|p| p.job_id);
+        let gate = |scope: &Scope, id| {
+            candidates
+                .iter()
+                .any(|&player| placement_candidate(runtime, player, scope, id))
+        };
+        let draft = self.open_equipment(path, slot, Some(&gate))?;
+        let equipment = equipment_core(&draft.stored(slot)?.ok_or("empty preset")?)?;
+        let catalog = &runtime.placements.catalog;
+        let witness = candidates
+            .into_iter()
+            .find(|&player| {
+                catalog
+                    .effective_piece(player, &equipment)
+                    .is_ok_and(|effective| {
+                        catalog
+                            .validate_piece(&runtime.programs, player, &effective)
+                            .is_ok()
+                    })
+            })
+            .ok_or("no source-supported job can equip this entire preset")?;
+        Ok((draft, witness))
     }
     pub fn open_equipment_for_player(
         &self,

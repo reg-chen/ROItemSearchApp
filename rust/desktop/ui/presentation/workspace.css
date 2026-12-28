@@ -247,3 +247,11 @@ body {min-width:920px;background:var(--bg)}
 .batch-migration-row:last-child {border-bottom:none}
 .batch-status[data-batch-status=ready],.batch-status[data-batch-status=converted] {color:var(--accent)}
 .batch-status[data-batch-status=blocked],.batch-status[data-batch-status=failed] {color:var(--text);font-weight:600}
+
+/* Note summary is a display field; clicking opens the function editor. */
+.equipment-row .native-inline>button.note-field {white-space:pre-wrap;overflow-wrap:anywhere;min-height:21px;height:auto;text-overflow:clip}
+
+/* The original 15px vector icons follow the active palette. */
+.with-workspace-icon {display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.workspace-icon {width:15px;height:15px;flex:none;color:inherit;pointer-events:none}
+.tabs button.with-workspace-icon {white-space:nowrap}

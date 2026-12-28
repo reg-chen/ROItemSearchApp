@@ -1,3 +1,4 @@
+import {toolSurface} from './tool-surface.js';
 // UI formatting only. All amounts and stages come from canonical Core IPC.
 const decimal=value=>typeof value==='string'&&/^-?\d+$/.test(value)?BigInt(value).toLocaleString():Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
 const range=(a,b)=>a===b?decimal(b):decimal(a)+' ~ '+decimal(b);
@@ -70,7 +71,7 @@ export function paintCalculation(entry,{t,english=false,document:doc=globalThis.
  for(const [id,formatter] of [['damage',damageText],['defense',defenseText]]){
   const node=doc.getElementById('calculation-'+id);
   if(!node)continue;
-  node.textContent=entry?.error||formatter(c,t,english)+(data&&!data.complete?'\n'+t('workspace.statPartial')+' '+(data.warnings??[]).join(' · '):'');
+  node.textContent=entry?.error?t('log.incomplete'):formatter(c,t,english)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
  }
  const first=c?.damage?.segments?.[0];
  for(const [id,value] of [['calculation-hits',first?.hits],['calculation-percent',first?.skillResult]]){
@@ -82,13 +83,14 @@ export function paintCalculation(entry,{t,english=false,document:doc=globalThis.
 
 // Trace inspection of the actual evaluated Core steps (not an independent
 // editable calculator or an approximated multiplier chain).
-export function openCalculationTrace(data,{element:el,t,button,english=false}){
+export function openCalculationTrace(data,{element:el,t,button,english=false,hostContainer=null,onClose=null}){
  const damage=data?.calculation?.damage;
  if(!damage)return;
- const dialog=el('dialog',{class:'analysis-dialog','aria-label':t('workspace.damageHistory')});
- const head=el('header',{class:'analysis-head'},[el('h2',{text:t('workspace.damageHistory')}),button(t('tool.close'),()=>dialog.close())]);
+ const surface=toolSurface(el,{hostContainer,onClose,label:t('workspace.damageHistory')});
+ const dialog=surface.node;
+ const head=el('header',{class:'analysis-head'},[el('h2',{text:t('workspace.damageHistory')}),button(t('tool.close'),()=>surface.close())]);
  const body=el('div',{class:'analysis-body'});
- if(!data.complete)body.append(el('p',{class:'notice',text:t('workspace.statPartial')+' '+(data.warnings??[]).join(' · ')}));
+ if(!data.complete)body.append(el('p',{class:'notice',text:t('log.incomplete')}));
  for(const [i,segment] of damage.segments.entries()){
   body.append(el('h3',{text:(i+1)+'. '+segment.label+' · '+segment.formula}));
   const table=el('table',{class:'analysis-table'},[el('thead',{},[el('tr',{},['calc.stage','calc.lane','calc.before','calc.bonus','calc.unrounded','calc.after'].map(k=>el('th',{text:t(k)})))]),
@@ -101,5 +103,5 @@ export function openCalculationTrace(data,{element:el,t,button,english=false}){
   body.append(el('div',{class:'analysis-table-wrap'},[table]));
  }
  body.append(el('p',{class:'muted',text:t('calc.traceBoundary')}));
- dialog.append(head,body);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ dialog.append(head,body);surface.mount();dialog.addEventListener('close',()=>dialog.remove(),{once:true});surface.show();
 }

@@ -1,13 +1,14 @@
+import {toolSurface} from './tool-surface.js';
 import {catalog} from '../presentation/catalog.js';
 import {captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,syncRotation,addRotationCard,moveRotationCard,removeRotationCard,autoTargets,setAutoTarget,unavailableAnalysisAdapter,comparisonRequest,rotationRequest} from '../state/analysis-drafts.js';
 
-export function openAnalysisTool(kind,workspace,project,session,{element:el,t,button,adapter=unavailableAnalysisAdapter}){
-  // A single modal matches the old independent tool workspace without assuming native Tauri windows.
-  const dialog=el('dialog',{class:'analysis-dialog','aria-label':t(kind)});
-  const close=()=>dialog.close();
+export function openAnalysisTool(kind,workspace,project,session,{element:el,t,button,adapter=unavailableAnalysisAdapter,hostContainer=null,onClose=null}){
+  const surface=toolSurface(el,{hostContainer,onClose,label:t(kind)});
+  const dialog=surface.node;
+  const close=()=>surface.close();
   const head=el('header',{class:'analysis-head'},[el('h2',{text:t(kind)}),button(t('tool.close'),close)]);
   const body=el('div',{class:'analysis-body'});
-  dialog.append(head,body);document.body.append(dialog);
+  dialog.append(head,body);surface.mount();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   const label=(text,control)=>el('label',{class:'field'},[el('span',{text}),control]);
   const select=(key,values,value,onChange,disabled=false)=>{
@@ -24,6 +25,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   const textCell=(text,changed=false)=>el('td',{text,class:changed?'analysis-diff':''});
   const sourceSnapshot=async p=>{
     if(!p)throw Error('No project selected');
+    if(adapter.refresh){const current=p===project,id=p.id;await adapter.refresh();p=current?project:workspace.projects.find(candidate=>candidate.id===id);if(!p)throw Error('Project no longer exists');}
     const draft=structuredClone(p.draft);
     const captured=p.nativeId?await adapter.snapshot(p.nativeId):null;
     return {id:p.id,name:p.name,nativeId:captured?.id??null,draft};
@@ -38,8 +40,9 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   }
   const computeComparison=async()=>{const s=session.comparison;const visible=comparisonEntries(s,project.id);normalizeBaseline(s,visible);compareResult=null;if(visible.length)compareResult=await adapter.compare(comparisonRequest(s,visible,baselineMonster));};
   const capture=(p,replace=false)=>run(async()=>{
-    const old=replace?session.comparison.entries.find(e=>e.projectId===p.id)?.nativeId:null;
-    captureComparison(session.comparison,await sourceSnapshot(p),{replace});
+    const captured=await sourceSnapshot(p);
+    const old=replace?session.comparison.entries.find(e=>e.projectId===captured.id)?.nativeId:null;
+    captureComparison(session.comparison,captured,{replace});
     if(old)await release([old]);
     await computeComparison();
   });
@@ -153,5 +156,5 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
       el('h3',{text:t('tool.events')}),...(rotationResult?[el('div',{class:'analysis-controls'},[button('←',()=>{eventPage--;render();},eventPage===0),el('span',{text:((eventPage*250)+1)+'–'+Math.min((eventPage+1)*250,rotationResult.events.length)+' / '+rotationResult.events.length}),button('→',()=>{eventPage++;render();},(eventPage+1)*250>=rotationResult.events.length)])]:[]),table(eventHeaders,(rotationResult?.events??[]).slice(eventPage*250,(eventPage+1)*250).map((x,i)=>el('tr',{},[textCell(eventPage*250+i+1),textCell('#'+x.skillId+' Lv.'+x.level),textCell(x.triggeredBy?t('tool.autoTrigger')+' #'+x.triggeredBy:t('tool.manual')),...[x.startMs,x.castEndMs,x.gcdEndMs,x.cooldownEndMs,x.aspdEndMs,rotationResult.aspdMs,x.motionMs].map(v=>textCell(v==null?'—':fmt(v/1000)))])))];
   }
   function render(){body.replaceChildren(...(kind==='tool.compare'?renderCompare():renderRotation()));body.inert=busy;head.inert=busy;}
-  render();dialog.showModal();if(kind==='tool.compare'&&adapter.available){if(session.comparison.entries.length)calculateCompare();else if(typeof project.name==='string'&&project.nativeId)capture(project,true);}
+  render();surface.show();if(kind==='tool.compare'&&adapter.available){if(session.comparison.entries.length)calculateCompare();else if(typeof project.name==='string'&&project.nativeId)capture(project,true);}
 }

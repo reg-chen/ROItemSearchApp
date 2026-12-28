@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "replay-tool",
+  "description": "Scoped native tool-replay window. No generic filesystem, process, shell or arbitrary window management.",
+  "windows": [
+    "tool-replay"
+  ],
+  "permissions": [
+    "allow-tool-window-context",
+    "allow-tool-window-ready",
+    "allow-tool-window-close",
+    "allow-replay-open",
+    "allow-replay-refresh",
+    "allow-replay-query",
+    "allow-replay-packet",
+    "allow-replay-close"
+  ]
+}

@@ -1,14 +1,16 @@
+import {toolSurface} from './tool-surface.js';
 import {emptyReplayAdapter,newReplaySession,setReplayFile,updateReplayMetadata,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayValue,formatReplayTime,replayTabs,replayCharts} from '../state/replay-tool.js';
 
 import {replayChart} from './replay-chart.js';
 
-export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter}){
+export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,hostContainer=null,onClose=null}){
   const s=newReplaySession();
-  const dialog=el('dialog',{class:'analysis-dialog','aria-label':t('replay.title')});
+  const surface=toolSurface(el,{hostContainer,onClose,label:t('replay.title')});
+  const dialog=surface.node;
   const controls=el('div'),output=el('section',{'aria-live':'polite'});
   const body=el('div',{class:'analysis-body'},[controls,output]);
-  dialog.append(el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>dialog.close())]),body);
-  document.body.append(dialog);
+  dialog.append(el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>surface.close())]),body);
+  surface.mount();
   let closed=false,serial=0,playing=false,busy=false,replacing=false,refreshing=false,timer=null,refreshTimer=null,lastTick=0,view=null,error=false,optionsOpen=false;
   const can=key=>typeof adapter[key]==='function';
   const label=(key,node)=>el('label',{class:'field'},[el('span',{text:t(key)}),node]);
@@ -159,5 +161,5 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter})
     output.replaceChildren(...nodes);
   }
   function render(){renderControls();renderOutput();}
-  render();dialog.showModal();
+  render();surface.show();
 }
