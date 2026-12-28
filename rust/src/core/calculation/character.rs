@@ -84,6 +84,7 @@ pub struct CharacterCalculation {
     pub hands: Hands,
     pub right_weapon: Weapon,
     pub left_weapon: Weapon,
+    pub armor_refinement: crate::core::calculation::refinement::ArmorRefinement,
     pub rune_limit: Option<RuneLimit>,
     pub special_effects: SpecialEffects,
     pub enabled_skills: HashMap<u32, i128>,
@@ -291,6 +292,11 @@ impl RuntimeCatalog {
             hands,
             right_weapon: Weapon::from_context(&context, 4).map_err(E::Status)?,
             left_weapon: Weapon::from_context(&context, 3).map_err(E::Status)?,
+            armor_refinement: crate::core::calculation::refinement::ArmorRefinement::from_context(
+                &context,
+                &EFFECT_SLOT_ORDER,
+            )
+            .map_err(E::Status)?,
             rune_limit: rune.map(|r| r.limit()),
             special_effects,
             enabled_skills: context.enabled_skills,

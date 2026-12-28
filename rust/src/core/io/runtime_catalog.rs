@@ -42,6 +42,8 @@ struct JobTree {
     chain: Vec<String>,
     points: Vec<u16>,
     groups: Vec<Vec<String>>,
+    #[serde(default)]
+    inherited_hidden: Vec<String>,
 }
 #[derive(Deserialize)]
 struct TreeProfile {
@@ -281,10 +283,14 @@ impl SkillTreeCatalog {
         job_id: u32,
         index: &SkillIndex,
     ) -> Result<SkillAllocationTree, String> {
-        self.allocation_from_view(&self.for_job(job_id, index)?)
+        self.allocation_from_view(&self.for_job(job_id, index)?, index)
     }
 
-    fn allocation_from_view(&self, view: &JobTreeView) -> Result<SkillAllocationTree, String> {
+    fn allocation_from_view(
+        &self,
+        view: &JobTreeView,
+        index: &SkillIndex,
+    ) -> Result<SkillAllocationTree, String> {
         let job_id = view.job_id;
         if !view.gaps.is_empty() {
             return Err(format!("job {job_id}: skill tree source gaps"));
@@ -357,7 +363,23 @@ impl SkillTreeCatalog {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        SkillAllocationTree::new(job_id, ceilings, nodes)
+        let mut inherited = Vec::new();
+        for code in &self.profile.jobs[&job_id].inherited_hidden {
+            let source = self.profile.sources.definitions.get(code).ok_or_else(|| {
+                format!("job {job_id}: missing inherited skill definition {code}")
+            })?;
+            // A hidden prior skill must have a known, unconditional source
+            // definition; never use an unknown skill or a guessed maximum.
+            if !source.defaults.is_empty() || !source.overrides.is_empty() {
+                return Err(format!(
+                    "job {job_id}: unsupported inherited skill prerequisites {code}"
+                ));
+            }
+            let mut gaps = Vec::new();
+            let id = self.resolve(code, index, &mut gaps);
+            inherited.push((official_id(id.as_deref())?, source.maximum));
+        }
+        SkillAllocationTree::new(job_id, ceilings, nodes)?.with_inherited(inherited)
     }
 }
 
@@ -638,7 +660,7 @@ impl RuntimeCatalog {
         for id in trees.job_ids() {
             let allocation = match trees.for_job(id, &skills) {
                 Ok(tree) => {
-                    let result = trees.allocation_from_view(&tree);
+                    let result = trees.allocation_from_view(&tree, &skills);
                     if let Err(error) = &result {
                         if tree.gaps.is_empty() && id != 0 {
                             gaps.push(Gap {

@@ -93,6 +93,8 @@ pub struct SkillAllocationTree {
     job_id: u32,
     ceilings: Vec<u32>,
     nodes: BTreeMap<u32, SkillAllocationNode>,
+    // Inherited skills absent from the editable occupation regions.
+    inherited: BTreeMap<u32, u16>,
 }
 
 impl SkillAllocationTree {
@@ -154,7 +156,24 @@ impl SkillAllocationTree {
             job_id,
             ceilings,
             nodes: map,
+            inherited: BTreeMap::new(),
         })
+    }
+
+    /// Register source-proven skills inherited from a hidden prior occupation.
+    /// They are preserved in learned context, not counted in current point
+    /// regions, and cannot be edited through this occupation's tree.
+    pub fn with_inherited(mut self, skills: Vec<(u32, u16)>) -> Result<Self, String> {
+        for (id, maximum) in skills {
+            if id == 0
+                || maximum == 0
+                || self.nodes.contains_key(&id)
+                || self.inherited.insert(id, maximum).is_some()
+            {
+                return Err(format!("job {}: invalid inherited skill {id}", self.job_id));
+            }
+        }
+        Ok(self)
     }
 
     pub fn job_id(&self) -> u32 {
@@ -186,7 +205,17 @@ impl SkillAllocationTree {
             }
             learned.insert(id, level);
             let Some(node) = self.node(id) else {
-                violations.push(SkillAllocationViolation::UnknownSkill { id });
+                match self.inherited.get(&id) {
+                    Some(&maximum) if level > maximum => {
+                        violations.push(SkillAllocationViolation::AboveMaximum {
+                            id,
+                            level,
+                            maximum,
+                        });
+                    }
+                    Some(_) => {}
+                    None => violations.push(SkillAllocationViolation::UnknownSkill { id }),
+                }
                 continue;
             };
             if level > node.maximum {

@@ -1352,6 +1352,14 @@ impl Persistence {
     pub fn runtime(&self) -> Option<&RuntimeCatalog> {
         self.runtime.as_deref()
     }
+    /// Immutable, already imported native project for trusted host-side
+    /// calculation. This is not an IPC command or a renderer-editable DTO.
+    pub fn calculation_snapshot(&self, id: &str) -> Result<&NativeProject, String> {
+        self.sessions
+            .get(id)
+            .map(|s| &s.original)
+            .ok_or_else(|| "unknown project session".into())
+    }
     fn reserve_session(&self) -> Result<(), String> {
         if self.sessions.len() + self.diagnostics.len() >= MAX_SESSIONS || self.next_id == u64::MAX
         {
@@ -2615,6 +2623,59 @@ impl Persistence {
                 }
             }
         }
+        let project = self.project_from_draft(previous, draft, eligibility)?;
+        let bytes = project.encode()?;
+        let canonical = projection(&project)?;
+        let name = display_name(path)?;
+        write_selected_checked(&selected, &["json"], &bytes, PROJECT_LIMIT, expected_source)?;
+        Ok(self.insert(Snapshot {
+            source: Some(SourceFile {
+                path: selected,
+                writable: true,
+                protect_save_as_destination: false,
+                save_block_reason: None,
+                bytes: Some(Arc::from(bytes)),
+            }),
+            name,
+            original: project,
+            draft: canonical,
+        }))
+    }
+
+    /// Resolve the live draft with the exact same normalization and preservation
+    /// as Save. No file, session, or source snapshot is mutated by calculation.
+    pub fn calculate_draft(
+        &self,
+        id: Option<&str>,
+        draft: &Draft,
+        resolved_target: Option<&ro_core::monster::Monster>,
+        rules: &ro_core::skill_rules::SkillRuleCatalog,
+        traced: bool,
+    ) -> Result<
+        ro_core::core::io::adapters::project_calculation::ProjectCalculation,
+        ro_core::core::io::adapters::project_calculation::ProjectCalculationError,
+    > {
+        use ro_core::core::io::adapters::project_calculation::ProjectCalculationError;
+        validate_basic(draft).map_err(ProjectCalculationError::Invalid)?;
+        let previous = id
+            .map(|id| self.sessions.get(id).ok_or("unknown project session"))
+            .transpose()
+            .map_err(|e| ProjectCalculationError::Invalid(e.into()))?;
+        let runtime = self
+            .runtime()
+            .ok_or_else(|| ProjectCalculationError::Invalid(PENDING.into()))?;
+        let project = self
+            .project_from_draft(previous, draft, None)
+            .map_err(ProjectCalculationError::Invalid)?;
+        runtime.calculate_project(&project, resolved_target, rules, traced)
+    }
+
+    fn project_from_draft(
+        &self,
+        previous: Option<&Snapshot>,
+        draft: &Draft,
+        eligibility: Eligibility<'_>,
+    ) -> Result<NativeProject, String> {
         let mut project = previous
             .map(|s| s.original.clone())
             .unwrap_or_else(|| NativeProject {
@@ -3055,22 +3116,7 @@ impl Persistence {
                 .attacks
                 .validate(&gear, &project.details.attack_selections)?;
         }
-        let bytes = project.encode()?;
-        let canonical = projection(&project)?;
-        let name = display_name(path)?;
-        write_selected_checked(&selected, &["json"], &bytes, PROJECT_LIMIT, expected_source)?;
-        Ok(self.insert(Snapshot {
-            source: Some(SourceFile {
-                path: selected,
-                writable: true,
-                protect_save_as_destination: false,
-                save_block_reason: None,
-                bytes: Some(Arc::from(bytes)),
-            }),
-            name,
-            original: project,
-            draft: canonical,
-        }))
+        Ok(project)
     }
 
     /// Lightweight read-only enhancement preview, no file or profile mutation.

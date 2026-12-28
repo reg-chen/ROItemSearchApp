@@ -147,6 +147,24 @@ impl RuntimeCatalog {
             }
             _ => return Err(E::Input("unresolved or mismatched combat target ID")),
         };
+        if request.skills.is_empty() {
+            return Err(E::Input("select at least one damage skill"));
+        }
+        self.calculate_combat_resolved(request, extras, rules, target, mdefc)
+    }
+
+    /// The project adapter resolves the persisted target's provenance before
+    /// entering this shared pipeline. An empty skill list computes status only.
+    pub(crate) fn calculate_combat_resolved(
+        &self,
+        request: CombatRequest<'_>,
+        extras: &CharacterExtras,
+        rules: &SkillRuleCatalog,
+        target: BattleTarget,
+        mdefc: f64,
+    ) -> Result<CombatCalculation, CombatError> {
+        use CombatError as E;
+        let build = request.character.build;
         let modifiers = request.modifiers;
         if target.element >= 10
             || !(1..=4).contains(&target.element_level)
@@ -169,10 +187,6 @@ impl RuntimeCatalog {
         {
             return Err(E::Input("invalid combat target or modifier"));
         }
-        if request.skills.is_empty() {
-            return Err(E::Input("select at least one damage skill"));
-        }
-
         let base_level = request.character.base_level;
         let job_level = request.character.job_level;
         let character = self

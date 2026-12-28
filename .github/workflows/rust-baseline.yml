@@ -108,9 +108,9 @@ jobs:
             ~/.cargo/git
             rust/target/debug
             rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**', 'rust/desktop/host-core/src/**', 'rust/desktop/host-core/examples/**') }}
           restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-
       - run: python -m pip install -r frozen/requirements.txt
       - run: python rust/prepare_data_profiles.py --source frozen --check
       - run: python rust/verify.py frozen
@@ -118,6 +118,8 @@ jobs:
       - run: python rust/timing_reference.py frozen
       - run: python -m unittest discover -s rust -p test_real_build_reference.py
       - run: python rust/real_build_reference.py frozen
+      - name: Compare formally imported real builds and check remaining gaps
+        run: cargo run --locked --manifest-path rust/desktop/host-core/Cargo.toml --target-dir rust/target --example calculation_audit -- rust/target/reference/real-builds.json --check rust/fixtures/real_build_calculation_gaps.json
       - run: python rust/stat_reference.py frozen
       - run: python rust/status_reference.py frozen
       - run: python rust/attack_reference.py frozen

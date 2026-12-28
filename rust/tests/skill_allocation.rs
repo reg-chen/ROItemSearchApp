@@ -272,3 +272,25 @@ fn allocation_loader_rejects_duplicate_or_missing_occupation_group() {
     assert!(catalog.allocation(2, &index).is_err());
     assert!(catalog.allocation(3, &index).is_ok());
 }
+
+#[test]
+fn hidden_inherited_novice_skills_preserve_context_without_spending_current_points() {
+    // Frozen skill_tree.yml expressly hides the Novice page. Dragon Knight
+    // inherits that page; Spirit Handler has no such inheritance.
+    let tree = RUNTIME.skill_allocation(4252).unwrap();
+    let learned = [level(1, 9), level(142, 1)];
+    assert_eq!(tree.inspect(&learned).points, tree.inspect(&[]).points);
+    let (context, order) = tree.validate(&learned).unwrap().context_levels();
+    assert_eq!(order, vec![1, 142]);
+    assert_eq!(context[&1], 9);
+    assert_eq!(context[&142], 1);
+    assert!(tree.node(1).is_none());
+    assert!(tree.edit(&learned, 1, 8).is_err());
+    assert!(tree.validate(&[level(1, 10)]).is_err());
+    assert!(tree.validate(&[level(142, 2)]).is_err());
+    assert!(tree.validate(&[level(1, 9), level(1, 9)]).is_err());
+    // Explicitly excluded skill, not inherited or granted by the adapter.
+    assert!(tree.validate(&[level(143, 1)]).is_err());
+    let other = RUNTIME.skill_allocation(4308).unwrap();
+    assert!(other.validate(&learned).is_err());
+}

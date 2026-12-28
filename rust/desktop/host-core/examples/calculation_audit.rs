@@ -1,0 +1,448 @@
+//! Original anonymous JSON -> formal host migration -> shared Core -> V3
+//! save/reopen -> shared Core. Compare the unmodified frozen oracle, never
+//! substitute the Python input projection for native request construction.
+use ro_core::core::io::{
+    adapters::project_calculation::{ProjectCalculation, ProjectCalculationError},
+    project_json::NativeProject,
+    runtime_catalog::RuntimeCatalog,
+};
+use ro_host_core::persistence::{Persistence, PersistenceCatalogs};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+const STATS: [&str; 12] = [
+    "STR", "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT",
+];
+
+fn project(
+    runtime: &RuntimeCatalog,
+    native: &NativeProject,
+) -> Result<ProjectCalculation, ProjectCalculationError> {
+    runtime.calculate_project(native, None, &runtime.skill_rules, true)
+}
+
+fn projection(r: &ProjectCalculation) -> Value {
+    let c = &r.calculation.character;
+    let s = &c.effects.character.final_stats;
+    let stats: BTreeMap<_, _> = STATS
+        .iter()
+        .enumerate()
+        .map(|(i, &key)| {
+            (
+                key,
+                json!({
+                    "base":s.base.0[i], "job":s.job.0[i], "equip":s.equip.0[i],
+                    "base_equip":s.base_equip.0[i], "total":s.total.0[i],
+                }),
+            )
+        })
+        .collect();
+    let mut armor_entries=c.armor_refinement.entries.iter().map(|e|json!({"slot":e.slot,"refine":e.refine,"armor_level":e.level,"DEF":e.defense,"RES":e.resistance})).collect::<Vec<_>>();
+    armor_entries.sort_by_key(|v| v["slot"].as_u64().unwrap());
+    let armor = json!({"DEF":c.armor_refinement.defense,"RES":c.armor_refinement.resistance,"details":armor_entries});
+    let hp = c.status.hp;
+    let sp = c.status.sp;
+    let combos = c
+        .effects
+        .character
+        .loadout
+        .effects
+        .invocations
+        .iter()
+        .filter(|i| i.combo)
+        .map(|i| i.item)
+        .collect::<Vec<_>>();
+    let hpsp = json!({"job_base_hp":hp.job_base,"job_base_sp":sp.job_base,"mhp_input":hp.manual_input,
+        "msp_input":sp.manual_input,"adjusted_mhp_input":hp.adjusted_manual,"adjusted_msp_input":sp.adjusted_manual,
+        "hp_flat":hp.flat,"sp_flat":sp.flat,"hp_percent_bonus":hp.percent_bonus,"sp_percent_bonus":sp.percent_bonus,
+        "mhp":hp.maximum,"msp":sp.maximum,"mhp_now":hp.current,"msp_now":sp.current,
+        "hp_current_percent":hp.current_percent,"sp_current_percent":sp.current_percent});
+    let nc = c.status.no_cast;
+    let no_cast = json!({"target":nc.target,"total_dex":nc.total_dex,"total_int":nc.total_int,"int_part":nc.int_part,
+        "score":nc.score,"gap":nc.gap,"reached":nc.reached,"needed_dex":nc.needed_dex,"needed_int":nc.needed_int,"excess":nc.excess});
+    let aspd = match c.status.aspd {
+        Ok(a) => {
+            json!({"supported":true,"value":a.rounded,"attacks_per_second":a.attacks_per_second,
+            "cat1_rate":a.cat1_rate_input,"cat1_flat":a.cat1_flat,"cat2_rate":a.cat2_rate_input,"cat2_flat":a.cat2_flat})
+        }
+        Err(_) => json!({"supported":false}),
+    };
+    // Match the frozen serialized timing view (seconds, six decimals).
+    // The full precision stage is independently covered by combat_facade.
+    let seconds = |ms: f64| format!("{:.6}", ms / 1000.0).parse::<f64>().unwrap();
+    let damage=r.calculation.skills.first().map(|k|{
+        let timing=match &k.timing {
+            Ok(t)=>json!({"available":true,"fixed_cast_seconds":seconds(t.fixed.final_ms),
+                "variable_cast_seconds":seconds(t.variable.final_ms),"cast_total_seconds":seconds(t.cast_total_ms),
+                "global_post_delay_seconds":seconds(t.delays.global_post_ms),"cooldown_seconds":seconds(t.delays.cooldown_ms),
+                "raw":{"fixed_cast_seconds":seconds(t.fixed.base_ms),"variable_cast_seconds":seconds(t.variable.base_ms),
+                    "global_post_delay_seconds":seconds(t.delays.global_post_base_ms),"cooldown_seconds":seconds(t.delays.cooldown_base_ms)}}),
+            Err(_)=>json!({"available":false}),
+        };
+        json!({"inputs":k.inputs,"attack":k.attack,"segment_inputs":k.plan.segments.iter().map(|x|x.input).collect::<Vec<_>>(),
+            "segments":k.damage.raw_segments,"total_damage":k.damage.total_damage,"total_damage_min":k.damage.total_damage_min,"timing":timing})
+    });
+    json!({"stats":stats,"armor":armor,"hpsp":hpsp,"no_cast":no_cast,"aspd":aspd,"active_combos":combos,"damage":damage})
+}
+
+// Compare every projected field/array, with only float representation
+// tolerance. Preserve the first mismatch, including exact integer outcomes.
+fn difference(a: &Value, b: &Value, path: &str) -> Option<String> {
+    match (a, b) {
+        (Value::Object(a), Value::Object(b)) => {
+            if a.keys().ne(b.keys()) {
+                return Some(format!("{path}: fields"));
+            }
+            for (key, x) in a {
+                if let Some(diff) = difference(x, &b[key], &format!("{path}.{key}")) {
+                    return Some(diff);
+                }
+            }
+            None
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            if a.len() != b.len() {
+                return Some(format!("{path}: length {} != {}", a.len(), b.len()));
+            }
+            for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                if let Some(diff) = difference(x, y, &format!("{path}[{i}]")) {
+                    return Some(diff);
+                }
+            }
+            None
+        }
+        (Value::Number(a), Value::Number(b)) => {
+            let (x, y) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            // Frozen integer outcomes must match even if represented as float.
+            let exact = matches!(
+                path.rsplit('.').next(),
+                Some(
+                    "after"
+                        | "total_damage"
+                        | "total_damage_min"
+                        | "damage_by_hit"
+                        | "damage_by_hit_min"
+                        | "skill_result"
+                        | "times"
+                )
+            ) || (a.is_i64() && b.is_i64());
+            if (exact && x != y) || (!exact && (x - y).abs() > 1e-10_f64.max(y.abs() * 1e-12)) {
+                Some(format!("{path}: {x} != {y}"))
+            } else {
+                None
+            }
+        }
+        _ if a == b => None,
+        _ => Some(format!("{path}: value/type mismatch")),
+    }
+}
+fn select(source: &Value, keys: impl Iterator<Item = String>) -> Value {
+    Value::Object(
+        keys.map(|key| {
+            let v = source[&key].clone();
+            (key, v)
+        })
+        .collect(),
+    )
+}
+fn oracle_stages(c: &Value, actual: &Value) -> Value {
+    let mut e = json!({"stats":c["stats"]["stats"],"hpsp":select(&c["status"]["hpsp"],actual["hpsp"].as_object().unwrap().keys().cloned()),
+        "no_cast":select(&c["status"]["no_cast"],actual["no_cast"].as_object().unwrap().keys().cloned()),
+        "aspd":select(&c["status"]["aspd"],if c["status"]["aspd"]["supported"]==true {["supported","value","attacks_per_second","cat1_rate","cat1_flat","cat2_rate","cat2_flat"].as_slice()} else {["supported"].as_slice()}.iter().map(|s|s.to_string())),
+        "active_combos":c["active_combos"],"damage":Value::Null});
+    let mut entries = c["armor_bonus"]["details"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|v| {
+            select(
+                v,
+                ["slot", "refine", "armor_level", "DEF", "RES"]
+                    .into_iter()
+                    .map(str::to_owned),
+            )
+        })
+        .collect::<Vec<_>>();
+    entries.sort_by_key(|v| v["slot"].as_u64().unwrap());
+    e["armor"] =
+        json!({"DEF":c["armor_bonus"]["DEF"],"RES":c["armor_bonus"]["RES"],"details":entries});
+    if c["outcome"] == "calculated" {
+        let attack = &c["attack_base_projection"];
+        let segments = c["damage_segment_projection"].as_array().unwrap();
+        let timing = &c["damage"]["skill_timing"];
+        let t = if timing["available"] == true {
+            select(
+                timing,
+                [
+                    "available",
+                    "fixed_cast_seconds",
+                    "variable_cast_seconds",
+                    "cast_total_seconds",
+                    "global_post_delay_seconds",
+                    "cooldown_seconds",
+                    "raw",
+                ]
+                .into_iter()
+                .map(str::to_owned),
+            )
+        } else {
+            json!({"available":false})
+        };
+        e["damage"] = json!({"inputs":attack["inputs"],"attack":attack["expected"],
+            "segment_inputs":segments.iter().map(|s|&s["skill"]).collect::<Vec<_>>(),
+            "segments":segments.iter().map(|s|&s["expected"]).collect::<Vec<_>>(),
+            "total_damage":c["damage"]["total_damage"],"total_damage_min":c["damage"]["total_damage_min"],"timing":t});
+    }
+    e
+}
+
+fn classify(e: &ProjectCalculationError) -> String {
+    use ro_core::{character::CharacterError as C, combat::CombatError as B};
+    match e {
+        ProjectCalculationError::UnverifiedEquipment { slots } => {
+            format!("unverified_equipment:{slots:?}")
+        }
+        ProjectCalculationError::Invalid(s) => format!("input:{s}"),
+        ProjectCalculationError::Combat(B::Character(C::Skills(r))) => {
+            format!("skill_allocation:{:?}", r.violations)
+        }
+        ProjectCalculationError::Combat(B::Character(C::Effects(s))) => format!("effects:{s}"),
+        ProjectCalculationError::Combat(e) => format!("combat:{e}"),
+    }
+}
+fn main() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data");
+    let oracle_path = std::env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("rust/target/reference/real-builds.json"));
+    let oracle: Value = serde_json::from_slice(&std::fs::read(oracle_path).unwrap()).unwrap();
+    assert_eq!(
+        oracle["baseline"],
+        "699d06cb35eac5f1b1651f56493b8877d01a3273"
+    );
+    let cases = oracle["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 55);
+    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let mut host = Persistence::new(Some(
+        PersistenceCatalogs::load_embedded_jobs(&data).unwrap(),
+    ));
+    host.replace_runtime(Some(runtime.clone()));
+    let dir = std::env::temp_dir().join(format!("ro-calculation-audit-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut counts = BTreeMap::<&str, usize>::new();
+    let mut results = Vec::new();
+    for (index, c) in cases.iter().enumerate() {
+        let n = index + 1;
+        let name = format!("case-{n:03}.json");
+        assert_eq!(c["case"], name);
+        let session = host
+            .open_project(&root.join("rust/fixtures/real_builds").join(&name), None)
+            .unwrap();
+        let first = if session.player_configured {
+            Some(project(
+                &runtime,
+                host.calculation_snapshot(&session.id).unwrap(),
+            ))
+        } else {
+            None
+        };
+        if let Some(original) = &first {
+            let live = host.calculate_draft(
+                Some(&session.id),
+                &session.draft,
+                None,
+                &runtime.skill_rules,
+                true,
+            );
+            match (original, live) {
+                (Ok(a), Ok(b)) => {
+                    assert_eq!(projection(a), projection(&b), "case-{n:03} live draft");
+                    assert_eq!(a.diagnostics, b.diagnostics);
+                }
+                (Err(a), Err(b)) => {
+                    assert_eq!(classify(a), classify(&b), "case-{n:03} live rejection")
+                }
+                _ => panic!("case-{n:03}: live draft changed calculability"),
+            }
+        }
+        if n == 22 {
+            // A successful real fixture: change only a damage control in
+            // memory, then compare with the identical explicitly saved draft.
+            let original = host
+                .calculation_snapshot(&session.id)
+                .unwrap()
+                .encode()
+                .unwrap();
+            let mut edited = session.draft.clone();
+            let key = "damage_multiplier_percent";
+            let percent = if edited.combat_settings.get(key) == Some(&json!(50)) {
+                100
+            } else {
+                50
+            };
+            edited.combat_settings.insert(key.into(), json!(percent));
+            let live = host
+                .calculate_draft(Some(&session.id), &edited, None, &runtime.skill_rules, true)
+                .unwrap();
+            assert_ne!(
+                projection(&live),
+                projection(first.as_ref().unwrap().as_ref().unwrap())
+            );
+            assert_eq!(
+                original,
+                host.calculation_snapshot(&session.id)
+                    .unwrap()
+                    .encode()
+                    .unwrap()
+            );
+            let saved_edit = host
+                .save_project(&dir.join("edited.json"), Some(&session.id), &edited, None)
+                .unwrap();
+            let saved_result =
+                project(&runtime, host.calculation_snapshot(&saved_edit.id).unwrap()).unwrap();
+            assert_eq!(projection(&live), projection(&saved_result));
+            host.release(&saved_edit.id);
+        }
+        let dst = dir.join("converted.json");
+        let saved = host
+            .save_project(&dst, Some(&session.id), &session.draft, None)
+            .unwrap();
+        let reopened = host.open_project(&dst, None).unwrap();
+        assert_eq!(session.player_configured, reopened.player_configured);
+        let report = match first {
+            None => {
+                assert_eq!(c["outcome"], "no_damage");
+                json!({"state":"blank"})
+            }
+            Some(first) => {
+                let second = project(&runtime, host.calculation_snapshot(&reopened.id).unwrap());
+                match (first, second) {
+                    (Ok(a), Ok(b)) => {
+                        let actual = projection(&a);
+                        assert_eq!(actual, projection(&b), "case-{n:03} roundtrip calculation");
+                        assert_eq!(
+                            a.diagnostics, b.diagnostics,
+                            "case-{n:03} roundtrip diagnostics"
+                        );
+                        assert_eq!(a.target_source, b.target_source);
+                        let ac = &a.calculation.character;
+                        let bc = &b.calculation.character;
+                        assert_eq!(
+                            ac.effects.character, bc.effects.character,
+                            "case-{n:03} equipment/prepass"
+                        );
+                        assert_eq!(ac.effects.buffs, bc.effects.buffs, "case-{n:03} buffs");
+                        assert_eq!(
+                            ac.effects.auxiliary, bc.effects.auxiliary,
+                            "case-{n:03} auxiliary"
+                        );
+                        assert_eq!(
+                            ac.enabled_skills, bc.enabled_skills,
+                            "case-{n:03} enabled skills"
+                        );
+                        assert_eq!(ac.used_skills, bc.used_skills, "case-{n:03} used skills");
+                        if c["outcome"] == "slot_rejected" {
+                            json!({"state":"frozen_slot_rejected","complete":a.complete()})
+                        } else {
+                            let expected = oracle_stages(c, &actual);
+                            // Ordered stages, not the alphabetical order of a JSON map.
+                            let diff = [
+                                "stats",
+                                "hpsp",
+                                "no_cast",
+                                "aspd",
+                                "active_combos",
+                                "armor",
+                                "damage",
+                            ]
+                            .into_iter()
+                            .find_map(|stage| {
+                                if stage == "damage"
+                                    && actual[stage].is_object()
+                                    && expected[stage].is_object()
+                                {
+                                    [
+                                        "inputs",
+                                        "attack",
+                                        "segment_inputs",
+                                        "segments",
+                                        "total_damage_min",
+                                        "total_damage",
+                                        "timing",
+                                    ]
+                                    .into_iter()
+                                    .find_map(|field| {
+                                        difference(
+                                            &actual[stage][field],
+                                            &expected[stage][field],
+                                            &format!("damage.{field}"),
+                                        )
+                                    })
+                                } else {
+                                    difference(&actual[stage], &expected[stage], stage)
+                                }
+                            });
+                            if let Some(diff) = diff {
+                                json!({"state":"difference","first":diff,"complete":a.complete()})
+                            } else if a.complete() {
+                                json!({"state":"match"})
+                            } else {
+                                json!({"state":"partial_match"})
+                            }
+                        }
+                    }
+                    (Err(a), Err(b)) => {
+                        let reason = classify(&a);
+                        assert_eq!(reason, classify(&b), "case-{n:03} roundtrip rejection");
+                        json!({"state":"blocked","reason":reason})
+                    }
+                    _ => panic!("case-{n:03}: roundtrip changed calculability"),
+                }
+            }
+        };
+        let state = report["state"].as_str().unwrap();
+        *counts
+            .entry(match state {
+                "blank" => "blank",
+                "match" => "match",
+                "partial_match" => "partial_match",
+                "difference" => "difference",
+                "blocked" => "blocked",
+                "frozen_slot_rejected" => "frozen_slot_rejected",
+                _ => unreachable!(),
+            })
+            .or_default() += 1;
+        println!("case-{n:03}: {report}");
+        results.push(json!({"case":name,"frozen":c["outcome"],"report":report}));
+        host.release(&session.id);
+        host.release(&saved.id);
+        host.release(&reopened.id);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    println!("summary={counts:?}");
+    let mut args = std::env::args_os().skip(2);
+    if let Some(mode) = args.next() {
+        let path = args.next().expect("audit report path");
+        assert!(args.next().is_none(), "extra audit arguments");
+        if mode == "--record" {
+            std::fs::write(path, serde_json::to_vec_pretty(&results).unwrap()).unwrap();
+        } else if mode == "--check" {
+            // This ledger describes outstanding gaps, NOT Python expected
+            // values. Every case above was recomputed against the oracle.
+            let previous: Vec<Value> =
+                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            assert_eq!(previous.len(), results.len());
+            for (actual, recorded) in results.iter().zip(&previous) {
+                assert_eq!(actual, recorded, "calculation coverage changed; investigate and update gap ledger only after review");
+            }
+        } else {
+            panic!("expected --record or --check");
+        }
+    }
+}

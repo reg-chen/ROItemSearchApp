@@ -726,3 +726,255 @@ fn hostless_enchants_are_independent_and_do_not_fake_a_host() {
     extras.slot_enchants[1].slot = 41;
     assert!(calc(&extras).is_err());
 }
+
+#[test]
+fn native_project_adapter_uses_verified_combat_pipeline() {
+    use ro_core::io::{
+        adapters::project_calculation::{ProjectCalculationError, ProjectTargetSource},
+        project_json::{Metadata, NativeProject, StoredEquipment, StoredId},
+    };
+    let stat_keys = [
+        "str", "agi", "vit", "int", "dex", "luk", "pow", "sta", "wis", "spl", "con", "crt",
+    ];
+    for case in FIXTURE.cases.iter().chain(&SPECIAL_FIXTURE.cases) {
+        let mut details: BuildDetails = case.details.clone();
+        details.attack_skill = Some(StoredId::Official(u64::from(case.skill.get())));
+        details.attack_level = Some(case.level);
+        details.formula_override = case.formula.clone();
+        details.slot_notes = case
+            .notes
+            .iter()
+            .map(|(slot, script)| SlotNote {
+                slot: *slot,
+                refine: 0,
+                grade: 0,
+                script: script.clone(),
+            })
+            .collect();
+        let target = case.target.battle;
+        let mut combat=json!({"size":target.size,"element":target.element,"element_lv":target.element_level,
+            "race":target.race,"class":target.class,"def":target.def,"defc":target.defc,"mdef":target.mdef,
+            "res":target.res,"mres":target.mres,"mdefc":case.target.mdefc,"monster_luk":target.luk,
+            "hp_percent":case.hp_percent,"sp_percent":case.sp_percent,"damage_multiplier_percent":case.multiplier,
+            "betelgeuse_reduction_percent":case.betel,"skill_weights":case.weights,"special":case.special,
+            "attack_element":case.element}).as_object().unwrap().clone();
+        // An absent formula/element override is distinct from numeric zero.
+        if case.element.is_none() {
+            combat.remove("attack_element");
+        }
+        let mut stats: BTreeMap<String, i64> = stat_keys
+            .iter()
+            .zip(case.base.0)
+            .map(|(key, v)| (key.to_string(), v as i64))
+            .collect();
+        stats.extend([
+            ("base_level".into(), i64::from(case.base_level)),
+            ("job_level".into(), i64::from(case.job_level)),
+            ("mhp".into(), case.hp as i64),
+            ("msp".into(), case.sp as i64),
+        ]);
+        let project = NativeProject {
+            metadata: Metadata::default(),
+            region: "TWRO".into(),
+            job_id: case.job,
+            stats,
+            equipment: case
+                .equipment
+                .iter()
+                .map(|&(slot, item, refine, grade)| StoredEquipment {
+                    slot,
+                    item: StoredId::Official(item.get()),
+                    refine,
+                    grade,
+                    cards: vec![],
+                    enchants: vec![],
+                })
+                .collect(),
+            skills: case
+                .learned
+                .iter()
+                .map(|&(id, lv)| (StoredId::Official(u64::from(id.get())), lv))
+                .collect(),
+            target: None,
+            details,
+            combat,
+        };
+        let result = RUNTIME
+            .calculate_project(&project, None, &RUNTIME.skill_rules, true)
+            .unwrap_or_else(|e| panic!("{}: {e}", case.name));
+        assert_eq!(result.target_source, ProjectTargetSource::Manual);
+        let k = &result.calculation.skills[0];
+        for (key, value) in [
+            ("inputs", json!(k.inputs)),
+            ("attack", json!(k.attack)),
+            ("segments", json!(k.damage.raw_segments)),
+            (
+                "segment_inputs",
+                json!(k.plan.segments.iter().map(|s| s.input).collect::<Vec<_>>()),
+            ),
+            ("total", json!(k.damage.total_damage)),
+            ("total_min", json!(k.damage.total_damage_min)),
+        ] {
+            compare(
+                &value,
+                &case.expected[key],
+                &format!("native.{}.{key}", case.name),
+                false,
+            );
+        }
+        let reread = NativeProject::decode(&project.encode().unwrap()).unwrap();
+        let again = RUNTIME
+            .calculate_project(&reread, None, &RUNTIME.skill_rules, true)
+            .unwrap();
+        assert_eq!(json!(again.calculation.skills[0].attack), json!(k.attack));
+        assert_eq!(
+            again.calculation.character.armor_refinement,
+            result.calculation.character.armor_refinement
+        );
+        if case.name == "confirmed-missing-program" {
+            assert!(!result.complete());
+        }
+
+        if case.name == "magic-split" {
+            // A requested refinement on an empty slot is editor metadata,
+            // not an equipped shield or a left-hand attack input.
+            let mut preset = project.clone();
+            preset
+                .details
+                .empty_slot_metadata
+                .push(ro_core::io::project_json::StoredEmptySlot {
+                    slot: 3,
+                    refine: 10,
+                    grade: 2,
+                });
+            let preset = RUNTIME
+                .calculate_project(&preset, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(preset.calculation.character.left_weapon.refine, 0);
+            assert_eq!(json!(preset.calculation.skills[0].inputs), json!(k.inputs));
+            assert_eq!(preset.calculation.skills[0].damage, k.damage);
+            let mut bad = project.clone();
+            bad.combat.insert("unknown_modifier".into(), json!(19));
+            assert!(matches!(
+                RUNTIME.calculate_project(&bad, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::Invalid(_))
+            ));
+            let mut official = project.clone();
+            official.target = Some(StoredId::Official(123));
+            assert!(RUNTIME
+                .calculate_project(&official, None, &RUNTIME.skill_rules, false)
+                .is_err());
+            official
+                .combat
+                .insert("monster".into(), json!({"monster_id":124}));
+            assert!(RUNTIME
+                .calculate_project(&official, None, &RUNTIME.skill_rules, false)
+                .is_err());
+            official.combat.insert(
+                "monster".into(),
+                json!({"monster_id":123,"monster_LUK":9999}),
+            );
+            let saved = RUNTIME
+                .calculate_project(&official, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(saved.target_source, ProjectTargetSource::SavedOfficial(123));
+            // Saved manual scenario values, not stale scaled snapshot LUK.
+            assert_eq!(json!(saved.calculation.skills[0].inputs), json!(k.inputs));
+            let mut custom_target = project.clone();
+            custom_target.target = Some(StoredId::Custom(
+                "custom:0000000000000000000000000000002a".into(),
+            ));
+            let custom = RUNTIME
+                .calculate_project(&custom_target, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(custom.target_source, ProjectTargetSource::Custom(42));
+            assert_eq!(custom.calculation.skills[0].damage, k.damage);
+
+            let mut custom_skill = project.clone();
+            custom_skill.details.attack_skill = Some(StoredId::Custom(
+                "custom:00000000000000000000000000000008".into(),
+            ));
+            let id = SkillId(Id::Custom(8));
+            let mut spec = RUNTIME.skill_rules.get(&k.id).unwrap().spec().clone();
+            spec.formula = "10000".into();
+            let rules = RUNTIME.skill_rules.with_rule(id.clone(), spec).unwrap();
+            assert!(RUNTIME
+                .calculate_project(&custom_skill, None, &RUNTIME.skill_rules, false)
+                .is_err());
+            let custom = RUNTIME
+                .calculate_project(&custom_skill, None, &rules, false)
+                .unwrap();
+            assert_eq!(custom.calculation.skills[0].id, id);
+            assert!(matches!(
+                custom.calculation.skills[0].timing,
+                Err(TimingUnavailable::CustomSkill)
+            ));
+            assert_ne!(custom.calculation.skills[0].damage, k.damage);
+            let unchanged = RUNTIME
+                .calculate_project(&project, None, &rules, false)
+                .unwrap();
+            assert_eq!(unchanged.calculation.skills[0].damage, k.damage);
+
+            let mut resolved = official.clone();
+            for key in [
+                "size",
+                "element",
+                "element_lv",
+                "race",
+                "class",
+                "def",
+                "defc",
+                "res",
+                "mdef",
+                "mdefc",
+                "mres",
+                "monster_luk",
+                "monster",
+            ] {
+                resolved.combat.remove(key);
+            }
+            let monster = Monster {
+                monster_id: 123,
+                name: String::new(),
+                level: 200,
+                element_id: i64::from(target.element),
+                element_lv: i64::from(target.element_level),
+                size_id: i64::from(target.size),
+                race_id: i64::from(target.race),
+                class_id: i64::from(target.class),
+                def_before: target.defc as i64,
+                mdef_before: case.target.mdefc as i64,
+                def_after: target.def as i64,
+                mdef_after: target.mdef as i64,
+                res: target.res as i64,
+                mres: target.mres as i64,
+                monster_f_atk: 0,
+                monster_c_atk: 0,
+                monster_f_matk: 0,
+                monster_c_matk: 0,
+                luck: (target.luk * 10.0) as i64,
+            };
+            let actual = RUNTIME
+                .calculate_project(&resolved, Some(&monster), &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(
+                actual.target_source,
+                ProjectTargetSource::ResolvedOfficial(123)
+            );
+            assert_eq!(actual.calculation.skills[0].damage, k.damage);
+
+            let mut status_only = project.clone();
+            status_only.details.attack_skill = None;
+            status_only.details.attack_level = None;
+            status_only.details.formula_override = None;
+            let status = RUNTIME
+                .calculate_project(&status_only, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert!(status.calculation.skills.is_empty());
+            assert_eq!(
+                status.calculation.character.status,
+                result.calculation.character.status
+            );
+        }
+    }
+}
