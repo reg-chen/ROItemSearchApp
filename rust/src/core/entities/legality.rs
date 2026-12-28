@@ -440,7 +440,25 @@ impl PlacementCatalog {
         second: u16,
         item: &ItemId,
     ) -> bool {
-        if !matches!(first, 41..=43) || !matches!(second, 41..=43) || first == second {
+        matches!(first, 41..=43)
+            && matches!(second, 41..=43)
+            && self.shared_head_occupancy(player, first, second, item)
+    }
+
+    /// Read-only projection of an exact multi-part headgear placement. The
+    /// ordinary and costume families are disjoint; this does not change the
+    /// validation or calculation of a physical equipment occurrence.
+    pub fn shared_head_occupancy(
+        &self,
+        player: Player,
+        first: u16,
+        second: u16,
+        item: &ItemId,
+    ) -> bool {
+        if first == second
+            || !((matches!(first, 10..=12) && matches!(second, 10..=12))
+                || (matches!(first, 41..=43) && matches!(second, 41..=43)))
+        {
             return false;
         }
         let Ok((_, a)) = self.placement(player, first, item) else {
@@ -535,7 +553,7 @@ impl PlacementCatalog {
                         item,
                         Some(socket),
                         Violation::OverlappingSocket(socket),
-                    ))
+                    ));
                 }
                 (None, None) => continue,
             };

@@ -20,7 +20,7 @@
 .function-editor button:hover:not(:disabled) {background:var(--subtle)}
 .function-editor .function-editor-status.invalid {color:var(--warning)}
 .function-editor .function-source-wrap {position:relative;display:flex;flex:1;min-width:0}
-.function-editor .function-completion {position:absolute;top:100%;left:0;right:0;max-height:200px;overflow:auto;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:4px;color:var(--text);box-shadow:0 4px 10px #0003}
-.function-editor .function-completion[hidden] {display:none}
-.function-editor .function-completion [role=option] {padding:5px 8px;font-size:12px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
-.function-editor .function-completion [aria-selected=true],.function-editor .function-completion [role=option]:hover {background:var(--subtle)}
+.function-completion {position:fixed;box-sizing:border-box;max-height:200px;overflow:auto;overscroll-behavior:contain;z-index:1000;background:var(--surface);border:1px solid var(--border);border-radius:4px;color:var(--text);box-shadow:0 4px 10px #0003}
+.function-completion[hidden] {display:none}
+.function-completion [role=option] {padding:5px 8px;font-size:12px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.function-completion [aria-selected=true],.function-completion [role=option]:hover {background:var(--subtle)}

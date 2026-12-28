@@ -1,3 +1,4 @@
+import {completionPopupGeometry,textareaCaretRect} from './function-completion-popup.js';
 import {completionContext,applyCompletion,argumentAt,numericLineEnd} from '../state/function-completion.js';
 import {createFunctionEditorSession,syncFunctionEditorSession,selectedFunction,chooseFunction,updateFunctionArg,updateFunctionText,appendFunctionSource,functionRequest,matchingFunctionChoices} from '../state/function-editor.js';
 
@@ -23,9 +24,21 @@ export function functionEditorView({
   const popup=el('div',{class:'function-completion',role:'listbox',hidden:true,id:'function-completion'});
   sourceBox.setAttribute('aria-autocomplete','list');
   sourceBox.setAttribute('aria-controls',popup.id);
+  sourceBox.setAttribute('aria-expanded','false');
   let completion=null,active=0,composing=false,mouseDown=false;
+  const cleanupObserver=new MutationObserver(()=>{if(!root.isConnected)hideCompletion();});
+  function positionCompletion(){
+    if(popup.hidden||!root.isConnected)return;
+    const editor=sourceBox.getBoundingClientRect(),anchor=textareaCaretRect(sourceBox);
+    const width=Math.min(window.innerWidth,Math.max(240,editor.width));
+    const geometry=completionPopupGeometry(anchor,editor,{width:window.innerWidth,height:window.innerHeight},Math.min(200,popup.scrollHeight+2),width);
+    if(!geometry.visible){hideCompletion();return;}
+    Object.assign(popup.style,{left:geometry.left+'px',top:geometry.top+'px',width:width+'px',maxHeight:geometry.maxHeight+'px'});
+  }
   function hideCompletion(){
-    popup.hidden=true;completion=null;sourceBox.removeAttribute('aria-activedescendant');
+    popup.hidden=true;completion=null;sourceBox.removeAttribute('aria-activedescendant');sourceBox.setAttribute('aria-expanded','false');
+    popup.remove();cleanupObserver.disconnect();
+    window.removeEventListener('resize',positionCompletion);window.removeEventListener('scroll',positionCompletion,true);
   }
   function selectCompletion(index){
     active=index;Array.from(popup.children).forEach((node,i)=>node.setAttribute('aria-selected',String(i===active)));
@@ -53,7 +66,14 @@ export function functionEditorView({
       node.addEventListener('mousedown',event=>event.preventDefault());
       node.addEventListener('click',()=>commitCompletion(index));return node;
     }));
-    popup.hidden=false;selectCompletion(0);
+    popup.hidden=false;
+    if(!popup.isConnected){
+      document.body.append(popup);
+      cleanupObserver.observe(document.body,{childList:true,subtree:true});
+      window.addEventListener('resize',positionCompletion);window.addEventListener('scroll',positionCompletion,true);
+    }
+    sourceBox.setAttribute('aria-expanded','true');
+    positionCompletion();if(!popup.hidden)selectCompletion(0);
   }
   sourceBox.addEventListener('compositionstart',()=>{composing=true;hideCompletion();});
   sourceBox.addEventListener('compositionend',()=>{composing=false;refreshCompletion();});
@@ -283,7 +303,7 @@ export function functionEditorView({
     ]),
     el('div',{class:'function-controls'},[choice,params]),
     generate,
-    el('span',{class:'function-editor-label',text:t('functionEditor.source')}),el('div',{class:'function-source-wrap'},[sourceBox,popup]),
+    el('span',{class:'function-editor-label',text:t('functionEditor.source')}),el('div',{class:'function-source-wrap'},[sourceBox]),
     el('span',{class:'function-editor-label',text:t('functionEditor.result')}),preview,status
   );
   // Let the parent attach synchronous DOM before the native response is painted.

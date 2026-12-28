@@ -61,11 +61,14 @@ body {min-width:920px;background:var(--bg)}
 .equipment-row textarea {height:24px;min-height:24px;resize:vertical;color:var(--text);border-radius:5px;border:1px solid var(--border);background:var(--surface);font:inherit;flex:1}
 .equipment-row-title {display:flex;justify-content:space-between;align-items:center;gap:4px}
 .equipment-row-title strong {font-weight:500}
-/* Original preset row: name and Save have bounded widths; Load stretches
-   to the same right edge as the equipment, sockets and notes underneath. */
-.equipment-row .native-inline.preset-strip:not(.category-preset) input {flex:0 1 160px;max-width:160px;min-width:0}
-.equipment-row .native-inline.preset-strip:not(.category-preset)>button:first-of-type {flex:none;min-width:40px}
-.equipment-row .native-inline.preset-strip:not(.category-preset)>button:last-child {flex:1 0 auto}
+/* Equipment name and preset name share the same flexible column.
+   Save/Clear align; Load occupies only the refine/grade columns. */
+.equipment-row .native-inline.preset-strip:not(.category-preset),
+.equipment-row .native-inline:has(>button.name-field):has(>.short-grade):not(.category-field) {
+  display:grid;grid-template-columns:minmax(0,1fr) 40px 38px 38px;gap:3px;
+}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>input {width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>button:last-child {grid-column:3/5}
 .equipment-top {position:sticky;top:-7px;z-index:2;background:var(--surface);padding:2px 0 5px;border-bottom:1px solid var(--border)}
 .equipment-top select {max-width:130px}
 .equipment-group-title {margin:7px 0 2px;color:var(--muted);font-size:12px}
@@ -162,3 +165,18 @@ body {min-width:920px;background:var(--bg)}
 .native-character-row:has(>select)>select {width:100%}
 .native-character-row:has(>select)>.check {font-size:11px;white-space:nowrap;min-width:0}
 .native-character-row:has(>select)>label.check {width:auto;min-width:52px}
+
+/* Keep the original skill filter, selection and level aligned; the formula
+   uses the full remaining width instead of the input's intrinsic width. */
+.damage-skill-controls,.damage-formula-controls {display:grid;gap:6px;align-items:end;margin-bottom:4px;min-width:0}
+.damage-skill-controls {grid-template-columns:minmax(100px,26%) minmax(0,1fr) 58px}
+.damage-formula-controls {grid-template-columns:90px minmax(0,1fr)}
+.damage-skill-controls .field,.damage-formula-controls .field {min-width:0;gap:3px}
+.damage-skill-controls .field>span,.damage-formula-controls .field>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.damage-skill-controls .field input,.damage-skill-controls .field select,.damage-formula-controls .field input,.damage-formula-controls .field select {box-sizing:border-box;width:100%;max-width:none;height:26px;min-height:26px}
+.damage-filter .native-inline {gap:3px}
+.damage-filter .native-inline button {flex:none;white-space:nowrap;height:26px;min-height:26px}
+.damage-level #damage-skill-level {width:100%;max-width:none}
+.damage-tools {flex-wrap:wrap;margin:3px 0;gap:5px}
+.damage-skill-status:empty {display:none}
+.damage-skill-status {margin:3px 0}

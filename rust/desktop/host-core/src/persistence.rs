@@ -1336,8 +1336,8 @@ impl Persistence {
                         let Ok(actual) = equipment_core(piece) else {
                             continue;
                         };
-                        for slot in 41..=43 {
-                            if !runtime.placements.catalog.shared_costume_occupancy(
+                        for slot in (10..=12).chain(41..=43) {
+                            if !runtime.placements.catalog.shared_head_occupancy(
                                 player,
                                 piece.slot,
                                 slot,
@@ -1410,9 +1410,10 @@ impl Persistence {
                                 requested_grade,
                                 effective_refine: piece.refine,
                                 effective_grade: piece.grade,
-                                occupied_slots: (41..=43)
+                                occupied_slots: (10..=12)
+                                    .chain(41..=43)
                                     .filter(|slot| {
-                                        runtime.placements.catalog.shared_costume_occupancy(
+                                        runtime.placements.catalog.shared_head_occupancy(
                                             player,
                                             piece.slot,
                                             *slot,
@@ -2656,6 +2657,27 @@ impl Persistence {
                     item,
                 });
             }
+            // Replace or clear metadata only at a deliberately edited, validated
+            // independent socket. Preserve unrelated historical evidence.
+            let replaced_positions = draft
+                .slot_enchants
+                .iter()
+                .filter(|entry| !old.slot_enchants.contains(entry))
+                .chain(
+                    old.slot_enchants
+                        .iter()
+                        .filter(|entry| !draft.slot_enchants.contains(entry)),
+                )
+                .map(|entry| (entry.slot, entry.socket))
+                .collect::<BTreeSet<_>>();
+            project
+                .details
+                .confirmed_legacy_attachments
+                .retain(|entry| !replaced_positions.contains(&(entry.slot, entry.socket)));
+            project
+                .details
+                .dormant_attachments
+                .retain(|entry| !replaced_positions.contains(&(entry.slot, entry.socket)));
             project.details.slot_enchants = selected;
         }
         let mut gear_changed = slot_enchants_changed;
@@ -2757,6 +2779,17 @@ impl Persistence {
                 project.equipment.retain(|piece| piece.slot != slot);
             }
         }
+        if gear_changed {
+            // A historical shared-slot row cannot remain an active alias after
+            // replacing its physical owner. The migration correction and
+            // independent socket selections remain in the project.
+            project.details.shared_occupancy.retain(|row| {
+                project
+                    .equipment
+                    .iter()
+                    .any(|piece| piece.slot == row.anchor_slot && piece.item == row.item)
+            });
+        }
         if gear_changed || draft.job_id != old.job_id || draft.base_level != old.base_level {
             let has_gear =
                 !project.equipment.is_empty() || !project.details.slot_enchants.is_empty();
@@ -2839,9 +2872,10 @@ impl Persistence {
             requested_grade,
             effective_refine: actual.refine,
             effective_grade: actual.grade,
-            occupied_slots: (41..=43)
+            occupied_slots: (10..=12)
+                .chain(41..=43)
                 .filter(|other| {
-                    runtime.placements.catalog.shared_costume_occupancy(
+                    runtime.placements.catalog.shared_head_occupancy(
                         player,
                         slot,
                         *other,
