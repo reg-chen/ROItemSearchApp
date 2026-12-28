@@ -66,6 +66,8 @@ fn main() {
             commands::project_duplicate,
             commands::project_close,
             commands::equipment_open,
+            commands::preset_list,
+            commands::preset_delete,
             commands::equipment_enhancement_preview,
             commands::equipment_save,
             commands::category_preset_open,

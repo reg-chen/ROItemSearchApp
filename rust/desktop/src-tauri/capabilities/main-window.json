@@ -27,6 +27,8 @@
     "allow-project-duplicate",
     "allow-project-close",
     "allow-equipment-open",
+    "allow-preset-list",
+    "allow-preset-delete",
     "allow-equipment-enhancement-preview",
     "allow-equipment-save",
     "allow-replay-open",

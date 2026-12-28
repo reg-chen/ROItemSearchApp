@@ -34,6 +34,10 @@ fn main() {
     let mut token = String::new();
     let mut selection: Option<Value> = None;
     let mut patch: Option<EnchantPatch> = None;
+    let store = ro_host_core::preset_store::PresetStore::new(
+        &args[3].parent().unwrap().join("equip_presets"),
+    )
+    .unwrap();
     let mut p = Persistence::new(data.persistence_catalogs);
     p.replace_runtime(Some(data.runtime));
     let input = std::io::stdin();
@@ -82,21 +86,38 @@ fn main() {
                     skills.annotate_damage_choices(&mut projection.damage_skills);
                     value(projection)
                 }
+                "preset_list" => value(store.list(arg(a, "slot")?)?),
+                "preset_delete" => {
+                    store.delete(arg(a, "slot")?, a["name"].as_str().ok_or("missing name")?)?;
+                    Ok(Value::Null)
+                }
                 "category_preset_open" => {
                     let kind = arg(a, "kind")?;
-                    let filename = format!(
-                        "category-{}.json",
-                        a["kind"].as_str().ok_or("missing kind")?
-                    );
-                    value(p.open_category_preset(&args[3].with_file_name(filename), kind)?)
+                    let slot = match a["kind"].as_str() {
+                        Some("rune") => 100,
+                        Some("pet") => 101,
+                        Some("skill") => 102,
+                        _ => return Err("unknown category".into()),
+                    };
+                    let name = a["name"].as_str().ok_or("missing name")?;
+                    let mut result = p.open_category_preset(&store.open(slot, name)?, kind)?;
+                    result.name = name.into();
+                    value(result)
                 }
                 "category_preset_save" => {
                     let preset: ro_host_core::persistence::CategoryPresetDraft = arg(a, "preset")?;
-                    let filename = format!(
-                        "category-{}.json",
-                        a["preset"]["kind"].as_str().ok_or("missing kind")?
-                    );
-                    p.save_category_preset(&args[3].with_file_name(filename), &preset)?;
+                    let slot = match a["preset"]["kind"].as_str() {
+                        Some("rune") => 100,
+                        Some("pet") => 101,
+                        Some("skill") => 102,
+                        _ => return Err("unknown category".into()),
+                    };
+                    store.save(
+                        slot,
+                        a["suggestedName"].as_str().ok_or("missing name")?,
+                        a["replace"].as_bool().unwrap_or(false),
+                        |path| p.save_category_preset(path, &preset),
+                    )?;
                     Ok(json!(true))
                 }
                 "function_catalog" => value(ro_host_core::function_catalog::catalog(
@@ -275,18 +296,24 @@ fn main() {
                         player,
                     )?)
                 }
-                "equipment_open" => value(p.open_equipment_for_player(
-                    &args[3],
-                    arg(a, "slot")?,
-                    player(&a["player"])?,
-                )?),
+                "equipment_open" => {
+                    let slot = arg(a, "slot")?;
+                    value(p.open_equipment_for_player(
+                        &store.open(slot, a["name"].as_str().ok_or("missing name")?)?,
+                        slot,
+                        player(&a["player"])?,
+                    )?)
+                }
                 "equipment_save" => {
                     let piece: EquipmentDraft = arg(a, "piece")?;
-                    p.save_equipment_for_player(
-                        &args[3],
-                        arg(a, "slot")?,
-                        &piece,
-                        player(&a["player"])?,
+                    let slot = arg(a, "slot")?;
+                    store.save(
+                        slot,
+                        a["suggestedName"].as_str().ok_or("missing name")?,
+                        a["replace"].as_bool().unwrap_or(false),
+                        |path| {
+                            p.save_equipment_for_player(path, slot, &piece, player(&a["player"])?)
+                        },
                     )?;
                     Ok(json!(true))
                 }

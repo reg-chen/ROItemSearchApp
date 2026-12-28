@@ -62,11 +62,12 @@ export function createNativeHost(invoke){
       close:id=>call('replay_close',{id})
     }),
     functions:Object.freeze({catalog:()=>call('function_catalog'),generate:(id,args)=>call('function_generate',{id,args}),preview:source=>call('function_preview',{source})}),
-    categoryPreset:Object.freeze({open:kind=>call('category_preset_open',{kind}),save:(preset,suggestedName)=>call('category_preset_save',{preset,suggestedName})}),
+    presets:Object.freeze({list:slot=>call('preset_list',{slot}),remove:(slot,name)=>call('preset_delete',{slot,name})}),
+    categoryPreset:Object.freeze({open:(kind,name)=>call('category_preset_open',{kind,name}),save:(preset,suggestedName,replace=false)=>call('category_preset_save',{preset,suggestedName,replace})}),
     equipment:Object.freeze({
       preview:request=>call('equipment_enhancement_preview',{request}),
-      open:(slot,player)=>call('equipment_open',{slot,player}),
-      save:(slot,piece,player,suggestedName)=>call('equipment_save',{slot,piece,player,...(suggestedName?{suggestedName}:{})})
+      open:(slot,player,name)=>call('equipment_open',{slot,player,name}),
+      save:(slot,piece,player,suggestedName,replace=false)=>call('equipment_save',{slot,piece,player,suggestedName,replace})
     })
   });
 }

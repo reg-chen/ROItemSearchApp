@@ -107,6 +107,11 @@ impl Sets {
             .map(|id| (id, self.requirements.get(&id)))
     }
 
+    /// Existing authoritative member IDs for one specific set definition.
+    pub(crate) fn required_members(&self, combo: u64) -> Option<&HashSet<u64>> {
+        self.requirements.get(&combo)
+    }
+
     pub fn active<'a>(&self, gear: &'a [Equipment]) -> Vec<Activation<'a>> {
         let owners = item_owners(gear);
         let slots = owners.iter().map(|(&id, piece)| (id, piece.slot)).collect();

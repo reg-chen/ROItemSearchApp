@@ -73,6 +73,32 @@ with sync_playwright() as pw:
  assert page.locator('#source-total_effect .effect-value').all_text_contents()==rows
  page.wait_for_timeout(300)
  assert sum(c=='character_stats' for c,a,r in calls)==before
+ # Set 2000004270 from the actual official source: hat 420523 and boots 470198.
+ page.locator('#tab-equipment').click()
+ for slot,item in [(12,'420523'),(6,'470198')]:
+  page.locator(f'#equip-{slot} button.name-field').first.click()
+  page.get_by_role('searchbox',name='以名稱或物品 ID 搜尋').fill(item)
+  select=page.locator('#panel-search select').first
+  select.locator(f"option[value='{item}|equipment']").wait_for(state='attached',timeout=30000)
+  select.select_option(f'{item}|equipment')
+  page.get_by_role('button',name='套用',exact=True).click()
+ page.locator('#tab-total_effect').click()
+ member='雪花氣息-LT'
+ other='黯淡冰晶長靴 [1]'
+ combo_filter=page.locator('#source-total_effect .effect-value').filter(has_text=member).filter(has_text=other)
+ combo_filter.first.wait_for(timeout=60000)
+ combo_rows=page.locator('#source-total_effect .effect-value').all_text_contents()
+ assert any(member in row and other in row for row in combo_rows)
+ assert not any('物品#2000004270' in row for row in combo_rows)
+ before=sum(c=='character_stats' for c,a,r in calls)
+ search.fill(member)
+ assert page.locator('#source-total_effect .effect-value').all_text_contents()==[row for row in combo_rows if member in row]
+ assert combo_filter.count()>0
+ page.locator('#panel-total_effect').get_by_role('button',name='清空',exact=True).click()
+ assert page.locator('#source-total_effect .effect-value').all_text_contents()==combo_rows
+ page.wait_for_timeout(300)
+ assert sum(c=='character_stats' for c,a,r in calls)==before
+ print('actual official combo member source and member-name search PASS')
  # The original damage skill filter searches the actual Rust choices by name or ID.
  page.locator('#tab-damage').click()
  select=page.locator('[data-damage-skill]')

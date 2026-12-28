@@ -477,6 +477,12 @@ impl LoadoutCatalog {
         self.sets.referenced(id)
     }
 
+    /// Read-only set member identity for presentation; no activation or
+    /// calculation is performed here.
+    pub fn set_members(&self, id: u64) -> Option<&HashSet<u64>> {
+        self.sets.required_members(id)
+    }
+
     fn run(
         &self,
         pass: &mut Pass,

@@ -330,6 +330,14 @@ impl SkillTriggerCatalog {
             .collect()
     }
 
+    /// The actual equipment source associated with this trigger definition.
+    pub fn source_item(&self, id: TriggerId) -> Option<u64> {
+        self.rules
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| r.condition.item.get())
+    }
+
     /// Buff-ID binding and dynamic skill-ID choices for an eligible rule.
     pub fn choices(&self, id: TriggerId) -> Option<(Vec<BuffId>, Vec<u32>)> {
         let rule = self.rules.iter().find(|r| r.id == id)?;

@@ -44,6 +44,8 @@ fn main() {
             "project_duplicate",
             "project_close",
             "equipment_open",
+            "preset_list",
+            "preset_delete",
             "equipment_enhancement_preview",
             "equipment_save",
             "category_preset_open",

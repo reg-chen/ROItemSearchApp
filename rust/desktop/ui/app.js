@@ -1,3 +1,6 @@
+import {SPECIAL_DAMAGE_KEYS,visibleWeights,skillMetadata,selectDamageSkill,targetValue,setTargetValue,betelgeuseVisible,setBetelgeuse} from './state/damage-inputs.js';
+import {openPresetManager,saveNamedPreset} from './views/preset-manager.js';
+import {equipmentBaseline,applyEquipmentPreset} from './state/equipment-preset.js';
 import {functionEditorView,createFunctionEditorSession} from './views/function-editor.js';
 import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from './state/native-project.js';
 import {preservationSummary,slotPreservationView,migrationReasonLabel,effectiveEnhancementView} from './views/native-project.js';
@@ -5,8 +8,6 @@ import {searchSession,searchKindForSlot,clearSearch,applyCatalogSelection} from 
 import {workspaceSearchView} from './views/workspace-search.js';
 import {skillChoices} from './state/skill-choices.js';
 import {openSkillEditor} from './views/skill-editor.js';
-import {createEquipmentTransport,unavailableEquipmentTransport} from './adapters/equipment-preset.js';
-import {openEquipmentPreset} from './views/equipment-preset.js';
 import {catalog} from './presentation/catalog.js';
 import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
 import {STAT_CODES,newWorkspace,current,applyEdit,undo,redo,addProject,addOpenedProject,closeProject,emptyEquipment,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment} from './state/workspace.js';
@@ -41,7 +42,6 @@ function syncHostStatus(status){
   if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
-  setEquipmentTransport(status?.equipmentReady?nativeHost.equipment:null);
 }
 export async function setNativeHost(host){
   nativeHost=host;installQueryListeners();hostBusy=true;$('workspace').inert=true;$('projects').inert=true;renderToolbar();
@@ -111,12 +111,21 @@ function closeCurrentProject(project){
   if(!project.nativeId){close();return;}
   return nativeOperation(async()=>{await nativeHost.closeProject(project.nativeId);close();});
 }
-let queryAdapter=unavailableQueryAdapter,replayAdapter=emptyReplayAdapter,equipmentAdapter=unavailableEquipmentTransport;
+let queryAdapter=unavailableQueryAdapter,replayAdapter=emptyReplayAdapter;
 // Native desktop composition supplies the real Core transport; static preview leaves it absent.
 export function setQueryTransport(transport){queryAdapter=transport?createQueryAdapter(transport):unavailableQueryAdapter;}
 export function setReplayAdapter(adapter){replayAdapter=adapter??emptyReplayAdapter;}
-export function setEquipmentTransport(transport){equipmentAdapter=transport?createEquipmentTransport(transport):unavailableEquipmentTransport;renderPanels();}
-function openPreset(mode,slot){openEquipmentPreset(mode,{project:current(workspace),slot,element,t,button,adapter:equipmentAdapter,isActive:project=>current(workspace)===project,onChanged:()=>{hostMessage='';renderAll();}});}
+function openPreset(slot,anchor){
+ const project=current(workspace),d=project.draft,baseline=equipmentBaseline(project,slot),player={jobId:d.jobId,baseLevel:d.baseLevel};
+ if(!nativeHost?.presets)return;
+ openPresetManager({element,t,button,slot,anchor,adapter:nativeHost.presets,
+  isCurrent:()=>current(workspace)===project&&equipmentBaseline(project,slot)===baseline&&project.draft.jobId===player.jobId&&project.draft.baseLevel===player.baseLevel,
+  hasData:()=>{const piece=d.equipment[slot];return !!(piece?.itemId||piece?.note||piece?.cards?.some(Boolean)||piece?.enchants?.some(Boolean));},
+  load:name=>nativeHost.equipment.open(slot,player,name),
+  replace:result=>applyEquipmentPreset(project,slot,result,baseline),
+  onLoaded:name=>{presetNames.set(project.id+':'+slot,name);hostMessage=t('native.opened');renderAll();}
+ });
+}
 function openTool(kind){const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
 const LAYOUT_KEY='ro-desktop-layout-v1';
 let layout=defaultLayout();
@@ -394,7 +403,7 @@ function character(){
 function equipment(){
   const project=current(workspace),d=project.draft;
   const patch=(slot,update,rerender=false)=>commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
-  const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const ok=await nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},name);if(ok)hostMessage=t('native.saved');});
+  const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const ok=await saveNamedPreset(name,(key,replace)=>nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace),t);if(ok){presetNames.delete(project.id+':'+slot);hostMessage=t('native.saved');}});
   const nav=element('select',{'aria-label':t('workspace.quickPart'),onchange:e=>document.getElementById('equip-'+e.target.value)?.scrollIntoView({block:'start'})},[element('option',{value:'',text:t('workspace.quickPart')}),...catalog.slots.map(x=>element('option',{value:x.id,text:t('slot.'+x.id)}))]);
   const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav]),...preservationSummary(project,{element,t,button})];
   const nameBox=(label,id,action,active=false,disabled=false)=>element('button',{type:'button',class:'name-field'+(active?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,onclick:action,disabled});
@@ -426,7 +435,7 @@ function equipment(){
     }
     if(supportsPreset){
       const key=project.id+':'+id,preset=element('input',{placeholder:t('workspace.presetName'),value:presetNames.get(key)??'',oninput:e=>presetNames.set(key,e.target.value)});
-      section.append(element('div',{class:'native-inline preset-strip'},[preset,button(t('save'),()=>savePreset(id,piece,preset.value),!piece.itemId||!nativeStatus?.equipmentReady),button(t('workspace.loadEquipment'),()=>openPreset('import',id),!nativeStatus?.equipmentReady)]));
+      section.append(element('div',{class:'native-inline preset-strip'},[preset,button(t('save'),()=>savePreset(id,piece,preset.value),!piece.itemId||!nativeStatus?.equipmentReady),button(t('workspace.loadEquipment'),e=>openPreset(id,e.currentTarget),!nativeStatus?.equipmentReady||!nativeHost?.presets)]));
       const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:piece.refine,'aria-label':t('refine'),onchange:e=>{if(e.target.validity.valid)patch(id,x=>x.refine=Number(e.target.value),true);}});
       const grade=element('select',{class:'short-grade','aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value),true)},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));grade.value=String(piece.grade);
       section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.equipmentName'),piece.itemId,()=>focusSearch(id),selectedSlot===id&&selectedSocket===null),button(t('clear'),()=>commit(x=>replaceEquipmentItem(x,id,null),true)),refine,grade]));
@@ -446,14 +455,18 @@ function equipment(){
       section.append(element('div',{class:'native-inline preset-strip category-preset'},[
         preset,button(t('save'),()=>nativeOperation(async()=>{
           const payload={kind:group,value:structuredClone(group==='skill'?project.draft.skills??[]:project.draft[group])};
-          if(await nativeHost.categoryPreset.save(payload,preset.value))hostMessage=t('native.saved');
+          if(await saveNamedPreset(preset.value,(name,replace)=>nativeHost.categoryPreset.save(payload,name,replace),t)){presetNames.delete(key);hostMessage=t('native.saved');}
         }),!ready||!(group==='skill'?value.length:value?.itemId)),
-        button(t('workspace.loadEquipment'),()=>nativeOperation(async()=>{
-          const result=await nativeHost.categoryPreset.open(group);
-          if(!result||current(workspace)!==project||result.preset?.kind!==group)return;
-          commit(x=>{x[group==='skill'?'skills':group]=structuredClone(result.preset.value);},true);
-          presetNames.set(key,result.name);hostMessage=t('native.opened');
-        }),!ready)
+        button(t('workspace.loadEquipment'),e=>{
+          const field=group==='skill'?'skills':group,baseline=JSON.stringify(project.draft[field]??null);
+          openPresetManager({element,t,button,slot:id,anchor:e.currentTarget,adapter:nativeHost.presets,
+            isCurrent:()=>current(workspace)===project&&JSON.stringify(project.draft[field]??null)===baseline,
+            hasData:()=>group==='skill'?(project.draft.skills??[]).length>0:!!project.draft[group]?.itemId,
+            load:name=>nativeHost.categoryPreset.open(group,name),
+            replace:result=>{if(result.preset?.kind!==group)throw Error(t('preset.invalid'));commit(x=>{x[field]=structuredClone(result.preset.value);},false);},
+            onLoaded:name=>{presetNames.set(key,name);hostMessage=t('native.opened');renderAll();}
+          });
+        },!ready||!nativeHost?.presets)
       ]));
       if(group==='skill'){section.append(button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady));}
       else{
@@ -500,7 +513,7 @@ function paintDamageChoices(){
  const note=document.getElementById('damage-skill-status');if(note)note.textContent=entry?.error??(!entry?.data&&d.jobId?t('catalog.loading'):selected&&!available?t('skills.stale'):'');
 }
 function damageSkillSelector(){
- const select=element('select',{'data-damage-skill':'1','aria-label':t('skills.damageSelect'),onchange:e=>{const pair=e.target.value?JSON.parse(e.target.value):[null,null];commit(draft=>{draft.attackSkill=pair[0];draft.attackLevel=pair[1];},true);}});
+ const select=element('select',{'data-damage-skill':'1','aria-label':t('skills.damageSelect'),onchange:e=>{const pair=e.target.value?JSON.parse(e.target.value):[null,null];commit(draft=>selectDamageSkill(draft,pair[0],pair[1],skillMetadata(customSkillRows,pair[0])),true);}});
  return [select];
 }
 function buffs(){
@@ -543,33 +556,67 @@ function functionsView(){
  });
 }
 const targetCodes={size:['small','medium','large'],element:['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'],race:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class:['normal','boss']};
-function combatPatch(key,value,monster=false){
- commit(x=>{x.combatSettings??={};if(monster){x.combatSettings.monster??={};x.combatSettings.monster[key]=value;}else x.combatSettings[key]=value;});
+function combatPatch(key,value,monster=false,rerender=false){
+ commit(x=>{if(monster)setTargetValue(x,key,value);else{x.combatSettings??={};x.combatSettings[key]=value;}},rerender);
 }
-function targetControls(){
- const d=current(workspace).draft,combat=d.combatSettings??{},monster=combat.monster??{},control=(key,list,monsterField=true)=>{const select=element('select',{'aria-label':t('workspace.'+key),onchange:e=>combatPatch(key,Number(e.target.value),monsterField)},list.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));select.value=String((monsterField?monster[key]:combat[key])??combat[key]??0);return element('label',{class:'field'},[element('span',{text:t('workspace.'+key)}),select]);};
- return [element('div',{class:'native-inline target-controls'},[control('size',targetCodes.size),control('element',targetCodes.element),numberField(t('workspace.elementLevel'),monster.element_lv??combat.element_lv??1,v=>{if(v!==null)combatPatch('element_lv',v,true);},1,4),control('race',targetCodes.race),control('class',targetCodes.class)]),
- element('div',{class:'target-stats'},['defc','def','mdefc','mdef','res','mres','luk'].map(key=>numberField(t('workspace.'+key),monster[key]??combat[key]??0,v=>{if(v!==null)combatPatch(key,v,true);})))];
+function damageField(key,control){return element('label',{class:'field'},[element('span',{text:t(key)}),control]);}
+function targetControls(defense=false){
+ const d=current(workspace).draft,combat=d.combatSettings??{};
+ const control=(key,list,monsterField=true)=>{const select=element('select',{'aria-label':t('workspace.'+key),onchange:e=>combatPatch(key,Number(e.target.value),monsterField,true)},list.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));select.value=String(monsterField?targetValue(combat,key):combat[key]??0);return damageField('workspace.'+key,select);};
+ const attrs=[control('size',targetCodes.size),control('element',targetCodes.element),...(!defense?[numberField(t('workspace.elementLevel'),targetValue(combat,'element_lv'),v=>{if(v!==null)combatPatch('element_lv',v,true,true);},1,4)]:[]),control('race',targetCodes.race),control('class',targetCodes.class)];
+ if(defense)return [element('div',{class:'damage-target-attributes'},[...attrs,control('monster_attack_element',targetCodes.element,false)])];
+ const stat=(key,label=key)=>numberField(t('workspace.'+label),targetValue(combat,key),v=>{if(v!==null)combatPatch(key,v,true,true);},0,1000000);
+ const spec=skillMetadata(customSkillRows,d.attackSkill);
+ const physical=spec&&!['magic'].includes(spec.kind),magical=!spec||spec.kind==='magic';
+ const columns=[...(physical||!spec?['defc','def','res']:[]),...(magical?['mdefc','mdef','mres']:[]),'monster_luk'];
+ return [element('div',{class:'damage-target-attributes'},attrs),element('div',{class:'damage-target-stats'},columns.map(key=>stat(key,key==='monster_luk'?'luk':key)))];
+}
+function pendingOutput(){return element('div',{class:'native-textbox results-text',role:'status',text:t('workspace.damagePending')});}
+function damageReductionSelect(){
+ const d=current(workspace).draft,c=d.combatSettings??{};
+ const select=element('select',{'aria-label':t('workspace.reduction'),onchange:e=>combatPatch('damage_multiplier_percent',Number(e.target.value),false,true)},[100,10,1,0.1].map(v=>element('option',{value:v,text:v+'%'})));
+ select.value=String(c.damage_multiplier_percent??100);return select;
 }
 let totalEffectQuery='';
 function results(key){
  const d=current(workspace).draft,controls=[];
  if(key==='damage'||key==='defense'){
-   if(key==='damage'){
-     const project=current(workspace),filter=element('input',{type:'search','aria-label':t('workspace.skillFilter'),value:damageSkillFilters.get(project.id)??'',oninput:e=>{damageSkillFilters.set(project.id,e.target.value);paintDamageChoices();}});
-     controls.push(element('div',{class:'damage-skill-controls'},[
-       element('label',{class:'field damage-filter'},[element('span',{text:t('workspace.skillFilter')}),element('div',{class:'native-inline'},[filter,button(t('clear'),()=>{filter.value='';damageSkillFilters.delete(project.id);paintDamageChoices();filter.focus();})])]),
-       element('label',{class:'field damage-skill'},[element('span',{text:t('workspace.skillName')}),...damageSkillSelector()]),
-       element('label',{class:'field damage-level'},[element('span',{text:t('workspace.skillLevel')}),element('input',{id:'damage-skill-level',type:'number',step:1,min:1,max:65535,value:d.attackLevel??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')commit(x=>x.attackLevel=Number(e.target.value));}})])
-     ]));
-     const attack=element('select',{'aria-label':t('workspace.attackElement'),onchange:e=>combatPatch('attack_element',Number(e.target.value))},targetCodes.element.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));attack.value=String(d.combatSettings?.attack_element??0);
-     const formula=element('input',{'aria-label':t('workspace.selectOverride'),placeholder:t('workspace.selectOverride'),value:d.formulaOverride??'',onchange:e=>commit(x=>x.formulaOverride=e.target.value||null)});
-     controls.push(element('div',{class:'damage-formula-controls'},[element('label',{class:'field damage-element'},[element('span',{text:t('workspace.attackElement')}),attack]),element('label',{class:'field damage-formula'},[element('span',{text:t('workspace.selectOverride')}),formula])]));
-     controls.push(element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}));
-     controls.push(element('div',{class:'native-inline damage-tools'},[button(t('tool.compare'),()=>openTool('tool.compare')),button(t('tool.rotation'),()=>openTool('tool.rotation')),button(t('skills.title'),()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{})}))]));
+   const project=current(workspace),combat=d.combatSettings??{};
+   const monsterButton=button(t('workspace.monsterSearch')+(d.targetId?' ('+(monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId)+')':''),()=>focusSearch(selectedSlot??10,'monster'));
+   monsterButton.classList.add('damage-monster-button');
+   if(key==='defense')return [monsterButton,...targetControls(true),pendingOutput()];
+   const spec=skillMetadata(customSkillRows,d.attackSkill),formulaText=d.formulaOverride??spec?.formula??'';
+   const filter=element('input',{type:'search','aria-label':t('workspace.skillFilter'),value:damageSkillFilters.get(project.id)??'',oninput:e=>{damageSkillFilters.set(project.id,e.target.value);paintDamageChoices();}});
+   const attack=element('select',{'aria-label':t('workspace.attackElement'),onchange:e=>commit(x=>{x.combatSettings??={};x.combatSettings.attack_element=Number(e.target.value);x.combatSettings.attack_element_auto=false;},true)},targetCodes.element.map((name,id)=>element('option',{value:id,text:t('target.'+name)})));
+   attack.value=String(combat.attack_element??(spec?.element<=9?spec.element:0));
+   const hits=element('input',{readOnly:true,'aria-label':t('workspace.damageHits'),value:spec?.hits&&/^[-+]?\d+$/.test(spec.hits.trim())?spec.hits:t('workspace.notImplemented'),title:spec?.hits??''});
+   const formula=element('input',{'aria-label':t('workspace.skillFormula'),placeholder:t('workspace.skillFormula'),value:formulaText,onchange:e=>commit(x=>x.formulaOverride=e.target.value||null,true)});
+   controls.push(element('div',{class:'damage-skill-controls'},[
+     element('label',{class:'field damage-filter'},[element('span',{text:t('workspace.skillFilter')}),element('div',{class:'native-inline'},[filter,button(t('clear'),()=>{filter.value='';damageSkillFilters.delete(project.id);paintDamageChoices();filter.focus();})])]),
+     element('label',{class:'field damage-skill'},[element('span',{text:t('workspace.skillName')}),...damageSkillSelector()]),
+     element('label',{class:'field damage-level'},[element('span',{text:t('workspace.skillLevel')}),element('input',{id:'damage-skill-level',type:'number',step:1,min:1,max:65535,value:d.attackLevel??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')commit(x=>x.attackLevel=Number(e.target.value));}})]),
+     damageField('workspace.attackElement',attack),damageField('workspace.damageHits',hits),
+     ...visibleWeights(spec,formulaText).map(k=>numberField(t('workspace.weight.'+k),combat.skill_weights?.[k]??0,v=>{if(v!==null)commit(x=>{x.combatSettings??={};x.combatSettings.skill_weights??={};x.combatSettings.skill_weights[k]=v;});},0,1000000))
+   ]));
+   controls.push(element('div',{class:'damage-formula-controls'},[damageField('workspace.skillFormula',formula),damageField('workspace.skillPercent',element('input',{readOnly:true,value:t('workspace.notImplemented'),'aria-label':t('workspace.skillPercent')}))]));
+   controls.push(element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}));
+   const session=analysisSession(analysisSessions,project);session.damageCompare??={baseline:null,continuous:false};
+   const comparison=session.damageCompare;
+   controls.push(element('div',{class:'damage-tools damage-separator'},[
+     button(t('workspace.multiCompare'),()=>openTool('tool.compare')),
+     button(t('workspace.saveCompare'),()=>{comparison.baseline=structuredClone(project.draft);hostMessage=t('workspace.compareSaved');renderStatus();renderPanel(tabColumn(layout,'damage'));}),
+     check(t('workspace.continuousCompare'),comparison.continuous,v=>comparison.continuous=v),
+     button(t('workspace.runCompare'),()=>{hostMessage=t('workspace.damagePending');renderStatus();},!comparison.baseline),
+     button(t('workspace.editSkill'),()=>openSkillEditor({element,t,button,adapter:nativeStatus?.skillsReady?nativeHost.skills:null,onChanged:()=>nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{})}))
+   ]));
+   controls.push(element('div',{class:'damage-special damage-separator'},SPECIAL_DAMAGE_KEYS.map(k=>check(t('workspace.special.'+k),combat.special?.[k]===true,v=>commit(x=>{x.combatSettings??={};x.combatSettings.special??={};x.combatSettings.special[k]=v;})))));
+   controls.push(...targetControls());
+   if(betelgeuseVisible(combat)){
+     const choose=(key,max)=>{const select=element('select',{'aria-label':t('workspace.'+key),onchange:e=>commit(x=>setBetelgeuse(x,key,Number(e.target.value)),true)},Array.from({length:max+1},(_,i)=>element('option',{value:i,text:i})));select.value=String(combat[key]??0);return damageField('workspace.'+key,select);};
+     controls.push(element('div',{class:'damage-target-attributes'},[choose('betelgeuse_def',5),choose('betelgeuse_soul',10),damageField('workspace.betelgeuse_reduction',element('output',{text:String(combat.betelgeuse_reduction_percent??0)+'%'}))]));
    }
-   controls.push(element('div',{class:'native-inline'},[button(t('workspace.monsterSearch'),()=>focusSearch(selectedSlot??10,'monster')),element('span',{text:d.targetId?(monsterNames.get(d.targetId)??'#'+d.targetId):t('workspace.noMonster')})]),...targetControls());
-   return [...controls,element('div',{class:'native-textbox results-text',text:t('workspace.notImplemented')})];
+   controls.push(monsterButton,element('div',{class:'damage-actions'},[button(t('workspace.openRotation'),()=>openTool('tool.rotation')),button(t('workspace.calculate'),()=>{hostMessage=t('workspace.damagePending');renderStatus();})]));
+   return [...controls,pendingOutput()];
  }
 
  if(key==='total_effect'){
@@ -673,7 +720,7 @@ function resultFilters(){return element('div',{class:'native-result-filters'},[
  check(t('workspace.sources'),showEffectSources,v=>{showEffectSources=v;paintEvaluatedEffects();}),
  check(t('workspace.hidePhysical'),hidePhysicalEffects,v=>{hidePhysicalEffects=v;paintEvaluatedEffects();}),
  check(t('workspace.hideMagic'),hideMagicEffects,v=>{hideMagicEffects=v;paintEvaluatedEffects();}),
- element('span',{text:t('workspace.reduction')+': —'})
+ element('label',{class:'native-inline'},[element('span',{text:t('workspace.reduction')}),damageReductionSelect()])
 ]);}
 function moveAndRender(id,column,before=null){
   const selected=tabColumn(layout,id);

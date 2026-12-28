@@ -518,26 +518,37 @@ pub fn equipment_enhancement_preview(
         request.player.into(),
     )
 }
+fn preset_store() -> Result<ro_host_core::preset_store::PresetStore, String> {
+    ro_host_core::preset_store::PresetStore::beside_executable(
+        &std::env::current_exe().map_err(|e| e.to_string())?,
+    )
+}
+fn category_slot(kind: ro_core::core::io::category_preset::PresetKind) -> u16 {
+    use ro_core::core::io::category_preset::PresetKind;
+    match kind {
+        PresetKind::Rune => 100,
+        PresetKind::Pet => 101,
+        PresetKind::Skill => 102,
+    }
+}
+#[tauri::command]
+pub async fn preset_list(slot: u16) -> Result<Vec<String>, String> {
+    worker(move || preset_store()?.list(slot)).await
+}
+#[tauri::command]
+pub async fn preset_delete(slot: u16, name: String) -> Result<(), String> {
+    worker(move || preset_store()?.delete(slot, &name)).await
+}
 #[tauri::command]
 pub async fn equipment_open(
     app: AppHandle,
     slot: u16,
     player: PlayerRequest,
+    name: String,
 ) -> Result<Option<EquipmentDraft>, String> {
     worker(move || {
+        let path = preset_store()?.open(slot, &name)?;
         let state = app.state::<HostState>();
-        if lock(&state.persistence)?.runtime().is_none() {
-            return Err("Select runtime catalog first".into());
-        }
-        let Some(path) = selected(
-            app.dialog()
-                .file()
-                .add_filter("Equipment JSON", &["json"])
-                .blocking_pick_file(),
-        )?
-        else {
-            return Ok(None);
-        };
         let result =
             lock(&state.persistence)?.open_equipment_for_player(&path, slot, player.into())?;
         Ok(Some(result))
@@ -548,19 +559,13 @@ pub async fn equipment_open(
 pub async fn category_preset_open(
     app: AppHandle,
     kind: ro_core::core::io::category_preset::PresetKind,
+    name: String,
 ) -> Result<Option<ro_host_core::persistence::OpenedCategoryPreset>, String> {
     worker(move || {
-        let Some(path) = selected(
-            app.dialog()
-                .file()
-                .add_filter("Category preset JSON", &["json"])
-                .blocking_pick_file(),
-        )?
-        else {
-            return Ok(None);
-        };
+        let path = preset_store()?.open(category_slot(kind), &name)?;
         let state = app.state::<HostState>();
-        let result = lock(&state.persistence)?.open_category_preset(&path, kind)?;
+        let mut result = lock(&state.persistence)?.open_category_preset(&path, kind)?;
+        result.name = name;
         Ok(Some(result))
     })
     .await
@@ -570,20 +575,22 @@ pub async fn category_preset_save(
     app: AppHandle,
     preset: ro_host_core::persistence::CategoryPresetDraft,
     suggested_name: Option<String>,
+    replace: Option<bool>,
 ) -> Result<bool, String> {
     worker(move || {
-        let Some(path) = selected(
-            app.dialog()
-                .file()
-                .add_filter("Category preset JSON", &["json"])
-                .set_file_name(preset.suggested_filename(suggested_name.as_deref()))
-                .blocking_save_file(),
-        )?
-        else {
-            return Ok(false);
-        };
         let state = app.state::<HostState>();
-        lock(&state.persistence)?.save_category_preset(&path, &preset)?;
+        use ro_host_core::persistence::CategoryPresetDraft;
+        let slot = match &preset {
+            CategoryPresetDraft::Rune(_) => 100,
+            CategoryPresetDraft::Pet(_) => 101,
+            CategoryPresetDraft::Skill(_) => 102,
+        };
+        preset_store()?.save(
+            slot,
+            suggested_name.as_deref().unwrap_or(""),
+            replace.unwrap_or(false),
+            |path| lock(&state.persistence)?.save_category_preset(path, &preset),
+        )?;
         Ok(true)
     })
     .await
@@ -595,26 +602,23 @@ pub async fn equipment_save(
     piece: EquipmentDraft,
     player: PlayerRequest,
     suggested_name: Option<String>,
+    replace: Option<bool>,
 ) -> Result<bool, String> {
     worker(move || {
         let state = app.state::<HostState>();
-        if lock(&state.persistence)?.runtime().is_none() {
-            return Err("Select runtime catalog first".into());
-        }
-        let Some(path) = selected(
-            app.dialog()
-                .file()
-                .add_filter("Equipment JSON", &["json"])
-                .set_file_name(ro_host_core::persistence::equipment_filename(
+        preset_store()?.save(
+            slot,
+            suggested_name.as_deref().unwrap_or(""),
+            replace.unwrap_or(false),
+            |path| {
+                lock(&state.persistence)?.save_equipment_for_player(
+                    path,
                     slot,
-                    suggested_name.as_deref(),
-                ))
-                .blocking_save_file(),
-        )?
-        else {
-            return Ok(false);
-        };
-        lock(&state.persistence)?.save_equipment_for_player(&path, slot, &piece, player.into())?;
+                    &piece,
+                    player.into(),
+                )
+            },
+        )?;
         Ok(true)
     })
     .await

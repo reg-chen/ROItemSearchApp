@@ -173,3 +173,33 @@ fn real_hat_effects_and_damage_menu_source_parity() {
         .iter()
         .any(|r| r.id == "damage:magical/class:1/outgoing/percent"));
 }
+
+#[test]
+fn real_snow_aura_dark_glacier_combo_source_uses_exact_member_names() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime = RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap();
+    let mut draft = Draft {
+        job_id: 4255,
+        base_level: 260,
+        job_level: 60,
+        ..Default::default()
+    };
+    draft.equipment.insert(12, equipped("420523", 0, 0));
+    draft.equipment.insert(6, equipped("470198", 11, 4));
+    let view = project(&runtime, &draft).unwrap();
+    assert_eq!(view.stage, "evaluated", "{:?}", view.warnings);
+    let effects = view.effects.unwrap();
+    for rows in [&effects.set_total, &effects.total] {
+        let labels = rows
+            .iter()
+            .flat_map(|r| &r.sources)
+            .filter(|s| s.id == "item:2000004270")
+            .collect::<Vec<_>>();
+        assert!(!labels.is_empty());
+        for source in labels {
+            assert!(source.label.contains("雪花氣息-LT"), "{source:?}");
+            assert!(source.label.contains("黯淡冰晶長靴 [1]"), "{source:?}");
+            assert!(!source.label.contains("物品#2000004270"));
+        }
+    }
+}

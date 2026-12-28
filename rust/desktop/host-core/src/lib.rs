@@ -15,3 +15,5 @@ pub mod function_catalog;
 
 pub mod damage_choices;
 pub mod effect_projection;
+
+pub mod preset_store;
