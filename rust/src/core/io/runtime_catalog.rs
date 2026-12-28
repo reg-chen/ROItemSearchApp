@@ -176,6 +176,32 @@ impl SkillTreeCatalog {
             .find(|s| s.id == id && (1..=s.maximum).contains(&level))
             .map(|s| s.kind)
     }
+    /// Validate an observed level from a uniquely identified source skill.
+    /// This does not confer learned points or equipment grants.
+    pub(crate) fn valid_historical_skill_level(
+        &self,
+        index: &SkillIndex,
+        id: u32,
+        level: u16,
+    ) -> bool {
+        let codes: BTreeSet<_> = index
+            .labels()
+            .iter()
+            .filter(|label| label.id.get() == id)
+            .map(|label| label.code.as_str())
+            .collect();
+        if codes.len() != 1 {
+            return false;
+        }
+        let code = *codes.first().expect("one code");
+        !self.ambiguous.contains_key(code)
+            && self
+                .profile
+                .sources
+                .definitions
+                .get(code)
+                .is_some_and(|source| (1..=source.maximum).contains(&level))
+    }
     pub fn job_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.profile.jobs.keys().copied()
     }

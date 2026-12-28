@@ -54,6 +54,7 @@ try:
   formula.fill('123+WeaponWeight');formula.press('Tab')
   panel.get_by_role('spinbutton',name='武器重量').fill('111')
   panel.get_by_role('spinbutton',name='武器重量').press('Tab')
+  page.on('dialog', lambda dialog: dialog.accept())
   panel.get_by_role('button',name='儲存比對基準').click()
   panel.get_by_role('checkbox',name='持續比對').check()
   panel.get_by_role('button',name='手動執行比對').click()

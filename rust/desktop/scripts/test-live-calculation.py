@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory(prefix='ro-live-ui-') as folder:
             assert (temp/'saved.roc').is_file()
             # Baseline and comparison controls go through the actual shared facade.
             page.locator('#tab-damage').click()
+            page.on('dialog', lambda dialog: dialog.accept())
             page.get_by_role('button',name='儲存比對基準',exact=True).click(timeout=60000)
             page.get_by_role('button',name='手動執行比對',exact=True).click(timeout=60000)
             compare=latest(page,'project_compare')

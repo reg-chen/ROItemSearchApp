@@ -15,8 +15,6 @@
     "allow-monster-window-submit",
     "allow-monster-window-ready",
     "allow-monster-window-close",
-    "allow-divine-pride-key",
-    "allow-divine-pride-config",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

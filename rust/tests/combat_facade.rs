@@ -949,6 +949,35 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                 .character
                 .enabled_skills
                 .contains_key(&2478));
+            // Both the legacy checkbox and its normalized ID may be absent
+            // after a gear change. The historical buff observation remains
+            // inert, without rejecting otherwise valid character/damage work.
+            manual.details.legacy_buff_ids.retain(|id| *id != 118);
+            let inactive = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(
+                inactive.calculation.skills[0].damage.raw_segments,
+                result.calculation.skills[0].damage.raw_segments
+            );
+            assert!(!inactive
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&2478));
+            assert!(inactive.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::InactiveLegacyBuffObservation {
+                    id: 2478, reported: 3
+                }
+            ));
+            // An out-of-range observed level still fails validation.
+            manual.skills.last_mut().unwrap().1 = 6;
+            manual.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(2478, 6)".into());
+            assert!(matches!(
+                RUNTIME.calculate_project(&manual, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::UnverifiedLegacySkills(_))
+            ));
             // Known external observations are not player grants; a matching
             // preserved legacy note may coexist with the normal buff inputs.
             let mut external = project.clone();

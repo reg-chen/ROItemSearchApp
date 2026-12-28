@@ -31,14 +31,6 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  },true);
  let resolvedMonster=null,querying=false;
  const monsterId=element('input',{type:'text',inputmode:'numeric','aria-label':t('monster.apiId'),placeholder:t('monster.apiId')});
- const keyInput=element('input',{type:'password',autocomplete:'off','aria-label':t('monster.apiKey'),placeholder:t('monster.apiKey')});
- const keySet=button(t('monster.apiKeySet'),async()=>{
-   if(!divinePride)return;
-   const key=keyInput.value;keyInput.value='';
-   try{await divinePride.key(key);state.textContent=t('monster.apiKeyReady');}catch(error){state.textContent=error.message;}
- },!divinePride);
- const keyClear=button(t('monster.apiKeyClear'),async()=>{if(!divinePride)return;keyInput.value='';try{await divinePride.key(null);state.textContent=t('monster.apiKeyCleared');}catch(error){state.textContent=error.message;}},!divinePride);
- const keyConfig=button(t('monster.apiConfig'),async()=>{if(!divinePride)return;try{if(await divinePride.config())state.textContent=t('monster.apiKeyReady');}catch(error){state.textContent=error.message;}},!divinePride);
  const lookup=async(fresh)=>{
    const id=monsterId.value.trim(),ticket=session.revision,before=JSON.stringify(project.draft);
    if(!divinePride||querying)return;
@@ -56,9 +48,8 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  };
  monsterId.addEventListener('input',()=>{resolvedMonster=null;apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();dpLink.disabled=monsterId.value.trim()!==currentRow()?.id||!divinePride;});
  const dpControls=element('div',{class:'native-inline dp-controls'},[monsterId,button(t('monster.apiQuery'),()=>lookup(false),!divinePride),button(t('monster.apiFresh'),()=>lookup(true),!divinePride)]);
- const dpKeys=element('div',{class:'native-inline dp-controls'},[keyInput,keySet,keyClear,keyConfig]);
  out.push(element('div',{class:'native-form-row search-form-row search-external-row'},[element('span',{'aria-hidden':'true'}),element('div',{class:'native-inline workspace-external'},[dpLink,button(t('workspace.translate'),()=>{},true)])]),specific,desc,element('div',{class:'native-section-label',text:t('workspace.setList')}),sets,state);
- if(session.kind==='monster')out.splice(3,0,dpControls,dpKeys);
+ if(session.kind==='monster')out.splice(3,0,dpControls);
  const keyOf=row=>row.id+'|'+(row.kind??session.kind);
  const currentRow=()=>session.page?.rows.find(r=>keyOf(r)===candidates.value);
  const eligibleRow=()=>{const r=currentRow();return r&&session.request&&canApplySearchRow(project,session.request,r,r.level);};

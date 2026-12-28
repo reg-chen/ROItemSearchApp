@@ -66,12 +66,22 @@ export function compareDamageReport(baseText,currentText){
  const base=new Map(reportRows(baseText).filter(r=>r.key).map(r=>[r.key,r]));
  return reportRows(currentText).map(row=>{
   const previous=base.get(row.key);if(!previous)return row.line;
-  const a=numberParts(previous.value),b=numberParts(row.value);
-  if(a.length!==b.length)return row.line; // scalar/range transitions retain actual output
+  let a=numberParts(previous.value),b=numberParts(row.value);
+  const range=previous.range||row.range;
+  if(range){if(a.length===1)a=[a[0],a[0]];if(b.length===1)b=[b[0],b[0]];}
+  if(a.length!==b.length)return row.line;
   const relative=/傷害|技能倍率|damage|skill multiplier/i.test(row.label);
   const suffix=row.value.includes('%')?'%':'';
   const deltas=a.map((x,i)=>difference(x,b[i],relative,suffix));
-  if(deltas.every(x=>x===null))return row.line;
-  return row.prefix+previous.value+' → '+row.value+'  ('+deltas.map(x=>x??'0').join(' ~ ')+')';
+  const equal=(xs)=>xs.length===2&&xs[0].replaceAll(',','')===xs[1].replaceAll(',','');
+  const compact=(r,xs)=>r.range&&equal(xs)?xs[0]:r.value;
+  if(deltas.every(x=>x===null))return row.prefix+compact(row,b);
+  const from=compact(previous,a),to=compact(row,b);
+  const onlyOne=range&&equal(a)&&equal(b);
+  const diff=(onlyOne?deltas.slice(0,1):deltas).map(x=>x??'0');
+  const line=row.prefix+from+' → '+to;
+  if(range&&!onlyOne)return line+'\n    ('+diff.join(' ~\n     ')+')';
+  const detail='('+diff.join(' ~ ')+')';
+  return line+(range||relative&&line.length+detail.length>50?'\n    ':'  ')+detail;
  }).join('\n');
 }

@@ -7,17 +7,20 @@ mod query_windows;
 mod skill_icons;
 mod skill_tree_window;
 mod standalone_windows;
+mod window_geometry;
 use tauri::{Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::HostState::default())
+        .manage(window_geometry::WindowGeometry::default())
         .manage(monster_window::MonsterWindow::default())
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
         .manage(skill_tree_window::SkillTreeWindow::default())
         .on_window_event(|window, event| {
+            window_geometry::event(window, event);
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
@@ -118,6 +121,8 @@ fn main() {
             commands::workspace_restore,
             commands::workspace_close,
             commands::project_new,
+            commands::project_import_rrf,
+            commands::project_review_rrf,
             commands::project_save_current,
             commands::catalog_names,
             commands::buff_choices,

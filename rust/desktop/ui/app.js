@@ -1,5 +1,6 @@
 import {formatSetRequirements} from './presentation/set-list.js';
 import {captureEquipmentScroll,restoreEquipmentScroll,updateEquipmentSearchScope} from './presentation/panel-scroll.js';
+import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
 import {openPreferences} from './views/preferences.js';
 import {monsterScope,monsterScopeMatches,applyMonsterWindowPatch} from './state/monster-window.js';
 import {newDamageComparison,readComparison,maximizeComparison,compareDamageReport,compareVisible} from './state/damage-comparison.js';
@@ -12,7 +13,7 @@ import {openPresetManager,saveNamedPreset,presetNameInput} from './views/preset-
 import {equipmentBaseline,applyEquipmentPreset} from './state/equipment-preset.js';
 import {functionEditorView,createFunctionEditorSession} from './views/function-editor.js';
 import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from './state/native-project.js';
-import {migrationReasonLabel,effectiveEnhancementView} from './views/native-project.js';
+import {effectiveEnhancementView} from './views/native-project.js';
 import {searchSession,searchKindForSlot,clearSearch,applyCatalogSelection} from './state/catalog-search.js';
 import {workspaceSearchView} from './views/workspace-search.js';
 import {skillChoices,filterSkillChoices} from './state/skill-choices.js';
@@ -81,16 +82,8 @@ function syncNativeTitle(){
 async function openAbout(){
  if(!nativeHost?.about)return;
  try{
-   const info=await nativeHost.about();
-   const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('workspace.about')});
-   const body=element('div',{class:'analysis-body about-body'},[
-     element('h3',{text:t('title')+' '+info.version}),
-     element('p',{text:t('workspace.aboutNotice')}),
-     element('details',{},[element('summary',{text:t('workspace.projectLicense')}),element('pre',{class:'about-license',text:info.projectLicense})]),
-     element('details',{},[element('summary',{text:t('workspace.thirdPartyLicenses')}),element('pre',{class:'about-license',text:info.thirdPartyLicenses??(info.thirdPartyError?t('workspace.thirdPartyMissing')+' · '+info.thirdPartyError:t('workspace.thirdPartyMissing'))})])
-   ]);
-   dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('workspace.about')}),button(t('tool.close'),()=>dialog.close())]),body);
-   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+   if(nativeHost.toolWindow){await nativeHost.toolWindow.open('about');return;}
+   openAboutReport(await nativeHost.about(),{element,t,button});
  }catch(error){hostMessage=error.message??String(error);renderStatus();}
 }
 export async function setNativeHost(host){
@@ -124,20 +117,10 @@ function selectCatalog(){return nativeOperation(async()=>{
   if(status){syncHostStatus(status);hostMessage=status.startupError??t(status.legacyCatalogReady?'native.catalogReady':'native.catalogReadOnly');}
 });}
 function diagnoseNativeProject(){return nativeOperation(async()=>{
+ if(nativeHost.toolWindow){await nativeHost.toolWindow.open('diagnostic');return;}
  const result=await nativeHost.diagnoseProject();if(!result)return;
- const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.diagnose')});
- dialog.addEventListener('close',()=>{dialog.remove();nativeHost.closeProject(result.id).catch(()=>{});},{once:true});
- const rows=result.blockers??[],corrections=result.migrationCorrections??result.corrections??[];
- dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('native.diagnose')}),button(t('tool.close'),()=>dialog.close())]),
-  element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t('native.diagnosticReadOnly',{count:rows.length})}),
-   element('div',{class:'analysis-table-wrap'},[element('table',{class:'analysis-table'},[
-    element('thead',{},[element('tr',{},['native.field','native.category','native.candidates','native.reason'].map(key=>element('th',{text:t(key)})))]),
-    element('tbody',{},rows.map(row=>element('tr',{},[row.field,t('native.category.'+row.category)==='native.category.'+row.category?row.category:t('native.category.'+row.category),(row.candidates??[]).join(', '),row.detail].map(value=>element('td',{text:String(value??'')})))))
-   ])]),...(corrections.length?[element('h3',{text:t('native.corrections')}),element('div',{class:'analysis-table-wrap'},[element('table',{class:'analysis-table'},[
-    element('thead',{},[element('tr',{},['native.field','native.from','native.to','native.reason'].map(key=>element('th',{text:t(key)})))]),
-    element('tbody',{},corrections.map(row=>element('tr',{},[row.field,row.from,row.to,migrationReasonLabel(t,row.reason)].map(value=>element('td',{text:String(value??'')})))))
-   ])])]:[])]));
- document.body.append(dialog);dialog.showModal();
+ try{openDiagnosticReport(result,{element,t,button,onClose:()=>nativeHost.closeProject(result.id).catch(()=>{})});}
+ catch(error){await nativeHost.closeProject(result.id).catch(()=>{});throw error;}
 });}
 function openNativeProject(){return nativeOperation(async()=>{
   const result=await nativeHost.openProject();
@@ -146,6 +129,30 @@ function openNativeProject(){return nativeOperation(async()=>{
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   }
 });}
+function importNativeReplay(){return nativeOperation(async()=>{
+  const result=await nativeHost.importRrf();
+  if(!result)return;
+  const session=result.session;
+  try{const project=addOpenedProject(workspace,session.draft,session.name,session.id);setNativeSnapshot(project,session);}
+  catch(error){await nativeHost.closeProject(session.id);throw error;}
+  hostMessage=t('workspace.rrfImported');
+  if(result.warnings?.length)showReplayReview();
+});}
+function showReplayReview(){
+  const project=current(workspace),warnings=project.nativeMetadata?.rrfWarnings??[];
+  if(!project.nativeMetadata?.rrfReviewPending)return;
+  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('workspace.rrfWarnings')});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('workspace.rrfWarnings')}),button(t('tool.close'),()=>dialog.close())]),
+    element('div',{class:'analysis-body'},[element('p',{text:t('workspace.rrfReviewExplain')}),element('ul',{},warnings.map(w=>element('li',{text:String(w)})))]),
+    button(t('workspace.rrfReviewAccept'),()=>{dialog.close();nativeOperation(async()=>{
+      await nativeHost.reviewRrf(project.nativeId,structuredClone(project.draft));
+      project.nativeMetadata.rrfReviewPending=false;
+      characterCache.delete(project.id);
+      hostMessage=t('workspace.rrfReviewed');
+    });}));
+  document.body.append(dialog);dialog.showModal();
+}
 function saveNativeProject(as=false){return nativeOperation(async()=>{
   const project=current(workspace),draft=structuredClone(project.draft);
   if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
@@ -170,6 +177,7 @@ function duplicateCurrent(){
 }
 function closeCurrentProject(project){
   if(workspace.projects.length<=1)return;
+  if(!globalThis.confirm(t('workspace.confirmCloseTab')))return;
   const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);buffOrderCache.delete(project.id);const projection=characterCache.get(project.id);if(projection?.timer)clearTimeout(projection.timer);characterCache.delete(project.id);damageChoiceCache.delete(project.id);damageSkillGroups.delete(project.id);}renderAll();};
   if(!project.nativeId){close();return;}
   return nativeOperation(async()=>{for(const id of analysisSessionIds(analysisSessions.get(project.id)))await nativeHost.closeProject(id);await nativeHost.closeProject(project.nativeId);close();});
@@ -261,6 +269,7 @@ function comparedDamageText(raw,entry){
 async function saveDamageComparison(project){
  const host=nativeHost,c=damageComparison;
  if(!host?.damageBaseline||c.busy||current(workspace)!==project)return;
+ if(!globalThis.confirm(t('workspace.confirmCompareBaseline')))return;
  c.continuous=false;c.busy=true;c.syncSerial++;
  // Original benchmark always selects both maximum-value buffs before evaluating.
  commit(maximizeComparison,true);
@@ -268,8 +277,10 @@ async function saveDamageComparison(project){
  const source=comparisonSource(project);
  try{
    c.baseline=await host.damageBaseline.save(source);
-   c.shown=new WeakMap();c.observed=new WeakSet();c.continuous=true;
+   c.shown=new WeakMap();c.observed=new WeakSet();
    hostMessage=t('workspace.compareSaved');
+   globalThis.alert(hostMessage);
+   c.continuous=true;
    const active=current(workspace);characterCache.delete(active.id);updateCharacterProjection();
  }catch(error){hostMessage=error.message??String(error);}
  finally{c.busy=false;renderPanel(tabColumn(layout,'damage'));renderStatus();}
@@ -506,7 +517,8 @@ function renderToolbar(){
   const p=current(workspace);
   $('toolbar').replaceChildren(menu(t('workspace.file'),[
     [t('open')+'  Ctrl+O',openNativeProject,!nativeStatus||hostBusy],
-    [t('workspace.importRrf')+' · '+t('workspace.notImplemented'),()=>{},true],
+    [t('workspace.importRrf'),importNativeReplay,!nativeStatus?.catalogReady||!nativeHost?.importRrf||hostBusy],
+    [t('workspace.rrfReviewMenu'),showReplayReview,!p.nativeMetadata?.rrfReviewPending||hostBusy],
     [t('save')+'  Ctrl+S',()=>saveNativeProject(),!nativeStatus||hostBusy],
     [t('workspace.saveAs')+'  Ctrl+Shift+S',()=>saveNativeProject(true),!nativeStatus||hostBusy],
     [t('workspace.exportRoc'),()=>nativeOperation(async()=>{const project=current(workspace),result=await nativeHost.exportRoc(project.nativeId??null,structuredClone(project.draft));if(result!==null)hostMessage=t(result.hasUnexportableFormula?'workspace.rocFormulaWarning':'workspace.rocExported');}),!nativeStatus?.catalogReady||!nativeHost?.exportRoc||hostBusy],

@@ -16,7 +16,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   const body=el('div',{class:'analysis-body query-grid'+(spec.log?' query-with-log':'')});
   const left=el('section',{class:'query-pane query-target-pane'}),middle=el('section',{class:'query-pane query-detail-pane'}),log=el('section',{class:'query-pane query-log-pane'});
   body.append(left,middle,...(spec.log?[log]:[]));
-  modal.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.'+kind)}),button(t('tool.close'),()=>standalone?onClose?.():modal.close())]),body);
+  modal.append(...(standalone?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('q.'+kind)}),button(t('tool.close'),()=>modal.close())])]),body);
   if(standalone)hostContainer.replaceChildren(modal);else{document.body.append(modal);modal.addEventListener('close',()=>{version++;modal.remove();},{once:true});}
   let version=0;
   let preferredSocket=context?.socket??null;

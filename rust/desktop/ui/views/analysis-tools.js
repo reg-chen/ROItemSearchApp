@@ -8,9 +8,9 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   const surface=toolSurface(el,{hostContainer,onClose,label:t(kind)});
   const dialog=surface.node;
   const close=()=>surface.close();
-  const head=el('header',{class:'analysis-head'},[el('h2',{text:t(kind)}),button(t('tool.close'),close)]);
+  const head=hostContainer?null:el('header',{class:'analysis-head'},[el('h2',{text:t(kind)}),button(t('tool.close'),close)]);
   const body=el('div',{class:'analysis-body'});
-  dialog.append(head,body);surface.mount();
+  dialog.append(...(head?[head]:[]),body);surface.mount();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   const label=(text,control)=>el('label',{class:'field'},[el('span',{text}),control]);
   const select=(key,values,value,onChange,disabled=false)=>{
@@ -106,6 +106,6 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   }
   let selectedProject=project.id;
   const compareOpen={equipment:true,results:true};
-  function render(){body.replaceChildren(...renderCompare());body.inert=busy;head.inert=busy;}
+  function render(){body.replaceChildren(...renderCompare());body.inert=busy;if(head)head.inert=busy;}
   render();surface.show();if(kind==='tool.compare'&&adapter.available){if(session.comparison.entries.length)calculateCompare();else if(typeof project.name==='string'&&project.nativeId)capture(project,true);}
 }

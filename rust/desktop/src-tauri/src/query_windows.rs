@@ -108,7 +108,15 @@ fn label(kind: QueryKind) -> &'static str {
         QueryKind::Rune => "query-rune",
     }
 }
-fn title(kind: QueryKind) -> &'static str {
+fn title(kind: QueryKind, english: bool) -> &'static str {
+    if english {
+        return match kind {
+            QueryKind::Enchant => "Enchantment lookup",
+            QueryKind::Lapine => "Random option enchantment",
+            QueryKind::Reform => "Reform lookup",
+            QueryKind::Rune => "Runestone / rune materials",
+        };
+    }
     match kind {
         QueryKind::Enchant => "附魔查詢工具",
         QueryKind::Lapine => "附加能力附魔工具",
@@ -210,7 +218,7 @@ pub async fn query_window_open(
     // Creating from an async command avoids Windows sync-command deadlocks.
     // Show after the child finishes its first render, not during DOM resizing.
     let result = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("query-window.html".into()))
-        .title(title(kind))
+        .title(title(kind, false))
         .inner_size(1040., 760.)
         .min_inner_size(760., 480.)
         .resizable(true)
@@ -243,7 +251,9 @@ pub(crate) fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Resu
             // A platform backing-color failure must not strand a hidden window.
             eprintln!("Unable to set initial window background: {error}");
         }
+        crate::window_geometry::restore(window);
         window.show().map_err(|e| e.to_string())?;
+        crate::window_geometry::remember_normal(window);
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -259,7 +269,7 @@ pub fn main_window_title(window: WebviewWindow, locale: &str) -> Result<(), Stri
     window.set_title(title).map_err(|e| e.to_string())
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopAbout {
     version: String,
@@ -313,8 +323,27 @@ pub fn main_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(
     reveal_window(&window, background)
 }
 #[tauri::command]
-pub fn query_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
+pub fn query_window_ready(
+    window: WebviewWindow,
+    background: [u8; 3],
+    locale: Option<String>,
+) -> Result<(), String> {
     require_child(&window)?;
+    let kind = match window.label() {
+        "query-enchant" => QueryKind::Enchant,
+        "query-lapine" => QueryKind::Lapine,
+        "query-reform" => QueryKind::Reform,
+        "query-rune" => QueryKind::Rune,
+        _ => return Err("invalid query window".into()),
+    };
+    let english = match locale.as_deref() {
+        Some("en-US") => true,
+        None | Some("zh-TW") => false,
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    window
+        .set_title(title(kind, english))
+        .map_err(|e| e.to_string())?;
     reveal_window(&window, background)
 }
 #[tauri::command]

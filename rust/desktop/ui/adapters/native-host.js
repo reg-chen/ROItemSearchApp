@@ -9,7 +9,7 @@ export function createNativeHost(invoke){
   return Object.freeze({
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request}),rotationCatalog:jobId=>call('rotation_catalog',{jobId})}),
     damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>call('damage_baseline_sync',{source})}),
-    toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false)=>call('tool_window_open',{kind,workspace,player,refreshOnly}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:background=>call('tool_window_ready',{background}),close:()=>call('tool_window_close')}),
+    toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false)=>call('tool_window_open',{kind,workspace,player,refreshOnly}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
     monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),link:(token,id)=>call('monster_window_link',{token,id}),submit:(token,id)=>call('monster_window_submit',{token,id}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
     skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
     status:()=>call('host_status'),
@@ -22,6 +22,8 @@ export function createNativeHost(invoke){
     restoreWorkspace:()=>call('workspace_restore'),
     closeWorkspace:request=>call('workspace_close',{request}),
     newProject:()=>call('project_new'),
+    importRrf:()=>call('project_import_rrf'),
+    reviewRrf:(id,draft)=>call('project_review_rrf',{id,draft}),
     saveCurrent:(id,draft)=>call('project_save_current',{id,draft}),
     exportRoc:(id,draft)=>call('project_export_roc',{id,draft}),
     exportPng:id=>call('project_export_png',{id}),
@@ -51,7 +53,7 @@ export function createNativeHost(invoke){
     enchantSlots:ids=>call('enchant_slots',{ids}),
     queryWindow:Object.freeze({
       open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
-      context:()=>call('query_window_context'),ready:background=>call('query_window_ready',{background}),close:()=>call('query_window_close'),
+      context:()=>call('query_window_context'),ready:(background,locale)=>call('query_window_ready',{background,locale}),close:()=>call('query_window_close'),
       submit:(token,selection)=>call('query_window_submit',{token,selection}),
       apply:(token,draft)=>call('query_window_apply',{token,draft}),
       finish:(token,success,message='')=>call('query_window_finish',{token,success,message})

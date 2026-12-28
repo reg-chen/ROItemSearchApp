@@ -34,7 +34,9 @@
         "log-tool",
         "trace-tool",
         "skill-tree-tool",
-        "monster-tool"
+        "monster-tool",
+        "about-tool",
+        "diagnostic-tool"
       ]
     }
   },

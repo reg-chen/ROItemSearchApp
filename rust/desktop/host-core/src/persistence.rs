@@ -797,6 +797,28 @@ fn validate_combat(key: &str, value: &serde_json::Value) -> Result<(), String> {
     }
     Ok(())
 }
+fn rrf_warnings(project: &NativeProject) -> Vec<String> {
+    project
+        .combat
+        .get("rrf_import_evidence")
+        .and_then(|e| e.get("warnings"))
+        .and_then(serde_json::Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+fn rrf_review_pending(project: &NativeProject) -> bool {
+    project.combat.get("rrf_import_evidence").is_some_and(|e| {
+        e.get("reviewed").and_then(serde_json::Value::as_bool) != Some(true)
+            && !e
+                .get("warnings")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(Vec::is_empty)
+    })
+}
 fn validate_basic(draft: &Draft) -> Result<(), String> {
     // The JS draft only has safe integer fields. Reject out-of-range values
     // instead of truncating a native u64/i64 domain value during transport.
@@ -869,10 +891,18 @@ pub struct ProjectSession {
     pub unverified_equipment: Vec<UnverifiedEquipmentView>,
     pub migration_corrections: Vec<MigrationCorrection>,
     pub requires_review: bool,
+    pub rrf_review_pending: bool,
+    pub rrf_warnings: Vec<String>,
     pub player_configured: bool,
     pub effective_enhancements: Vec<EffectiveEnhancementView>,
     pub occupied_slots: Vec<SharedOccupancyView>,
     pub preserved_empty_slot_metadata: Vec<ro_core::core::io::project_json::StoredEmptySlot>,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayImport {
+    pub session: ProjectSession,
+    pub warnings: Vec<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1602,11 +1632,14 @@ impl Persistence {
                 .unwrap_or_default(),
             player_configured: player_from_project(&snapshot.original).is_ok()
                 && snapshot.original.job_id != 0,
-            requires_review: !snapshot
-                .original
-                .details
-                .confirmed_legacy_attachments
-                .is_empty()
+            rrf_review_pending: rrf_review_pending(&snapshot.original),
+            rrf_warnings: rrf_warnings(&snapshot.original),
+            requires_review: rrf_review_pending(&snapshot.original)
+                || !snapshot
+                    .original
+                    .details
+                    .confirmed_legacy_attachments
+                    .is_empty()
                 || !snapshot.original.details.unverified_equipment.is_empty()
                 || snapshot
                     .original
@@ -2012,6 +2045,287 @@ impl Persistence {
             original,
             draft,
         }))
+    }
+
+    /// Explicit acknowledgement of omissions after reviewing/editing the
+    /// draft. This is not a declaration that omitted observations were known.
+    pub fn acknowledge_rrf_review(&mut self, id: &str, draft: &Draft) -> Result<(), String> {
+        self.resolve_draft(Some(id), draft)?;
+        let session = self.sessions.get_mut(id).ok_or("Unknown project session")?;
+        let evidence = session
+            .original
+            .combat
+            .get_mut("rrf_import_evidence")
+            .and_then(serde_json::Value::as_object_mut)
+            .ok_or("Not an RRF import")?;
+        if evidence
+            .get("schema_version")
+            .and_then(serde_json::Value::as_u64)
+            != Some(1)
+        {
+            return Err("Unsupported RRF import evidence".into());
+        }
+        evidence.insert("reviewed".into(), serde_json::Value::Bool(true));
+        Ok(())
+    }
+
+    /// Import an explicitly chosen replay into a separate unsaved session.
+    pub fn import_replay(&mut self, path: &Path) -> Result<ReplayImport, String> {
+        self.reserve_session()?;
+        let bytes = crate::files::read_regular_bounded(path, crate::replay::MAX_REPLAY_BYTES)?;
+        let replay = ro_core::core::io::rrf::read(&bytes).map_err(|e| e.to_string())?;
+        let observed = ro_core::core::io::rrf::import::observe(&replay);
+        let runtime = self.runtime().ok_or("Select runtime catalog first")?;
+        let evidence = serde_json::to_value(&observed).map_err(|e| e.to_string())?;
+        let mut warnings = observed.warnings;
+        let raw_job = observed.job.ok_or("RRF missing character occupation")?;
+        let job = if runtime.jobs.get(raw_job).is_some() && raw_job != 0 {
+            raw_job
+        } else {
+            let matches: Vec<_> = runtime
+                .jobs
+                .ids()
+                .filter(|id| {
+                    *id != 0
+                        && runtime
+                            .jobs
+                            .get(*id)
+                            .is_some_and(|j| j.pure_jobs.contains(&raw_job))
+                })
+                .collect();
+            if let [id] = matches.as_slice() {
+                *id
+            } else {
+                return Err(format!("RRF occupation {raw_job} not uniquely mapped"));
+            }
+        };
+        let level = observed
+            .base_level
+            .filter(|n| (1..=999).contains(n))
+            .ok_or("RRF missing/invalid base level")?;
+        let job_level = observed
+            .job_level
+            .filter(|n| (1..=999).contains(n))
+            .ok_or("RRF missing/invalid job level")?;
+        let mut draft = Draft {
+            job_id: job,
+            base_level: i64::from(level),
+            job_level: i64::from(job_level),
+            ..Default::default()
+        };
+        for (key, value) in &mut draft.stats {
+            if let Some(n) = observed.stats.get(key.as_str()).filter(|n| **n <= 999) {
+                *value = i64::from(*n);
+            } else {
+                warnings.push(format!("Stat {key} unobserved; editor default retained"));
+            }
+        }
+        let mut learned = BTreeMap::<u32, u16>::new();
+        for (code, level) in observed.skills {
+            if level == 0 {
+                continue;
+            }
+            let prefix = code.chars().take(23).collect::<String>();
+            let ids: BTreeSet<_> = runtime
+                .skills
+                .labels()
+                .iter()
+                .filter(|s| s.code.chars().take(23).eq(prefix.chars()))
+                .map(|s| s.id.get())
+                .collect();
+            if ids.len() == 1 {
+                let id = *ids.first().unwrap();
+                if let Some(old) = learned.insert(id, level) {
+                    if old != level {
+                        learned.remove(&id);
+                        warnings.push(format!("Conflicting skill observation {id}"));
+                    }
+                }
+            } else {
+                warnings.push(format!("Unmapped/ambiguous skill {code}"));
+            }
+        }
+        draft.skills = learned
+            .into_iter()
+            .map(|(id, level)| LearnedSkillDraft {
+                id: id.to_string(),
+                level,
+            })
+            .collect();
+        draft.selected_buffs = runtime
+            .buffs
+            .restore_legacy_ids(&observed.efst)
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let known_buffs: BTreeSet<_> = runtime
+            .buffs
+            .displays()
+            .flat_map(|b| b.buff_ids.iter().copied())
+            .collect();
+        let unknown_buffs: Vec<_> = observed
+            .efst
+            .into_iter()
+            .filter(|id| !known_buffs.contains(id))
+            .collect();
+        if !unknown_buffs.is_empty() {
+            warnings.push(format!("Unmapped replay status IDs: {unknown_buffs:?}"));
+        }
+        if let Some(pet) = observed.pet {
+            let species = match pet.renamed {
+                Some(0) => pet.name,
+                Some(_) => pet
+                    .class
+                    .and_then(|id| runtime.monster_snapshot(id).ok().map(|m| m.name.clone())),
+                None => None,
+            };
+            let intimacy = pet.intimacy.filter(|v| *v <= 1000).map(|v| match v {
+                0..=100 => 0,
+                101..=250 => 1,
+                251..=750 => 2,
+                751..=900 => 3,
+                _ => 4,
+            });
+            let ids: Vec<_> =
+                species
+                    .as_ref()
+                    .map(|species| {
+                        runtime
+                            .items
+                            .iter()
+                            .filter(|item| {
+                                ["寵物蛋", "魔物蛋", "魔物之蛋", "寵物之蛋"]
+                                    .iter()
+                                    .any(|suffix| item.base_name == format!("{species}{suffix}"))
+                                    && runtime.placements.search_kinds.get(&item.id).is_some_and(
+                                        |k| {
+                                            k.contains(
+                                            &ro_core::core::io::official_placement::SourceKind::Pet,
+                                        )
+                                        },
+                                    )
+                            })
+                            .map(|i| i.id)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+            if let ([id], Some(intimacy)) = (ids.as_slice(), intimacy) {
+                draft.pet = Some(PetDraft {
+                    item_id: id.to_string(),
+                    intimacy,
+                });
+            } else {
+                warnings.push(
+                    "Active pet species/egg or intimacy unresolved; raw observation retained"
+                        .into(),
+                );
+            }
+        }
+        if observed.max_hp.is_some() || observed.max_sp.is_some() {
+            warnings.push(
+                "Observed final HP/SP maxima retained; no inferred base HP/SP written".into(),
+            );
+        }
+        let player = Player {
+            job_id: job,
+            base_level: level as u16,
+        };
+        for gear in observed.gear {
+            if gear.item == 0 {
+                warnings.push(format!(
+                    "Slot {}: hostless recorded attachments {:?}; review manually",
+                    gear.slot, gear.cards
+                ));
+                continue;
+            }
+            let item = ItemId(Id::Official(NonZeroU64::new(u64::from(gear.item)).unwrap()));
+            let rules = &runtime.placements.catalog;
+            let mut piece = EquipmentDraft {
+                slot: None,
+                item_id: Some(gear.item.to_string()),
+                refine: gear.refine,
+                grade: gear.grade,
+                cards: vec![None; 4],
+                enchants: vec![None; 4],
+                note: String::new(),
+            };
+            for (i, id) in gear.cards.into_iter().enumerate() {
+                if id == 0 {
+                    continue;
+                }
+                let attach = ItemId(Id::Official(NonZeroU64::new(u64::from(id)).unwrap()));
+                let card = rules
+                    .attachment_candidate(
+                        player,
+                        gear.slot,
+                        &item,
+                        i as u8,
+                        Attachment::Card,
+                        &attach,
+                    )
+                    .is_ok();
+                let enchant = rules
+                    .attachment_candidate(
+                        player,
+                        gear.slot,
+                        &item,
+                        i as u8,
+                        Attachment::Enchant,
+                        &attach,
+                    )
+                    .is_ok();
+                match (card, enchant) {
+                    (true, false) => piece.cards[i] = Some(id.to_string()),
+                    (false, true) => piece.enchants[i] = Some(id.to_string()),
+                    _ => warnings.push(format!(
+                        "Slot {} socket {}: replay attachment {id} unresolved",
+                        gear.slot,
+                        i + 1
+                    )),
+                }
+            }
+            if !gear.random_options.is_empty() {
+                warnings.push(format!(
+                    "Slot {}: raw random options {:?}; manual review required",
+                    gear.slot, gear.random_options
+                ));
+            }
+            draft.equipment.insert(gear.slot, piece);
+            // Use normal Core validation, not replay privileges. Retain all
+            // separately valid pieces even when one observed placement fails.
+            if let Err(e) = self.resolve_draft(None, &draft) {
+                draft.equipment.remove(&gear.slot);
+                warnings.push(format!(
+                    "Slot {} item {} not activated: {e}",
+                    gear.slot, gear.item
+                ));
+            }
+        }
+        let mut original = self.resolve_draft(None, &draft)?;
+        // Preserve raw numeric observations and review details in opaque V3
+        // combat metadata; these are not editable/evaluated combat controls.
+        original.details.legacy_buff_ids = evidence
+            .get("efst")
+            .and_then(serde_json::Value::as_array)
+            .map(|v| {
+                v.iter()
+                    .filter_map(|id| id.as_u64().and_then(|id| u32::try_from(id).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        original.combat.insert(
+            "rrf_import_evidence".into(),
+            serde_json::json!({"schema_version":1,"observations":evidence,"warnings":warnings,"reviewed":false}),
+        );
+        let name = display_name(path)?;
+        let draft = projection(&original)?;
+        let session = self.insert(Snapshot {
+            source: None,
+            name,
+            original,
+            draft,
+        });
+        Ok(ReplayImport { session, warnings })
     }
 
     pub fn new_project(&mut self) -> Result<ProjectSession, String> {

@@ -1,3 +1,4 @@
+import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {openAnalysisTool} from './views/analysis-tools.js';
@@ -66,7 +67,7 @@ if(typeof tauri?.core?.invoke==='function'){
    case 'trace':{
     const update=async()=>{const trace=(await host.toolWindow.context()).trace;if(trace)openCalculationTrace(trace,{...common,english:locale==='en-US'});};
     await tauri.event.listen('ro-tool-trace',()=>update().catch(()=>{}));
-    root.replaceChildren(element('p',{text:t('log.waiting')}),button(t('tool.close'),common.onClose));
+    root.replaceChildren(element('p',{text:t('log.waiting')}));
     await update();
     break;
    }
@@ -76,9 +77,20 @@ if(typeof tauri?.core?.invoke==='function'){
     log.update((await host.toolWindow.context()).log);
     break;
    }
+   case 'about':{
+    if(!context.about)throw Error(t('workspace.aboutUnavailable'));
+    openAboutReport(context.about,common);break;
+   }
+   case 'diagnostic':{
+    const update=async()=>{const report=(await host.toolWindow.context()).diagnostic;if(report)openDiagnosticReport(report,common);else throw Error(t('native.diagnosticUnavailable'));};
+    await tauri.event.listen('ro-tool-context',()=>update().catch(error=>root.replaceChildren(element('p',{text:error.message??String(error)}))));
+    // Re-read after subscribing so replacing a report while this window is
+    // loading cannot strand the old report in the renderer.
+    await update();break;
+   }
    case 'batch':openBatchMigration({...common,adapter:host.batch,player:context.player});break;
    default:throw Error('Unknown tool');
   }
- }catch(error){root.replaceChildren(element('p',{text:error.message??String(error)}),button(t('tool.close'),common.onClose));}
- await afterFirstPaint();await host.toolWindow.ready(windowBackground()).catch(()=>{});
+ }catch(error){root.replaceChildren(element('p',{text:error.message??String(error)}));}
+ await afterFirstPaint();await host.toolWindow.ready(windowBackground(),locale).catch(()=>{});
 }else root.textContent=t('tool.corePending');

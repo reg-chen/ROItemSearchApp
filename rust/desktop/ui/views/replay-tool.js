@@ -9,7 +9,7 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,h
   const dialog=surface.node;
   const controls=el('div'),output=el('section',{'aria-live':'polite','data-selectable-output':''});
   const body=el('div',{class:'analysis-body'},[controls,output]);
-  dialog.append(el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>surface.close())]),body);
+  dialog.append(...(hostContainer?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>surface.close())])]),body);
   surface.mount();
   let closed=false,serial=0,playing=false,busy=false,replacing=false,refreshing=false,timer=null,refreshTimer=null,lastTick=0,view=null,error=false,optionsOpen=false;
   const can=key=>typeof adapter[key]==='function';

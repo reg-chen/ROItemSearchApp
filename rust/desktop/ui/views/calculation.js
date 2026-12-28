@@ -1,7 +1,7 @@
 import {toolSurface} from './tool-surface.js';
 // UI formatting only. All amounts and stages come from canonical Core IPC.
 const decimal=value=>typeof value==='string'&&/^-?\d+$/.test(value)?BigInt(value).toLocaleString():Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
-const range=(a,b,critical=false)=>critical?decimal(b):decimal(a)+' ~ '+decimal(b);
+const range=(a,b)=>String(a)===String(b)?decimal(b):decimal(a)+' ~ '+decimal(b);
 const ELEMENTS=['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'];
 const damageStages={
  matk_percent:['MATK%','MATK%'], race:['種族','Race'], size:['體型','Size'], edp:['致命塗毒','EDP'],
@@ -33,7 +33,7 @@ export function damageText(calculation,t,english=false){
  const pct=(label,value,digits=null)=>row(label,fmtPercent(value,digits));
  const element=s=>'【'+(ELEMENTS[s.input.attack_element]?t('target.'+ELEMENTS[s.input.attack_element]):'#'+s.input.attack_element)+'】';
  const hitRows=(s,suffix='')=>{
-   row(L('單次傷害','Damage per hit')+suffix,range(s.hitMin,s.hitMax,s.input.critical_hit>0));
+   row(L('單次傷害','Damage per hit')+suffix,range(s.hitMin,s.hitMax));
    row(L('打擊次數','Hits')+suffix,decimal(s.hits)+L(' 次',' hits'));
  };
  row(L('使用技能','Skill used'),d.skillName??(d.skillId?'#'+d.skillId:'—'));
@@ -45,14 +45,14 @@ export function damageText(calculation,t,english=false){
    for(const [i,s] of segments.entries()){
      lines.push(element(s)+' '+section(i?L('COMBO 技能（均分）','Split COMBO'):L('主技能總傷害','Main skill total')));
      const suffix=i?'(COMBO)':'';hitRows(s,suffix);
-     row(L('總傷害','Total damage')+suffix,range(s.totalMin,s.totalMax,s.input.critical_hit>0));
+     row(L('總傷害','Total damage')+suffix,range(s.totalMin,s.totalMax));
    }
-   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax,segments.every(s=>s.input.critical_hit>0)));
+   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax));
  }else{
    lines.push(element(first)+'================='+L('以下總傷害數值','Total damage')+(segments.length>1?L('（共 '+segments.length+' 次）',' ('+segments.length+' segments)'):'')+'===========================');
    if(segments.length===1)hitRows(first);
-   else segments.forEach((s,i)=>row(L('第 '+(i+1)+'/'+segments.length+' 次傷害','Segment '+(i+1)+'/'+segments.length)+' '+element(s),range(s.totalMin,s.totalMax,s.input.critical_hit>0)));
-   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax,segments.every(s=>s.input.critical_hit>0)));
+   else segments.forEach((s,i)=>row(L('第 '+(i+1)+'/'+segments.length+' 次傷害','Segment '+(i+1)+'/'+segments.length)+' '+element(s),range(s.totalMin,s.totalMax)));
+   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax));
  }
  if(first.input.kind!=='shield'){
    if(d.decayHits>1){
@@ -186,7 +186,7 @@ export function openCalculationTrace(data,{element:el,t,button,english=false,hos
  if(!damage)return;
  const surface=toolSurface(el,{hostContainer,onClose,label:t('workspace.damageHistory')});
  const dialog=surface.node;
- const head=el('header',{class:'analysis-head'},[el('h2',{text:t('workspace.damageHistory')}),button(t('tool.close'),()=>surface.close())]);
+ const head=hostContainer?null:el('header',{class:'analysis-head'},[el('h2',{text:t('workspace.damageHistory')}),button(t('tool.close'),()=>surface.close())]);
  const body=el('div',{class:'analysis-body'});
  if(!data.complete)body.append(el('p',{class:'notice',text:t('log.incomplete')}));
  for(const [i,segment] of (damage.traceSegments??damage.segments).entries()){
@@ -201,5 +201,5 @@ export function openCalculationTrace(data,{element:el,t,button,english=false,hos
   body.append(el('div',{class:'analysis-table-wrap'},[table]));
  }
  body.append(el('p',{class:'muted',text:t('calc.traceBoundary')}));
- dialog.append(head,body);surface.mount();dialog.addEventListener('close',()=>dialog.remove(),{once:true});surface.show();
+ dialog.append(...(head?[head]:[]),body);surface.mount();dialog.addEventListener('close',()=>dialog.remove(),{once:true});surface.show();
 }

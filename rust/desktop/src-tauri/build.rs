@@ -76,6 +76,8 @@ fn main() {
             "workspace_restore",
             "workspace_close",
             "project_new",
+            "project_import_rrf",
+            "project_review_rrf",
             "project_save_current",
             "catalog_names",
             "buff_choices",

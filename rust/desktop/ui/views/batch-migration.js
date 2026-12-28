@@ -9,8 +9,8 @@ export function openBatchMigration({element,t,button,adapter,player,hostContaine
   const projects=button(t('batch.projects'),()=>scan('projects'));
   const presets=button(t('batch.presets'),()=>scan('presets'));
   const execute=button(t('batch.execute'),run,true);
-  const close=button(t('tool.close'),()=>surface.close());
-  function controls(){projects.disabled=busy;presets.disabled=busy;execute.disabled=busy||!report?.ready;close.disabled=busy;}
+  const close=hostContainer?null:button(t('tool.close'),()=>surface.close());
+  function controls(){projects.disabled=busy;presets.disabled=busy;execute.disabled=busy||!report?.ready;if(close)close.disabled=busy;}
   function render(){
     rows.replaceChildren(...(report?.rows??[]).map(row=>element('div',{class:'batch-migration-row'},[
       element('strong',{text:row.name}),
@@ -41,7 +41,7 @@ export function openBatchMigration({element,t,button,adapter,player,hostContaine
     catch(error){status.textContent=error.message??String(error);report=null;}
     finally{busy=false;controls();}
   }
-  dialog.append(element('h2',{text:t('batch.title')}),element('p',{text:t('batch.explanation')}),element('div',{class:'native-inline'},[projects,presets]),element('p',{class:'muted',text:t('batch.player')}),status,rows,element('div',{class:'skin-actions'},[execute,close]));
+  dialog.append(...(hostContainer?[]:[element('h2',{text:t('batch.title')})]),element('p',{text:t('batch.explanation')}),element('div',{class:'native-inline'},[projects,presets]),element('p',{class:'muted',text:t('batch.player')}),status,rows,element('div',{class:'skin-actions'},[execute,...(close?[close]:[])]));
   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   dialog.addEventListener('close',()=>{closed=true;if(report?.ready)adapter.cancel(report.id).catch(()=>{});dialog.remove();},{once:true});
   surface.mount();surface.show();

@@ -42,14 +42,14 @@ export function drawTimeline(canvas,result,name,t){
 }
 export function openRotationTool(workspace,project,session,{element:el,t,button,adapter,hostContainer=null,onClose=null}){
  const surface=toolSurface(el,{hostContainer,onClose,label:t('tool.rotation'),className:'analysis-dialog rotation-dialog'}),s=session.rotation;
- const head=el('header',{class:'analysis-head'},[el('h2',{text:t('tool.rotation')}),button(t('tool.close'),()=>surface.close())]);
+ const head=hostContainer?null:el('header',{class:'analysis-head'},[el('h2',{text:t('tool.rotation')}),button(t('tool.close'),()=>surface.close())]);
  const body=el('div',{class:'analysis-body rotation-body'}),context=el('div',{class:'notice rotation-context'}),controls=el('div'),cardsHost=el('div',{class:'rotation-cards'}),summary=el('div',{class:'rotation-summary'}),timelineHost=el('div',{class:'rotation-timeline'}),eventsHost=el('div',{class:'rotation-events'});
  const results=el('section',{class:'rotation-results','data-selectable-output':''},[el('h3',{text:t('rotation.results')}),summary]);
  const left=el('section',{},[el('h3',{text:t('rotation.cards')}),controls,cardsHost,el('p',{class:'muted',text:t('rotation.autocastNote')})]);
  const canvas=el('canvas',{'aria-label':t('tool.timeline'),role:'img'});timelineHost.append(canvas);
  const interval=el('p',{class:'muted'});
  body.append(el('h3',{text:t('rotation.heading')}),el('p',{text:t('rotation.explanation')}),context,el('div',{class:'rotation-options',id:'rotation-options'}),el('div',{class:'rotation-split'},[left,results]),el('h3',{text:t('rotation.timeline')}),interval,timelineHost,el('h3',{text:t('rotation.events')}),eventsHost,el('p',{class:'muted',text:t('rotation.rules')}));
- surface.node.append(head,body);surface.mount();surface.show();
+ surface.node.append(...(head?[head]:[]),body);surface.mount();surface.show();
  let catalog=[],catalogJob=null,query='',attackOnly=true,pick='',result=null,error='',timer=null,revision=0,running=false,closed=false,dragged=null,defaultAdded=false;
  const formatElement=id=>id==null?t('rotation.unknown'):elements[id]?t('target.'+elements[id]):'#'+id;
  const row=id=>catalog.find(x=>x.id===String(id));

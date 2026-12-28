@@ -1782,3 +1782,165 @@ fn project_save_name_uses_title_without_path_components() {
     assert_eq!(project_save_filename(Some("../A\\B")), "_A_B.json");
     assert_eq!(project_save_filename(None), "character.json");
 }
+
+#[test]
+fn rrf_import_creates_separate_unsaved_native_project() {
+    use ro_core::core::io::{
+        rrf::{crypt_rrf, Date},
+        runtime_catalog::RuntimeCatalog,
+    };
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut service = Persistence::new(Some(catalog()));
+    service.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let temp = Temp::new();
+    let input = temp.path("capture.rrf");
+    let date = Date {
+        year: 2026,
+        month: 12,
+        day: 27,
+        hour: 1,
+        minute: 2,
+        second: 3,
+    };
+    let mut bytes = vec![0; 352];
+    bytes[100] = 5;
+    bytes[104..106].copy_from_slice(&date.year.to_le_bytes());
+    bytes[106] = date.month;
+    bytes[107] = date.day;
+    bytes[109] = date.hour;
+    bytes[110] = date.minute;
+    bytes[111] = date.second;
+    fn tlv(tag: u16, value: &[u8], bytes: &mut Vec<u8>) {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend((value.len() as u32).to_le_bytes());
+        bytes.extend(value);
+    }
+    fn container(index: usize, kind: u16, data: &[u8], bytes: &mut Vec<u8>, date: Date) {
+        let start = 112 + index * 10;
+        let offset = bytes.len() as u32;
+        bytes[start..start + 2].copy_from_slice(&kind.to_le_bytes());
+        bytes[start + 2..start + 6].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        bytes[start + 6..start + 10].copy_from_slice(&offset.to_le_bytes());
+        bytes.extend(crypt_rrf(date, data));
+    }
+    let mut session = vec![];
+    for (tag, value) in [
+        (1014, 4255u32),
+        (1016, 260),
+        (1019, 60),
+        (1024, 70),
+        (1025, 71),
+        (1026, 72),
+        (1027, 73),
+        (1028, 74),
+        (1029, 75),
+    ] {
+        tlv(tag, &value.to_le_bytes(), &mut session);
+    }
+    container(0, 3, &session, &mut bytes, date);
+    let mut equipment = vec![];
+    for i in 0..10 {
+        tlv(0x119, &[], &mut equipment);
+        tlv(
+            0x123,
+            &(if i == 8 { 400958u32 } else { 0 }).to_le_bytes(),
+            &mut equipment,
+        );
+        tlv(0x122, &[0; 16], &mut equipment);
+        tlv(0x127, &[if i == 8 { 13 } else { 0 }], &mut equipment);
+        tlv(0x12b, &[if i == 8 { 4 } else { 0 }], &mut equipment);
+        tlv(0x12d, &[0; 20], &mut equipment);
+        tlv(0x11a, &[], &mut equipment);
+    }
+    let mut chunks = vec![];
+    tlv(4601, &equipment, &mut chunks);
+    container(1, 8, &chunks, &mut bytes, date);
+    fs::write(&input, &bytes).unwrap();
+    let previous = service.new_project().unwrap();
+    let imported = service.import_replay(&input).unwrap();
+    assert_ne!(imported.session.id, previous.id);
+    assert!(!imported.session.can_save);
+    assert!(imported.session.requires_review);
+    assert_eq!(imported.session.draft.job_id, 4255);
+    assert_eq!(imported.session.draft.base_level, 260);
+    assert_eq!(imported.session.draft.stats["STR"], 70);
+    let hat = &imported.session.draft.equipment[&10];
+    assert_eq!(
+        (hat.item_id.as_deref(), hat.refine, hat.grade),
+        (Some("400958"), 13, 4)
+    );
+    assert!(imported
+        .warnings
+        .iter()
+        .any(|w| w.contains("Missing equipment chunk 4603")));
+    let saved = service
+        .save_project(
+            &temp.path("import.json"),
+            Some(&imported.session.id),
+            &imported.session.draft,
+            None,
+        )
+        .unwrap();
+    assert_eq!(saved.draft.equipment[&10], *hat);
+    assert!(saved.requires_review);
+    let stored = get(&temp.path("import.json"));
+    assert_eq!(
+        stored["_roitemsearch_combat"]["rrf_import_evidence"]["observations"]["gear"][0]["item"],
+        400958
+    );
+    let reopened = service
+        .open_project(&temp.path("import.json"), None)
+        .unwrap();
+    assert!(reopened.requires_review);
+    let runtime = service.runtime().unwrap();
+    let error = service
+        .calculate_draft(
+            Some(&reopened.id),
+            &reopened.draft,
+            None,
+            &runtime.skill_rules,
+            false,
+        )
+        .unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("RRF import has unresolved observations"));
+    let mut reviewed = reopened.draft.clone();
+    reviewed.stats.insert("POW".into(), 7);
+    service
+        .acknowledge_rrf_review(&reopened.id, &reviewed)
+        .unwrap();
+    let runtime = service.runtime().unwrap();
+    let result = service.calculate_draft(
+        Some(&reopened.id),
+        &reviewed,
+        None,
+        &runtime.skill_rules,
+        false,
+    );
+    if let Err(error) = result {
+        assert!(!error
+            .to_string()
+            .contains("RRF import has unresolved observations"));
+    }
+    let reviewed_file = temp.path("reviewed.json");
+    let saved = service
+        .save_project(&reviewed_file, Some(&reopened.id), &reviewed, None)
+        .unwrap();
+    assert!(!saved.rrf_review_pending);
+    let data = get(&reviewed_file);
+    assert_eq!(
+        data["_roitemsearch_combat"]["rrf_import_evidence"]["reviewed"],
+        true
+    );
+    assert_eq!(
+        data["_roitemsearch_combat"]["rrf_import_evidence"]["observations"]["gear"][0]["item"],
+        400958
+    );
+    assert_eq!(data["stats"]["pow"], 7);
+    assert_eq!(fs::read(input).unwrap(), bytes);
+    assert!(service.duplicate(&previous.id).is_ok());
+}

@@ -4,7 +4,7 @@ export function openSkillEditor({element:el,t,button,adapter,onChanged=()=>{},ho
  const surface=toolSurface(el,{hostContainer,onClose,label:t('skills.title')});
  const modal=surface.node;
  const status=el('p',{'aria-live':'polite'}),body=el('div',{class:'analysis-body'});
- modal.append(el('header',{class:'analysis-head'},[el('h2',{text:t('skills.title')}),button(t('tool.close'),()=>surface.close())]),body);
+ modal.append(...(hostContainer?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('skills.title')}),button(t('tool.close'),()=>surface.close())])]),body);
  surface.mount();let rows=[],selected=null,busy=false,closed=false,dirty=false;
  modal.addEventListener('close',()=>{closed=true;modal.remove();},{once:true});
  if(!adapter){body.append(el('p',{class:'notice',text:t('skills.pending')}));surface.show();return;}

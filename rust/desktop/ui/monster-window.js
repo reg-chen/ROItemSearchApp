@@ -22,7 +22,6 @@ if(typeof tauri?.core?.invoke==='function'){
  const status=el('p',{class:'notice','aria-live':'polite'});
  const query=el('input',{type:'search',placeholder:t('monster.windowSearch'),'aria-label':t('monster.windowSearch')});
  const id=el('input',{type:'text',inputmode:'numeric',placeholder:t('monster.apiId'),'aria-label':t('monster.apiId')});
- const keys=el('input',{type:'password',autocomplete:'off',placeholder:t('monster.apiKey'),'aria-label':t('monster.apiKey')});
  const cached=el('select',{'aria-label':t('monster.windowCache')});
  const counts=el('span',{class:'muted','aria-live':'polite'});
  const results=el('div',{class:'monster-results'});
@@ -35,7 +34,7 @@ if(typeof tauri?.core?.invoke==='function'){
  const queryButton=button(t('monster.apiQuery'),()=>lookup(false),true);
  const freshButton=button(t('monster.apiFresh'),()=>lookup(true),true);
  const clear=button(t('catalog.clearTarget'),()=>submit(null),true);
- const showError=error=>{status.textContent=error.message??String(error);};
+ const showError=error=>{const message=error.message??String(error);status.textContent=/Divine Pride API key (not configured|invalid or unauthorized)/.test(message)?t('monster.globalKeyRequired')+' · '+message:message;};
  const resetSelection=(value='')=>{
    id.value=value;loaded=null;++lookupRevision;snapshot.replaceChildren();heading.textContent=t('monster.windowDetails');
    refreshControls();
@@ -106,17 +105,13 @@ if(typeof tauri?.core?.invoke==='function'){
    pending=true;refreshControls();
    try{await adapter.submit(context.token,value);}catch(error){pending=false;refreshControls();showError(error);}
  }
- const keySet=button(t('monster.apiKeySet'),async()=>{const key=keys.value;keys.value='';try{await host.divinePride.key(key);status.textContent=t('monster.apiKeyReady');}catch(error){showError(error);}});
- const keyClear=button(t('monster.apiKeyClear'),async()=>{keys.value='';try{await host.divinePride.key(null);status.textContent=t('monster.apiKeyCleared');}catch(error){showError(error);}});
- const keyConfig=button(t('monster.apiConfig'),async()=>{try{if(await host.divinePride.config())status.textContent=t('monster.apiKeyReady');}catch(error){showError(error);}});
  query.addEventListener('input',()=>{clearTimeout(queryTimer);++searchRevision;queryTimer=setTimeout(search,180);});
  query.addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(queryTimer);void search();}});
  id.addEventListener('input',()=>resetSelection(id.value));
  id.addEventListener('keydown',e=>{if(e.key==='Enter')void lookup(false);});
  cached.addEventListener('change',()=>{if(cached.value)void selectHit({kind:'monster',id:cached.value,name:cached.selectedOptions[0].text});});
  const row=(...children)=>el('div',{class:'monster-controls'},children);
- root.replaceChildren(el('section',{class:'native-tool-surface'},[
-   el('header',{class:'analysis-head'},[el('strong',{text:t('workspace.monsterSearch')}),button(t('tool.close'),()=>adapter.close().catch(showError))]),
+ root.replaceChildren(el('section',{class:'native-tool-surface','aria-label':t('workspace.monsterSearch')},[
    el('div',{class:'analysis-body monster-body'},[
      row(query,counts),
      el('div',{class:'monster-navigation'},[
@@ -125,7 +120,6 @@ if(typeof tauri?.core?.invoke==='function'){
      ]),
      row(cached,button(t('monster.windowRefresh'),refreshPresets)),
      row(id,queryButton,freshButton,apply,clear,link),
-     row(keys,keySet,keyClear,keyConfig),
      status,heading,snapshot
    ])
  ]));

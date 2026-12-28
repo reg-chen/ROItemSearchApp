@@ -19,6 +19,8 @@ pub enum Kind {
     Batch,
     Log,
     Trace,
+    About,
+    Diagnostic,
 }
 impl Kind {
     fn label(self) -> &'static str {
@@ -30,9 +32,24 @@ impl Kind {
             Self::Batch => "tool-batch",
             Self::Log => "tool-log",
             Self::Trace => "tool-trace",
+            Self::About => "tool-about",
+            Self::Diagnostic => "tool-diagnostic",
         }
     }
-    fn title(self) -> &'static str {
+    fn title(self, english: bool) -> &'static str {
+        if english {
+            return match self {
+                Self::Compare => "Equipment comparison",
+                Self::Rotation => "Skill rotation",
+                Self::Replay => "RRF Replay",
+                Self::Skills => "Custom skill formula",
+                Self::Batch => "Batch migration",
+                Self::Log => "Log",
+                Self::Trace => "Calculation history",
+                Self::About => "About",
+                Self::Diagnostic => "Legacy project diagnostics",
+            };
+        }
         match self {
             Self::Compare => "多裝備比對",
             Self::Rotation => "多技能連段",
@@ -41,6 +58,8 @@ impl Kind {
             Self::Batch => "批次轉換",
             Self::Log => "Log",
             Self::Trace => "傷害計算歷程",
+            Self::About => "關於",
+            Self::Diagnostic => "舊版專案診斷",
         }
     }
     fn has_projects(self) -> bool {
@@ -95,6 +114,10 @@ pub struct PublicContext {
     pub player: Option<PlayerInput>,
     pub log: Option<LogSnapshot>,
     pub trace: Option<serde_json::Value>,
+    pub about: Option<crate::query_windows::DesktopAbout>,
+    // Immutable read-only native report. The source session is released as
+    // soon as this projection is produced; no raw legacy project is shared.
+    pub diagnostic: Option<serde_json::Value>,
 }
 pub struct Context {
     public: PublicContext,
@@ -217,7 +240,35 @@ pub async fn tool_window_open(
     if kind.has_projects() != workspace.is_some() || (kind == Kind::Batch) != player.is_some() {
         return Err("invalid tool context".into());
     }
+    // The diagnostic chooser is native and main-only, and cannot receive an
+    // arbitrary path or project session from either renderer. Release its
+    // raw legacy input immediately after producing the immutable report.
+    let diagnostic = if kind == Kind::Diagnostic {
+        let Some(report) = crate::commands::project_diagnose(app.clone()).await? else {
+            return Ok(false);
+        };
+        let host = app.state::<HostState>();
+        lock(&host.persistence)?.release(&report.id);
+        let mut projection = serde_json::to_value(report).map_err(|e| e.to_string())?;
+        if let Some(object) = projection.as_object_mut() {
+            object.remove("id");
+        }
+        Some(projection)
+    } else {
+        None
+    };
     if let Some(child) = app.get_webview_window(id) {
+        if let Some(report) = diagnostic {
+            let ctx = context(&child, Some(Kind::Diagnostic))?;
+            let mut c = lock(&ctx)?;
+            c.check()?;
+            c.public.diagnostic = Some(report);
+            drop(c);
+            child
+                .emit("ro-tool-context", ())
+                .map_err(|e| e.to_string())?;
+        }
+
         if kind.has_projects() {
             let ctx = context(&child, Some(kind))?;
             let mut c = lock(&ctx)?;
@@ -257,6 +308,11 @@ pub async fn tool_window_open(
     if refresh_only {
         return Ok(false);
     }
+    let about = if kind == Kind::About {
+        Some(crate::query_windows::desktop_about(window)?)
+    } else {
+        None
+    };
     let state = app.state::<StandaloneWindows>();
     let mut contexts = lock(&state.contexts)?;
     if contexts.contains_key(id) {
@@ -271,6 +327,8 @@ pub async fn tool_window_open(
             player,
             log: None,
             trace: None,
+            about,
+            diagnostic,
         },
         owned,
         closed: false,
@@ -280,10 +338,22 @@ pub async fn tool_window_open(
     contexts.insert(id.into(), ctx);
     drop(contexts);
     if let Err(e) = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("tool-window.html".into()))
-        .title(kind.title())
+        .title(kind.title(false))
         .inner_size(
-            if kind == Kind::Rotation { 1210. } else { 1120. },
-            if kind == Kind::Rotation { 840. } else { 780. },
+            if kind == Kind::Rotation {
+                1210.
+            } else if kind == Kind::About {
+                780.
+            } else {
+                1120.
+            },
+            if kind == Kind::Rotation {
+                840.
+            } else if kind == Kind::About {
+                600.
+            } else {
+                780.
+            },
         )
         .min_inner_size(
             if kind == Kind::Rotation { 880. } else { 680. },
@@ -382,8 +452,21 @@ pub fn tool_window_request_refresh(window: WebviewWindow) -> Result<(), String> 
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn tool_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
-    context(&window, None)?;
+pub fn tool_window_ready(
+    window: WebviewWindow,
+    background: [u8; 3],
+    locale: Option<String>,
+) -> Result<(), String> {
+    let ctx = context(&window, None)?;
+    let kind = lock(&ctx)?.public.kind;
+    let english = match locale.as_deref() {
+        Some("en-US") => true,
+        None | Some("zh-TW") => false,
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    window
+        .set_title(kind.title(english))
+        .map_err(|e| e.to_string())?;
     crate::query_windows::reveal_window(&window, background)
 }
 #[tauri::command]

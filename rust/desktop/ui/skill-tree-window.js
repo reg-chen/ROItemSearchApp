@@ -22,8 +22,7 @@ const element=(tag,props={},children=[])=>{
 if(typeof tauri?.core?.invoke==='function'){
  const adapter=createNativeHost(tauri.core.invoke).skillTreeWindow;
  const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);
- const head=element('header',{class:'analysis-head'},[element('strong',{text:t('workspace.skillTable')}),element('button',{type:'button',text:t('tool.close'),onclick:()=>adapter.close().catch(()=>{})})]);
- root.replaceChildren(element('section',{class:'native-tool-surface'},[head,body]));
+ root.replaceChildren(element('section',{class:'native-tool-surface','aria-label':t('workspace.skillTable')},[body]));
  const tooltip=element('aside',{class:'skill-hover',role:'tooltip',hidden:''});document.body.append(tooltip);
  let tipTimer=null;
  const hideTip=()=>{clearTimeout(tipTimer);tooltip.hidden=true;};

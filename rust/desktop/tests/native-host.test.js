@@ -52,7 +52,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
   const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows|skill_tree_window|monster_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
@@ -79,12 +79,14 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'skills-tool':['skill-rows','skill-official','skill-set','skill-remove','skill-restore'],
     'batch-tool':['batch-scan','batch-execute','batch-cancel'],
     'log-tool':[],
-    'trace-tool':[]
+    'trace-tool':[],
+    'about-tool':[],
+    'diagnostic-tool':[]
   };
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
     if(cap.identifier==='monster-tool'){
-      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-monster-window-context','allow-monster-window-search','allow-monster-window-locations','allow-monster-window-presets','allow-monster-window-lookup','allow-monster-window-link','allow-monster-window-submit','allow-monster-window-ready','allow-monster-window-close','allow-divine-pride-key','allow-divine-pride-config'].sort());
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-monster-window-context','allow-monster-window-search','allow-monster-window-locations','allow-monster-window-presets','allow-monster-window-lookup','allow-monster-window-link','allow-monster-window-submit','allow-monster-window-ready','allow-monster-window-close'].sort());
       assert.equal(cap.remote,undefined);continue;
     }
     if(cap.identifier==='skill-tree-tool'){

@@ -76,6 +76,7 @@ const COMBAT_KEYS: &[&str] = &[
     "betelgeuse_reduction_percent",
     "special",
     "editor_force_search",
+    "rrf_import_evidence",
     // The legacy blank project may retain a null attack selection.
     "skill_id",
     "skill_level",
@@ -135,6 +136,12 @@ pub enum ProjectDiagnostic {
     /// An unchanged historical skill note associated with a separately
     /// selected legacy buff checkbox. It grants neither skills nor points.
     LegacyBuffObservation {
+        id: u32,
+        reported: u16,
+    },
+    /// A known manually selectable buff retained in a historical availability
+    /// note after its grant/checkbox disappeared. It has no active effect.
+    InactiveLegacyBuffObservation {
         id: u32,
         reported: u16,
     },
@@ -482,6 +489,21 @@ impl RuntimeCatalog {
                 return Err(invalid(&format!("stats.{key}")));
             }
         }
+        // Replay evidence is never an evaluated input. A partial import may
+        // be saved as V3, but must not be reported as a verified calculation.
+        if let Some(evidence) = project.combat.get("rrf_import_evidence") {
+            if evidence.get("schema_version").and_then(Value::as_u64) != Some(1)
+                || (evidence.get("reviewed").and_then(Value::as_bool) != Some(true)
+                    && !evidence
+                        .get("warnings")
+                        .and_then(Value::as_array)
+                        .is_some_and(Vec::is_empty))
+            {
+                return Err(invalid(
+                    "RRF import has unresolved observations; review before calculation/export",
+                ));
+            }
+        }
         fields(&project.combat, COMBAT_KEYS, "combat")?;
         let d = &project.details;
         let mut inactive_equipment = Vec::new();
@@ -795,6 +817,19 @@ impl RuntimeCatalog {
                 // this skill. Its catalog effect already ran exactly once.
                 observed_diagnostics
                     .push(ProjectDiagnostic::LegacyBuffObservation { id, reported });
+            } else if self
+                .buffs
+                .displays()
+                .any(|buff| buff.skill_ids.contains(&id))
+                && self
+                    .trees
+                    .valid_historical_skill_level(&self.skills, id, reported)
+            {
+                // A historical out-of-job buff availability note may remain
+                // after changing gear. Preserve it as evidence only; the
+                // explicit checkbox and current grant alone control effects.
+                observed_diagnostics
+                    .push(ProjectDiagnostic::InactiveLegacyBuffObservation { id, reported });
             } else {
                 unresolved.push(UnverifiedLegacySkill {
                     id,

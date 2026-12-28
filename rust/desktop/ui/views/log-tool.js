@@ -8,7 +8,7 @@ export function openLogTool({element:el,t,button,hostContainer,onClose}){
  const projects=new Map(),history=[],keys=new Map();
  const body=el('div',{class:'analysis-body'});
  let selected=null;
- surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('log.title')}),button(t('tool.close'),()=>surface.close())]),body);
+ surface.node.append(...(hostContainer?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('log.title')}),button(t('tool.close'),()=>surface.close())])]),body);
  function render(){
   const picker=el('select',{'aria-label':t('projectsLabel'),onchange:e=>{selected=Number(e.target.value);render();}},[...projects.values()].map(x=>el('option',{value:x.projectId,text:x.projectName})));
   picker.value=String(selected??'');

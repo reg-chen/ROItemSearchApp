@@ -393,6 +393,43 @@ pub async fn workspace_close(
 }
 
 #[tauri::command]
+pub fn project_review_rrf(
+    state: State<'_, HostState>,
+    window: WebviewWindow,
+    id: String,
+    draft: Draft,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("RRF review is only available in the main project window".into());
+    }
+    lock(&state.persistence)?.acknowledge_rrf_review(&id, &draft)
+}
+#[tauri::command]
+pub async fn project_import_rrf(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<ro_host_core::persistence::ReplayImport>, String> {
+    if window.label() != "main" {
+        return Err("RRF import is only available in the main project window".into());
+    }
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .add_filter("RO replay", &["rrf"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.import_replay(&path).map(Some);
+        result
+    })
+    .await
+}
+#[tauri::command]
 pub fn project_new(state: State<'_, HostState>) -> Result<ProjectSession, String> {
     lock(&state.persistence)?.new_project()
 }

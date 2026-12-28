@@ -30,7 +30,7 @@ test('actual report rows get signed deltas, preserve range and skip formulas',()
  const base='使用技能: 技能 #5460\n單次傷害: 100 ~ 200\n總傷害: 1,000\nMATK%: 20%\n技能倍率: 100%\n技能公式: 100*2\n前MATK: 90071992547409935';
  const current='使用技能: 技能 #9999\n單次傷害: 120 ~ 180\n總傷害: 900\nMATK%: 25%\n技能倍率: 150%\n技能公式: 300*2\n前MATK: 90071992547409936';
  const result=compareDamageReport(base,current);
- assert.match(result,/100 ~ 200 → 120 ~ 180  \(\+20 \/ \+20\.00% ~ -20 \/ -10\.00%\)/);
+ assert.match(result,/100 ~ 200 → 120 ~ 180\n    \(\+20 \/ \+20\.00% ~\n     -20 \/ -10\.00%\)/);
  assert.match(result,/1,000 → 900  \(-100 \/ -10\.00%\)/);
  assert.match(result,/20% → 25%  \(\+5%\)/);
  assert.match(result,/100% → 150%  \(\+50% \/ \+50\.00%\)/);
@@ -48,4 +48,12 @@ test('sync is opt-in and does not replace frozen report or auto-annotate without
  c.shown.set(entry.data,sameSkill);assert.equal(compareVisible(c,entry),sameSkill);
  c.sync=false;c.shown.delete(entry.data);
  assert.equal(compareVisible(c,entry,true),baseline);assert.equal(c.baseline,baseline);
+});
+
+test('comparison collapses identical endpoints and retains mixed floating ranges',()=>{
+ const base='總傷害: 11,503,354,562 ~ 11,503,354,562';
+ const current='總傷害: 1,157,596,454 ~ 1,157,596,454';
+ const output=compareDamageReport(base,current);
+ assert.equal(output,'總傷害: 11,503,354,562 → 1,157,596,454\n    (-10,345,758,108 / -89.94%)');
+ assert.match(compareDamageReport('總傷害: 100','總傷害: 90 ~ 110'),/100 → 90 ~ 110\n    \(-10 \/ -10.00% ~\n     \+10 \/ \+10.00%\)/);
 });

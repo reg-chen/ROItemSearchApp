@@ -24,6 +24,8 @@
     "allow-workspace-restore",
     "allow-workspace-close",
     "allow-project-new",
+    "allow-project-import-rrf",
+    "allow-project-review-rrf",
     "allow-project-save-current",
     "allow-catalog-names",
     "allow-buff-choices",
