@@ -4,7 +4,7 @@ use crate::aggregation::{AggregateUnit, AggregatedEffects};
 use crate::effects::{Direction, EffectOrigin, Metric, Sign, Unit};
 use crate::eval::{Context, Value};
 use crate::execute::{EvaluatedAction, Event, ResolvedModifier, ResolvedTarget, Source};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 
@@ -56,7 +56,7 @@ impl Stat {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct StatVector(pub [i128; 12]);
 

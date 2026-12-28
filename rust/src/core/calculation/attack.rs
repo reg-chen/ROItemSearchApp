@@ -52,7 +52,7 @@ pub fn weapon_refinement(tables: &CombatTables, level: u32, refine: i32, grade: 
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Weapon {
     pub class: u32,
     pub level: u32,
@@ -90,7 +90,7 @@ impl Weapon {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct BattleTarget {
     pub race: u32,
     pub class: u32,
@@ -141,7 +141,7 @@ impl TryFrom<&Monster> for BattleTarget {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Bypass {
     pub half_def: bool,
     pub half_res: bool,
@@ -280,7 +280,7 @@ pub fn defense_factors(
     })
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct AttackInputs {
     pub base_level: u16,
     pub stats: StatVector,

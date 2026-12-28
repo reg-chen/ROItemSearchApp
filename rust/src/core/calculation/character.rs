@@ -1,6 +1,6 @@
 //! Strict character evaluation entry point for desktop, CLI and API.
-//! This stage composes the existing effect and status formulas; damage and
-//! unsupported special-slot inputs are not silently approximated here.
+//! Composes effect and status formulas. Unsupported special-slot inputs
+//! are not silently approximated.
 use crate::{
     attack::Weapon,
     buffs::BuffId,
@@ -91,6 +91,29 @@ impl RuntimeCatalog {
         &self,
         request: CharacterRequest<'_>,
     ) -> Result<CharacterCalculation, CharacterError> {
+        let target_element = match (&request.build.target, request.target) {
+            (None, None) => 0,
+            (Some(id), Some(target))
+                if target.id().as_ref() == Some(id) && (0..10).contains(&target.element_id) =>
+            {
+                target.element_id
+            }
+            _ => {
+                return Err(CharacterError::InvalidInput(
+                    "unresolved or mismatched target ID",
+                ))
+            }
+        };
+
+        self.calculate_character_for_target(request, target_element)
+    }
+
+    /// Only a resolved, validated combat target may supply this seed.
+    pub(super) fn calculate_character_for_target(
+        &self,
+        request: CharacterRequest<'_>,
+        target_element: i64,
+    ) -> Result<CharacterCalculation, CharacterError> {
         use CharacterError as E;
         let build = request.build;
         let player = Player {
@@ -121,16 +144,6 @@ impl RuntimeCatalog {
                 "invalid character level, stats or pool input",
             ));
         }
-        let target_element = match (&build.target, request.target) {
-            (None, None) => 0,
-            (Some(id), Some(target))
-                if target.id().as_ref() == Some(id) && (0..10).contains(&target.element_id) =>
-            {
-                target.element_id
-            }
-            _ => return Err(E::InvalidInput("unresolved or mismatched target ID")),
-        };
-
         let slots: HashSet<_> = build
             .equipment
             .iter()

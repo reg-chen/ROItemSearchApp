@@ -1,0 +1,499 @@
+use ro_core::{
+    attack::BattleTarget,
+    character::CharacterRequest,
+    combat::{
+        CombatRequest, CustomTarget, DamageModifiers, SkillUse, SkillWeights, TimingUnavailable,
+    },
+    damage::SpecialDamage,
+    io::{runtime_catalog::RuntimeCatalog, skill_timing_source::SkillTimingCatalog},
+    loadout::SlotNote,
+    monster::Monster,
+    skills::SkillIndex,
+    stats::StatVector,
+    status::PoolInput,
+    Build, Equipment, Id, ItemId, MonsterId, SkillId,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU32, NonZeroU64},
+    path::Path,
+    sync::LazyLock,
+};
+
+static RUNTIME: LazyLock<RuntimeCatalog> = LazyLock::new(|| {
+    RuntimeCatalog::load_with_embedded_profiles(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"),
+    )
+    .unwrap()
+});
+static FIXTURE: LazyLock<Fixture> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../fixtures/combat_facade.json")).unwrap());
+
+#[derive(Deserialize)]
+struct Fixture {
+    schema_version: u32,
+    frozen_sha: String,
+    cases: Vec<Case>,
+    delays: BTreeMap<u32, [Vec<u32>; 4]>,
+    unresolved: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Case {
+    name: String,
+    job: u32,
+    equipment: Vec<(u16, NonZeroU64, u8, u8)>,
+    learned: Vec<(NonZeroU32, u16)>,
+    base: StatVector,
+    base_level: u16,
+    job_level: u16,
+    hp: i128,
+    sp: i128,
+    skill: NonZeroU32,
+    level: u16,
+    #[serde(default = "full")]
+    hp_percent: i32,
+    #[serde(default = "full")]
+    sp_percent: i32,
+    #[serde(default)]
+    special: Option<SpecialDamage>,
+    #[serde(default)]
+    weights: BTreeMap<String, i128>,
+    #[serde(default = "percent")]
+    multiplier: f64,
+    #[serde(default)]
+    betel: f64,
+    formula: Option<String>,
+    element: Option<u32>,
+    #[serde(default)]
+    notes: Vec<(u16, String)>,
+    target: TargetFixture,
+    expected: Value,
+}
+#[derive(Deserialize)]
+struct TargetFixture {
+    #[serde(flatten)]
+    battle: BattleTarget,
+    mdefc: f64,
+}
+fn full() -> i32 {
+    100
+}
+fn percent() -> f64 {
+    100.0
+}
+
+impl Case {
+    fn build(&self) -> Build {
+        Build {
+            job_id: self.job,
+            equipment: self
+                .equipment
+                .iter()
+                .map(|&(slot, item, refine, grade)| Equipment {
+                    slot,
+                    item: ItemId(Id::Official(item)),
+                    refine,
+                    grade,
+                    cards: vec![],
+                    enchants: vec![],
+                })
+                .collect(),
+            skills: self
+                .learned
+                .iter()
+                .map(|&(id, level)| (SkillId(Id::Official(id)), level))
+                .collect(),
+            target: Some(MonsterId(Id::Custom(42))),
+        }
+    }
+    fn skill(&self) -> SkillUse<'_> {
+        SkillUse {
+            id: SkillId(Id::Official(self.skill)),
+            level: self.level,
+            element_override: self.element,
+            formula_override: self.formula.as_deref(),
+            weights: SkillWeights {
+                weapon: self.weights.get("weapon").copied().unwrap_or_default(),
+                shield: self.weights.get("shield").copied().unwrap_or_default(),
+                cart: self.weights.get("cart").copied().unwrap_or_default(),
+            },
+        }
+    }
+    fn request<'a>(&self, build: &'a Build, skills: &'a [SkillUse<'a>]) -> CombatRequest<'a> {
+        CombatRequest {
+            character: CharacterRequest {
+                build,
+                base_level: self.base_level,
+                job_level: self.job_level,
+                base_stats: self.base,
+                include_job_bonus: true,
+                hp: PoolInput {
+                    manual: self.hp,
+                    current_percent: self.hp_percent,
+                },
+                sp: PoolInput {
+                    manual: self.sp,
+                    current_percent: self.sp_percent,
+                },
+                use_logout_values: false,
+                selected_buffs: &[],
+                notes: &[],
+                attack_selections: &[],
+                dynamic_skills: &[],
+                rune: None,
+                target: None,
+                traced: true,
+            },
+            custom_target: Some(CustomTarget {
+                id: 42,
+                battle: self.target.battle,
+                mdefc: self.target.mdefc,
+            }),
+            skills,
+            modifiers: DamageModifiers {
+                multiplier_percent: self.multiplier,
+                betelgeuse_reduction_percent: self.betel,
+                special: self.special.unwrap_or_default(),
+            },
+        }
+    }
+}
+
+// Compare every field and lane. Integer/floor outcomes must agree exactly;
+// only floating pre-round values permit representational tolerance.
+fn compare(a: &Value, b: &Value, path: &str, exact: bool) {
+    match (a, b) {
+        (Value::Object(a), Value::Object(b)) => {
+            assert_eq!(
+                a.keys().collect::<Vec<_>>(),
+                b.keys().collect::<Vec<_>>(),
+                "{path}: fields"
+            );
+            let rounded = a
+                .get("operation")
+                .and_then(Value::as_str)
+                .map_or(exact, |op| !matches!(op, "add" | "subtract"));
+            for key in a.keys() {
+                compare(
+                    &a[key],
+                    &b[key],
+                    &format!("{path}.{key}"),
+                    matches!(key.as_str(), "after" | "max" | "min") && rounded,
+                );
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            assert_eq!(a.len(), b.len(), "{path}: length");
+            for (i, (a, b)) in a.iter().zip(b).enumerate() {
+                compare(a, b, &format!("{path}[{i}]"), exact);
+            }
+        }
+        (Value::Number(a), Value::Number(b)) => {
+            let (x, y) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            if let (Some(x), Some(y)) = (a.as_i64(), b.as_i64()) {
+                assert_eq!(x, y, "{path}");
+            } else if exact || a.is_i64() {
+                assert_eq!(x, y, "{path}");
+            } else {
+                assert!(
+                    (x - y).abs() <= 1e-10_f64.max(y.abs() * 1e-12),
+                    "{path}: {x} != {y}"
+                );
+            }
+        }
+        _ => assert_eq!(a, b, "{path}"),
+    }
+}
+
+#[test]
+fn all_official_timing_rows_match_frozen_data() {
+    let fixture = &*FIXTURE;
+    assert_eq!(fixture.schema_version, 1);
+    assert_eq!(
+        fixture.frozen_sha,
+        "699d06cb35eac5f1b1651f56493b8877d01a3273"
+    );
+    let catalog = RUNTIME.skill_timing.as_ref().unwrap();
+    assert_eq!(
+        catalog.ids().collect::<Vec<_>>(),
+        fixture.delays.keys().copied().collect::<Vec<_>>()
+    );
+    assert_eq!(catalog.unresolved_codes(), fixture.unresolved);
+    for (&id, arrays) in &fixture.delays {
+        let row = catalog.get(id).unwrap();
+        assert_eq!(
+            [
+                row.fixed_ms,
+                row.variable_ms,
+                row.global_post_ms,
+                row.cooldown_ms
+            ],
+            arrays.each_ref().map(Vec::as_slice),
+            "skill {id}"
+        );
+    }
+}
+
+#[test]
+fn timing_source_reports_missing_and_ambiguous_ids() {
+    let skills =
+        SkillIndex::read(b"ID,Code,Name,Slv,Calculation\n1,ONE,A,,\n2,TWO,B,,\n3,TWO,C,,\n")
+            .unwrap();
+    let catalog = SkillTimingCatalog::read("SKILL_DELAY_LIST = {[SKID.ONE] = {SkillCastFixedDelay = {500}},[SKID.TWO] = {},[SKID.UNKNOWN] = {}}", &skills).unwrap();
+    assert_eq!(catalog.ids().collect::<Vec<_>>(), vec![1]);
+    assert_eq!(catalog.get(1).unwrap().variable_ms, &[0]);
+    assert_eq!(catalog.unresolved_codes(), &["TWO", "UNKNOWN"]);
+    assert!(catalog.get(2).is_none());
+    assert!(SkillTimingCatalog::read(
+        "SKILL_DELAY_LIST = {[SKID.ONE] = {},[SKID.ONE] = {}}",
+        &skills
+    )
+    .is_err());
+}
+
+#[test]
+fn frozen_build_to_attack_damage_and_timing() {
+    for case in &FIXTURE.cases {
+        let build = case.build();
+        let skills = [case.skill()];
+        let notes = case
+            .notes
+            .iter()
+            .map(|(slot, script)| SlotNote {
+                slot: *slot,
+                refine: 0,
+                grade: 0,
+                script: script.clone(),
+            })
+            .collect::<Vec<_>>();
+        let mut request = case.request(&build, &skills);
+        request.character.notes = &notes;
+        let result = RUNTIME
+            .calculate_combat(request)
+            .unwrap_or_else(|e| panic!("{}: {e}", case.name));
+        let actual = &result.skills[0];
+        let expected = &case.expected;
+        for (key, value) in [
+            ("inputs", json!(actual.inputs)),
+            ("attack", json!(actual.attack)),
+            ("segments", json!(actual.damage.raw_segments)),
+            (
+                "segment_inputs",
+                json!(actual
+                    .plan
+                    .segments
+                    .iter()
+                    .map(|s| s.input)
+                    .collect::<Vec<_>>()),
+            ),
+            ("total", json!(actual.damage.total_damage)),
+            ("total_min", json!(actual.damage.total_damage_min)),
+        ] {
+            compare(
+                &value,
+                &expected[key],
+                &format!("{}.{key}", case.name),
+                false,
+            );
+        }
+        let t = actual.timing.as_ref().unwrap();
+        let e = &expected["timing"];
+        assert_eq!(e["available"], true);
+        let selected = &e["selected"];
+        let modifiers = &e["modifiers"];
+        let pairs = [
+            (t.fixed.base_ms, &selected["fixed_raw_ms"]),
+            (t.fixed.flat_delta_ms, &modifiers["equip_fixed_ms"]),
+            (t.fixed.percent_delta, &modifiers["equip_fixed_percent"]),
+            (t.fixed.final_ms, &selected["fixed_ms"]),
+            (t.variable.base_ms, &selected["variable_raw_ms"]),
+            (t.variable.base_stat, &modifiers["base_stat"]),
+            (
+                t.variable.equipment_percent_delta,
+                &modifiers["equip_variable_percent"],
+            ),
+            (
+                t.variable.skill_flat_delta_ms,
+                &modifiers["selected_variable_cast_ms"],
+            ),
+            (t.variable.final_ms, &selected["variable_ms"]),
+            (
+                t.delays.global_post_base_ms,
+                &selected["global_post_raw_ms"],
+            ),
+            (
+                t.delays.global_post_percent_delta,
+                &modifiers["equip_global_post_percent"],
+            ),
+            (t.delays.global_post_ms, &selected["global_post_ms"]),
+            (t.delays.cooldown_base_ms, &selected["cooldown_raw_ms"]),
+            (
+                t.delays.cooldown_flat_delta_ms,
+                &modifiers["equip_cooldown_ms"],
+            ),
+            (t.delays.cooldown_ms, &selected["cooldown_ms"]),
+            (t.cast_total_ms, &e["desktop_runtime"]["cast_total_ms"]),
+        ];
+        for (index, (a, b)) in pairs.iter().enumerate() {
+            compare(
+                &json!(a),
+                b,
+                &format!("{}.timing[{index}]", case.name),
+                false,
+            );
+        }
+        // Intermediate quantities reconstructed from the frozen raw inputs,
+        // never from the Rust final result.
+        let number = |v: &Value| v.as_f64().unwrap();
+        let global_multiplier = (100.0 + number(&modifiers["equip_global_post_percent"])) / 100.0;
+        let derived = [
+            (
+                t.fixed.after_flat_ms,
+                number(&selected["fixed_raw_ms"]) + number(&modifiers["equip_fixed_ms"]),
+            ),
+            (t.delays.global_post_multiplier, global_multiplier),
+            (
+                t.delays.global_post_before_clamp_ms,
+                number(&selected["global_post_raw_ms"]) * global_multiplier,
+            ),
+            (
+                t.delays.cooldown_before_clamp_ms,
+                number(&selected["cooldown_raw_ms"]) + number(&modifiers["equip_cooldown_ms"]),
+            ),
+        ];
+        for (i, (a, b)) in derived.into_iter().enumerate() {
+            compare(
+                &json!(a),
+                &json!(b),
+                &format!("{}.timing-derived[{i}]", case.name),
+                false,
+            );
+        }
+        assert!(
+            (t.variable.stat_reduction_percent
+                - modifiers["stat_cast_reduction_percent"].as_f64().unwrap())
+            .abs()
+                < 1e-6
+        );
+    }
+}
+
+#[test]
+fn immutable_rule_overlay_and_multi_skill_request() {
+    let case = &FIXTURE.cases[0];
+    let build = case.build();
+    let a = [case.skill()];
+    let baseline = RUNTIME.calculate_combat(case.request(&build, &a)).unwrap();
+    let baseline = &baseline.skills[0];
+    let mut spec = RUNTIME.skill_rules.get(&a[0].id).unwrap().spec().clone();
+    spec.formula = "10000".into();
+    let custom = SkillId(Id::Custom(8));
+    let overlay = RUNTIME
+        .skill_rules
+        .with_rule(custom.clone(), spec.clone())
+        .unwrap();
+    let skills = [
+        case.skill(),
+        SkillUse {
+            id: custom.clone(),
+            level: 1,
+            element_override: None,
+            formula_override: None,
+            weights: SkillWeights::default(),
+        },
+    ];
+    let multiple = RUNTIME
+        .calculate_combat_with_rules(case.request(&build, &skills), &overlay)
+        .unwrap();
+    assert_eq!(multiple.skills[0].damage, baseline.damage);
+    assert_eq!(multiple.skills[0].attack, baseline.attack);
+    assert_eq!(
+        multiple.skills[0].timing.as_ref().unwrap(),
+        baseline.timing.as_ref().unwrap()
+    );
+    assert!(matches!(
+        multiple.skills[1].timing,
+        Err(TimingUnavailable::CustomSkill)
+    ));
+    assert_ne!(
+        multiple.skills[1].damage.total_damage,
+        baseline.damage.total_damage
+    );
+    let replaced = overlay.with_rule(a[0].id.clone(), spec).unwrap();
+    assert_ne!(
+        RUNTIME
+            .calculate_combat_with_rules(case.request(&build, &skills), &replaced)
+            .unwrap()
+            .skills[0]
+            .damage,
+        baseline.damage
+    );
+    let removed = overlay.without_rule(&custom);
+    assert!(RUNTIME
+        .calculate_combat_with_rules(case.request(&build, &skills), &removed)
+        .is_err());
+    assert_eq!(
+        RUNTIME
+            .calculate_combat_with_rules(case.request(&build, &a), &removed)
+            .unwrap()
+            .skills[0]
+            .damage,
+        baseline.damage
+    );
+    let mut request = case.request(&build, &a);
+    request.custom_target.as_mut().unwrap().id = 43;
+    assert!(RUNTIME.calculate_combat(request).is_err());
+}
+
+#[test]
+fn official_target_uses_same_numeric_path_and_checks_id() {
+    let case = &FIXTURE.cases[0];
+    let mut build = case.build();
+    let skills = [case.skill()];
+    let custom = RUNTIME
+        .calculate_combat(case.request(&build, &skills))
+        .unwrap();
+    let t = case.target.battle;
+    // Synthetic numeric target, paired with a mock official identifier to
+    // verify the official-profile adapter (not a claim about a real monster).
+    let monster = Monster {
+        monster_id: 1,
+        name: String::new(),
+        level: 200,
+        element_id: i64::from(t.element),
+        element_lv: i64::from(t.element_level),
+        size_id: i64::from(t.size),
+        race_id: i64::from(t.race),
+        class_id: i64::from(t.class),
+        def_before: t.defc as i64,
+        mdef_before: case.target.mdefc as i64,
+        def_after: t.def as i64,
+        mdef_after: t.mdef as i64,
+        res: t.res as i64,
+        mres: t.mres as i64,
+        monster_f_atk: 0,
+        monster_c_atk: 0,
+        monster_f_matk: 0,
+        monster_c_matk: 0,
+        luck: (t.luk * 10.0) as i64,
+    };
+    build.target = monster.id();
+    let mut request = case.request(&build, &skills);
+    request.custom_target = None;
+    request.character.target = Some(&monster);
+    let official = RUNTIME.calculate_combat(request).unwrap();
+    assert_eq!(official.skills[0].attack, custom.skills[0].attack);
+    assert_eq!(official.skills[0].damage, custom.skills[0].damage);
+    assert_eq!(
+        official.skills[0].timing.as_ref().unwrap(),
+        custom.skills[0].timing.as_ref().unwrap()
+    );
+    build.target = Some(MonsterId(Id::Official(NonZeroU32::new(2).unwrap())));
+    let mut request = case.request(&build, &skills);
+    request.custom_target = None;
+    request.character.target = Some(&monster);
+    assert!(RUNTIME.calculate_combat(request).is_err());
+}

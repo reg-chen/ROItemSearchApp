@@ -1,6 +1,7 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub use core::calculation::attack;
 pub use core::calculation::character;
+pub use core::calculation::combat;
 pub use core::calculation::combat_tables;
 pub use core::effects::aggregation;
 pub use core::effects::buffs;

@@ -1,12 +1,15 @@
 //! Runtime data composition. Existing domain readers are the only rule interpreters.
 use crate::{
     buffs::BuffCatalog,
+    combat_tables::CombatTables,
     enchant_source::{item_db, parse_occurrences},
+    io::skill_timing_source::SkillTimingCatalog,
     item_info::ItemInfoCatalog,
     loadout::LoadoutCatalog,
     official_placement::{OfficialPlacements, SourceRules, UnresolvedReason},
     rune_rules::{RuneCatalog, RuneLimit},
     skill_allocation::{SkillAllocationNode, SkillAllocationTree},
+    skill_rules::SkillRuleCatalog,
     skill_tree::Sources,
     skills::SkillIndex,
     stats::JobCatalog,
@@ -369,6 +372,9 @@ pub struct RuntimeCatalog {
     pub attacks: AttackTriggerCatalog,
     pub skill_triggers: SkillTriggerCatalog,
     pub skills: SkillIndex,
+    pub skill_rules: SkillRuleCatalog,
+    pub combat_tables: CombatTables,
+    pub skill_timing: Result<SkillTimingCatalog, String>,
     pub monsters: Vec<crate::monster::Preset>,
     pub trees: SkillTreeCatalog,
     skill_allocations: BTreeMap<u32, Result<SkillAllocationTree, String>>,
@@ -434,6 +440,7 @@ impl RuntimeCatalog {
                     "equipment_overrides.json" => {
                         include_bytes!("../../../data/json/equipment_overrides.json")
                     }
+                    "combat_tables.json" => include_bytes!("../../../data/json/combat_tables.json"),
                     "jobs.json" => include_bytes!("../../../data/json/jobs.json"),
                     "job_status.json" => include_bytes!("../../../data/json/job_status.json"),
                     "placement_profiles.json" => {
@@ -512,6 +519,12 @@ impl RuntimeCatalog {
         skill_triggers.validate_bindings(buffs.selected_ids())?;
         let skill_csv = read(&raw_dir.join("skillneme.csv"))?;
         let skills = SkillIndex::read(&skill_csv)?;
+        let skill_rules = SkillRuleCatalog::read_csv(&skill_csv)?;
+        let combat_tables = CombatTables::read(
+            &String::from_utf8(json("combat_tables.json")?).map_err(|e| e.to_string())?,
+        )?;
+        let skill_timing =
+            raw("skilldelaylist.lua").and_then(|source| SkillTimingCatalog::read(&source, &skills));
         let monsters_path = raw_dir.join("monsters.json");
         let monsters = match std::fs::symlink_metadata(&monsters_path) {
             Ok(_) => crate::monster::presets(&read(&monsters_path)?),
@@ -598,6 +611,20 @@ impl RuntimeCatalog {
             GapState::Incomplete,
             unknown,
         );
+        match &skill_timing {
+            Ok(timing) => add(
+                "skill_timing",
+                "unresolved or ambiguous official skill code".into(),
+                GapState::Incomplete,
+                timing.unresolved_codes().to_vec(),
+            ),
+            Err(error) => add(
+                "skill_timing",
+                error.clone(),
+                GapState::Incomplete,
+                vec!["skilldelaylist.lua".into()],
+            ),
+        }
         let mut skill_allocations = BTreeMap::new();
         for id in trees.job_ids() {
             let allocation = match trees.for_job(id, &skills) {
@@ -639,6 +666,9 @@ impl RuntimeCatalog {
             attacks,
             skill_triggers,
             skills,
+            skill_rules,
+            combat_tables,
+            skill_timing,
             monsters,
             trees,
             skill_allocations,

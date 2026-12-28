@@ -20,6 +20,7 @@ pub enum AttackKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 pub struct SpecialDamage {
     pub wanzih: bool,
     pub poison_weak: bool,
@@ -40,7 +41,7 @@ pub struct TargetDamage {
     pub betelgeuse_reduction_percent: f64,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct SkillSegmentInput {
     pub skill_id: Option<u32>,
     pub kind: AttackKind,
