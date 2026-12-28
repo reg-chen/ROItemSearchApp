@@ -240,21 +240,28 @@ impl std::fmt::Display for ProjectRotationError {
 }
 impl std::error::Error for ProjectRotationError {}
 
+impl ProjectDiagnostic {
+    pub fn blocks_completion(&self) -> bool {
+        matches!(
+            self,
+            Self::MissingLegacyProgram { .. }
+                | Self::DormantAttachment {
+                    requires_review: true,
+                    ..
+                }
+                | Self::EffectDiagnostics { .. }
+        )
+    }
+}
+
 impl ProjectCalculation {
     /// Completeness refers to the outgoing/status calculation, not incoming
     /// damage or whether a historical migration required review.
     pub fn complete(&self) -> bool {
-        !self.diagnostics.iter().any(|d| {
-            matches!(
-                d,
-                ProjectDiagnostic::MissingLegacyProgram { .. }
-                    | ProjectDiagnostic::DormantAttachment {
-                        requires_review: true,
-                        ..
-                    }
-                    | ProjectDiagnostic::EffectDiagnostics { .. }
-            )
-        })
+        !self
+            .diagnostics
+            .iter()
+            .any(ProjectDiagnostic::blocks_completion)
     }
 }
 

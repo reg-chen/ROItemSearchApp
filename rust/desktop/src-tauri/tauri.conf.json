@@ -36,7 +36,8 @@
         "skill-tree-tool",
         "monster-tool",
         "about-tool",
-        "diagnostic-tool"
+        "diagnostic-tool",
+        "preferences-tool"
       ]
     }
   },

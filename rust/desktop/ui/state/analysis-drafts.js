@@ -3,7 +3,7 @@ export function newComparison(){return {next:1,entries:[],baseline:null,onlyDiff
 export function captureComparison(state,project,{replace=false}={}){
   const existing=replace&&state.entries.find(entry=>entry.projectId===project.id);
   if(existing){existing.draft=structuredClone(project.draft);existing.nativeId=project.nativeId??null;return existing.id;}
-  const entry={id:state.next++,projectId:project.id,name:project.name,nativeId:project.nativeId??null,draft:structuredClone(project.draft),selected:true};
+  const entry={id:state.next++,projectId:project.id,name:project.name,nativeId:project.nativeId??null,draft:structuredClone(project.draft)};
   state.entries.push(entry);
   state.baseline??=entry.id;
   return entry.id;
@@ -14,8 +14,8 @@ export function comparisonEntries(state,currentId){
 export function normalizeBaseline(state,visible=state.entries){
   if(!visible.some(e=>e.id===state.baseline))state.baseline=visible[0]?.id??null;
 }
-export function removeComparison(state){
-  state.entries=state.entries.filter(entry=>!entry.selected);normalizeBaseline(state);
+export function removeComparison(state,id){
+  state.entries=state.entries.filter(entry=>entry.id!==id);normalizeBaseline(state);
 }
 export function equipmentRows(entries,slots,baseline,onlyDiff){
   if(!entries.length)return [];

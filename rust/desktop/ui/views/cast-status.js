@@ -1,3 +1,4 @@
+import {attachEffectTooltip} from './effect-tooltip.js';
 // Render existing Core results as original text or four-track cycle visualization.
 // Unit conversion and animation only: no game-stat/timing formulas are executed here.
 const secs=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3).replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1')+'s':'—';
@@ -54,17 +55,35 @@ export function paintCastStatus(node,entry,mode,{element,t}){
   content.push(element('p',{class:'cast-no-cast',text:t('cast.noCast',{dex:exact(no.totalDex),int:exact(no.intPart),score:exact(no.score),target:exact(no.target),status:t(no.reached?'cast.reached':'cast.notReached')})}),
    element('p',{class:'cast-no-cast-detail',text:gapText}));
  }else content.push(element('p',{class:'muted',text:t('cast.noCastUnavailable')+': '+reason(t,info.statusError)}));
+ const signed=(value,suffix)=>Number.isFinite(value)?(value>0?'+':'')+n(value,3)+suffix:'—';
+ const detailLine=(label,value)=>({kind:'detail',text:t(label)+': '+value});
+ const modifiers=timing?{
+  'cast.fixed':[detailLine('cast.fixedFlat',signed(timing.fixedFlatDeltaMs/1000,'s')),detailLine('cast.fixedPercent',signed(timing.fixedPercentDelta,'%'))],
+  'cast.variable':[detailLine('cast.equipmentVariable',signed(timing.variableEquipmentPercentDelta,'%'))],
+  'cast.gcd':[detailLine('cast.globalPostPercent',signed(timing.globalPostPercentDelta,'%'))]
+ }:{};
+ const tooltip=(control,label,lines)=>{
+   if(!lines.length)return control;
+   // The shared themed tooltip is used by the real document; plain title is
+   // also useful for detached presentation test nodes.
+   if(control.ownerDocument?.body)attachEffectTooltip(control,label,lines,{passive:true});
+   return control;
+ };
+ if(timing&&content[0]){
+   const lines=Object.values(modifiers).flat();
+   tooltip(content[0],t('workspace.information'),lines);
+ }
  const pair=(label,final,base)=>t(label)+': '+secs(final)+' ('+secs(base)+')';
  const aspdText=aspd?t('cast.aspdText',{aspd:n(aspd.rounded),hits:n(aspd.attacksPerSecond,2)}):t('cast.aspdUnavailable')+(info.aspdError?': '+reason(t,info.aspdError):'');
  if(mode==='text'){
   if(timing){
-   const row=(label,final,base)=>element('div',{class:'cast-text-timing-cell'},[
+   const row=(label,final,base)=>tooltip(element('div',{class:'cast-text-timing-cell',...(modifiers[label]?{tabindex:'0',title:modifiers[label].map(line=>line.text).join('\n')}:{})},[
     element('dt',{class:'cast-text-label',text:t(label)}),
     element('dd',{class:'cast-text-value'},[
       element('strong',{text:secs(final)}),
       element('span',{class:'cast-text-base',text:' ('+secs(base)+')'})
     ])
-   ]);
+   ]),t(label),modifiers[label]??[]);
    content.push(element('dl',{class:'cast-text-timing'},[
     row('cast.fixed',timing.fixedMs,timing.fixedBaseMs),
     row('cast.variable',timing.variableMs,timing.variableBaseMs),
@@ -87,6 +106,8 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    const detail=row.id==='cast'?pair('cast.fixed',row.parts[0],row.parts[1])+' / '+pair('cast.variable',row.parts[2],row.parts[3]):row.id==='aspd'?aspdText:pair('cast.'+row.id,row.parts[0],row.parts[1]);
    const fill=element('span',{class:'cast-track-fill','aria-hidden':'true'});
    const track=element('div',{class:'cast-track cast-track-'+row.id,title:detail,'data-cast-track':row.id},[fill,element('span',{class:'cast-track-text'},[element('span',{text:label}),element('span',{text:row.id==='aspd'?n(aspd.rounded)+' ('+n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+')':row.id==='cast'?secs(row.parts[0])+' + '+secs(row.parts[2]):secs(row.parts[0])+' ('+secs(row.parts[1])+')'}),element('span',{text:secs(row.ms)})])]);
+   const details=row.id==='cast'?[...(modifiers['cast.fixed']??[]),...(modifiers['cast.variable']??[])]:row.id==='gcd'?(modifiers['cast.gcd']??[]):[];
+   if(details.length){track.setAttribute('tabindex','0');tooltip(track,label,[{kind:'detail',text:detail},...details]);}
    tracks.append(track);
    if(animate&&typeof fill.animate==='function'){
     const {start,end,cycle}=offsets.find(o=>o.id===row.id);

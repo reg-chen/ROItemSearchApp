@@ -80,8 +80,9 @@ export function compareDamageReport(baseText,currentText){
   const onlyOne=range&&equal(a)&&equal(b);
   const diff=(onlyOne?deltas.slice(0,1):deltas).map(x=>x??'0');
   const line=row.prefix+from+' → '+to;
-  if(range&&!onlyOne)return line+'\n    ('+diff.join(' ~\n     ')+')';
+  const indent=' '.repeat([...row.prefix].reduce((n,c)=>n+(c.codePointAt(0)>255?2:1),0));
+  if(range&&!onlyOne)return line+'\n'+indent+'('+diff.join(' ~\n'+indent+' ')+')';
   const detail='('+diff.join(' ~ ')+')';
-  return line+(range||relative&&line.length+detail.length>50?'\n    ':'  ')+detail;
+  return line+(range||relative&&line.length+detail.length>50?'\n'+indent:'  ')+detail;
  }).join('\n');
 }

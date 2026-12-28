@@ -127,7 +127,7 @@ pub fn compare(
                     "aspd":d.aspd.map(delta),
                     "damage":d.damage.iter().map(|v|json!({"baselineSkill":sid(&v.baseline_skill),"baselineLevel":v.baseline_level,"currentSkill":sid(&v.current_skill),"currentLevel":v.current_level,"minimum":delta(v.minimum),"maximum":delta(v.maximum)})).collect::<Vec<_>>()
                 }));
-                json!({"entryId":e.entry_id,"complete":p.complete(),"diagnostics":p.diagnostics.iter().map(|x|format!("{x:?}")).collect::<Vec<_>>(),"stats":stats,"hp":a.status.hp.maximum.to_string(),"sp":a.status.sp.maximum.to_string(),"aspd":a.status.aspd.as_ref().ok().map(|v|v.rounded),"skills":skills,"delta":d})
+                json!({"entryId":e.entry_id,"complete":p.complete(),"diagnostics":p.diagnostics.iter().map(|x|format!("{x:?}")).collect::<Vec<_>>(),"blockingDiagnostics":p.diagnostics.iter().filter(|x|x.blocks_completion()).map(|x|format!("{x:?}")).collect::<Vec<_>>(),"stats":stats,"hp":a.status.hp.maximum.to_string(),"sp":a.status.sp.maximum.to_string(),"aspd":a.status.aspd.as_ref().ok().map(|v|v.rounded),"skills":skills,"delta":d})
             }
         }
     }).collect::<Vec<_>>();

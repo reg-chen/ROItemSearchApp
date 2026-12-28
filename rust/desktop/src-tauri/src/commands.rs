@@ -24,7 +24,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogButtons, MessageDialogKind};
 
 type EligibilityGate = dyn Fn(&Scope, u64) -> bool + Send + Sync;
 
@@ -354,6 +354,59 @@ fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("workspace-session.json"))
+}
+
+// A WebView2 script confirm/alert can be suppressed by the host. These
+// fixed-purpose, parented native dialogs do not depend on renderer dialogs.
+#[tauri::command]
+pub async fn workspace_prompt(
+    app: AppHandle,
+    window: WebviewWindow,
+    kind: String,
+    locale: String,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("main editor only".into());
+    }
+    let english = match locale.as_str() {
+        "en-US" => true,
+        "zh-TW" => false,
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    let (title, message, inform) = match (kind.as_str(), english) {
+        ("workspace_close_dirty", false) => ("關閉應用程式", "仍有未儲存的專案。確定要關閉嗎？目前工作空間及未儲存修改會暫存，下次啟動時還原，不會覆寫原始專案。", false),
+        ("workspace_close_dirty", true) => ("Close application", "There are unsaved projects. Close now? Workspace and unsaved edits will be recovered next time; original files will not be overwritten.", false),
+        ("workspace_close", false) => ("關閉應用程式", "確定要關閉應用程式嗎？工作空間將暫存，下次啟動還原。", false),
+        ("workspace_close", true) => ("Close application", "Close now? The workspace will be recovered next time.", false),
+        ("workspace_close_unrecovered", false) => ("關閉應用程式", "工作空間尚未完成還原。確定要關閉且保留原有暫存紀錄嗎？本次未儲存修改不會寫入。", false),
+        ("workspace_close_unrecovered", true) => ("Close application", "Recovery is unavailable. Close without overwriting the prior recovery record? Unsaved changes in this session will not be retained.", false),
+        ("close_tab", false) => ("關閉專案", "關閉此工作空間分頁？此分頁的未儲存修改將不再保留於下次啟動的工作階段。", false),
+        ("close_tab", true) => ("Close project", "Close this workspace tab? Unsaved changes in this tab will not be recovered next time.", false),
+        ("save_baseline", false) => ("儲存比對基準", "儲存比對基準將啟用魔法省悟及武器值最大化，並重新計算。確定繼續？", false),
+        ("save_baseline", true) => ("Save comparison baseline", "Saving the comparison baseline will enable Magic Comprehension and Weapon Perfection and recalculate. Continue?", false),
+        ("baseline_saved", false) => ("儲存成功", "已儲存目前數據作為比對基準，並自動啟用魔法省悟、武器值最大化。", true),
+        ("baseline_saved", true) => ("Saved", "Comparison baseline saved; Magic Comprehension and Weapon Perfection enabled.", true),
+        _ => return Err("unsupported workspace prompt".into()),
+    };
+    worker(move || {
+        Ok(app
+            .dialog()
+            .message(message)
+            .title(title)
+            .parent(&window)
+            .kind(if inform {
+                MessageDialogKind::Info
+            } else {
+                MessageDialogKind::Warning
+            })
+            .buttons(if inform {
+                MessageDialogButtons::Ok
+            } else {
+                MessageDialogButtons::OkCancel
+            })
+            .blocking_show())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -814,10 +867,6 @@ pub fn divine_pride_open(kind: String, id: String) -> Result<(), String> {
     crate::divine_pride::open_entry(&kind, &id)
 }
 #[tauri::command]
-pub fn divine_pride_key(state: State<'_, HostState>, key: Option<String>) -> Result<(), String> {
-    lock(&state.divine_pride)?.set_key(key)
-}
-#[tauri::command]
 pub fn divine_pride_preferences(
     window: WebviewWindow,
     state: State<'_, HostState>,
@@ -825,9 +874,10 @@ pub fn divine_pride_preferences(
     key: Option<String>,
     remember: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    if window.label() != "main" {
-        return Err("wrong preferences window".into());
-    }
+    crate::standalone_windows::context(
+        &window,
+        Some(crate::standalone_windows::Kind::Preferences),
+    )?;
     let mut dp = lock(&state.divine_pride)?;
     match action.as_str() {
         "status" => {}
@@ -838,11 +888,16 @@ pub fn divine_pride_preferences(
     Ok(dp.preference_status())
 }
 #[tauri::command]
-pub async fn divine_pride_config(app: AppHandle) -> Result<bool, String> {
+pub async fn divine_pride_config(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    crate::standalone_windows::context(
+        &window,
+        Some(crate::standalone_windows::Kind::Preferences),
+    )?;
     worker(move || {
         let Some(path) = selected(
             app.dialog()
                 .file()
+                .set_parent(&window)
                 .add_filter("JSON", &["json"])
                 .blocking_pick_file(),
         )?

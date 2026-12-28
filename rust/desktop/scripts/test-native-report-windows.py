@@ -17,13 +17,19 @@ url=f"http://127.0.0.1:{server.server_port}"
 about={"kind":"about","about":{"version":"TEST-ONLY","projectLicense":"License text <b>not markup</b>","thirdPartyLicenses":None,"thirdPartyError":"test notice missing"}}
 diagnostic={"kind":"diagnostic","diagnostic":{"readOnly":True,"blockers":[{"field":"head","category":"fixture_reason","candidates":["123"],"detail":"test detail"}],"migrationCorrections":[{"field":"slot","from":"left","to":"right","reason":"fixture_correction"}]}}
 calls=[]
-contexts={"about":about,"diagnostic":diagnostic}
+contexts={"about":about,"diagnostic":diagnostic,"preferences":{"kind":"preferences"}}
+preference={"configured":True,"remembered":True}
 active={"kind":"about"}
 def invoke(command,arguments):
     calls.append((command,arguments))
     if command=="host_status":return {"catalogReady":True,"legacyCatalogReady":True}
     if command=="tool_window_open":active["kind"]=arguments["kind"];return True
     if command=="tool_window_context":return contexts[active["kind"]]
+    if command=="divine_pride_preferences":
+        if arguments["action"]=="save": preference.update(configured=True,remembered=bool(arguments["remember"]))
+        elif arguments["action"]=="clear": preference.update(configured=False,remembered=False)
+        return dict(preference)
+    if command=="divine_pride_config":return True
     if command=="monster_window_context":return {"token":1,"scope":{"targetId":None}}
     if command=="monster_window_search":return {"rows":[],"navigation":True}
     if command=="monster_window_presets":return []
@@ -82,6 +88,26 @@ with sync_playwright() as pw:
     monster.get_by_role("button",name="查詢資料（先快取）",exact=True).click()
     expect(monster.locator(".notice")).to_contain_text("偏好設定")
     assert not any(c in ("divine_pride_key","divine_pride_config") for c,_ in calls)
+    # Actual preferences entry point: separate surface, no title/close clone,
+    # credential status cannot disclose an old key, new key cleared on save.
+    main.locator("summary",has_text="設定").click()
+    main.get_by_role("button",name="偏好設定",exact=True).click()
+    assert active["kind"]=="preferences"
+    assert main.locator("dialog[open]").count()==0
+    assert not any(c=="divine_pride_preferences" for c,_ in calls)
+    preferences=context.new_page();setup(preferences);preferences.goto(url+"/tool-window.html")
+    expect(preferences.locator("section.native-tool-surface.preferences-dialog")).to_be_visible()
+    expect(preferences.get_by_role("status")).to_contain_text("已設定 API Key")
+    assert preferences.locator("h2").count()==0
+    assert preferences.get_by_role("button",name="關閉",exact=True).count()==0
+    password=preferences.locator("input[type=password]")
+    expect(password).to_have_value("")
+    password.fill("synthetic-test-only")
+    preferences.locator("input[type=checkbox]").uncheck()
+    preferences.get_by_role("button",name="儲存",exact=True).click()
+    expect(password).to_have_value("")
+    assert any(c=="divine_pride_preferences" and a.get("action")=="save" and a["key"]=="synthetic-test-only" and a["remember"] is False for c,a in calls)
+    preferences.close()
     # Browser/modal fallback still has a close button; actual native child
     # has only the OS titlebar close control.
     report.evaluate("""async()=>{
@@ -96,4 +122,4 @@ with sync_playwright() as pw:
     expect(fallback).to_have_count(0)
     browser.close()
 server.shutdown()
-print("PASS: native about and diagnostic launch, themed read-only content, report refresh, no duplicate native title/close or monster credential fields, modal fallback close")
+print("PASS: native about and diagnostic launch, themed read-only content, report refresh, no duplicate native title/close, scoped native preferences and cleared key, no monster credential fields, modal fallback close")

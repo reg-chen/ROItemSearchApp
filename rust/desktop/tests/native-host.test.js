@@ -52,7 +52,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","preferences-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
   const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows|skill_tree_window|monster_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
@@ -81,7 +81,8 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'log-tool':[],
     'trace-tool':[],
     'about-tool':[],
-    'diagnostic-tool':[]
+    'diagnostic-tool':[],
+    'preferences-tool':['divine-pride-preferences','divine-pride-config']
   };
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
@@ -98,6 +99,8 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   }
   assert.ok(!acl.permissions.some(s=>s.startsWith('allow-replay-')||s.startsWith('allow-batch-')));
   assert.ok(!acl.permissions.includes('allow-tool-window-context'));
+  assert.ok(!acl.permissions.includes('allow-divine-pride-preferences'));
+  assert.ok(!acl.permissions.includes('allow-divine-pride-config'));
 
 });
 
@@ -106,16 +109,14 @@ test('Divine Pride bridge is explicit fixed-purpose and credential is never retu
   const host=createNativeHost(async(name,args)=>{calls.push({name,args});return name==='divine_pride_config'?true:null;});
   await host.divinePride.open('equipment','9007199254740993');
   await host.divinePride.lookup('21064',true);
-  await host.divinePride.key('test-only-key');await host.divinePride.key(null);
   assert.equal(await host.divinePride.config(),true);
   assert.deepEqual(calls,[
     {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993'}},
     {name:'divine_pride_monster',args:{id:'21064',fresh:true}},
-    {name:'divine_pride_key',args:{key:'test-only-key'}},
-    {name:'divine_pride_key',args:{key:null}},
     {name:'divine_pride_config',args:{}}
   ]);
   assert.equal(host.divinePride.getKey,undefined);
+  assert.equal(host.divinePride.key,undefined);
 });
 
 test('native preferences uses explicit key write or clear and returns only status',async()=>{

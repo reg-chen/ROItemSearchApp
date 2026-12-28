@@ -53,21 +53,28 @@ const buffOrderCache=new Map();
 const functionSessions=new Map();
 const characterCache=new Map(),damageChoiceCache=new Map(),damageSkillFilters=new Map(),damageSkillGroups=new Map();let mergeBonuses=false;const triggerCache=new Map();
 const enhancementCache=enhancementPreviews();
-const enchantSlotCache=new Map();let activeEnchant=null,activeLapine=null,querySequence=0,queryListenersInstalled=false;
+const enchantSlotCache=new Map(),lapineTargetCache=new Map(),lapineGeneratedNotes=new WeakMap();let activeEnchant=null,activeLapine=null,querySequence=0,queryListenersInstalled=false;
 const treeCache=new Map();let customSkillRows=[];
 function syncHostStatus(status){
-  nativeStatus=status;functionSessions.clear();characterCache.clear();damageChoiceCache.clear();enchantSlotCache.clear();activeEnchant=null;activeLapine=null;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffOrderCache.clear();triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
+  nativeStatus=status;functionSessions.clear();characterCache.clear();damageChoiceCache.clear();enchantSlotCache.clear();lapineTargetCache.clear();activeEnchant=null;activeLapine=null;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffOrderCache.clear();triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
   if(status?.catalogReady&&nativeHost.runeChoices)nativeHost.runeChoices().then(rows=>{runeRows=rows;renderPanels();}).catch(()=>{});
   if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
   setReplayAdapter(status?.replayReady?nativeHost.replay:null);
 }
-let workspaceRecovered=false,workspaceClosing=false;
+let workspaceRecovered=false,workspaceClosing=false,workspacePromptBusy=false;
+async function promptWorkspace(kind,fallback,inform=false){
+ if(nativeHost?.workspacePrompt)return nativeHost.workspacePrompt(kind,locale);
+ if(inform){globalThis.alert(t(fallback));return true;}
+ return globalThis.confirm(t(fallback));
+}
 async function requestWorkspaceClose(){
  if(hostBusy||workspaceClosing||!nativeHost?.closeWorkspace)return;
- if(!globalThis.confirm(t(workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery')))return;
  workspaceClosing=true;
  try{
+   const dirty=workspace.projects.some(p=>!p.nativeCanSave||!snapshotMatches(p));
+   const kind=!workspaceRecovered?'workspace_close_unrecovered':dirty?'workspace_close_dirty':'workspace_close';
+   if(!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery')){workspaceClosing=false;return;}
    await nativeHost.closeWorkspace(workspaceRecovered?workspaceRequest(workspace):null);
  }catch(error){
    workspaceClosing=false;
@@ -175,9 +182,11 @@ function duplicateCurrent(){
     catch(error){await nativeHost.closeProject(result.id);throw error;}
   });
 }
-function closeCurrentProject(project){
-  if(workspace.projects.length<=1)return;
-  if(!globalThis.confirm(t('workspace.confirmCloseTab')))return;
+async function closeCurrentProject(project){
+  if(workspace.projects.length<=1||workspacePromptBusy||hostBusy)return;
+  workspacePromptBusy=true;
+  try{if(!await promptWorkspace('close_tab','workspace.confirmCloseTab'))return;}catch(error){hostMessage=error.message??String(error);renderStatus();return;}finally{workspacePromptBusy=false;}
+  if(!workspace.projects.includes(project)||workspace.projects.length<=1)return;
   const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);buffOrderCache.delete(project.id);const projection=characterCache.get(project.id);if(projection?.timer)clearTimeout(projection.timer);characterCache.delete(project.id);damageChoiceCache.delete(project.id);damageSkillGroups.delete(project.id);}renderAll();};
   if(!project.nativeId){close();return;}
   return nativeOperation(async()=>{for(const id of analysisSessionIds(analysisSessions.get(project.id)))await nativeHost.closeProject(id);await nativeHost.closeProject(project.nativeId);close();});
@@ -269,8 +278,9 @@ function comparedDamageText(raw,entry){
 async function saveDamageComparison(project){
  const host=nativeHost,c=damageComparison;
  if(!host?.damageBaseline||c.busy||current(workspace)!==project)return;
- if(!globalThis.confirm(t('workspace.confirmCompareBaseline')))return;
- c.continuous=false;c.busy=true;c.syncSerial++;
+ c.busy=true;
+ try{if(!await promptWorkspace('save_baseline','workspace.confirmCompareBaseline')||current(workspace)!==project){c.busy=false;return;}}catch(error){c.busy=false;hostMessage=error.message??String(error);renderStatus();return;}
+ c.continuous=false;c.syncSerial++;
  // Original benchmark always selects both maximum-value buffs before evaluating.
  commit(maximizeComparison,true);
  renderPanel(tabColumn(layout,'damage'));
@@ -279,7 +289,7 @@ async function saveDamageComparison(project){
    c.baseline=await host.damageBaseline.save(source);
    c.shown=new WeakMap();c.observed=new WeakSet();
    hostMessage=t('workspace.compareSaved');
-   globalThis.alert(hostMessage);
+   await promptWorkspace('baseline_saved','workspace.compareSaved',true);
    c.continuous=true;
    const active=current(workspace);characterCache.delete(active.id);updateCharacterProjection();
  }catch(error){hostMessage=error.message??String(error);}
@@ -381,7 +391,7 @@ function commit(edit,rerender=false) {
   if(applyEdit(current(workspace),edit)) {
     hostMessage='';
     if(rerender) renderPanels();else refreshEquipmentFields();
-    renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=t(id)+' ('+(id==='buff'?((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)):current(workspace).draft.attackSelections?.length??0)+')';}}
+    renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateLapineTargets();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=t(id)+' ('+(id==='buff'?((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)):current(workspace).draft.attackSelections?.length??0)+')';}}
   }
 }
 function numberField(label,value,onChange,min=0,max=999999999) {
@@ -458,6 +468,8 @@ function installQueryListeners(){
        if(binding!==activeLapine||lapinePatch.sessionId!==binding.sessionId||lapinePatch.slot!==binding.slot||lapinePatch.hostId!==binding.hostId||lapinePatch.expectedNote!==binding.expectedNote)throw Error(t('q.scopeMismatch'));
        applyEdit(project,d=>Object.assign(d,structuredClone(lapinePatch.draft)));
        binding.expectedNote=lapinePatch.draft.equipment[binding.slot].note;
+       let generated=lapineGeneratedNotes.get(project);if(!generated){generated=new Map();lapineGeneratedNotes.set(project,generated);}
+       generated.set(binding.slot,{hostId:binding.hostId,lines:lapinePatch.generatedLines??[]});
      }
      message=result.outcome?.attempts?result.outcome.attempts.map(a=>a.group+' '+(a.selected?.display_text??t('q.rollFailed'))).join('\n'):result.outcome?t('q.rollResult',{item:patch?itemName(patch.itemId):t('q.rollFailed'),roll:result.outcome.roll,range:result.outcome.rollRange}):t('q.applied');
      succeeded=true;hostMessage=message;renderAll();
@@ -466,12 +478,14 @@ function installQueryListeners(){
  });
  event.listen('ro-query-closed',e=>{if(e.payload==='query-enchant')activeEnchant=null;if(e.payload==='query-lapine')activeLapine=null;});
 }
-function showQueryWindow(kind,scope=null){
+function showQueryWindow(kind,scope=null,explicitLapineSlot=null){
  if(!nativeHost?.queryWindow)return openQueryTool(kind,{element,t,button,adapter:queryAdapter});
  const token=String(++querySequence)+'-'+Date.now(),project=current(workspace);
  let lapineScope=null,menuScopes=null;
- if(kind==='lapine'&&selectedSlot!==null&&selectedSocket===null&&project.nativeId&&project.draft.equipment[selectedSlot]?.itemId){
-   const piece=project.draft.equipment[selectedSlot];lapineScope={sessionId:project.nativeId,slot:selectedSlot,hostId:piece.itemId,expectedNote:piece.note??'',previousLines:[]};
+ const lapineSlot=explicitLapineSlot??(selectedSocket===null?selectedSlot:null);
+ if(kind==='lapine'&&lapineSlot!==null&&project.nativeId&&project.draft.equipment[lapineSlot]?.itemId){
+   const piece=project.draft.equipment[lapineSlot],prior=lapineGeneratedNotes.get(project)?.get(lapineSlot);
+   lapineScope={sessionId:project.nativeId,slot:lapineSlot,hostId:piece.itemId,expectedNote:piece.note??'',previousLines:prior?.hostId===piece.itemId?prior.lines:[]};
  }
  if(kind==='enchant'&&!scope&&selectedSlot!==null&&selectedSocket===null&&project.nativeId&&project.draft.equipment[selectedSlot]?.itemId){
     const piece=project.draft.equipment[selectedSlot];menuScopes=[0,1,2,3].map(socket=>({sessionId:project.nativeId,slot:selectedSlot,socket,hostId:piece.itemId,expectedItemId:piece.enchants[socket]??project.draft.slotEnchants?.find(r=>r.slot===selectedSlot&&r.socket===socket)?.itemId??null}));
@@ -484,6 +498,26 @@ function openSlotEnchant(id,socket){
  const project=current(workspace),piece=project.draft.equipment[id];if(!project.nativeId||!piece?.itemId||!enchantSlotCache.get(piece.itemId)?.includes(socket))return;
  const scope={sessionId:project.nativeId,slot:id,socket,hostId:piece.itemId,expectedItemId:piece.enchants[socket]??project.draft.slotEnchants?.find(r=>r.slot===id&&r.socket===socket)?.itemId??null};
  showQueryWindow('enchant',scope);
+}
+function openSlotLapine(slot){
+ const project=current(workspace),piece=project.draft.equipment[slot];
+ if(!project.nativeId||!piece?.itemId||lapineTargetCache.get(piece.itemId)!==true)return;
+ showQueryWindow('lapine',null,slot);
+}
+function updateLapineTargets(){
+ if(!nativeStatus?.catalogReady||!nativeHost?.query?.routes)return;
+ const status=nativeStatus,project=current(workspace);
+ const ids=[...new Set(Object.values(project.draft.equipment??{}).map(p=>p.itemId).filter(Boolean))].filter(id=>!lapineTargetCache.has(id));
+ if(!ids.length)return;
+ for(const id of ids)lapineTargetCache.set(id,null);
+ Promise.allSettled(ids.map(async id=>({id,eligible:(await nativeHost.query.routes({kind:'lapine',targetId:id,showAll:true})).some(route=>route.id.startsWith('lapine:'))}))).then(results=>{
+   if(nativeStatus!==status)return;
+   for(let i=0;i<results.length;i++){
+     const row=results[i];if(row.status==='fulfilled')lapineTargetCache.set(row.value.id,row.value.eligible);
+     else lapineTargetCache.delete(ids[i]);
+   }
+   const col=tabColumn(layout,'equipment');if(layout.active[col]==='equipment')renderPanel(col);
+ });
 }
 function updateEnchantSlots(){
  if(!nativeStatus?.catalogReady||!nativeHost?.enchantSlots)return;
@@ -524,7 +558,7 @@ function renderToolbar(){
     [t('workspace.exportRoc'),()=>nativeOperation(async()=>{const project=current(workspace),result=await nativeHost.exportRoc(project.nativeId??null,structuredClone(project.draft));if(result!==null)hostMessage=t(result.hasUnexportableFormula?'workspace.rocFormulaWarning':'workspace.rocExported');}),!nativeStatus?.catalogReady||!nativeHost?.exportRoc||hostBusy],
     [t('workspace.exportPng'),()=>nativeOperation(async()=>{const result=await nativeHost.exportPng(current(workspace).nativeId);if(result!==null)hostMessage=t('native.saved');}),!p.nativeCanSave||!snapshotMatches(p)||!nativeHost],
     [t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]
-  ]),toolsMenu(),menu(t('workspace.settings'),[[t('workspace.preferences'),()=>openPreferences({el:element,t,button,adapter:nativeHost.divinePride}),!nativeHost?.divinePride?.preferences],[t('editSkin'),()=>appearanceControls(element,t,button,renderToolbar)[2].click()],[t('language'),()=>{const box=element('dialog',{class:'skin-editor'});box.append(title('language'),languageControl(),button(t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[t('native.catalog'),selectCatalog,!nativeHost||hostBusy],[t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
+  ]),toolsMenu(),menu(t('workspace.settings'),[[t('workspace.preferences'),()=>nativeHost?.toolWindow?openStandalone('preferences'):openPreferences({el:element,t,button,adapter:nativeHost.divinePride}),!nativeHost?.divinePride?.preferences],[t('editSkin'),()=>appearanceControls(element,t,button,renderToolbar)[2].click()],[t('language'),()=>{const box=element('dialog',{class:'skin-editor'});box.append(title('language'),languageControl(),button(t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[t('native.catalog'),selectCatalog,!nativeHost||hostBusy],[t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
   menu(t('workspace.update'),[[t('workspace.notImplemented'),()=>{},true]]),button(t('workspace.about'),openAbout,!nativeHost?.about),
   addWorkspaceIcon(element('button',{id:'calculation-trace-button',type:'button',text:t('workspace.damageHistory'),onclick:openTraceWindow,disabled:!activeProjection(p)?.data?.calculation?.damage}),'total'),menu(t('workspace.debug'),[[t('native.diagnose'),diagnoseNativeProject,!nativeStatus?.legacyCatalogReady||hostBusy]]),
   element('div',{class:'toolbar-end'},[
@@ -642,7 +676,7 @@ function equipment(){
         ]));
       }
       const note=equipmentNoteField(id,piece);
-      section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
+      section.append(element('div',{class:'native-inline'},[note,...(piece.itemId&&lapineTargetCache.get(piece.itemId)===true?[element('button',{type:'button',text:t('enchant'),'aria-label':t('q.lapine'),title:t('q.lapine'),onclick:()=>openSlotLapine(id)})]:[]),button(t('clear'),()=>patch(id,x=>x.note='',true))]));
       result.push(section);continue;
     }
     if(supportsPreset){
@@ -656,7 +690,7 @@ function equipment(){
         section.append(element('div',{class:'native-inline'},[nameBox(t('workspace.cardName',{index:i+1}),selected,id,independentId?'enchant':'attachment',i,!!independentId),...(piece.itemId&&enchantSlotCache.get(piece.itemId)?.includes(i)?[button(t('enchant'),()=>openSlotEnchant(id,i),!!piece.cards[i])]:[]),button(t('clear'),()=>commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));
       }
       const note=equipmentNoteField(id,piece);
-      section.append(element('div',{class:'native-inline'},[note,button(t('clear'),()=>patch(id,x=>x.note='',true))]));
+      section.append(element('div',{class:'native-inline'},[note,...(piece.itemId&&lapineTargetCache.get(piece.itemId)===true?[element('button',{type:'button',text:t('enchant'),'aria-label':t('q.lapine'),title:t('q.lapine'),onclick:()=>openSlotLapine(id)})]:[]),button(t('clear'),()=>patch(id,x=>x.note='',true))]));
       section.append(...effectiveEnhancementView(project,id,{element,t,preview:nativeStatus?.equipmentReady?(p,slot)=>enhancementCache.get(p,slot,request=>nativeHost.equipment.preview(request),value=>{
         if(current(workspace)===p){
           const rendered=[...document.querySelectorAll('[data-occupied-host="'+slot+'"]')].map(node=>Number(node.id.slice(6))).sort((a,b)=>a-b);
@@ -1117,7 +1151,7 @@ function renderAll(){
   $('projects').setAttribute('aria-label',t('projectsLabel'));
   document.querySelector('[data-divider="0"]').setAttribute('aria-label',t('resizeLeft'));
   document.querySelector('[data-divider="1"]').setAttribute('aria-label',t('resizeRight'));
-  renderToolbar();renderProjects();renderPanels();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();
+  renderToolbar();renderProjects();renderPanels();renderStatus();updateNames();updateEnchantSlots();updateLapineTargets();updateCharacterProjection();
   if(damageComparison.sync)void synchronizedDamage(current(workspace),activeProjection());
 }
 function resize(){
@@ -1145,6 +1179,10 @@ for(const splitter of document.querySelectorAll('.splitter')){
   for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter.addEventListener(event,()=>{if(previous!==null){previous=null;persistLayout();}});
   splitter.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();moveDivider(index,e.key==='ArrowLeft'?-16:16);persistLayout();}});
 }
+const toolbar=$('toolbar');
+toolbar.addEventListener('pointermove',()=>{toolbar.dataset.pointerActive='true';});
+toolbar.addEventListener('pointerleave',()=>{delete toolbar.dataset.pointerActive;});
+window.addEventListener('blur',()=>{delete toolbar.dataset.pointerActive;});
 window.addEventListener('resize',resize);
 document.addEventListener('keydown',e=>{
   if(hostBusy||!(e.ctrlKey||e.metaKey)||e.altKey)return;

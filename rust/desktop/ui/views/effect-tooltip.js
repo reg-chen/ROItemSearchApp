@@ -61,12 +61,12 @@ function sharedTooltip(doc){
    let top=Math.max(8,Math.min(vh-h-8,rect.top));
    tip.style.left=left+'px';tip.style.top=top+'px';
  };
- const show=(node,label,lines,focused=false)=>{
+ const show=(node,label,lines,focused=false,passive=false)=>{
    clearTimeout(hideTimer);clearTimeout(showTimer);
    if(!lines.length)return;
    const open=()=>{
     if(!node.isConnected)return;
-    hide();anchor=node;focusTarget=node.querySelector('input')??node;
+    hide();tip.classList.toggle('is-passive',passive);anchor=node;focusTarget=node.querySelector('input')??node;
     const heading=doc.createElement('strong');heading.textContent=label;
     tip.replaceChildren(heading,...lines.map(line=>{const p=doc.createElement('div');p.className='effect-tip-'+line.kind;p.textContent=line.text;return p;}));
     tip.hidden=false;focusTarget.setAttribute('aria-describedby',tip.id);position();
@@ -83,13 +83,13 @@ function sharedTooltip(doc){
  instance={doc,show,hide,leave};
  return instance;
 }
-export function attachEffectTooltip(control,label,lines){
+export function attachEffectTooltip(control,label,lines,{passive=false}={}){
  if(!lines.length)return control;
  const shared=sharedTooltip(control.ownerDocument);
  control.removeAttribute('title');
- control.addEventListener('pointerenter',()=>shared.show(control,label,lines));
+ control.addEventListener('pointerenter',()=>shared.show(control,label,lines,false,passive));
  control.addEventListener('pointerleave',shared.leave);
- control.addEventListener('focusin',()=>shared.show(control,label,lines,true));
+ control.addEventListener('focusin',()=>shared.show(control,label,lines,true,passive));
  control.addEventListener('focusout',shared.leave);
  return control;
 }

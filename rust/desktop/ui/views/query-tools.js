@@ -25,7 +25,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   const label=key=>el('h3',{text:t(key)});
   const search=el('input',{type:'search',placeholder:t(kind==='lapine'?'q.searchExtended':'q.search'),'aria-label':t('q.search'),oninput:e=>{state.query=e.target.value;refreshTargets();}});
   const targets=el('select',{size:12,'aria-label':t('q.targets'),onchange:e=>{if(selectTarget(state,e.target.value))refreshRoutes();}});
-  const all=el('input',{type:'checkbox',onchange:e=>{state.showAll=e.target.checked;refreshTargets();}});
+  const all=el('input',{type:'checkbox',checked:state.showAll,onchange:e=>{state.showAll=e.target.checked;refreshTargets();}});
   left.append(...(context?.scoped?[el('p',{class:'muted',text:t('workspace.currentPart',{part:context.slot!=null?t('slot.'+context.slot):'#'+context.initialTargetId,kind:kind==='lapine'?t('workspace.option'):t('catalog.enchant')+(context.socket!=null?' '+(context.socket+1):'')})})]:[]),search,...(kind==='lapine'?[el('label',{class:'check'},[all,document.createTextNode(t('q.showAll'))])]:[]),label('q.targets'),targets);
   const listStatus=el('p',{class:'notice','aria-live':'polite'});left.append(listStatus);
   function renderTargets(){
@@ -90,7 +90,10 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     if(!enabled){renderTargets();renderDetail();return;}
     state.busy=true;state.detail=null;renderTargets();setDetailBusy(true);
     try{
-      const data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
+      let data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
+      if(kind==='lapine'&&context?.scoped&&state.targetId===context.initialTargetId&&!state.query&&!state.showAll&&!data.some(row=>row.id===context.initialTargetId)){
+        state.showAll=true;all.checked=true;data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
+      }
       replaceTargets(state,data);state.busy=false;renderTargets();await refreshRoutes();
     }catch{if(ticket===version){state.busy=false;state.error=true;replaceTargets(state,[]);renderTargets();renderDetail();}}
   }

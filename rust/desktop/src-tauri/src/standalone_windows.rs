@@ -20,6 +20,7 @@ pub enum Kind {
     Log,
     Trace,
     About,
+    Preferences,
     Diagnostic,
 }
 impl Kind {
@@ -33,6 +34,7 @@ impl Kind {
             Self::Log => "tool-log",
             Self::Trace => "tool-trace",
             Self::About => "tool-about",
+            Self::Preferences => "tool-preferences",
             Self::Diagnostic => "tool-diagnostic",
         }
     }
@@ -47,6 +49,7 @@ impl Kind {
                 Self::Log => "Log",
                 Self::Trace => "Calculation history",
                 Self::About => "About",
+                Self::Preferences => "Preferences",
                 Self::Diagnostic => "Legacy project diagnostics",
             };
         }
@@ -59,6 +62,7 @@ impl Kind {
             Self::Log => "Log",
             Self::Trace => "傷害計算歷程",
             Self::About => "關於",
+            Self::Preferences => "偏好設定",
             Self::Diagnostic => "舊版專案診斷",
         }
     }
@@ -342,6 +346,8 @@ pub async fn tool_window_open(
         .inner_size(
             if kind == Kind::Rotation {
                 1210.
+            } else if kind == Kind::Preferences {
+                700.
             } else if kind == Kind::About {
                 780.
             } else {
@@ -349,6 +355,8 @@ pub async fn tool_window_open(
             },
             if kind == Kind::Rotation {
                 840.
+            } else if kind == Kind::Preferences {
+                500.
             } else if kind == Kind::About {
                 600.
             } else {

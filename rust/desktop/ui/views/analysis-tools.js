@@ -12,9 +12,9 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   const body=el('div',{class:'analysis-body'});
   dialog.append(...(head?[head]:[]),body);surface.mount();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  const label=(text,control)=>el('label',{class:'field'},[el('span',{text}),control]);
+  const label=(text,control)=>el('label',{class:'field compare-inline-field'},[el('span',{text}),control]);
   const select=(key,values,value,onChange,disabled=false)=>{
-    const node=el('select',{'aria-label':t(key),disabled,onchange:e=>onChange(e.target.value)},values.map(([v,name])=>el('option',{value:String(v),text:name})));node.value=String(value);return node;
+    const node=el('select',{'aria-label':t(key),disabled,onchange:e=>onChange(e.target.value)},values.map(([v,name])=>el('option',{value:String(v),text:name})));node.value=String(value);const setTitle=()=>{node.title=node.selectedOptions[0]?.textContent??'';};setTitle();node.addEventListener('change',setTitle);return node;
   };
   const check=(key,value,change,disabled=false)=>el('label',{class:'check'},[el('input',{type:'checkbox',checked:value,disabled,onchange:e=>change(e.target.checked)}),document.createTextNode(t(key))]);
   const inputNum=(key,value,min,max,step,change)=>label(t(key),el('input',{type:'number',min,max,step,value,onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}}));
@@ -56,7 +56,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
     const cols=result.columns;
     const header=[t('tool.compareResults'),...visible.map(e=>e.name)];
     const row=(label,values)=>el('tr',{},[el('th',{scope:'row',text:label}),...values.map(v=>textCell(v))]);
-    const diagnostics=cols.flatMap(c=>c.error||c.complete===false?[el('p',{class:'notice',text:'#'+c.entryId+': '+(c.error??(t('tool.incomplete')+' · '+(c.diagnostics??[]).join('; ')))})]:[]);
+    const diagnostics=cols.flatMap(c=>c.error||c.complete===false?[el('details',{class:'notice compare-diagnostic'},[el('summary',{text:'#'+c.entryId+': '+t('tool.incomplete')+' · '+t('log.details')}),el('pre',{text:c.error??(c.blockingDiagnostics??[]).join('\n')})])]:[]);
     const usable=validate=>cols.map(c=>c.complete===true?validate(c):'—');
     const rows=['STR','AGI','VIT','INT','DEX','LUK','POW','STA','WIS','SPL','CON','CRT'].map((k,i)=>row(k,usable(c=>fmt(c.stats?.[i])+(c.delta?.stats?.[i]!=null?' ('+c.delta.stats[i]+')':''))));
     for(const k of ['hp','sp','aspd'])rows.push(row(k.toUpperCase(),usable(c=>fmt(c[k])+(k==='aspd'?fmtDelta(c.delta?.aspd):c.delta?.[k]!=null?' ('+c.delta[k]+')':''))));
@@ -81,7 +81,6 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
       label(t('tool.sourceProject'),select('tool.sourceProject',workspace.projects.map(p=>[p.id,t('projectLabel',{name:p.name})]),selectedProject,v=>selectedProject=Number(v))),
       button(t('tool.addSnapshot'),()=>capture(workspace.projects.find(p=>p.id===selectedProject)),!adapter.available||busy),
       button(t('tool.addFile'),()=>run(async()=>{const file=await adapter.open();if(!file)return;captureComparison(s,{id:null,name:file.name,nativeId:file.id,draft:file.draft});await computeComparison();}),!adapter.available||busy),
-      button(t('tool.removeSelected'),()=>run(async()=>{await release(s.entries.filter(e=>e.selected).map(e=>e.nativeId));removeComparison(s);await computeComparison();}),!s.entries.some(e=>e.selected)),
       button(t('clear'),()=>run(async()=>{await release(s.entries.map(e=>e.nativeId));s.entries=[];s.baseline=null;compareResult=null;}),!s.entries.length)
     ]);
     const filters=el('div',{class:'analysis-controls'},[
@@ -92,7 +91,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
       el('input',{type:'search',placeholder:t('tool.comparisonQuery'),value:filterQuery,onchange:e=>{filterQuery=e.target.value;render();}}),button(t('tool.calculate'),calculateCompare,!adapter.available||busy||!visible.length),
       label(t('tool.baseline'),select('tool.baseline',visible.map(e=>[e.id,entryName(e)]),s.baseline??'',v=>{s.baseline=Number(v);compareResult=null;if(adapter.available)calculateCompare();else render();},!visible.length))
     ]);
-    const snapshots=el('div',{class:'analysis-controls'},s.entries.map(e=>el('label',{class:'check'},[el('input',{type:'checkbox',checked:e.selected,onchange:ev=>{e.selected=ev.target.checked;render();}}),document.createTextNode(entryName(e))])));
+    const snapshots=el('div',{class:'analysis-controls compare-snapshots'},s.entries.map(e=>el('div',{class:'compare-snapshot'},[el('span',{text:entryName(e),title:entryName(e)}),el('button',{type:'button',class:'close',text:'×','aria-label':t('closeProjectLabel',{name:entryName(e)}),onclick:()=>run(async()=>{await release([e.nativeId]);removeComparison(s,e.id);await computeComparison();})})])));
     const headers=[t('equipment'),...visible.map(e=>el('button',{type:'button',class:s.baseline===e.id?'analysis-baseline':'',text:entryName(e),'aria-pressed':String(s.baseline===e.id),onclick:()=>{s.baseline=e.id;compareResult=null;if(adapter.available)calculateCompare();else render();}}))];
     const format=p=>!p?'—':[
       '#'+p.itemId,'+'+p.refine,['N','D','C','B','A'][p.grade]??'—',

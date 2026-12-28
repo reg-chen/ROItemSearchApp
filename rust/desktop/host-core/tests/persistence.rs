@@ -1398,6 +1398,46 @@ fn actual_random_enchant_upgrade_and_lapine_probability_store() {
         rolled.patch.unwrap().draft.equipment[&35].enchants[2].as_deref(),
         Some("312664")
     );
+    // Positive source-backed scoped route for shadow Major Auto Spell armor.
+    let shadow = "24728";
+    let shadow_route = "lapine:MajorAutoSpell_Up";
+    let shadow_key = "MajorAutoSpell_Up";
+    draft.equipment.insert(
+        30,
+        EquipmentDraft {
+            refine: 10,
+            grade: 0,
+            ..equipment(shadow)
+        },
+    );
+    let shadow_scope = LapineApplyContext {
+        session_id: created.id.clone(),
+        slot: 30,
+        host_id: shadow.into(),
+        expected_note: "ManualNote".into(),
+        previous_lines: vec![],
+    };
+    let shadow_result = host
+        .random_lapine_with(
+            &service,
+            &draft,
+            &shadow_scope,
+            shadow_route,
+            shadow_key,
+            || 0.0,
+        )
+        .unwrap();
+    let shadow_patch = shadow_result.patch.unwrap();
+    assert_eq!(shadow_patch.slot, 30);
+    assert_eq!(shadow_patch.host_id, shadow);
+    assert!(!shadow_patch.generated_lines.is_empty());
+    assert!(shadow_patch.draft.equipment[&30]
+        .note
+        .starts_with("ManualNote\n\n"));
+    assert!(shadow_patch.draft.equipment[&30]
+        .note
+        .ends_with(&shadow_patch.generated_lines.join("\n")));
+
     let route = "lapine:Magic_of_Cruel_Wounds";
     let key = "Magic_of_Cruel_Wounds";
     let target = "450355";

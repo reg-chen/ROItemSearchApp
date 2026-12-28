@@ -1,3 +1,4 @@
+import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
@@ -77,6 +78,7 @@ if(typeof tauri?.core?.invoke==='function'){
     log.update((await host.toolWindow.context()).log);
     break;
    }
+   case 'preferences':openPreferences({...common,el:element,adapter:host.divinePride});break;
    case 'about':{
     if(!context.about)throw Error(t('workspace.aboutUnavailable'));
     openAboutReport(context.about,common);break;

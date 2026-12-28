@@ -53,6 +53,29 @@ fn native_comparison_rotation_use_preserved_sources_and_core() {
         comparison["columns"][2]["error"].is_string(),
         "invalid column must remain explicit"
     );
+    // These four source-verified costume visual effects do not have damage
+    // programs. A different character's equipment remains a usable comparison.
+    let cosmetic = host
+        .open_project(&fixtures.join("case-008.json"), None)
+        .unwrap();
+    let comparison = analysis::compare(
+        &host,
+        &runtime.skill_rules,
+        serde_json::from_value(json!({"entries":[
+            {"entryId":1,"source":{"nativeId":a.id,"draft":a.draft}},
+            {"entryId":2,"source":{"nativeId":cosmetic.id,"draft":cosmetic.draft}}
+        ],"baseline":1,"baselineMonster":false}))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(comparison["columns"][1]["complete"], true);
+    assert_eq!(comparison["columns"][1]["blockingDiagnostics"], json!([]));
+    let diagnostics = comparison["columns"][1]["diagnostics"].as_array().unwrap();
+    for item in [29727, 29160, 313724, 314171] {
+        assert!(diagnostics.iter().any(|d| d.as_str().is_some_and(|s| s
+            .contains("VisualOnlyAttachment")
+            && s.contains(&format!("item: {item}")))));
+    }
     let oracle: Value =
         serde_json::from_str(include_str!("../../../fixtures/rotation.json")).unwrap();
     let case = &oracle["real"][0];
