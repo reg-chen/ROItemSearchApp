@@ -20,7 +20,10 @@ use crate::{
     Build, Equipment, Id, MonsterId, SkillId,
 };
 use serde_json::{Map, Value};
-use std::num::{NonZeroU32, NonZeroU64};
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU32, NonZeroU64},
+};
 
 const STAT_KEYS: [&str; 12] = [
     "str", "agi", "vit", "int", "dex", "luk", "pow", "sta", "wis", "spl", "con", "crt",
@@ -102,6 +105,13 @@ pub enum ProjectDiagnostic {
         socket: u8,
     },
     MigrationCorrection,
+    /// A cross-occupation legacy availability record is supported by the
+    /// independently evaluated current effects, never by learned points.
+    LegacySkillGrant {
+        id: u32,
+        reported: u16,
+        granted: i128,
+    },
     /// A persisted source field is for incoming damage, not outgoing damage.
     IncomingDamageNotCalculated,
     /// Executed effect program reported a diagnostic (full report retained).
@@ -110,10 +120,18 @@ pub enum ProjectDiagnostic {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnverifiedLegacySkill {
+    pub id: u32,
+    pub reported: u16,
+    pub granted: i128,
+}
+
 #[derive(Debug)]
 pub enum ProjectCalculationError {
     Invalid(String),
     UnverifiedEquipment { slots: Vec<u16> },
+    UnverifiedLegacySkills(Vec<UnverifiedLegacySkill>),
     Combat(CombatError),
 }
 impl std::fmt::Display for ProjectCalculationError {
@@ -122,6 +140,12 @@ impl std::fmt::Display for ProjectCalculationError {
             Self::Invalid(reason) => f.write_str(reason),
             Self::UnverifiedEquipment { slots } => {
                 write!(f, "unverified equipment in slots {slots:?}")
+            }
+            Self::UnverifiedLegacySkills(skills) => {
+                write!(
+                    f,
+                    "legacy skill availability lacks current grant evidence: {skills:?}"
+                )
             }
             Self::Combat(error) => error.fmt(f),
         }
@@ -294,9 +318,45 @@ fn target(
     ))
 }
 
+/// The original replay importer wrote the complete available skill list
+/// (including equipped skill grants) to the same EnableSkill note used by the
+/// editor. Historical notes are therefore observations, not proof of learning.
+/// Only the exact parsed, preserved note may supply candidates; fresh native
+/// selections continue to use ordinary occupation validation.
+fn legacy_skill_observations(project: &NativeProject) -> Option<BTreeMap<u32, u16>> {
+    let mut note = BTreeMap::new();
+    for line in project
+        .details
+        .legacy_skill_note
+        .as_deref()?
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        let (id, level) = crate::io::category_preset::parse_learned_skill_line(line)?;
+        if id == 0 || note.insert(id, level).is_some() {
+            return None;
+        }
+    }
+    note.retain(|_, level| *level > 0);
+    let mut stored = BTreeMap::new();
+    for (id, level) in &project.skills {
+        let StoredId::Official(id) = id else {
+            return None;
+        };
+        let id = u32::try_from(*id).ok()?;
+        if *level > 0 && stored.insert(id, *level).is_some() {
+            return None;
+        }
+    }
+    (stored == note).then_some(note)
+}
+
 impl RuntimeCatalog {
-    /// Sole v3 -> calculation entry point. Callers use the formal legacy
-    /// importer first, or pass a native project directly. The optional
+    /// Sole v3 -> calculation entry point. Register no skills from the legacy
+    /// note; only verify independently generated cross-occupation grants.
+    /// Callers use the formal legacy importer first, or pass a native project
+    /// directly. The optional
     /// resolved target comes from a trusted official-data adapter, not a name.
     /// A custom skill editor supplies an immutable compiled rule overlay.
     pub fn calculate_project(
@@ -330,7 +390,7 @@ impl RuntimeCatalog {
                     .collect(),
             });
         }
-        let build = Build {
+        let mut build = Build {
             job_id: project.job_id,
             equipment: project
                 .equipment
@@ -349,6 +409,31 @@ impl RuntimeCatalog {
                 .map(|id| stable_id(id, "target").map(MonsterId))
                 .transpose()?,
         };
+        let mut observed = Vec::new();
+        if let (Some(note), Ok(tree)) = (
+            legacy_skill_observations(project),
+            self.skill_allocation(build.job_id),
+        ) {
+            build.skills.retain(|(skill, level)| {
+                let Id::Official(id) = skill.0 else {
+                    return true;
+                };
+                let id = id.get();
+                if !tree.contains_skill(id)
+                    && note.get(&id) == Some(level)
+                    && self
+                        .skills
+                        .labels()
+                        .iter()
+                        .any(|label| label.id.get() == id)
+                {
+                    observed.push((id, *level));
+                    false
+                } else {
+                    true
+                }
+            });
+        }
         let extras = CharacterExtras::try_from(d).map_err(ProjectCalculationError::Invalid)?;
         let rune = d
             .rune
@@ -499,6 +584,36 @@ impl RuntimeCatalog {
                 mdefc,
             )
             .map_err(ProjectCalculationError::Combat)?;
+        // The remaining learned input has passed normal skill validation.
+        // Effects were evaluated once with NONE of the external observations
+        // in the input context. A reported grant cannot prove itself or grant
+        // unearned passive/occupation skill levels.
+        let mut observed_diagnostics = Vec::new();
+        let mut unresolved = Vec::new();
+        for (id, reported) in observed {
+            let granted = calculation
+                .character
+                .enabled_skills
+                .get(&id)
+                .copied()
+                .unwrap_or(0);
+            if granted >= i128::from(reported) {
+                observed_diagnostics.push(ProjectDiagnostic::LegacySkillGrant {
+                    id,
+                    reported,
+                    granted,
+                });
+            } else {
+                unresolved.push(UnverifiedLegacySkill {
+                    id,
+                    reported,
+                    granted,
+                });
+            }
+        }
+        if !unresolved.is_empty() {
+            return Err(ProjectCalculationError::UnverifiedLegacySkills(unresolved));
+        }
         let mut diagnostics = d
             .dormant_attachments
             .iter()
@@ -508,6 +623,7 @@ impl RuntimeCatalog {
                 requires_review: a.requires_review,
             })
             .collect::<Vec<_>>();
+        diagnostics.extend(observed_diagnostics);
         diagnostics.extend(
             d.migration_corrections
                 .iter()

@@ -54,7 +54,11 @@ pub enum SkillAllocationViolation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct SkillPoints {
     pub maximum: u32,
+    /// Charge to this occupation's point budget, including earlier skills.
+    /// Only the final budget may retain excess unfunded demand.
     pub used: u32,
+    /// Raw cost of skills belonging to this occupation's page.
+    pub skill_cost: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -87,14 +91,15 @@ pub struct SkillEditResult {
 
 /// Immutable, reusable graph for one occupation. The grouping and the point
 /// ceilings follow the frozen desktop tree (full job ceilings, not the combat
-/// JobLv control). A quest/soul skill never consumes allocation points.
+/// JobLv control). Later occupation points can fund earlier skills, never
+/// the reverse. A quest/soul skill never consumes allocation points.
 #[derive(Debug)]
 pub struct SkillAllocationTree {
     job_id: u32,
     ceilings: Vec<u32>,
     nodes: BTreeMap<u32, SkillAllocationNode>,
-    // Inherited skills absent from the editable occupation regions.
-    inherited: BTreeMap<u32, u16>,
+    // Source-proven non-point skills absent from editable regions.
+    unallocated: BTreeMap<u32, u16>,
 }
 
 impl SkillAllocationTree {
@@ -156,21 +161,31 @@ impl SkillAllocationTree {
             job_id,
             ceilings,
             nodes: map,
-            inherited: BTreeMap::new(),
+            unallocated: BTreeMap::new(),
         })
     }
 
     /// Register source-proven skills inherited from a hidden prior occupation.
     /// They are preserved in learned context, not counted in current point
     /// regions, and cannot be edited through this occupation's tree.
-    pub fn with_inherited(mut self, skills: Vec<(u32, u16)>) -> Result<Self, String> {
+    pub fn with_inherited(self, skills: Vec<(u32, u16)>) -> Result<Self, String> {
+        self.with_non_point_skills(skills)
+    }
+
+    /// Source-proven separately acquired skills (for example NPC training).
+    /// This registers allowable input, not a grant to every character.
+    pub fn with_independent(self, skills: Vec<(u32, u16)>) -> Result<Self, String> {
+        self.with_non_point_skills(skills)
+    }
+
+    fn with_non_point_skills(mut self, skills: Vec<(u32, u16)>) -> Result<Self, String> {
         for (id, maximum) in skills {
             if id == 0
                 || maximum == 0
                 || self.nodes.contains_key(&id)
-                || self.inherited.insert(id, maximum).is_some()
+                || self.unallocated.insert(id, maximum).is_some()
             {
-                return Err(format!("job {}: invalid inherited skill {id}", self.job_id));
+                return Err(format!("job {}: invalid non-point skill {id}", self.job_id));
             }
         }
         Ok(self)
@@ -182,6 +197,13 @@ impl SkillAllocationTree {
 
     pub fn node(&self, id: u32) -> Option<&SkillAllocationNode> {
         self.nodes.get(&id)
+    }
+
+    /// Membership includes source-proven non-point skills, but never equipment
+    /// grants. Use this to distinguish historical availability observations
+    /// from actual allocated occupation skills.
+    pub fn contains_skill(&self, id: u32) -> bool {
+        self.nodes.contains_key(&id) || self.unallocated.contains_key(&id)
     }
 
     pub fn nodes(&self) -> impl Iterator<Item = &SkillAllocationNode> {
@@ -196,7 +218,11 @@ impl SkillAllocationTree {
         let mut points: Vec<_> = self
             .ceilings
             .iter()
-            .map(|&maximum| SkillPoints { maximum, used: 0 })
+            .map(|&maximum| SkillPoints {
+                maximum,
+                used: 0,
+                skill_cost: 0,
+            })
             .collect();
         for &LearnedSkill { id, level } in levels {
             if learned.contains_key(&id) {
@@ -205,7 +231,7 @@ impl SkillAllocationTree {
             }
             learned.insert(id, level);
             let Some(node) = self.node(id) else {
-                match self.inherited.get(&id) {
+                match self.unallocated.get(&id) {
                     Some(&maximum) if level > maximum => {
                         violations.push(SkillAllocationViolation::AboveMaximum {
                             id,
@@ -226,7 +252,7 @@ impl SkillAllocationTree {
                 });
             }
             if !node.quest {
-                points[node.region].used += u32::from(level);
+                points[node.region].skill_cost += u32::from(level);
             }
         }
         let mut active_regions = BTreeSet::new();
@@ -248,6 +274,22 @@ impl SkillAllocationTree {
                         actual,
                     });
                 }
+            }
+        }
+        // Fund the oldest costs first. A surplus demand can move to the
+        // next occupation's budget, but an unused earlier budget never moves
+        // forward. This greedy allocation is exact because every later
+        // budget may pay every earlier cost. Preserve the last unpaid demand
+        // so overflow remains an explicit validation error.
+        let last = points.len() - 1;
+        let mut carry = 0;
+        for (region, point) in points.iter_mut().enumerate() {
+            let demand = point.skill_cost + carry;
+            if region == last {
+                point.used = demand;
+            } else {
+                point.used = demand.min(point.maximum);
+                carry = demand - point.used;
             }
         }
         for (region, point) in points.iter().enumerate() {

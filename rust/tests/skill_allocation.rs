@@ -84,12 +84,35 @@ fn unlock_fill_quest_and_cascade() {
 fn overflow_and_wrong_job_do_not_silently_change_input() {
     let tree = tree();
     let input = vec![level(1, 3), level(2, 1)];
-    let blocked = tree.edit(&input, 1, 4).unwrap();
+    let borrowed = tree.edit(&input, 1, 4).unwrap();
+    assert_eq!(borrowed.status, SkillEditStatus::Applied);
+    assert_eq!(borrowed.levels, vec![level(1, 4), level(2, 1)]);
+    assert!(borrowed.report.is_valid());
+    assert_eq!(
+        borrowed
+            .report
+            .points
+            .iter()
+            .map(|p| (p.skill_cost, p.used))
+            .collect::<Vec<_>>(),
+        vec![(5, 4), (0, 1), (0, 0)]
+    );
+    // Every available budget is already funded; an additional earlier skill
+    // cannot borrow nonexistent later points.
+    let full = vec![
+        level(1, 4),
+        level(3, 2),
+        level(4, 1),
+        level(6, 1),
+        level(5, 2),
+    ];
+    assert!(tree.validate(&full).is_ok());
+    let blocked = tree.edit(&full, 2, 1).unwrap();
     assert_eq!(
         blocked.status,
-        SkillEditStatus::PointsExceeded { region: 0 }
+        SkillEditStatus::PointsExceeded { region: 2 }
     );
-    assert_eq!(blocked.levels, input);
+    assert_eq!(blocked.levels, full);
     assert!(blocked.report.is_valid());
     let invalid = vec![level(3, 2), level(3, 1), level(999, 1), level(1, 5)];
     let report = tree.inspect(&invalid);
@@ -293,4 +316,92 @@ fn hidden_inherited_novice_skills_preserve_context_without_spending_current_poin
     assert!(tree.validate(&[level(143, 1)]).is_err());
     let other = RUNTIME.skill_allocation(4308).unwrap();
     assert!(other.validate(&learned).is_err());
+}
+
+#[test]
+fn point_funding_spills_to_later_budgets_but_never_spends_earlier_points_on_later_skills() {
+    // Three occupation pages, intentionally larger skill maxima than budgets.
+    let tree = SkillAllocationTree::new(
+        1,
+        vec![2, 3, 2],
+        vec![
+            node(10, 0, 8, false, &[]),
+            node(20, 1, 8, false, &[]),
+            node(30, 2, 8, false, &[]),
+            node(40, 0, 1, true, &[]),
+        ],
+    )
+    .unwrap();
+    let report = tree.inspect(&[level(10, 4), level(20, 2), level(30, 1), level(40, 1)]);
+    assert!(report.is_valid());
+    assert_eq!(
+        report
+            .points
+            .iter()
+            .map(|p| (p.skill_cost, p.used))
+            .collect::<Vec<_>>(),
+        vec![(4, 2), (2, 3), (1, 2)]
+    );
+    assert!(tree.validate(&[level(10, 7)]).is_ok());
+    assert!(tree.validate(&[level(10, 8)]).is_err());
+    assert!(tree.validate(&[level(10, 1), level(20, 3)]).is_err());
+    assert!(tree
+        .validate(&[level(10, 2), level(20, 2), level(30, 1)])
+        .is_err());
+    assert!(tree
+        .validate(&[level(10, 2), level(20, 3), level(30, 2)])
+        .is_ok());
+    // Exhaustive small costs: independent necessary/sufficient constraints.
+    // Every suffix must fit within points from its own and later pages; a
+    // transition also requires the points of all earlier pages to be spent.
+    for a in 0..=8u16 {
+        for b in 0..=8u16 {
+            for c in 0..=8u16 {
+                let highest = if c > 0 {
+                    2
+                } else if b > 0 {
+                    1
+                } else {
+                    0
+                };
+                let costs = [a as u32, b as u32, c as u32];
+                let budgets = [2u32, 3, 2];
+                let expected = (0..3)
+                    .all(|i| costs[i..].iter().sum::<u32>() <= budgets[i..].iter().sum::<u32>())
+                    && (0..highest).all(|i| {
+                        costs[..=i].iter().sum::<u32>() >= budgets[..=i].iter().sum::<u32>()
+                    });
+                assert_eq!(
+                    tree.inspect(&[level(10, a), level(20, b), level(30, c)])
+                        .is_valid(),
+                    expected,
+                    "a={a} b={b} c={c}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn independent_npc_training_is_not_automatically_granted_or_charged_to_occupation() {
+    for job in [4252, 4307, 4308] {
+        let tree = RUNTIME.skill_allocation(job).unwrap();
+        let observed = [level(681, 5)];
+        assert_eq!(tree.inspect(&observed).points, tree.inspect(&[]).points);
+        assert_eq!(
+            tree.validate(&observed).unwrap().context_levels().0[&681],
+            5
+        );
+        assert!(tree.validate(&[level(681, 10)]).is_ok());
+        assert!(tree.validate(&[level(681, 11)]).is_err());
+        assert!(!tree
+            .validate(&[])
+            .unwrap()
+            .context_levels()
+            .0
+            .contains_key(&681));
+        assert!(tree.node(681).is_none());
+        assert!(tree.edit(&observed, 681, 6).is_err());
+        assert!(tree.validate(&[level(681, 5), level(681, 5)]).is_err());
+    }
 }

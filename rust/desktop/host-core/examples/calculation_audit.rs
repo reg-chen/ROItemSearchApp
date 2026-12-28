@@ -2,7 +2,9 @@
 //! save/reopen -> shared Core. Compare the unmodified frozen oracle, never
 //! substitute the Python input projection for native request construction.
 use ro_core::core::io::{
-    adapters::project_calculation::{ProjectCalculation, ProjectCalculationError},
+    adapters::project_calculation::{
+        ProjectCalculation, ProjectCalculationError, ProjectDiagnostic,
+    },
     project_json::NativeProject,
     runtime_catalog::RuntimeCatalog,
 };
@@ -207,6 +209,9 @@ fn classify(e: &ProjectCalculationError) -> String {
             format!("unverified_equipment:{slots:?}")
         }
         ProjectCalculationError::Invalid(s) => format!("input:{s}"),
+        ProjectCalculationError::UnverifiedLegacySkills(skills) => {
+            format!("unverified_legacy_skills:{skills:?}")
+        }
         ProjectCalculationError::Combat(B::Character(C::Skills(r))) => {
             format!("skill_allocation:{:?}", r.violations)
         }
@@ -315,7 +320,8 @@ fn main() {
             .unwrap();
         let reopened = host.open_project(&dst, None).unwrap();
         assert_eq!(session.player_configured, reopened.player_configured);
-        let report = match first {
+        let mut verified_grants = Vec::new();
+        let mut report = match first {
             None => {
                 assert_eq!(c["outcome"], "no_damage");
                 json!({"state":"blank"})
@@ -331,6 +337,18 @@ fn main() {
                             "case-{n:03} roundtrip diagnostics"
                         );
                         assert_eq!(a.target_source, b.target_source);
+                        verified_grants.extend(a.diagnostics.iter().filter_map(|diagnostic| {
+                            match diagnostic {
+                                ProjectDiagnostic::LegacySkillGrant {
+                                    id,
+                                    reported,
+                                    granted,
+                                } => Some(json!({
+                                    "id": id, "reported": reported, "granted": granted
+                                })),
+                                _ => None,
+                            }
+                        }));
                         let ac = &a.calculation.character;
                         let bc = &b.calculation.character;
                         assert_eq!(
@@ -406,6 +424,9 @@ fn main() {
                 }
             }
         };
+        if !verified_grants.is_empty() {
+            report["verified_legacy_grants"] = json!(verified_grants);
+        }
         let state = report["state"].as_str().unwrap();
         *counts
             .entry(match state {

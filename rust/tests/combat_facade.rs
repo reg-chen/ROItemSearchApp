@@ -836,6 +836,66 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
         }
 
         if case.name == "magic-split" {
+            // A legacy replay may observe the entire available skill list.
+            // Evidence must come from the independent effect execution, not
+            // the stored note, and an ordinary native learned selection
+            // must never gain permission from an equipment grant.
+            let mut observed = project.clone();
+            observed.skills.push((StoredId::Official(1013), 1));
+            assert!(matches!(
+                RUNTIME.calculate_project(&observed, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::Combat(
+                    ro_core::combat::CombatError::Character(
+                        ro_core::character::CharacterError::Skills(_)
+                    )
+                ))
+            ));
+            observed.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(1013, 1)".into());
+            let error = RUNTIME
+                .calculate_project(&observed, None, &RUNTIME.skill_rules, false)
+                .unwrap_err();
+            assert!(
+                matches!(error, ProjectCalculationError::UnverifiedLegacySkills(ref rows)
+                if rows.len() == 1 && rows[0].id == 1013 && rows[0].granted == 0)
+            );
+            // The same legal evaluation now independently grants the skill.
+            let weapon = observed.equipment.iter().find(|p| p.slot == 4).unwrap();
+            observed.details.slot_notes.push(SlotNote {
+                slot: 4,
+                refine: weapon.refine,
+                grade: weapon.grade,
+                script: "EnableSkill(1013, 1)".into(),
+            });
+            let verified = RUNTIME
+                .calculate_project(&observed, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(verified.calculation.character.enabled_skills[&1013], 1);
+            assert!(verified.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::LegacySkillGrant {
+                    id: 1013,
+                    reported: 1,
+                    granted: 1
+                }
+            ));
+            // A changed note does not match the actual stored skill input.
+            observed.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(1013, 2)".into());
+            assert!(matches!(
+                RUNTIME.calculate_project(&observed, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::Combat(
+                    ro_core::combat::CombatError::Character(
+                        ro_core::character::CharacterError::Skills(_)
+                    )
+                ))
+            ));
+            observed.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(1013, 1)".into());
+            observed.details.slot_notes.clear();
+            assert!(matches!(
+                RUNTIME.calculate_project(&observed, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::UnverifiedLegacySkills(_))
+            ));
             // A requested refinement on an empty slot is editor metadata,
             // not an equipped shield or a left-hand attack input.
             let mut preset = project.clone();

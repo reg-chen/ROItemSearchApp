@@ -46,11 +46,20 @@ struct JobTree {
     inherited_hidden: Vec<String>,
 }
 #[derive(Deserialize)]
+struct IndependentSkill {
+    id: u32,
+    code: String,
+    maximum: u16,
+    source_item_id: u64,
+}
+#[derive(Deserialize)]
 struct TreeProfile {
     schema_version: u32,
     source_sha256: BTreeMap<String, String>,
     sources: Sources,
     jobs: BTreeMap<u32, JobTree>,
+    #[serde(default)]
+    independent_skills: Vec<IndependentSkill>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct SkillNeed {
@@ -379,7 +388,21 @@ impl SkillTreeCatalog {
             let id = self.resolve(code, index, &mut gaps);
             inherited.push((official_id(id.as_deref())?, source.maximum));
         }
-        SkillAllocationTree::new(job_id, ceilings, nodes)?.with_inherited(inherited)
+        let mut independent = Vec::new();
+        for source in &self.profile.independent_skills {
+            let mut gaps = Vec::new();
+            let resolved = self.resolve(&source.code, index, &mut gaps);
+            let id = official_id(resolved.as_deref())?;
+            if id != source.id || source.source_item_id == 0 || source.maximum == 0 {
+                return Err(format!(
+                    "job {job_id}: invalid independent skill source {id}"
+                ));
+            }
+            independent.push((id, source.maximum));
+        }
+        SkillAllocationTree::new(job_id, ceilings, nodes)?
+            .with_inherited(inherited)?
+            .with_independent(independent)
     }
 }
 

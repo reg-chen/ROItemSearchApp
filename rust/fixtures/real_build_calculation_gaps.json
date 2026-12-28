@@ -3,64 +3,82 @@
     "case": "case-001.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 1, used: 87, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 10 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
     "case": "case-002.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": true,
+      "first": "damage.segments[0].damage_by_hit: 339466686 != 528059290",
+      "state": "difference"
     }
   },
   {
     "case": "case-003.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 113, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 15 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
     "case": "case-004.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "first": "stats.STR.equip: 12 != 13",
+      "state": "difference"
     }
   },
   {
     "case": "case-005.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
     "case": "case-006.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 1013 }, PointsExceeded { region: 0, used: 62, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 13 }, RegionLocked { region: 3, previous: 1, missing: 13 }]",
-      "state": "blocked"
+      "state": "partial_match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 1013,
+          "reported": 1
+        }
+      ]
     }
   },
   {
     "case": "case-007.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 369 }, PointsExceeded { region: 0, used: 129, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 31 }]",
-      "state": "blocked"
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        }
+      ]
     }
   },
   {
     "case": "case-008.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 369 }, PointsExceeded { region: 0, used: 66, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 17 }, RegionLocked { region: 3, previous: 1, missing: 17 }]",
-      "state": "blocked"
+      "complete": false,
+      "state": "frozen_slot_rejected",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        }
+      ]
     }
   },
   {
@@ -75,8 +93,9 @@
     "case": "case-010.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "first": "stats.STR.equip: 17 != 18",
+      "state": "difference"
     }
   },
   {
@@ -91,7 +110,7 @@
     "case": "case-012.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 5214 }, PointsExceeded { region: 1, used: 81, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 12 }]",
+      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 5214, reported: 5, granted: 0 }]",
       "state": "blocked"
     }
   },
@@ -99,8 +118,8 @@
     "case": "case-013.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "state": "frozen_slot_rejected"
     }
   },
   {
@@ -129,8 +148,9 @@
     "case": "case-017.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "first": "stats.STR.equip: 12 != 13",
+      "state": "difference"
     }
   },
   {
@@ -145,8 +165,7 @@
     "case": "case-019.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 681 }, PointsExceeded { region: 1, used: 71, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 2 }]",
-      "state": "blocked"
+      "state": "partial_match"
     }
   },
   {
@@ -160,8 +179,9 @@
     "case": "case-021.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "first": "stats.STR.equip: 12 != 13",
+      "state": "difference"
     }
   },
   {
@@ -175,16 +195,15 @@
     "case": "case-023.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 113, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 15 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
     "case": "case-024.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "state": "frozen_slot_rejected"
     }
   },
   {
@@ -198,32 +217,68 @@
     "case": "case-026.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 113, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 15 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
     "case": "case-027.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 51, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 2 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
     "case": "case-028.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 1013 }, PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "state": "frozen_slot_rejected",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 1013,
+          "reported": 1
+        }
+      ]
     }
   },
   {
     "case": "case-029.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 224 }, UnknownSkill { id: 261 }, UnknownSkill { id: 277 }, UnknownSkill { id: 5269 }, UnknownSkill { id: 5271 }, UnknownSkill { id: 5272 }]",
-      "state": "blocked"
+      "state": "partial_match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 261,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        },
+        {
+          "granted": 5,
+          "id": 5269,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5271,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5272,
+          "reported": 5
+        }
+      ]
     }
   },
   {
@@ -238,7 +293,7 @@
     "case": "case-031.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 369 }, PointsExceeded { region: 0, used: 51, maximum: 49 }, PointsExceeded { region: 1, used: 78, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 11 }]",
+      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 369, reported: 1, granted: 0 }]",
       "state": "blocked"
     }
   },
@@ -246,16 +301,41 @@
     "case": "case-032.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 224 }, UnknownSkill { id: 277 }, UnknownSkill { id: 5269 }, UnknownSkill { id: 5271 }, UnknownSkill { id: 5272 }]",
-      "state": "blocked"
+      "state": "partial_match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        },
+        {
+          "granted": 5,
+          "id": 5269,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5271,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5272,
+          "reported": 5
+        }
+      ]
     }
   },
   {
     "case": "case-033.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 81, maximum: 69 }, RegionLocked { region: 2, previous: 1, missing: 10 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
@@ -270,8 +350,9 @@
     "case": "case-035.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": true,
+      "first": "damage.segments[0].damage_by_hit: 1023318204 != 1444684524",
+      "state": "difference"
     }
   },
   {
@@ -285,8 +366,14 @@
     "case": "case-037.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 681 }, UnknownSkill { id: 1013 }]",
-      "state": "blocked"
+      "state": "partial_match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 1013,
+          "reported": 1
+        }
+      ]
     }
   },
   {
@@ -309,15 +396,32 @@
     "case": "case-040.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 369 }, UnknownSkill { id: 2005 }, UnknownSkill { id: 2038 }, PointsExceeded { region: 0, used: 120, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 22 }]",
-      "state": "blocked"
+      "complete": false,
+      "state": "frozen_slot_rejected",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        },
+        {
+          "granted": 5,
+          "id": 2005,
+          "reported": 5
+        },
+        {
+          "granted": 10,
+          "id": 2038,
+          "reported": 10
+        }
+      ]
     }
   },
   {
     "case": "case-041.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 5269 }, UnknownSkill { id: 5271 }, UnknownSkill { id: 5272 }, PointsExceeded { region: 0, used: 66, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 17 }, RegionLocked { region: 3, previous: 1, missing: 17 }]",
+      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 5269, reported: 5, granted: 0 }, UnverifiedLegacySkill { id: 5271, reported: 5, granted: 0 }, UnverifiedLegacySkill { id: 5272, reported: 5, granted: 0 }]",
       "state": "blocked"
     }
   },
@@ -325,16 +429,23 @@
     "case": "case-042.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 681 }, PointsExceeded { region: 1, used: 71, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 2 }]",
-      "state": "blocked"
+      "complete": true,
+      "first": "damage.inputs.right.grade: 0 != 4",
+      "state": "difference"
     }
   },
   {
     "case": "case-043.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 369 }, PointsExceeded { region: 0, used: 129, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 31 }]",
-      "state": "blocked"
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        }
+      ]
     }
   },
   {
@@ -348,16 +459,28 @@
     "case": "case-045.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 224 }, UnknownSkill { id: 277 }, PointsExceeded { region: 0, used: 131, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 33 }]",
-      "state": "blocked"
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        }
+      ]
     }
   },
   {
     "case": "case-046.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "first": "stats.STR.equip: 29 != 30",
+      "state": "difference"
     }
   },
   {
@@ -371,15 +494,21 @@
     "case": "case-048.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 5214 }, PointsExceeded { region: 1, used: 81, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 12 }]",
-      "state": "blocked"
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 5214,
+          "reported": 5
+        }
+      ]
     }
   },
   {
     "case": "case-049.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 5214 }, PointsExceeded { region: 1, used: 81, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 12 }]",
+      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 5214, reported: 5, granted: 0 }]",
       "state": "blocked"
     }
   },
@@ -387,24 +516,55 @@
     "case": "case-050.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 0, used: 55, maximum: 49 }, RegionLocked { region: 2, previous: 1, missing: 6 }, RegionLocked { region: 3, previous: 1, missing: 6 }]",
-      "state": "blocked"
+      "complete": false,
+      "first": "stats.STR.equip: 12 != 13",
+      "state": "difference"
     }
   },
   {
     "case": "case-051.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 224 }, UnknownSkill { id: 261 }, UnknownSkill { id: 277 }, UnknownSkill { id: 5269 }, UnknownSkill { id: 5271 }, UnknownSkill { id: 5272 }]",
-      "state": "blocked"
+      "state": "partial_match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 261,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        },
+        {
+          "granted": 5,
+          "id": 5269,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5271,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5272,
+          "reported": 5
+        }
+      ]
     }
   },
   {
     "case": "case-052.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[PointsExceeded { region: 1, used: 81, maximum: 69 }, RegionLocked { region: 3, previous: 2, missing: 12 }]",
-      "state": "blocked"
+      "state": "match"
     }
   },
   {
@@ -427,8 +587,19 @@
     "case": "case-055.json",
     "frozen": "calculated",
     "report": {
-      "reason": "skill_allocation:[UnknownSkill { id: 224 }, UnknownSkill { id: 277 }, PointsExceeded { region: 0, used: 131, maximum: 98 }, RegionLocked { region: 2, previous: 1, missing: 33 }]",
-      "state": "blocked"
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        }
+      ]
     }
   }
 ]

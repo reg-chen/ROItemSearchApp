@@ -144,6 +144,7 @@ jobs:
       - run: python rust/monster_reference.py frozen
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test monster -- --ignored --nocapture
       - run: python rust/skill_reference.py frozen
+      - run: python rust/skill_tree_profile.py frozen rust/target/reference/skills.json rust/data/json/skill_tree_profile.json --check
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_reference -- --ignored --nocapture
       - name: Save Cargo cache
         if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
