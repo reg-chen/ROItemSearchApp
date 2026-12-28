@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "ROItemSearchApp",
+        "title": "RO物品查詢計算工具",
         "width": 1280,
         "height": 850,
         "minWidth": 760,

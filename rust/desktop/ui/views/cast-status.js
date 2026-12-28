@@ -25,6 +25,7 @@ function reason(t,code){
 }
 export function paintCastStatus(node,entry,mode,{element,t}){
  const data=entry?.data,info=data?.castInfo;
+ node.setAttribute?.('aria-busy',String(!!entry?.pending));
  const key=JSON.stringify([mode,entry?.error??'',data?.complete,info]);
  if(node.dataset.value===key)return;
  node.dataset.value=key;

@@ -58,6 +58,8 @@ fn main() {
             query_windows::query_window_open,
             query_windows::query_window_context,
             query_windows::query_window_ready,
+            query_windows::main_window_title,
+            query_windows::desktop_about,
             query_windows::main_window_ready,
             query_windows::query_window_close,
             query_windows::query_window_submit,

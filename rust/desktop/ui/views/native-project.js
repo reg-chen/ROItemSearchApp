@@ -56,25 +56,35 @@ const grade=value=>value==null?'':['N','D','C','B','A'][value]??String(value);
 export function effectiveEnhancementView(project,slot,{element,t,preview}){
  const row=effectiveEnhancement(project,slot);
  if(!row)return [];
- const node=element('p',{class:'muted enhancement-status','aria-live':'polite'});
+ const node=element('p',{class:'muted enhancement-status','aria-live':'polite','data-enhancement-slot':slot});
+ let lastRequest=null;
  const update=value=>{
-  if(value.pending)node.textContent='';
-  else if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent='';
+  if(value.pending)return;
+  if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent='';
   else node.textContent=t('native.enhancementEffective',{requested:'+'+value.requestedRefine+' / '+grade(value.requestedGrade),effective:'+'+value.effectiveRefine+' / '+grade(value.effectiveGrade)});
-  node.hidden=!node.textContent;
+  node.hidden=!node.textContent;node.setAttribute('aria-busy','false');
  };
- if(!preview){update(row);return [node];}
- const expected=JSON.stringify(enhancementRequest(project,slot));
- update({pending:true});
- const promise=preview(project,slot);
- if(promise)promise.then(value=>{
-  if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot)))update(value);
- }).catch(error=>{
-  if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot))){
-    node.textContent=t('native.enhancementUnavailable',{reason:error.message??String(error)});
-    node.hidden=false;
-  }
- });
+ node.hidden=true;
+ node.refreshEnhancement=()=>{
+  const request=enhancementRequest(project,slot),expected=JSON.stringify(request);
+  if(expected===lastRequest)return;
+  lastRequest=expected;
+  if(!request){node.textContent='';node.hidden=true;return;}
+  const current=effectiveEnhancement(project,slot);
+  if(current&&!current.pending)update(current);
+  if(!preview)return;
+  node.setAttribute('aria-busy','true');
+  const promise=preview(project,slot);
+  if(promise)promise.then(value=>{
+   if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot)))update(value);
+  }).catch(error=>{
+   if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot))){
+     node.textContent=t('native.enhancementUnavailable',{reason:error.message??String(error)});
+     node.hidden=false;node.setAttribute('aria-busy','false');
+   }
+  });
+ };
+ node.refreshEnhancement();
  return [node];
 }
 

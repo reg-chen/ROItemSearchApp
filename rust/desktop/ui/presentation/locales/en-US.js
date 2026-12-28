@@ -1,6 +1,6 @@
 // Display strings only; stable keys are shared by all locales.
 export default {
-  "title": "RO Item Search & Calculator",
+  "title": "RO Item Search & Calculation Tool",
   "new": "New project",
   "duplicate": "Duplicate project",
   "undo": "Undo",

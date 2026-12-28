@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pendingProjection,visualProjection} from '../ui/state/projection-view.js';
+test('pending edits preserve last genuine display without making it an active calculation',()=>{
+ const project={id:1},draft={baseLevel:264},result={complete:true,calculation:{damage:{totalMax:'35'}}};
+ let entry={key:'a',project,draft,data:result,error:''};
+ const next=pendingProjection(entry,'b',project,{baseLevel:265});
+ assert.equal(next.data,null);
+ assert.equal(visualProjection(next,'b').data,result);
+ assert.equal(visualProjection(next,'b').pending,true);
+ const third=pendingProjection(next,'c',project,{baseLevel:266});
+ assert.equal(visualProjection(third,'c').data,result);
+ assert.equal(visualProjection(third,'c').draft,draft);
+ third.data={complete:true,calculation:{damage:{totalMax:'36'}}};
+ assert.equal(visualProjection(third,'c').pending,false);
+ assert.equal(visualProjection(third,'c').data.calculation.damage.totalMax,'36');
+ const failed=pendingProjection(third,'d',project,{baseLevel:267});
+ failed.error='rejected';
+ assert.equal(visualProjection(failed,'d').data,null);
+ assert.equal(visualProjection(failed,'d').pending,false);
+});

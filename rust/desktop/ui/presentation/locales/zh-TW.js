@@ -1,6 +1,6 @@
 // Display strings only; stable keys are shared by all locales.
 export default {
-  "title": "RO 物品查詢計算工具",
+  "title": "RO物品查詢計算工具",
   "new": "新增專案",
   "duplicate": "複製專案",
   "undo": "復原",

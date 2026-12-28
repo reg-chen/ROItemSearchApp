@@ -148,3 +148,5 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 /* Rotation timeline is a projection of Core event start/end timestamps. */
 .rotation-timeline { overflow:auto; max-height:22rem; border:1px solid currentColor; padding:.2rem; }
 .rotation-event { box-sizing:border-box; overflow:hidden; min-width:2px; white-space:nowrap; height:.85rem; font-size:.65rem; border-radius:2px; background:var(--accent,#7892bc); color:var(--surface,#fff); margin-bottom:2px; }
+
+.about-body .about-license {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:45vh;overflow:auto;margin:8px 0 0}

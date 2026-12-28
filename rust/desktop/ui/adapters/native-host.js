@@ -11,6 +11,8 @@ export function createNativeHost(invoke){
     toolWindow:Object.freeze({open:(kind,workspace=null,player=null)=>call('tool_window_open',{kind,workspace,player}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:background=>call('tool_window_ready',{background}),close:()=>call('tool_window_close')}),
     status:()=>call('host_status'),
     batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
+    mainWindowTitle:locale=>call('main_window_title',{locale}),
+    about:()=>call('desktop_about'),
     mainWindowReady:background=>call('main_window_ready',{background}),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),

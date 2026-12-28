@@ -249,6 +249,61 @@ pub(crate) fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Resu
     Ok(())
 }
 #[tauri::command]
+pub fn main_window_title(window: WebviewWindow, locale: &str) -> Result<(), String> {
+    require_main(&window)?;
+    let title = match locale {
+        "zh-TW" => "RO物品查詢計算工具",
+        "en-US" => "RO Item Search & Calculation Tool",
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    window.set_title(title).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopAbout {
+    version: String,
+    project_license: &'static str,
+    third_party_licenses: Option<String>,
+}
+#[tauri::command]
+pub fn desktop_about(window: WebviewWindow) -> Result<DesktopAbout, String> {
+    require_main(&window)?;
+    use std::io::Read;
+    // This path is application-owned and cannot be chosen by the renderer.
+    let path = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .parent()
+        .ok_or("executable parent unavailable")?
+        .join("THIRD_PARTY_LICENSES.txt");
+    let third_party_licenses = match std::fs::symlink_metadata(&path) {
+        Ok(metadata)
+            if metadata.is_file()
+                && !metadata.file_type().is_symlink()
+                && metadata.len() <= 8 * 1024 * 1024 =>
+        {
+            let mut text = String::new();
+            std::fs::File::open(&path)
+                .map_err(|e| e.to_string())?
+                .take(8 * 1024 * 1024 + 1)
+                .read_to_string(&mut text)
+                .map_err(|e| e.to_string())?;
+            if text.len() > 8 * 1024 * 1024 {
+                return Err("third-party notices exceed size limit".into());
+            }
+            Some(text)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        _ => return Err("invalid packaged third-party notices".into()),
+    };
+    Ok(DesktopAbout {
+        version: window.app_handle().package_info().version.to_string(),
+        project_license: include_str!("../../../../LICENSE"),
+        third_party_licenses,
+    })
+}
+
+#[tauri::command]
 pub fn main_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
     require_main(&window)?;
     reveal_window(&window, background)

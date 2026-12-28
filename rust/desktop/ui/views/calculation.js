@@ -67,11 +67,13 @@ export function defenseText(calculation,t,english=false){
 }
 export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document}){
  const data=entry?.data,c=data?.calculation;
- const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage;
+ const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage||!!entry?.pending;
  for(const [id,formatter] of [['damage',damageText],['defense',defenseText]]){
   const node=doc.getElementById('calculation-'+id);
   if(!node)continue;
-  node.textContent=entry?.error?t('log.incomplete'):formatter(c,t,english)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
+  node.setAttribute('aria-busy',String(!!entry?.pending));
+  const text=entry?.error?t('log.incomplete'):formatter(c,t,english)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
+  if(node.textContent!==text){const scroll=node.scrollTop;node.textContent=text;node.scrollTop=scroll;}
  }
  const first=c?.damage?.segments?.[0];
  for(const [id,value] of [['calculation-hits',first?.hits],['calculation-percent',first?.skillResult]]){

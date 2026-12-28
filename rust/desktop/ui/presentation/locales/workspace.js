@@ -1,4 +1,6 @@
 export const workspaceZhTW={
+ 'workspace.about':'關於','workspace.aboutNotice':'本專案程式碼依 GNU GPL v3.0 授權。遊戲資料、名稱、商標、圖片及其他第三方內容，其權利仍屬各自權利人，且不一定包含在程式碼授權範圍內。','workspace.projectLicense':'專案授權（GPL v3）','workspace.thirdPartyLicenses':'第三方依賴授權與聲明','workspace.thirdPartyMissing':'此開發版尚未附上建置所產生的第三方授權檔。',
+ 'workspace.calculationUpdating':'計算更新中（顯示上次結果）',
  'workspace.confirmClose':'確定要關閉應用程式嗎？工作空間與未儲存修改將暫存，下次啟動還原；不覆寫原始專案。','workspace.closeWithoutRecovery':'暫存未成功還原，確定關閉且不覆寫原有暫存？目前未儲存修改將不保留。','workspace.closeFailed':'工作空間暫存失敗，視窗保留：','workspace.restoreFailed':'工作空間還原失敗，原暫存已保留：',
  'workspace.noteSet':'已設定自訂詞條','workspace.noteInactive':'詞條目前無生效效果',
  "skills.allocation.unknown_skill":"未知技能 #{id}","skills.allocation.duplicate_skill":"重複技能 #{id}","skills.allocation.above_maximum":"技能 #{id} 等級 {level} 超過上限 {maximum}","skills.allocation.prerequisite":"技能 #{id} 缺少前置 #{required} Lv.{level}（目前 {actual}）","skills.allocation.points_exceeded":"第 {region} 階職業技能點數不足","skills.allocation.region_locked":"第 {region} 階職業尚未開放，請補足前序職業點數","skills.allocation.quest_skill":"任務／靈魂習得技能不可分配點數",
@@ -22,6 +24,8 @@ export const workspaceZhTW={
   'character':'角色能力值','buff':'增益技能／料理','search':'裝備查詢','current_effect':'目前裝備效果','set_effect':'整體套裝效果','total_effect':'整體總效果','damage':'傷害計算','resetLayout':'重設欄寬'
 };
 export const workspaceEnUS={
+ 'workspace.about':'About','workspace.aboutNotice':'Project code is licensed under GNU GPL v3.0. Game data, names, trademarks, images and other third-party content remain the property of their respective owners and are not necessarily covered by the code license.','workspace.projectLicense':'Project license (GPL v3)','workspace.thirdPartyLicenses':'Third-party dependency licenses and notices','workspace.thirdPartyMissing':'The generated third-party notices are not present in this development build.',
+ 'workspace.calculationUpdating':'Updating calculation (previous results shown)',
  'workspace.confirmClose':'Close the application? Workspace and unsaved edits will be recovered on next startup; original projects are not overwritten.','workspace.closeWithoutRecovery':'Recovery failed. Close without overwriting the previous session? Current unsaved changes will not be retained.','workspace.closeFailed':'Workspace recovery save failed; window remains open:','workspace.restoreFailed':'Workspace recovery failed; the previous session is preserved:',
  'workspace.noteSet':'Custom option configured','workspace.noteInactive':'No active option effects',
  "skills.allocation.unknown_skill":"Unknown skill #{id}","skills.allocation.duplicate_skill":"Duplicate skill #{id}","skills.allocation.above_maximum":"Skill #{id} level {level} exceeds maximum {maximum}","skills.allocation.prerequisite":"Skill #{id} requires #{required} Lv.{level} (current {actual})","skills.allocation.points_exceeded":"Occupation stage {region} points exceeded","skills.allocation.region_locked":"Occupation stage {region} locked; complete earlier point allocation","skills.allocation.quest_skill":"Quest/granted skill cannot allocate points",

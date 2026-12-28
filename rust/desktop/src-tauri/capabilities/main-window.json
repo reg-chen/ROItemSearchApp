@@ -7,6 +7,8 @@
   ],
   "permissions": [
     "allow-host-status",
+    "allow-main-window-title",
+    "allow-desktop-about",
     "allow-main-window-ready",
     "allow-catalog-select",
     "allow-catalog-search",

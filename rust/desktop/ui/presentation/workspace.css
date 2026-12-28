@@ -274,3 +274,6 @@ body {min-width:920px;background:var(--bg)}
 .part-nav-row button {min-width:0;white-space:normal;padding:5px 7px}
 .equipment-row {position:relative}
 .equipment-row.part-nav-flash::after {content:"";position:absolute;inset:2px;pointer-events:none;border:2px solid rgba(65,155,255,.75);background:rgba(48,140,245,.25);border-radius:6px;z-index:1}
+
+/* Pending projection keeps its existing geometry and marks old display values. */
+#cast-status-content[aria-busy=true],.results-text[aria-busy=true],#panel-character[aria-busy=true] .stat-projection {opacity:.68}

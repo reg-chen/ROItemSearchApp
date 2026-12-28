@@ -51,7 +51,10 @@ fn main() {
                 "host_status" => Ok(
                     json!({"catalogReady":true,"skillsReady":true,"legacyCatalogReady":true,"equipmentReady":true,"replayReady":true}),
                 ),
-                "workspace_restore" => Ok(Value::Null),
+                "workspace_restore" | "main_window_title" => Ok(Value::Null),
+                "desktop_about" => Ok(
+                    json!({"version":"0.1.0","projectLicense":"GPL v3","thirdPartyLicenses":null}),
+                ),
                 "project_new" => value(p.new_project()?),
                 "project_open" => value(p.open_project(&args[1], None)?),
                 "project_save" => {
