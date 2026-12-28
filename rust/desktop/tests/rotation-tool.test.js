@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {zhTW,enUS} from '../ui/presentation/strings.js';
 import {rotationPickerRows} from '../ui/views/rotation-tool.js';
 import {newRotation,addRotationCard,rotationRequest,syncRotation,setAutoTarget,removeRotationCard} from '../ui/state/analysis-drafts.js';
 const rows=[
@@ -23,4 +25,10 @@ test('original 12 stable cards, motion stays reference-only and auto target is s
  removeRotationCard(s,b);assert.equal(s.cards[0].autoTarget,null);
  for(let i=0;i<11;i++)addRotationCard(s,'2214',3);
  assert.throws(()=>addRotationCard(s,'2214',3),/12/);
+});
+
+test('all rotation labels in the actual view have both locale entries',async()=>{
+ const source=await readFile(new URL('../ui/views/rotation-tool.js',import.meta.url),'utf8');
+ const keys=new Set(source.match(/rotation\.[a-zA-Z0-9]+/g));
+ for(const key of keys){assert.ok(Object.hasOwn(zhTW,key),key+' (zh-TW)');assert.ok(Object.hasOwn(enUS,key),key+' (en-US)');}
 });

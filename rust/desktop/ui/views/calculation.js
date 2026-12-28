@@ -1,7 +1,7 @@
 import {toolSurface} from './tool-surface.js';
 // UI formatting only. All amounts and stages come from canonical Core IPC.
 const decimal=value=>typeof value==='string'&&/^-?\d+$/.test(value)?BigInt(value).toLocaleString():Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
-const range=(a,b)=>a===b?decimal(b):decimal(a)+' ~ '+decimal(b);
+const range=(a,b,critical=false)=>critical?decimal(b):decimal(a)+' ~ '+decimal(b);
 const ELEMENTS=['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'];
 const damageStages={
  matk_percent:['MATK%','MATK%'], race:['種族','Race'], size:['體型','Size'], edp:['致命塗毒','EDP'],
@@ -21,18 +21,19 @@ const damageStages={
 // The report presents the established worksheet, not the unrounded pipeline.
 // The separate calculation-history view below retains every actual trace lane.
 const fmtPercent=(v,digits=null)=>Number.isFinite(v)?(digits==null?decimal(v):v.toFixed(digits))+'%':'—';
-const section=(label)=>'========================= '+label+' =========================';
+const section=(label)=>'========================='+label+'===========================';
+const padLabel=(label,width=22)=>label+' '.repeat(Math.max(1,width-[...label].reduce((n,c)=>n+(c.codePointAt(0)>255?2:1),0)));
 const labels=(english,z,e)=>english?e:z;
 export function damageText(calculation,t,english=false){
  const d=calculation?.damage;
  if(!d)return calculation?.damageError==='no_skill_selected'?t('calc.noSkill'):calculation?.damageError??t('calc.waiting');
  const L=(z,e)=>labels(english,z,e), lines=[];
- const row=(label,value)=>lines.push(label+': '+value);
+ const row=(label,value)=>lines.push(padLabel(label+':',english?32:22)+value);
  const number=(label,value)=>row(label,decimal(value));
  const pct=(label,value,digits=null)=>row(label,fmtPercent(value,digits));
  const element=s=>'【'+(ELEMENTS[s.input.attack_element]?t('target.'+ELEMENTS[s.input.attack_element]):'#'+s.input.attack_element)+'】';
  const hitRows=(s,suffix='')=>{
-   row(L('單次傷害','Damage per hit')+suffix,range(s.hitMin,s.hitMax));
+   row(L('單次傷害','Damage per hit')+suffix,range(s.hitMin,s.hitMax,s.input.critical_hit>0));
    row(L('打擊次數','Hits')+suffix,decimal(s.hits)+L(' 次',' hits'));
  };
  row(L('使用技能','Skill used'),d.skillName??(d.skillId?'#'+d.skillId:'—'));
@@ -44,14 +45,14 @@ export function damageText(calculation,t,english=false){
    for(const [i,s] of segments.entries()){
      lines.push(element(s)+' '+section(i?L('COMBO 技能（均分）','Split COMBO'):L('主技能總傷害','Main skill total')));
      const suffix=i?'(COMBO)':'';hitRows(s,suffix);
-     row(L('總傷害','Total damage')+suffix,range(s.totalMin,s.totalMax));
+     row(L('總傷害','Total damage')+suffix,range(s.totalMin,s.totalMax,s.input.critical_hit>0));
    }
-   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax));
+   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax,segments.every(s=>s.input.critical_hit>0)));
  }else{
-   lines.push(element(first)+' '+section(L('以下總傷害數值','Total damage')+(segments.length>1?L('（共 '+segments.length+' 次）',' ('+segments.length+' segments)'):'')));
+   lines.push(element(first)+'================='+L('以下總傷害數值','Total damage')+(segments.length>1?L('（共 '+segments.length+' 次）',' ('+segments.length+' segments)'):'')+'===========================');
    if(segments.length===1)hitRows(first);
-   else segments.forEach((s,i)=>row(L('第 '+(i+1)+'/'+segments.length+' 次傷害','Segment '+(i+1)+'/'+segments.length)+' '+element(s),range(s.totalMin,s.totalMax)));
-   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax));
+   else segments.forEach((s,i)=>row(L('第 '+(i+1)+'/'+segments.length+' 次傷害','Segment '+(i+1)+'/'+segments.length)+' '+element(s),range(s.totalMin,s.totalMax,s.input.critical_hit>0)));
+   row(L('總傷害','Total damage'),range(d.totalMin,d.totalMax,segments.every(s=>s.input.critical_hit>0)));
  }
  if(first.input.kind!=='shield'){
    if(d.decayHits>1){
@@ -151,7 +152,7 @@ export function paintCalculation(entry,{t,english=false,document:doc=globalThis.
   if(!node)continue;
   node.setAttribute('aria-busy',String(!!entry?.pending));
   const text=entry?.error?t('log.incomplete'):formatter(c,t,english)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
-  if(node.textContent!==text){const scroll=node.scrollTop;node.textContent=text;node.scrollTop=scroll;}
+  if(node.textContent!==text){const scroll=node.scrollTop,left=node.scrollLeft;node.textContent=text;node.scrollTop=scroll;node.scrollLeft=left;}
  }
  const first=c?.damage?.segments?.[0];
  for(const [id,value] of [['calculation-hits',first?.hits],['calculation-percent',first?.skillResult]]){

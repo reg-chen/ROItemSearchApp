@@ -93,7 +93,7 @@ if(typeof tauri?.core?.invoke==='function'){
    for(const [key,tab] of buttons){tab.classList.toggle('active',key===index);tab.setAttribute('aria-current',key===index?'page':'false');}
   }
   function createStage(index,name,extra=false){
-   const tab=element('button',{type:'button','data-stage-tab':index,title:name,onclick:()=>selectStage(index)},[element('span',{text:extra?name:t('skills.stageTab',{stage:index+1})}),...(!extra?[element('output',{text:''})]:[])]);
+   const tab=element('button',{type:'button','data-stage-tab':index,title:name,onclick:()=>selectStage(index)},[element('span',{text:name}),...(!extra?[element('output',{text:''})]:[])]);
    const page=element('section',{class:'skill-stage-page',hidden:''});
    page.append(element('div',{class:'skill-stage-head'},[element('h3',{text:name}),...(!extra?[element('output',{'data-stage-balance':index})]:[])]));
    tabs.append(tab);pages.append(page);sections.set(index,page);buttons.set(index,tab);return page;

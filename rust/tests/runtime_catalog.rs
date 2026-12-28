@@ -26,6 +26,16 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
     assert_eq!(tree.points, vec![49, 49, 20, 69, 59]);
     assert!(!tree.nodes.is_empty());
     assert!(tree.nodes.iter().any(|n| n.id.is_some() && n.maximum > 0));
+    let taekwon = catalog.trees.for_job(4302, &catalog.skills).unwrap();
+    for (code, position) in [
+        ("TK_RUN", 1),
+        ("TK_HIGHJUMP", 8),
+        ("TK_HPTIME", 16),
+        ("TK_SEVENWIND", 24),
+    ] {
+        let slot = taekwon.layout.iter().find(|row| row.code == code).unwrap();
+        assert_eq!((slot.group, slot.index), (0, position));
+    }
     assert!(catalog.trees.for_job(u32::MAX, &catalog.skills).is_err());
     assert!(catalog.gaps.iter().any(|g| g.state == GapState::Incomplete));
     println!("catalog iteminfo {}, equipment {}, cards {}, enchants {}, slot enchants {}, runes {}, job trees {}, gaps {}",catalog.items.len(),catalog.placements.catalog.equipment_count(),catalog.placements.catalog.card_count(),catalog.placements.catalog.enchant_count(),catalog.placements.catalog.slot_enchant_count(),catalog.runes.limits().len(),catalog.trees.job_ids().count(),catalog.gaps.len());
@@ -36,6 +46,7 @@ fn skill_code_ambiguity_and_unknown_are_not_guessed() {
     use ro_core::skills::SkillIndex;
     let profile = serde_json::json!({
     "schema_version":1,"source_sha256":{"test":"fixture"},
+    "display_positions":{"Job":{"A":1,"B":8,"C":24}},
     "sources":{"positions":{"Job":["A","B","C"]},"extras":{},"definitions":{
     "A":{"maximum":10,"quest":false,"defaults":[],"overrides":{}},
     "B":{"maximum":5,"quest":true,"defaults":[{"code":"A","level":1}],"overrides":{}},
@@ -47,6 +58,10 @@ fn skill_code_ambiguity_and_unknown_are_not_guessed() {
     let trees = SkillTreeCatalog::read(&serde_json::to_vec(&profile).unwrap(), csv).unwrap();
     let index = SkillIndex::read(csv).unwrap();
     let tree = trees.for_job(1, &index).unwrap();
+    assert_eq!(
+        tree.layout.iter().map(|p| p.index).collect::<Vec<_>>(),
+        vec![1, 8, 24]
+    );
     assert_eq!(tree.nodes[0].id, None);
     assert_eq!(tree.nodes[1].id.as_deref(), Some("3"));
     assert_eq!(tree.nodes[1].requires[0].id, None);

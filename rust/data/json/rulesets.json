@@ -37,7 +37,7 @@
         },
         "skill_tree_profile": {
           "path": "skill_tree_profile.json",
-          "sha256": "4681dd12bd2af4f11cc1720e93453f0684f115119a543670d9e0b29cd8ed8139"
+          "sha256": "15418419ec047014c685ddef2d1ff810f155db4122789fb83d419633061e753c"
         },
         "placement_profiles": {
           "path": "placement_profiles.json",

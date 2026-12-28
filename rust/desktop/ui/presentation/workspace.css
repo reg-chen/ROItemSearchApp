@@ -190,7 +190,7 @@ body {min-width:920px;background:var(--bg)}
 .panel-body[data-tab=search] .workspace-external {display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;gap:6px;min-width:0}
 .panel-body[data-tab=search] .workspace-external button:first-child {flex:1 1 145px;min-width:0;white-space:normal}
 .panel-body[data-tab=search] .workspace-external button:last-child {flex:0 0 auto;margin-left:auto}
-/* Original damage page: skill row, source formula, comparison row, special
+/* Original damage page: skill row, source formula, report, comparison row, special
    modifiers, target, lookup and calculate/rotation. Wrap within pane, not body. */
 .panel-body[data-tab=damage],.panel-body[data-tab=defense] {display:flex;flex-direction:column;gap:6px;container-type:inline-size}
 .damage-skill-controls {grid-template-columns:minmax(112px,1fr) minmax(115px,1.7fr) minmax(46px,.55fr) minmax(79px,1fr) minmax(74px,.9fr);margin:0}
@@ -208,7 +208,7 @@ body {min-width:920px;background:var(--bg)}
 .damage-target-attributes .field input,.damage-target-attributes .field select,.damage-target-stats .field input {width:100%;max-width:none;min-width:0}
 .damage-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .damage-monster-button {width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px}
+.panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px;min-width:0;max-width:100%;white-space:pre;overflow-wrap:normal;overflow-x:auto;font-family:MingLiU,Consolas,monospace}
 .native-result-filters label.native-inline {margin-left:auto;gap:4px;font-size:11px;white-space:nowrap}
 @container (max-width:450px) {
  .damage-skill-controls {grid-template-columns:minmax(105px,1fr) minmax(0,1.4fr) 48px}

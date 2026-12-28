@@ -829,7 +829,7 @@ function results(key){
      ...visibleWeights(spec,formulaText).map(k=>numberField(t('workspace.weight.'+k),combat.skill_weights?.[k]??0,v=>{if(v!==null)commit(x=>{x.combatSettings??={};x.combatSettings.skill_weights??={};x.combatSettings.skill_weights[k]=v;});},0,1000000))
    ]));
    controls.push(element('div',{class:'damage-formula-controls'},[damageField('workspace.skillFormula',formula),damageField('workspace.skillPercent',element('input',{id:'calculation-percent',readOnly:true,value:'—','aria-label':t('workspace.skillPercent')}))]));
-   controls.push(element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}));
+   controls.push(element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}),calculationOutput('damage'));
    const session=analysisSession(analysisSessions,project);session.damageCompare??={baseline:null,continuous:false};
    const comparison=session.damageCompare;
    controls.push(element('div',{class:'damage-tools damage-separator'},[
@@ -852,7 +852,7 @@ function results(key){
      controls.push(element('div',{class:'damage-target-attributes'},[choose('betelgeuse_def',5),choose('betelgeuse_soul',10),damageField('workspace.betelgeuse_reduction',element('output',{text:String(combat.betelgeuse_reduction_percent??0)+'%'}))]));
    }
    controls.push(monsterButton,element('div',{class:'damage-actions'},[addWorkspaceIcon(button(t('workspace.openRotation'),()=>openTool('tool.rotation')),'damage'),button(t('workspace.calculate'),()=>{characterCache.delete(project.id);updateCharacterProjection();})]));
-   return [...controls,calculationOutput('damage')];
+   return controls;
  }
 
  if(key==='total_effect'){

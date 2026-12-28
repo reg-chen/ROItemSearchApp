@@ -72,6 +72,9 @@ struct TreeProfile {
     schema_version: u32,
     source_sha256: BTreeMap<String, String>,
     sources: Sources,
+    // Exact client positions are display-only; allocation keeps original membership.
+    #[serde(default)]
+    display_positions: BTreeMap<String, BTreeMap<String, usize>>,
     jobs: BTreeMap<u32, JobTree>,
     #[serde(default)]
     independent_skills: Vec<IndependentSkill>,
@@ -281,7 +284,14 @@ impl SkillTreeCatalog {
                 if let Some(codes) = self.profile.sources.positions.get(stage) {
                     for (index, code) in codes.iter().enumerate() {
                         if known.contains(code.as_str()) {
-                            positions.insert(code.clone(), index);
+                            let display_index = self
+                                .profile
+                                .display_positions
+                                .get(stage)
+                                .and_then(|page| page.get(code))
+                                .copied()
+                                .unwrap_or(index);
+                            positions.insert(code.clone(), display_index);
                         }
                     }
                 }

@@ -23,11 +23,22 @@ test('legacy magic report uses canonical hit totals and ordered percentages, not
  const result=damageText({damage:{skillName:'念力連擊攻擊',level:10,totalMin:'650161780',totalMax:'650161780',segments:[
   {label:'main',input:{kind:'magic',attack_element:8},hitMin:'65016178',hitMax:'65016178',hits:10,skillResult:'3000',formula:'300*Lv',steps}
  ],attack:{matkf:'1417',back_matk:1869,weapon_matk:'210',magic_max:'3500',ignore_magic_class_def:0,ignore_magic_race_def:0,target:{mdef:200,mres:200},defense:{mdef_reduction:0,mdef_multiplier:0.5,mres_reduction:20,mres_multiplier:0.9}}}},t);
- for(const expected of ['使用技能: 念力連擊攻擊','單次傷害: 65,016,178','打擊次數: 10 次','總傷害: 650,161,780','前MATK: 1,417','後MATK: 1,869','武器MATK: 210','MATK%: 0%','屬性耐受性: 50%','無視魔法階級防禦: 0%','無視魔法種族防禦: 0%','魔法破防後傷害: 50.00%','技能增傷(裝備段): 25%','技能公式: 300*Lv'])assert.ok(result.includes(expected),expected);
+ for(const expected of ['使用技能: 念力連擊攻擊','單次傷害: 65,016,178','打擊次數: 10 次','總傷害: 650,161,780','前MATK: 1,417','後MATK: 1,869','武器MATK: 210','MATK%: 0%','屬性耐受性: 50%','無視魔法階級防禦: 0%','無視魔法種族防禦: 0%','魔法破防後傷害: 50.00%','技能增傷(裝備段): 25%','技能公式: 300*Lv'])assert.ok(result.replace(/: +/g,': ').includes(expected),expected);
  assert.ok(result.indexOf('魔法體型')<result.indexOf('魔法種族'));
+ assert.ok(result.includes('65,016,178 ~ 65,016,178'));
+ assert.ok(result.includes('650,161,780 ~ 650,161,780'));
+ assert.ok(result.includes('【target.ghost】=================以下總傷害數值==========================='));
  assert.ok(!result.includes('123,456,789'));
 });
 test('defense groups canonical remaining damage and absent values stay unknown rather than zero',()=>{
  const result=defenseText({defense:{front_def:60,after_def:150,total_res:10,back_physical_multiplier:.8,full_melee_multiplier:.5,full_range_multiplier:.75,full_magic_multiplier:0}},t);
  for(const expected of ['DEF: 60 + 150','後段物理減傷','全段物理減傷','全段魔法減傷','後段物理減免後傷害: 80%','全段(近)減免後傷害: 50%','魔法減免後傷害: 0%','MDEF: — + —'])assert.ok(result.includes(expected),expected);
+});
+
+test('critical damage report shows the canonical maximum while ordinary damage preserves equal min/max',()=>{
+ const segment={input:{kind:'magic',attack_element:0,critical_hit:100},hitMin:'100',hitMax:'150',hits:2,totalMin:'200',totalMax:'300',steps:[]};
+ const report=damageText({damage:{skillName:'critical',segments:[segment],totalMin:'200',totalMax:'300'}},t);
+ assert.match(report,/單次傷害: +150\n/);
+ assert.match(report,/總傷害: +300\n/);
+ assert.doesNotMatch(report,/100 ~ 150|200 ~ 300/);
 });
