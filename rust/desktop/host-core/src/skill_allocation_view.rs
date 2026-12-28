@@ -21,6 +21,23 @@ pub fn apply(
     input: Vec<LearnedSkillDraft>,
     edit: Option<(u32, u16)>,
 ) -> Result<AllocationView, String> {
+    apply_policy(runtime, job_id, input, edit, false)
+}
+pub fn apply_draft(
+    runtime: &RuntimeCatalog,
+    job_id: u32,
+    input: Vec<LearnedSkillDraft>,
+    edit: Option<(u32, u16)>,
+) -> Result<AllocationView, String> {
+    apply_policy(runtime, job_id, input, edit, true)
+}
+fn apply_policy(
+    runtime: &RuntimeCatalog,
+    job_id: u32,
+    input: Vec<LearnedSkillDraft>,
+    edit: Option<(u32, u16)>,
+    planning: bool,
+) -> Result<AllocationView, String> {
     if input.len() > 512 {
         return Err("too many learned skill entries".into());
     }
@@ -39,9 +56,12 @@ pub fn apply(
         }
     }
     let (levels, report, status) = if let Some((id, desired)) = edit {
-        let result = tree
-            .edit(&known, id, desired)
-            .map_err(|e| format!("{e:?}"))?;
+        let result = if planning {
+            tree.edit_draft(&known, id, desired)
+        } else {
+            tree.edit(&known, id, desired)
+        }
+        .map_err(|e| format!("{e:?}"))?;
         (result.levels, result.report, Some(result.status))
     } else {
         let report = tree.inspect(&known);

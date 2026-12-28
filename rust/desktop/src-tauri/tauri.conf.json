@@ -32,7 +32,8 @@
         "skills-tool",
         "batch-tool",
         "log-tool",
-        "trace-tool"
+        "trace-tool",
+        "skill-tree-tool"
       ]
     }
   },

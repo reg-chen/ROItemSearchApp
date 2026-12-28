@@ -91,6 +91,11 @@ fn main() {
                 "project_compare" => {
                     ro_host_core::analysis::compare(&p, skills.rules(), arg(a, "request")?)
                 }
+                "rotation_catalog" => value(ro_host_core::analysis::rotation_catalog(
+                    p.runtime().unwrap(),
+                    &skills,
+                    arg(a, "jobId")?,
+                )),
                 "project_rotation" => {
                     ro_host_core::analysis::rotation(&p, skills.rules(), arg(a, "request")?)
                 }

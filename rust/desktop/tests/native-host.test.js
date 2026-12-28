@@ -51,10 +51,10 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
-  const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows)::([a-z_]+),/g)].map(x=>x[1]).sort();
+  const registrations=[...main.matchAll(/(?:commands|query_windows|standalone_windows|skill_tree_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
   const manifest=[...build.matchAll(/"([a-z_]+)"/g)].map(x=>x[1]).sort();
   assert.deepEqual(commands,registrations);
   assert.deepEqual(commands,manifest);
@@ -73,7 +73,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   assert.equal(config.bundle.active,false);
   const scoped={
     'compare-tool':['tool-window-request-refresh','project-compare','project-open','project-duplicate','project-close','catalog-search'],
-    'rotation-tool':['tool-window-request-refresh','project-rotation','project-duplicate','project-close','catalog-search'],
+    'rotation-tool':['tool-window-request-refresh','project-rotation','rotation-catalog','project-duplicate','project-close','catalog-search'],
     'replay-tool':['replay-open','replay-refresh','replay-query','replay-packet','replay-close'],
     'skills-tool':['skill-rows','skill-official','skill-set','skill-remove','skill-restore'],
     'batch-tool':['batch-scan','batch-execute','batch-cancel'],
@@ -82,10 +82,31 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   };
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
-    assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['tool-window-context','tool-window-ready','tool-window-close',...scoped[cap.identifier]].map(s=>'allow-'+s).sort());
+    if(cap.identifier==='skill-tree-tool'){
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-skill-tree-window-context','allow-skill-tree-window-icons','allow-skill-tree-window-edit','allow-skill-tree-window-ready','allow-skill-tree-window-close'].sort());
+      assert.equal(cap.remote,undefined);continue;
+    }
+    assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['tool-window-context' ,'tool-window-ready','tool-window-close',...scoped[cap.identifier]].map(s=>'allow-'+s).sort());
     assert.equal(cap.remote,undefined);
   }
   assert.ok(!acl.permissions.some(s=>s.startsWith('allow-replay-')||s.startsWith('allow-batch-')));
   assert.ok(!acl.permissions.includes('allow-tool-window-context'));
 
+});
+
+test('Divine Pride bridge is explicit fixed-purpose and credential is never returned by adapter',async()=>{
+  const calls=[];
+  const host=createNativeHost(async(name,args)=>{calls.push({name,args});return name==='divine_pride_config'?true:null;});
+  await host.divinePride.open('equipment','9007199254740993');
+  await host.divinePride.lookup('21064',true);
+  await host.divinePride.key('test-only-key');await host.divinePride.key(null);
+  assert.equal(await host.divinePride.config(),true);
+  assert.deepEqual(calls,[
+    {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993'}},
+    {name:'divine_pride_monster',args:{id:'21064',fresh:true}},
+    {name:'divine_pride_key',args:{key:'test-only-key'}},
+    {name:'divine_pride_key',args:{key:null}},
+    {name:'divine_pride_config',args:{}}
+  ]);
+  assert.equal(host.divinePride.getKey,undefined);
 });

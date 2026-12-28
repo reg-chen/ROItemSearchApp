@@ -1700,3 +1700,69 @@ fn batch_legacy_project_preview_is_read_only_and_convert_checks_exact_source() {
     assert!(!host.batch_source_is_open(&b).unwrap());
     temp.no_temp_files();
 }
+
+#[test]
+fn verified_api_monster_survives_v3_and_core_target_resolution() {
+    use ro_core::core::io::{
+        adapters::project_calculation::ProjectTargetSource, runtime_catalog::RuntimeCatalog,
+    };
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    assert!(
+        runtime.monsters.len() > 100,
+        "Navi_Mob names must be available"
+    );
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    // Synthetic API transport fixture: real complete raw stats, deliberately
+    // new ID to exercise identity registration rather than the bundled index.
+    let mut monster = runtime.monster_snapshot(21981).unwrap().clone();
+    let external = 1_234_567u32;
+    monster.monster_id = i64::from(external);
+    let mut draft = Draft {
+        job_id: 4255,
+        target_id: Some(external.to_string()),
+        ..Default::default()
+    };
+    draft
+        .combat_settings
+        .insert("monster".into(), serde_json::to_value(&monster).unwrap());
+    for (key, value) in [
+        ("size", monster.size_id),
+        ("element", monster.element_id),
+        ("element_lv", monster.element_lv),
+        ("race", monster.race_id),
+        ("class", monster.class_id),
+        ("def", monster.def_after),
+        ("defc", monster.def_before),
+        ("mdef", monster.mdef_after),
+        ("mdefc", monster.mdef_before),
+        ("res", monster.res),
+        ("mres", monster.mres),
+    ] {
+        draft.combat_settings.insert(key.into(), json!(value));
+    }
+    draft
+        .combat_settings
+        .insert("monster_luk".into(), json!(monster.luck as f64 / 10.0));
+    assert!(host.resolve_draft(None, &draft).is_err());
+    host.register_verified_monster(monster.clone()).unwrap();
+    let temp = Temp::new();
+    let output = temp.path("api-target.json");
+    // Save the exact typed snapshot and explicit controls. Reopen with a fresh
+    // host (no in-memory registry) to prove the V3 project itself is portable.
+    host.save_project(&output, None, &draft, None).unwrap();
+    let mut reopened = Persistence::new(Some(catalog()));
+    reopened.replace_runtime(Some(runtime.clone()));
+    let session = reopened.open_project(&output, None).unwrap();
+    let project = reopened
+        .resolve_draft(Some(&session.id), &session.draft)
+        .unwrap();
+    assert_eq!(project.combat.get("def"), Some(&json!(monster.def_after)));
+    let result = runtime
+        .calculate_project(&project, None, &runtime.skill_rules, false)
+        .unwrap();
+    assert!(matches!(result.target_source,ProjectTargetSource::SavedOfficial(id) if id==external));
+}

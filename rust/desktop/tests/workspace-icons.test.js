@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TAB_ICONS,WORKSPACE_ICONS,workspaceIcon} from '../ui/presentation/workspace-icons.js';
+import {TAB_ICONS,WORKSPACE_ICONS,workspaceIcon,BUFF_CATEGORY_ICONS} from '../ui/presentation/workspace-icons.js';
 test('original tab icons use theme-aware SVG, no remote assets or extra text',()=>{
  const node=(ns,tag)=>({ns,tag,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(n){this.children.push(n);}});
  const doc={createElementNS:node};
@@ -14,4 +14,16 @@ test('original tab icons use theme-aware SVG, no remote assets or extra text',()
    assert.ok(icon.children.length);
  }
  assert.equal(workspaceIcon('not-an-icon',doc),null);
+});
+
+test('buff skills and food have distinct local theme-aware category icons',()=>{
+ const node=(ns,tag)=>({ns,tag,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(n){this.children.push(n);}});
+ const doc={createElementNS:node};
+ assert.equal(new Set(Object.values(BUFF_CATEGORY_ICONS)).size,3);
+ for(const key of Object.values(BUFF_CATEGORY_ICONS)){
+   const icon=workspaceIcon(key,doc);
+   assert.equal(icon.attrs.stroke,'currentColor');
+   assert.equal(icon.attrs['aria-hidden'],'true');
+   assert.ok(icon.children.length);
+ }
 });

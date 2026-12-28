@@ -69,6 +69,25 @@ fn native_comparison_rotation_use_preserved_sources_and_core() {
         "cards":[{"entryId":1,"skillId":skill_id,"level":skill["level"],"elementOverride":null,"autoCastTarget":null,"autoOnly":false,"motionMs":null}],
         "durationMs":10000,"mode":"priority"})).unwrap();
     let timeline = analysis::rotation(&host, &runtime.skill_rules, rotation_request).unwrap();
+    assert_eq!(timeline["cards"][0]["entryId"], 1);
+    assert!(timeline["cards"][0]["appliedElement"].is_number());
+    let temp = std::env::temp_dir().join(format!(
+        "ro-rotation-test-overlay-{}.json",
+        std::process::id()
+    ));
+    let store = ro_host_core::skill_store::SkillStore::load(&data, temp).unwrap();
+    let picker = analysis::rotation_catalog(&runtime, &store, session.draft.job_id);
+    let rows = picker.as_array().unwrap();
+    assert!(rows.iter().any(|r| r["id"] == skill_id
+        && r["name"].as_str().is_some_and(|n| !n.starts_with('#'))
+        && r["attack"] == true));
+    assert!(rows
+        .iter()
+        .any(|r| r["attack"] == false && r["formulaAvailable"] == false));
+    assert!(rows
+        .iter()
+        .any(|r| r["id"] == "5460" && r["name"].as_str().is_some_and(|n| !n.starts_with('#'))));
+
     assert_eq!(timeline["durationMs"], 10000);
     assert!(!timeline["events"].as_array().unwrap().is_empty());
     assert!(timeline["totalDamage"].as_f64().unwrap() > 0.0);

@@ -1,3 +1,4 @@
+import {skillTreeScopeMatches} from './presentation/skill-tree.js';
 import {paintCalculation,openCalculationTrace} from './views/calculation.js';
 import {castStatusView,paintCastStatus} from './views/cast-status.js';
 import {SPECIAL_DAMAGE_KEYS,visibleWeights,skillMetadata,selectDamageSkill,targetValue,setTargetValue,betelgeuseVisible,setBetelgeuse,clearMonster} from './state/damage-inputs.js';
@@ -26,7 +27,7 @@ import {appearanceControls} from './views/appearance.js';
 import {filterTotalEffectLines} from './views/total-effect-filter.js';
 import {workspaceRequest,restoreWorkspace} from './state/workspace-session.js';
 import {bindToolbarMenus} from './state/toolbar-menus.js';
-import {TAB_ICONS,addWorkspaceIcon} from './presentation/workspace-icons.js';
+import {TAB_ICONS,addWorkspaceIcon,BUFF_CATEGORY_ICONS,workspaceIcon} from './presentation/workspace-icons.js';
 import {pendingProjection,visualProjection} from './state/projection-view.js';
 
 const LOCALE_KEY='ro-desktop-locale-v1';
@@ -180,12 +181,31 @@ function openPreset(slot,anchor){
   onLoaded:(name,result)=>{rememberPresetName(project.id+':'+slot,name,result.legacyName);hostMessage=t('native.opened');renderAll();}
  });
 }
-function openStandalone(kind){
+let rotationOpened=false,rotationSyncTimer=null,rotationSyncBusy=false,rotationContextKey='';
+function rotationPayload(project){return {active:project.id,projects:[{id:project.id,name:project.name,nativeId:project.nativeId??null,draft:structuredClone(project.draft)}]};}
+function rotationKey(project){return JSON.stringify([project.id,project.name,project.nativeId,project.draft]);}
+function scheduleRotationSync(){
+ if(!rotationOpened||!nativeHost?.toolWindow)return;
+ const p=current(workspace);if(rotationKey(p)===rotationContextKey)return;
+ clearTimeout(rotationSyncTimer);
+ rotationSyncTimer=setTimeout(async()=>{
+   rotationSyncTimer=null;if(rotationSyncBusy){scheduleRotationSync();return;}
+   const project=current(workspace),key=rotationKey(project);if(key===rotationContextKey)return;
+   rotationSyncBusy=true;
+   try{rotationOpened=await nativeHost.toolWindow.open('rotation',rotationPayload(project),null,true)!==false;rotationContextKey=key;}
+   catch{rotationOpened=false;/* Closed/replaced tool: stop until the next explicit open. */}
+   finally{rotationSyncBusy=false;if(rotationOpened&&rotationKey(current(workspace))!==rotationContextKey)scheduleRotationSync();}
+ },120);
+}
+function openStandalone(kind,refreshOnly=false){
  const project=current(workspace),host=nativeHost;
  if(!host?.toolWindow)return;
- const payload=['compare','rotation'].includes(kind)?{active:project.id,projects:workspace.projects.map(p=>({id:p.id,name:p.name,nativeId:p.nativeId??null,draft:structuredClone(p.draft)}))}:null;
+ const payload=kind==='rotation'?rotationPayload(project):kind==='compare'?{active:project.id,projects:workspace.projects.map(p=>({id:p.id,name:p.name,nativeId:p.nativeId??null,draft:structuredClone(p.draft)}))}:null;
  const player=kind==='batch'?{jobId:project.draft.jobId,baseLevel:project.draft.baseLevel}:null;
- return host.toolWindow.open(kind,payload,player).catch(error=>{hostMessage=error.message??String(error);renderStatus();});
+ const key=kind==='rotation'?rotationKey(project):null;
+ return host.toolWindow.open(kind,payload,player,refreshOnly).then(open=>{
+    if(kind==='rotation'){rotationOpened=open!==false;rotationContextKey=key;scheduleRotationSync();}
+ }).catch(error=>{hostMessage=error.message??String(error);renderStatus();});
 }
 function openTool(kind){if(nativeHost?.toolWindow)return openStandalone(kind.slice(5));const project=current(workspace);openAnalysisTool(kind,workspace,project,analysisSession(analysisSessions,project),{element,t,button});}
 function currentLogSnapshot(){
@@ -360,7 +380,23 @@ function installQueryListeners(){
  const event=globalThis.__TAURI__?.event;
  if(queryListenersInstalled||!event?.listen)return;
  queryListenersInstalled=true;
- event.listen('ro-tool-refresh',e=>{if(['compare','rotation'].includes(e.payload))void openStandalone(e.payload);});
+ event.listen('ro-tool-refresh',e=>{if(['compare','rotation'].includes(e.payload))void openStandalone(e.payload,e.payload==='rotation');});
+ event.listen('ro-skill-tree-edit',async e=>{
+   const token=e.payload;let accepted=false;
+   try{
+     const patch=await nativeHost.skillTreeWindow.pending(token),project=current(workspace);
+     if(patch.token!==token||!skillTreeScopeMatches(project,patch.scope))throw Error(t('q.scopeMismatch'));
+     if(applyEdit(project,d=>{d.skills=structuredClone(patch.levels);})){
+       // Preserve main layout/focus: repaint only the derived projection and
+       // history/status controls, never replace the entire workspace.
+       refreshDamageComparison(project);renderToolbar();updateCharacterProjection();
+       const label=document.querySelector('#projects .project.active > button:first-child');
+       if(label)label.textContent=t('projectLabel',{name:project.name})+(project.nativeDraft&&!snapshotMatches(project)?' *':'');
+     }
+     accepted=true;
+   }catch(error){hostMessage=error.message??String(error);renderStatus();}
+   await nativeHost.skillTreeWindow.finish(token,accepted).catch(()=>{});
+ });
  event.listen('ro-skills-changed',()=>{void refreshSkillRules();});
  event.listen('ro-query-selection',async e=>{
    const token=e.payload,binding=activeEnchant?.token===token?activeEnchant:activeLapine?.token===token?activeLapine:null;
@@ -466,75 +502,14 @@ function renderProjects(){
   ]))),button('＋',newNativeProject,hostBusy),button(t('workspace.copy'),duplicateCurrent,hostBusy),button(t('resetLayout'),()=>{layout=defaultLayout();persistLayout();resize();renderPanels();}));
 }
 function skillTreeDialog(){
- const project=current(workspace),job=project.draft.jobId;if(!job||!nativeStatus?.catalogReady)return;
- const dialog=element('dialog',{class:'analysis-dialog skill-tree-dialog','aria-label':t('workspace.skillTable')});
- const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);
- dialog.append(element('header',{class:'analysis-head'},[title('workspace.skillTable'),button(t('tool.close'),()=>dialog.close())]),body);
- dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
- nativeHost.jobTree(job).then(tree=>{
-   if(!dialog.isConnected||current(workspace)!==project||project.draft.jobId!==job)return;
-   const nodes=new Map((tree.nodes??[]).map(row=>[row.code,row]));
-   const grouped=new Map();for(const entry of tree.layout??[]){if(!grouped.has(entry.group))grouped.set(entry.group,[]);grouped.get(entry.group).push(entry);}
-   if(!grouped.size)grouped.set(0,(tree.nodes??[]).map((row,index)=>({code:row.code,index})));
-   const cards=new Map(),levels=()=>new Map((project.draft.skills??[]).map(row=>[row.id,row.level]));
-   const refresh=()=>{const learned=levels();for(const [code,card] of cards){const row=nodes.get(code),level=learned.get(row.id)??0;card.classList.toggle('learned',level>0);card.querySelector('output').textContent='Lv '+level+'/'+row.maximum;}};
-   const allocation=element('p',{class:'notice','aria-live':'polite'});
-   let editing=false;
-   const showAllocation=result=>{
-     const summary=result.report.points.map((p,i)=>(tree.groups?.[i]?.join(' / ')||String(i+1))+': '+p.used+'/'+p.maximum).join(' · ');
-     const diagnostics=(result.report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1})).join(' · ');
-     const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
-     allocation.textContent=[summary,diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
-   };
-   const request=async(row=null,delta=0)=>{
-     if(editing||!dialog.isConnected||current(workspace)!==project||project.draft.jobId!==job)return;
-     if(row&&(!row.id||row.quest))return;
-     const level=row?(levels().get(row.id)??0)+delta:null;
-     if(row&&(level<0||level>row.maximum))return;
-     const before=JSON.stringify(project.draft.skills??[]);
-     editing=true;
-     try{
-       const result=await nativeHost.skillAllocation(job,structuredClone(project.draft.skills??[]),row?Number(row.id):null,level);
-       if(!dialog.isConnected||current(workspace)!==project||project.draft.jobId!==job||before!==JSON.stringify(project.draft.skills??[]))return;
-       if(row)commit(d=>{d.skills=result.levels;});
-       showAllocation(result);refresh();
-     }catch(error){if(dialog.isConnected)allocation.textContent=error.message;}
-     finally{editing=false;}
-   };
-   const change=(row,delta)=>request(row,delta);
-   function hover(code){for(const card of cards.values())card.querySelector('.skill-prereq').textContent='';if(!code)return;const seen=new Set();const mark=current=>{if(seen.has(current))return;seen.add(current);for(const pre of nodes.get(current)?.requires??[]){const card=cards.get(pre.code);if(card)card.querySelector('.skill-prereq').textContent='+'+pre.level;mark(pre.code);}};mark(code);}
-   body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+job)}),element('span',{text:t('workspace.skillProfileMode')})]));
-   let otherGrid=null;
-   for(const [group,entries] of grouped){
-     const grid=element('div',{class:'skill-tree-grid'});
-     for(const entry of entries){const row=nodes.get(entry.code);if(!row)continue;
-       const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'',title:[row.code,...(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv.'+r.level)].join('\n'),onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:()=>hover(row.code),onmouseleave:()=>hover(null)},[element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
-       card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);cards.set(row.code,card);
-     }
-     const stageNames=tree.groups?.[group]??[];
-     if(!stageNames.length){otherGrid??=element('div',{class:'skill-tree-grid'});for(const card of [...grid.children]){card.style.gridColumn='';card.style.gridRow='';otherGrid.append(card);}}
-     else body.append(element('h3',{text:stageNames.join(' / ')}),grid);
-   }
-   const knownIds=new Set([...nodes.values()].map(x=>x.id).filter(Boolean));
-   const learnedOutside=(project.draft.skills??[]).filter(x=>!knownIds.has(x.id));
-   function populateOutside(projection){
-     if(!dialog.isConnected)return;
-     const labels=new Map((projection?.skills??[]).map(r=>[String(r.id),r.name]));
-     otherGrid??=element('div',{class:'skill-tree-grid'});
-     for(const row of learnedOutside){
-       let card=otherGrid.querySelector('[data-outside-skill="'+row.id+'"]');
-       const name=labels.get(row.id)??'#'+row.id;
-       if(!card){card=element('div',{class:'skill-tree-card learned','data-outside-skill':row.id},[element('span',{text:name}),element('output',{text:'Lv '+row.level})]);otherGrid.append(card);}else card.querySelector('span').textContent=name;
-     }
-   }
-   populateOutside(activeProjection(project)?.data);
-   if(otherGrid?.children.length)body.append(element('h3',{text:t('workspace.otherSkills')}),otherGrid);
-   if(learnedOutside.length&&!activeProjection(project)?.data)nativeHost.characterStats(structuredClone(project.draft),project.nativeId??null).then(populateOutside).catch(()=>{});
-   body.append(allocation,...(tree.gaps?.length?[element('p',{class:'notice',text:t('skills.treeGaps')})]:[]));refresh();request();
- }).catch(error=>{body.textContent=error.message;});
+ const project=current(workspace),job=project.draft.jobId;
+ if(!job||!nativeStatus?.catalogReady||!nativeHost?.skillTreeWindow)return;
+ nativeHost.skillTreeWindow.open({projectId:project.id,nativeId:project.nativeId??null,jobId:job,levels:structuredClone(project.draft.skills??[])})
+   .catch(error=>{hostMessage=error.message??String(error);renderStatus();});
 }
 const projectionKey=project=>JSON.stringify([project.nativeId??null,project.draft]);
 function updateCharacterProjection(){
+ scheduleRotationSync();
  const project=current(workspace);if(!nativeStatus?.catalogReady||!nativeHost?.characterStats)return;
  const key=projectionKey(project),cached=characterCache.get(project.id);
  if(cached?.key===key)return;
@@ -686,7 +661,7 @@ function equipment(){
 function search(){
  const project=current(workspace),session=searchSession(searchSessions,project);
  return workspaceSearchView({element,t,button,project,slot:selectedSlot,session,ready:!!nativeStatus?.catalogReady,active:selectedSlot!==null,
-   invoke:request=>nativeHost.choices(request),loadSource:id=>nativeHost.itemSources([id]),loadMonster:id=>nativeHost.monsterSnapshot(id),clearField:clearSearchField,
+   invoke:request=>nativeHost.choices(request),loadSource:id=>nativeHost.itemSources([id]),loadMonster:id=>nativeHost.monsterSnapshot(id),divinePride:nativeHost?.divinePride,clearField:clearSearchField,
    onSelected:row=>{if(row){selectedPreview=row;if(session.kind==='monster')monsterNames.set(row.id,row.name);else names.set(row.id,row.name);refreshSourceView();}else{selectedPreview=null;effectPreview=null;paintEvaluatedEffects();}},
    onForce:v=>commit(d=>d.force=v),onChanged:()=>{if(session.sharedHost&&project.draft.equipment[selectedSlot]?.itemId)session.sharedHost=null;hostMessage='';renderAll();},isCurrent:p=>current(workspace)===p
  });
@@ -713,36 +688,52 @@ function damageSkillSelector(){
  const select=element('select',{'data-damage-skill':'1','aria-label':t('skills.damageSelect'),onchange:e=>{const [id,level,group]=e.target.value?JSON.parse(e.target.value):[null,null,null];const project=current(workspace);if(group)damageSkillGroups.set(project.id,group);else damageSkillGroups.delete(project.id);commit(draft=>selectDamageSkill(draft,id,level,skillMetadata(customSkillRows,id)),true);}});
  return [select];
 }
+let regularBuffCategory="all";
 function buffs(){
  const project=current(workspace),body=element('div',{class:'workspace-choice-list','data-buff-order':'1'}),filter=element('input',{type:'search',placeholder:t('workspace.buffSearch'),'aria-label':t('workspace.buffSearch')});
- function fill(){
+ const priorityBody=element('div',{'data-buff-priority':''}),separator=element('hr',{'data-buff-separator':'1'}),regularBody=element('div',{'data-buff-regular':''});
+ const tabs=element('div',{class:'buff-category-tabs',role:'group','aria-label':t('workspace.buffCategoryFilter')},['all','skill','food','npc'].map(category=>{
+   const tab=element('button',{type:'button','data-buff-category':category,'aria-pressed':String(regularBuffCategory===category),text:t('workspace.buffCategory.'+category),onclick:()=>{regularBuffCategory=category;fill(true);}});
+   if(category!=='all')addWorkspaceIcon(tab,BUFF_CATEGORY_ICONS[category]);
+   return tab;
+ }));
+ body.append(priorityBody,separator,tabs,regularBody);
+ function fill(regularOnly=false){
    const query=filter.value.trim().toLocaleLowerCase(),order=activeProjection(project)?.data?.buffOrder??buffOrderCache.get(project.id);
-   if(!order){body.textContent=activeProjection(project)?.error??t('catalog.loading');return;}
+   if(!order){priorityBody.textContent=activeProjection(project)?.error??t('catalog.loading');separator.hidden=true;tabs.hidden=true;regularBody.replaceChildren();return;}
+   tabs.hidden=false;
    const priorityRows=order.priority,regularRows=order.regular;
    const byId=new Map([...priorityRows,...regularRows].filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
    const renderSection=ordered=>{
      const shown=[];
      for(const info of ordered){
      const row=info;
-     const label=(row.category??'')+' '+row.label;
-     if(!label.toLocaleLowerCase().includes(query))continue;
+     const label=row.label,category=BUFF_CATEGORY_ICONS[row.category]?t('workspace.buffCategory.'+row.category):'';
+     if(![label,category,row.category??''].join(' ').toLocaleLowerCase().includes(query))continue;
      const id=info.id,checked=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id);
      const control=check(label,checked,on=>{commit(x=>{
        if(info.dynamic){x.dynamicSkills=(x.dynamicSkills??[]).filter(v=>v!==Number(id));if(on)x.dynamicSkills.push(Number(id));return;}
        const exclusive=new Set(row.exclusiveGroups??[]);x.selectedBuffs=(x.selectedBuffs??[]).filter(v=>v!==id&&(!on||!(byId.get(v)?.exclusiveGroups??[]).some(g=>exclusive.has(g))));if(on)x.selectedBuffs.push(id);
      });fill();},false);
      control.dataset.buffId=id;control.dataset.buffGroup=String(info.group);
-     if(info.stale)control.title=t('workspace.statPartial');
-     else if(info.sources?.length)control.title=info.sources.join('\n');
+     if(category){
+       const icon=workspaceIcon(BUFF_CATEGORY_ICONS[row.category]);
+       icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
+       control.querySelector('input').setAttribute('aria-label',category+'：'+label);
+     }
+     control.title=[category,info.stale?t('workspace.statPartial'):(info.sources??[]).join('\n')].filter(Boolean).join('\n');
      shown.push(control);
      }
      return shown;
    };
-   const priority=renderSection(priorityRows);
-   const regular=renderSection(regularRows);
-   body.replaceChildren(...priority,...(priority.length&&regular.length?[element('hr',{'data-buff-separator':'1'})]:[]),...regular);
+   if(!regularOnly){
+     const priority=renderSection(priorityRows);priorityBody.replaceChildren(...priority);separator.hidden=!priority.length;
+   }
+   for(const tab of tabs.querySelectorAll('[data-buff-category]'))tab.setAttribute('aria-pressed',String(tab.dataset.buffCategory===regularBuffCategory));
+   const regular=renderSection(regularBuffCategory==='all'?regularRows:regularRows.filter(row=>row.category===regularBuffCategory));
+   regularBody.replaceChildren(...regular);
  }
- filter.addEventListener('input',fill);body.addEventListener('buff-order-changed',fill);
+ filter.addEventListener('input',()=>fill());body.addEventListener('buff-order-changed',()=>fill());
  fill();return [filter,element('p',{class:'muted',text:t('workspace.buffPreview')}),body];
 }
 function triggerView(){

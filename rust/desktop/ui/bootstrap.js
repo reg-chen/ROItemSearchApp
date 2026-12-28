@@ -1,6 +1,8 @@
+import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {setNativeHost} from './app.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
+installScopedSelection();
 
 // A static file server is still supported. Only the bundled Tauri main webview
 // has the native IPC bridge; no network or fallback endpoints are inferred.

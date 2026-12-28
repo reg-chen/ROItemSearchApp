@@ -124,7 +124,7 @@ impl PersistenceCatalogs {
             include_bytes!("../../../data/json/legacy_job_names.json"),
         )
     }
-    fn with_jobs(data: &Path, jobs: &[u8]) -> Result<Self, String> {
+    pub(crate) fn with_jobs(data: &Path, jobs: &[u8]) -> Result<Self, String> {
         if !data.is_absolute()
             || !fs::symlink_metadata(data)
                 .map_err(|e| e.to_string())?
@@ -1327,6 +1327,7 @@ pub struct Persistence {
     catalogs: Option<PersistenceCatalogs>,
     runtime: Option<Arc<RuntimeCatalog>>,
     sessions: BTreeMap<String, Snapshot>,
+    verified_monsters: BTreeMap<u32, ro_core::monster::Monster>,
     diagnostics: BTreeMap<String, ro_core::core::io::legacy_json::LegacyInput>,
     next_id: u64,
 }
@@ -1336,6 +1337,7 @@ impl Persistence {
             catalogs,
             runtime: None,
             sessions: BTreeMap::new(),
+            verified_monsters: BTreeMap::new(),
             diagnostics: BTreeMap::new(),
             next_id: 1,
         }
@@ -1350,6 +1352,22 @@ impl Persistence {
             }
         }
         self.runtime = runtime;
+    }
+    /// Only native source readers can call this; never expose an IPC command that
+    /// inserts renderer-supplied monster records.
+    pub fn register_verified_monster(
+        &mut self,
+        monster: ro_core::monster::Monster,
+    ) -> Result<(), String> {
+        let id = u32::try_from(monster.monster_id)
+            .ok()
+            .filter(|v| *v > 0)
+            .ok_or("Invalid native monster identity")?;
+        if self.verified_monsters.len() >= 1024 && !self.verified_monsters.contains_key(&id) {
+            return Err("Native monster registry exhausted".into());
+        }
+        self.verified_monsters.insert(id, monster);
+        Ok(())
     }
     pub fn runtime(&self) -> Option<&RuntimeCatalog> {
         self.runtime.as_deref()
@@ -2116,7 +2134,14 @@ impl Persistence {
             let StoredId::Official(n) = parse_id(id)? else {
                 continue;
             };
-            if let Some(monster) = runtime.monsters.iter().find(|m| u64::from(m.id.get()) == n) {
+            if let Some(monster) = u32::try_from(n)
+                .ok()
+                .and_then(|n| self.verified_monsters.get(&n))
+            {
+                result.insert(id.clone(), monster.name.clone());
+            } else if let Some(monster) =
+                runtime.monsters.iter().find(|m| u64::from(m.id.get()) == n)
+            {
                 result.insert(id.clone(), monster.name.clone());
             }
         }
@@ -2889,7 +2914,20 @@ impl Persistence {
                     .iter()
                     .any(|m| u64::from(m.id.get()) == *id)
                 {
-                    return Err("selected monster ID not verified in source catalog".into());
+                    let verified = u32::try_from(*id)
+                        .ok()
+                        .and_then(|id| self.verified_monsters.get(&id));
+                    // The registered API response proves the target identity.
+                    // Scenario controls remain user-editable (including aliases
+                    // in legacy snapshot fields), not frozen combat inputs.
+                    let snapshot_id = draft
+                        .combat_settings
+                        .get("monster")
+                        .and_then(|m| m.get("monster_id"))
+                        .and_then(serde_json::Value::as_i64);
+                    if verified.is_none() || snapshot_id != i64::try_from(*id).ok() {
+                        return Err("selected monster ID not verified in source catalog or native API snapshot".into());
+                    }
                 }
             }
             project.target = selected;

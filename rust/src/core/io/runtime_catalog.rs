@@ -471,6 +471,8 @@ pub struct RuntimeCatalog {
     pub monsters: Vec<crate::monster::Preset>,
     monster_snapshots: BTreeMap<u32, Result<crate::monster::Monster, String>>,
     pub trees: SkillTreeCatalog,
+    /// Official display-only descriptions keyed by exact client Skill code.
+    pub skill_descriptions: Result<BTreeMap<String, Vec<String>>, String>,
     skill_allocations: BTreeMap<u32, Result<SkillAllocationTree, String>>,
     pub gaps: Vec<Gap>,
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
@@ -503,6 +505,34 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 fn text(path: &Path) -> Result<String, String> {
     String::from_utf8(read(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
+/// Resolve only symbolic SKID references, never execute the original Lua.
+pub fn read_skill_descriptions(source: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    use crate::core::io::query_tables::{read_assignments, Lua};
+    let matcher = regex::Regex::new(r"\[SKID\.([A-Za-z0-9_]+)\]").map_err(|e| e.to_string())?;
+    let codes: BTreeSet<_> = matcher
+        .captures_iter(source)
+        .map(|m| m[1].to_owned())
+        .collect();
+    let skid = Lua::Table(
+        codes
+            .into_iter()
+            .map(|code| (Lua::Text(code.clone()), Lua::Text(code)))
+            .collect(),
+    );
+    let mut namespace = Lua::Table(vec![(Lua::Text("SKID".into()), skid)]);
+    read_assignments(source, &mut namespace)?;
+    let mut descriptions = BTreeMap::new();
+    for (key, value) in namespace.field("SKILL_DESCRIPT")?.rows()? {
+        let code = key.text()?.to_owned();
+        let lines = value
+            .rows()?
+            .iter()
+            .map(|(_, line)| line.text().map(str::to_owned))
+            .collect::<Result<Vec<_>, _>>()?;
+        descriptions.insert(code, lines);
+    }
+    Ok(descriptions)
+}
 impl RuntimeCatalog {
     /// Explicit offline source snapshot; never represents a live API query.
     pub fn monster_snapshot(&self, id: u32) -> Result<&crate::monster::Monster, &str> {
@@ -524,10 +554,17 @@ impl RuntimeCatalog {
     }
 
     pub fn load(raw_dir: &Path, profile_dir: &Path) -> Result<Self, String> {
+        let assets = super::rulesets::RulesetAssets::load(profile_dir)?;
+        Self::load_from_assets(raw_dir, &assets)
+    }
+    pub fn load_from_assets(
+        raw_dir: &Path,
+        assets: &super::rulesets::RulesetAssets,
+    ) -> Result<Self, String> {
         Self::load_with(
             raw_dir,
-            |name| read(&profile_dir.join("json").join(name)),
-            &text(&profile_dir.join("lua/custom/equipment_overrides.lua"))?,
+            |name| assets.catalog(name).map(<[u8]>::to_vec),
+            assets.custom_lua(),
         )
     }
     /// Packaged default TWRO profile; the native host supplies only the
@@ -557,6 +594,7 @@ impl RuntimeCatalog {
                         include_bytes!("../../../data/json/legacy_job_names.json")
                     }
                     "buff_entries.json" => include_bytes!("../../../data/json/buff_entries.json"),
+                    "npc_buffs.json" => include_bytes!("../../../data/json/npc_buffs.json"),
                     "skill_triggers.json" => {
                         include_bytes!("../../../data/json/skill_triggers.json")
                     }
@@ -621,11 +659,17 @@ impl RuntimeCatalog {
         };
         let runes = RuneCatalog::read(&rune_ids, rune_info.as_deref())?
             .with_display_names(&rune_ids, rune_desc.as_deref());
-        let buffs = BuffCatalog::read(&json("buff_entries.json")?, &raw("skillbuff.lua")?)?;
+        let buffs = BuffCatalog::read_with_npc(
+            &json("buff_entries.json")?,
+            &json("npc_buffs.json")?,
+            &raw("skillbuff.lua")?,
+        )?;
         let skill_triggers = SkillTriggerCatalog::read(&json("skill_triggers.json")?)?;
         skill_triggers.validate_bindings(buffs.selected_ids())?;
         let skill_csv = read(&raw_dir.join("skillneme.csv"))?;
         let skills = SkillIndex::read(&skill_csv)?;
+        let skill_descriptions =
+            raw("SkillDescript.lub").and_then(|source| read_skill_descriptions(&source));
         let skill_rules = SkillRuleCatalog::read_csv(&skill_csv)?;
         let roc_codes = json("roc_job_codes.json").and_then(|bytes| {
             let source = String::from_utf8(bytes).map_err(|e| e.to_string())?;
@@ -711,6 +755,21 @@ impl RuntimeCatalog {
                     crate::monster::Monster::parse_complete_snapshot(&value, id.get())
                         .map_err(str::to_owned),
                 );
+            }
+        }
+        // Navigation names identify candidates; they provide NO combat stats.
+        // The actual snapshot must be parsed locally or fetched explicitly.
+        if let Ok(source) = read(&raw_dir.join("navi_mob_tw.lub")) {
+            if let Ok(text) = std::str::from_utf8(&source) {
+                if let Ok(rows) = crate::monster::navigation_presets(text) {
+                    let mut seen = monsters.iter().map(|m| m.id).collect::<BTreeSet<_>>();
+                    for mut m in rows {
+                        if seen.insert(m.id) {
+                            m.source_index = monsters.len();
+                            monsters.push(m);
+                        }
+                    }
+                }
             }
         }
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
@@ -860,6 +919,7 @@ impl RuntimeCatalog {
             monsters,
             monster_snapshots,
             trees,
+            skill_descriptions,
             skill_allocations,
             gaps,
             item_codes: codes,

@@ -10,6 +10,7 @@
     "allow-tool-window-ready",
     "allow-tool-window-close",
     "allow-project-rotation",
+    "allow-rotation-catalog",
     "allow-project-duplicate",
     "allow-project-close",
     "allow-catalog-search",

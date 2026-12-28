@@ -5,7 +5,8 @@ import {workspaceZhTW,workspaceEnUS} from './locales/workspace.js';
 import {functionEditorZhTW,functionEditorEnUS} from './locales/function-editor.js';
 import {lapineProbabilityZhTW,lapineProbabilityEnUS} from './locales/lapine-probability-editor.js';
 import {calculationZhTW,calculationEnUS} from "./locales/calculation.js";
-const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS};
+import {skillTreeZhTW,skillTreeEnUS} from "./locales/skill-tree.js";
+const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.

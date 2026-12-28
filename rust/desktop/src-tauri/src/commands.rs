@@ -33,6 +33,7 @@ pub struct HostState {
     startup_error: Mutex<Option<String>>,
     pub(crate) catalog: Mutex<Option<CatalogService>>,
     skills: Mutex<Option<SkillStore>>,
+    divine_pride: Mutex<crate::divine_pride::DivinePride>,
     pub(crate) persistence: Mutex<Persistence>,
     eligibility: Option<Arc<EligibilityGate>>,
 }
@@ -44,6 +45,7 @@ impl Default for HostState {
             startup_error: Mutex::new(None),
             catalog: Mutex::new(None),
             skills: Mutex::new(None),
+            divine_pride: Mutex::new(crate::divine_pride::DivinePride::default()),
             persistence: Mutex::new(Persistence::new(None)),
             eligibility: None,
         }
@@ -104,13 +106,22 @@ fn selected(path: Option<FilePath>) -> Result<Option<PathBuf>, String> {
         .transpose()
 }
 
-fn load_data(app: &AppHandle, state: &HostState, path: &std::path::Path) -> Result<(), String> {
+fn load_data(
+    app: &AppHandle,
+    state: &HostState,
+    path: &std::path::Path,
+    portable: bool,
+) -> Result<(), String> {
     let overlay = app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("skill-rules.json");
-    let mut data = LoadedData::load(path, overlay)?;
+    let mut data = if portable {
+        LoadedData::load_portable(path, overlay)?
+    } else {
+        LoadedData::load(path, overlay)?
+    };
     if let Err(error) = data
         .catalog
         .load_probability_overlay(&probability_path(app)?)
@@ -140,7 +151,7 @@ pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
                 .map_err(|e| e.to_string())
                 .and_then(|exe| portable_data_dir(&exe))
                 .and_then(|path| match path {
-                    Some(path) => load_data(&app, &state, &path),
+                    Some(path) => load_data(&app, &state, &path, true),
                     None => Ok(()),
                 });
             if let Err(e) = result {
@@ -189,6 +200,11 @@ pub async fn character_stats(
         )?;
         if let Some(skills) = skills.as_ref() {
             skills.annotate_damage_choices(&mut projection.damage_skills);
+            if let Some(damage) = projection.calculation.damage.as_mut() {
+                if let Some(name) = skills.calculation_name(&damage.skill_id) {
+                    damage.skill_name = Some(name.to_owned());
+                }
+            }
         }
         Ok(projection)
     })
@@ -229,7 +245,7 @@ pub async fn catalog_select(app: AppHandle) -> Result<Option<HostStatus>, String
         };
         let state = app.state::<HostState>();
         let mut attempted = lock(&state.startup_attempted)?;
-        load_data(&app, &state, &path)?;
+        load_data(&app, &state, &path, false)?;
         *attempted = true;
         status(&state).map(Some)
     })
@@ -754,6 +770,75 @@ pub async fn equipment_save(
     .await
 }
 #[tauri::command]
+pub fn divine_pride_open(kind: String, id: String) -> Result<(), String> {
+    crate::divine_pride::open_entry(&kind, &id)
+}
+#[tauri::command]
+pub fn divine_pride_key(state: State<'_, HostState>, key: Option<String>) -> Result<(), String> {
+    lock(&state.divine_pride)?.set_key(key)
+}
+#[tauri::command]
+pub async fn divine_pride_config(app: AppHandle) -> Result<bool, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("JSON", &["json"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(false);
+        };
+        let key = ro_host_core::divine_pride::key_from_config(&path)?;
+        lock(&app.state::<HostState>().divine_pride)?.set_key(Some(key))?;
+        Ok(true)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn divine_pride_monster(
+    app: AppHandle,
+    id: String,
+    fresh: bool,
+) -> Result<ro_host_core::divine_pride::MonsterLookup, String> {
+    worker(move || {
+        let id = ro_host_core::divine_pride::canonical_id(&id)?;
+        let state = app.state::<HostState>();
+        // Cache is separate from committed / chooser-controlled data files.
+        let dir = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| "Local cache directory unavailable")?
+            .join("monster-cache");
+        let result = if !fresh {
+            if let Ok(cached) = ro_host_core::divine_pride::read_cache(&dir, id) {
+                cached
+            } else {
+                let local = lock(&state.persistence)?
+                    .runtime()
+                    .ok_or("Select runtime catalog first")?
+                    .monster_snapshot(id)
+                    .ok()
+                    .cloned();
+                if let Some(monster) = local {
+                    return Ok(ro_host_core::divine_pride::MonsterLookup {
+                        monster,
+                        source: "local",
+                        fetched_at: None,
+                    });
+                }
+                lock(&state.divine_pride)?.lookup(&dir, id, false)?
+            }
+        } else {
+            lock(&state.divine_pride)?.lookup(&dir, id, true)?
+        };
+        lock(&state.persistence)?.register_verified_monster(result.monster.clone())?;
+        Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn monster_snapshot(
     state: State<'_, HostState>,
     id: String,
@@ -1180,6 +1265,28 @@ pub async fn project_compare(
     .await
 }
 
+#[tauri::command]
+pub async fn rotation_catalog(
+    app: AppHandle,
+    window: WebviewWindow,
+    job_id: u32,
+) -> Result<serde_json::Value, String> {
+    standalone_windows::context(&window, Some(Kind::Rotation))?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        let skills = lock(&state.skills)?;
+        Ok(ro_host_core::analysis::rotation_catalog(
+            runtime,
+            skills.as_ref().ok_or("Skill rules unavailable")?,
+            job_id,
+        ))
+    })
+    .await
+}
 #[tauri::command]
 pub async fn project_rotation(
     app: AppHandle,

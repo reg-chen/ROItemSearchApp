@@ -147,6 +147,7 @@ fn pass(pass: &Pass) -> Vec<Json> {
 fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
     let gear: Vec<Equipment> = case.equipment.into_iter().map(Equipment::from).collect();
     let inputs = ContextInputs {
+        target_monster_id: None,
         get_values: case
             .get_values
             .into_iter()

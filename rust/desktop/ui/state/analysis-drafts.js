@@ -36,6 +36,7 @@ export function parseSkillId(value){
   return Number(id);
 }
 export function addRotationCard(state,skillId,level){
+  if(state.cards.length>=12)throw Error('Maximum 12 cards');
   skillId=parseSkillId(skillId);
   if(!Number.isInteger(level)||level<1||level>65535)throw new Error('invalid level');
   const card={id:state.next++,skillId,level,element:null,autoTarget:null,autoOnly:false,showMotion:false,motion:null};

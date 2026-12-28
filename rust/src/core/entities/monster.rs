@@ -41,6 +41,50 @@ pub fn presets(bytes: &[u8]) -> Vec<Preset> {
         .collect()
 }
 
+/// Navi_Mob source rows are data-only, never Lua-executed. The packed low
+/// 16 bits (not the navigation row ID) are the monster class identity.
+pub fn navigation_presets(source: &str) -> Result<Vec<Preset>, String> {
+    if source.len() > 4 * 1024 * 1024 || !source.contains("Navi_Mob") {
+        return Err("invalid Navi_Mob source".into());
+    }
+    let row = regex::Regex::new(r#"^\s*\{\s*"((?:\\.|[^"\\])*)"\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*(-?\d+)\s*,\s*"((?:\\.|[^"\\])*)"\s*,\s*"((?:\\.|[^"\\])*)"\s*,\s*-?\d+\s*,\s*-?\d+\s*\}\s*,?\s*$"#).map_err(|e|e.to_string())?;
+    let mut result = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for line in source.lines() {
+        let Some(c) = row.captures(line) else {
+            continue;
+        };
+        if c[1].trim().is_empty() || c[1].trim() == "NULL" {
+            continue;
+        }
+        let Ok(packed) = c[2].parse::<i64>() else {
+            continue;
+        };
+        let Some(id) = NonZeroU32::new((packed & 0xffff) as u32) else {
+            continue;
+        };
+        if !seen.insert(id) {
+            continue;
+        }
+        let name = c[3].trim();
+        let name = if name.is_empty() { c[4].trim() } else { name };
+        let name = if name.is_empty() {
+            id.to_string()
+        } else {
+            name.to_owned()
+        };
+        result.push(Preset {
+            source_index: result.len(),
+            name,
+            id,
+        });
+    }
+    if result.is_empty() {
+        return Err("Navi_Mob contains no usable IDs".into());
+    }
+    Ok(result)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Monster {
     pub monster_id: i64,

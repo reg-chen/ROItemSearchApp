@@ -674,7 +674,7 @@ impl SourceRules {
                 .iter()
                 .any(|s| lines.contains(s))
             && (lines.contains("階級")
-                // Exact official EP19 event named this LV5 weapon and A grade.
+                // Exact official EP19 event identifies each eligible LV5 weapon.
                 || (weapon && self.profile.explicit_gradable_weapons.contains(&item.id)));
         Ok(EquipmentRule {
             item: official(item.id),

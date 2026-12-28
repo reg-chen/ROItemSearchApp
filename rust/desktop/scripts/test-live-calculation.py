@@ -46,12 +46,16 @@ with tempfile.TemporaryDirectory(prefix='ro-live-ui-') as folder:
             data=latest(page,'character_stats',lambda r:bool(r.get('calculation',{}).get('damage')))
             damage=data['calculation']['damage']
             assert int(damage['totalMax'])>0
-            expect(page.locator('#calculation-damage')).to_contain_text('總傷害：',timeout=60000)
+            expect(page.locator('#calculation-damage')).to_contain_text('總傷害:',timeout=60000)
             text=page.locator('#calculation-damage').inner_text()
+            page.locator('#calculation-damage').click()
+            page.keyboard.press('Control+A')
+            assert page.evaluate('document.getSelection().toString()') == text
+            page.keyboard.press('ArrowRight')
             assert f"{int(damage['totalMax']):,}" in text, text[:300]
             assert page.locator('#calculation-hits').input_value()==str(damage['segments'][0]['hits'])
             page.locator('#tab-defense').click()
-            expect(page.locator('#calculation-defense')).to_contain_text('近距離承受傷害倍率',timeout=60000)
+            expect(page.locator('#calculation-defense')).to_contain_text('全段(近)減免後傷害',timeout=60000)
             assert data['calculation']['defense'] is not None
             # Real exported data from the same source draft; chooser emulated only.
             page.locator('#toolbar summary',has_text='檔案').click()

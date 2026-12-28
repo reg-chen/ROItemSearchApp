@@ -186,3 +186,175 @@ fn stable_buff_identity_and_selection() {
         serde_json::from_str::<BuffId>(r#""custom:00000000000000000000000000000000""#).is_err()
     );
 }
+
+#[test]
+fn source_backed_npc_buffs_are_additive_only_for_matching_target() {
+    use ro_core::effects::{DamageKind, SelectorKind};
+    use ro_core::execute::ResolvedTarget;
+    let data = BuffCatalog::read_with_npc(
+        include_bytes!("../data/json/buff_entries.json"),
+        include_bytes!("../data/json/npc_buffs.json"),
+        "",
+    )
+    .unwrap();
+    assert_eq!(data.selected_ids().count(), 215);
+    assert_eq!(data.displays().filter(|b| b.category == "npc").count(), 12);
+    // All seven statuses may be selected together. Both former DAIDAI
+    // categories are migrated without changing their existing IDs/effects.
+    let seven = data.restore_legacy_ids(&(1462..=1468).collect::<Vec<_>>());
+    assert_eq!(seven.len(), 7);
+    let diamonds = data.restore_legacy_ids(&[1481, 1482, 1483]);
+    assert_eq!(diamonds.len(), 3);
+    let selected = seven.iter().chain(&diamonds).copied().collect::<Vec<_>>();
+    let jobs = JobCatalog::load(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/json/jobs.json"))
+        .unwrap();
+    let items = LoadoutCatalog::read(&HashMap::new()).unwrap();
+    let calculate = |target: Option<u32>| {
+        let inputs = ContextInputs {
+            target_monster_id: target,
+            ..Default::default()
+        };
+        let input = CharacterEvaluation {
+            gear: &[],
+            stats: CharacterStatInputs {
+                job_id: 4307,
+                base: StatVector::default(),
+                include_job_bonus: true,
+            },
+            jobs: &jobs,
+            context_inputs: &inputs,
+            learned_skill_order: None,
+            selected_buffs: &selected,
+            traced: true,
+        };
+        items
+            .evaluate_character_with_buffs(input, &data, &mut Context::default())
+            .unwrap()
+            .effects
+    };
+    let totals = calculate(Some(22436));
+    let exact = |totals: &ro_core::aggregation::AggregatedEffects, metric, target| {
+        totals
+            .totals
+            .iter()
+            .filter(|row| row.key.metric == metric && row.key.target == target)
+            .map(|row| row.exact.as_f64())
+            .sum::<f64>()
+    };
+    for (parameter, value) in [(207, 10.0), (140, 10.0), (167, -10.0)] {
+        assert_eq!(
+            exact(
+                &totals,
+                Metric::Parameter(parameter),
+                ResolvedTarget::Global
+            ),
+            value
+        );
+    }
+    assert_eq!(
+        exact(&totals, Metric::VariableCast, ResolvedTarget::Global),
+        -10.0
+    );
+    for race in 0..=9 {
+        for kind in [DamageKind::Physical, DamageKind::Magical] {
+            assert_eq!(
+                exact(
+                    &totals,
+                    Metric::Damage(kind),
+                    ResolvedTarget::Selected(SelectorKind::Race, race)
+                ),
+                15.0
+            );
+        }
+    }
+    for (target, eligible) in [
+        (Some(22436), true),
+        (Some(22395), true),
+        (Some(22383), true),
+        (Some(22140), true),
+        (Some(22192), true),
+        (Some(22216), true),
+        (Some(22438), false),
+        (Some(22404), false),
+        (Some(22394), false),
+        (Some(1002), false),
+        (None, false),
+    ] {
+        let totals = calculate(target);
+        assert_eq!(
+            exact(
+                &totals,
+                Metric::Damage(DamageKind::SpecificMonsterPhysical),
+                ResolvedTarget::Global
+            ),
+            if eligible { 35.0 } else { 0.0 },
+            "{target:?}"
+        );
+        assert_eq!(
+            exact(
+                &totals,
+                Metric::Damage(DamageKind::SpecificMonsterMagical),
+                ResolvedTarget::Global
+            ),
+            if eligible { 20.0 } else { 0.0 },
+            "{target:?}"
+        );
+    }
+}
+
+#[test]
+fn diamond_monster_ids_match_frozen_navigation_and_exclude_mvp() {
+    // Independent source reconstruction: original frozen navigation parser
+    // uses low 16 bits of the fourth field for class ID, type 301 for MVP.
+    let source = include_str!("../../data/navi_mob_tw.lub");
+    let pattern = regex::Regex::new(
+        r#"(?m)^\s*\{ "([^"]+)", \d+, (\d+), (\d+), "[^"]+", "[^"]+", \d+, \d+ \},?\s*$"#,
+    )
+    .unwrap();
+    let rows = pattern
+        .captures_iter(source)
+        .map(|m| {
+            (
+                m[1].to_owned(),
+                m[2].parse::<u32>().unwrap(),
+                m[3].parse::<u32>().unwrap() & 0xffff,
+            )
+        })
+        .collect::<Vec<_>>();
+    let mvp = rows
+        .iter()
+        .filter(|(_, kind, _)| *kind == 301)
+        .map(|(_, _, id)| *id)
+        .collect::<HashSet<_>>();
+    let document: serde_json::Value =
+        serde_json::from_str(include_str!("../data/json/npc_buffs.json")).unwrap();
+    let mut all = HashSet::new();
+    for (status, maps, count) in [
+        (1483, vec!["cmd_bhole", "moc_akhet", "nif_fild03"], 28),
+        (1481, vec!["bl_depth1"], 16),
+        (1482, vec!["for_dun01", "for_dun02"], 32),
+    ] {
+        let expected = rows
+            .iter()
+            .filter(|(map, kind, id)| {
+                maps.contains(&map.as_str()) && *kind == 300 && !mvp.contains(id)
+            })
+            .map(|(_, _, id)| *id)
+            .collect::<HashSet<_>>();
+        let entry = document["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["buff_ids"] == serde_json::json!([status]))
+            .unwrap();
+        let actual: HashSet<u32> =
+            serde_json::from_value(entry["target_monster_ids"].clone()).unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), count);
+        assert!(actual.is_disjoint(&mvp));
+        for id in actual {
+            assert!(all.insert(id));
+        }
+    }
+    assert_eq!(all.len(), 76);
+}

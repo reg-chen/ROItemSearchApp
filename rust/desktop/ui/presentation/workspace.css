@@ -277,3 +277,16 @@ body {min-width:920px;background:var(--bg)}
 
 /* Pending projection keeps its existing geometry and marks old display values. */
 #cast-status-content[aria-busy=true],.results-text[aria-busy=true],#panel-character[aria-busy=true] .stat-projection {opacity:.68}
+
+.workspace-choice-list .buff-category-icon {width:15px;height:15px;flex:none;color:var(--muted)}
+
+.buff-category-tabs {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;align-items:center}
+.buff-category-tabs button {font-size:11px;padding:3px 6px;min-height:24px;white-space:nowrap}
+.buff-category-tabs button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+
+.buff-category-tabs[hidden],.workspace-choice-list hr[hidden]{display:none}
+
+/* Keep the ID and session credential controls usable in the resizable search column. */
+.dp-controls {flex-wrap:wrap}
+.dp-controls>input {flex:1 1 130px;min-width:120px}
+.dp-controls>button {flex:0 1 auto;white-space:normal;overflow-wrap:anywhere}

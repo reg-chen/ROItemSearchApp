@@ -6,6 +6,7 @@ The package destination must not already exist.
 """
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -42,6 +43,25 @@ for file in sorted(monster_source.glob('*.json')):
     dest = monster_dest / file.name
     shutil.copyfile(file, dest)
     checks.append(f'{hashlib.sha256(dest.read_bytes()).hexdigest()}  data/monster/{file.name}\n')
+# Versioned Core ruleset is an independently replaceable portable component.
+# The native boundary reads and verifies these bytes once at startup, not per calculation.
+profile = root / 'rust/data'
+registry = json.loads((profile / 'json/rulesets.json').read_text(encoding='utf-8'))
+selected = next(p for p in registry['profiles'] if p['id'] == registry['default_ruleset_id'])
+assets = [('json/' + a['path'], a['sha256']) for a in selected['catalogs'].values()]
+assets += [(a['path'], a['sha256']) for a in selected['custom_lua']]
+assets += [('json/rulesets.json', None)]
+for relative, expected in assets:
+    src = profile / relative
+    if src.is_symlink() or not src.is_file() or src.stat().st_size > 64*1024*1024:
+        raise SystemExit(f'invalid ruleset asset: {relative}')
+    digest = hashlib.sha256(src.read_bytes()).hexdigest()
+    if expected is not None and expected != digest:
+        raise SystemExit(f'ruleset asset hash mismatch: {relative}')
+    dest = data / 'ruleset' / relative
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+    checks.append(f'{digest}  data/ruleset/{relative}\n')
 shutil.copyfile(root / 'LICENSE', args.destination / 'LICENSE')
 shutil.copyfile(root / 'README.md', args.destination / 'SOURCE-README.md')
 subprocess.run([sys.executable, str(root / 'rust/desktop/scripts/third-party-notices.py'), str(args.destination / 'THIRD_PARTY_LICENSES.txt')], check=True)
@@ -49,7 +69,7 @@ subprocess.run([sys.executable, str(root / 'rust/desktop/scripts/third-party-not
 (args.destination / 'PORTABLE-TEST.txt').write_text('''ROItemSearchApp Rust portable test build
 
 Extract all files into a new folder, keep the data directory adjacent to the EXE, then launch it.
-The shipped data is the existing project data snapshot. No network download, updater or install is needed.
+The shipped data is the existing project data snapshot. Replace an updated ruleset asset together with its matching json/rulesets.json manifest while the application is closed; restart to load the verified snapshot. No network download, updater or install is needed.
 The desktop uses the shared Rust calculation facade, searchable catalog, compatibility and native file services. Incomplete or unsupported scenarios are reported explicitly. Native data-folder selection remains available for overrides.
 See LICENSE, SOURCE-README.md and THIRD_PARTY_LICENSES.txt for project, third-party data, and locked dependency notices. This package does not change third-party content ownership.
 ''',encoding='utf-8')

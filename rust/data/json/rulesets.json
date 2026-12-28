@@ -41,7 +41,7 @@
         },
         "placement_profiles": {
           "path": "placement_profiles.json",
-          "sha256": "58b78731cf52ed4f4b4b6d42887b3b6f8a7104e5ec2859298dda20f17db11521"
+          "sha256": "bf0a05dffd06af767a29560c4e9f62b782ae9766be8de79486201a0a477321ab"
         },
         "legacy_job_names": {
           "path": "legacy_job_names.json",
@@ -58,6 +58,10 @@
         "damage_job_prefixes": {
           "path": "damage_job_prefixes.json",
           "sha256": "8d26222eb98432946970e0f45c3efe7f1105cd730075885c8b3852c785cf5f8b"
+        },
+        "npc_buffs": {
+          "path": "npc_buffs.json",
+          "sha256": "6035fe4bea05405578e6367f1474716e3a99b780c41990740b9261bf17d82d0c"
         }
       },
       "migration_sources": [

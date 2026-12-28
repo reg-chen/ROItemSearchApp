@@ -1,8 +1,10 @@
+import {openRotationTool} from './rotation-tool.js';
 import {toolSurface} from './tool-surface.js';
 import {catalog} from '../presentation/catalog.js';
-import {captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,syncRotation,addRotationCard,moveRotationCard,removeRotationCard,autoTargets,setAutoTarget,unavailableAnalysisAdapter,comparisonRequest,rotationRequest} from '../state/analysis-drafts.js';
+import {captureComparison,comparisonEntries,normalizeBaseline,removeComparison,equipmentRows,unavailableAnalysisAdapter,comparisonRequest} from '../state/analysis-drafts.js';
 
 export function openAnalysisTool(kind,workspace,project,session,{element:el,t,button,adapter=unavailableAnalysisAdapter,hostContainer=null,onClose=null}){
+  if(kind==='tool.rotation')return openRotationTool(workspace,project,session,{element:el,t,button,adapter,hostContainer,onClose});
   const surface=toolSurface(el,{hostContainer,onClose,label:t(kind)});
   const dialog=surface.node;
   const close=()=>surface.close();
@@ -16,7 +18,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   };
   const check=(key,value,change,disabled=false)=>el('label',{class:'check'},[el('input',{type:'checkbox',checked:value,disabled,onchange:e=>change(e.target.checked)}),document.createTextNode(t(key))]);
   const inputNum=(key,value,min,max,step,change)=>label(t(key),el('input',{type:'number',min,max,step,value,onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}}));
-  let busy=false,error='',compareResult=null,rotationResult=null,baselineMonster=false,filterQuery='';
+  let busy=false,error='',compareResult=null,baselineMonster=false,filterQuery='';
   const pending=()=>el('p',{class:'notice',text:error||t(busy?'tool.calculating':adapter.available?'tool.resultStale':'tool.corePending')});
   const table=(headers,rows)=>el('div',{class:'analysis-table-wrap'},[el('table',{class:'analysis-table'},[
     el('thead',{},[el('tr',{},headers.map(value=>el('th',{scope:'col'},[typeof value==='string'?document.createTextNode(value):value])))]),
@@ -104,57 +106,6 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   }
   let selectedProject=project.id;
   const compareOpen={equipment:true,results:true};
-  let invalid=false;
-  let skillId='',level=1,dragged=null,skillQuery='',skillRows=[],eventPage=0;
-  function renderRotation(){
-    const s=session.rotation;
-    const idInput=el('input',{type:'text',value:skillId,oninput:e=>skillId=e.target.value,'aria-label':t('tool.skillId')});
-    const add=()=>{rotationResult=null;try{addRotationCard(s,skillId,level);skillId='';invalid=false;}catch{invalid=true;}render();};
-    const controls=el('div',{class:'analysis-controls'},[
-      inputNum('tool.duration',s.duration,0.1,600,0.1,v=>{s.duration=v;rotationResult=null;render();}),
-      label(t('tool.mode'),select('tool.mode',['priority','fixed','optimal'].map(k=>[k,t('tool.mode.'+k)]),s.mode,v=>{s.mode=v;rotationResult=null;render();})),
-      label(t('tool.motionGender'),select('tool.motionGender',[['male',t('tool.male')],['female',t('tool.female')]],s.motionGender,v=>s.motionGender=v,true)),
-      button(t('tool.sync'),()=>run(async()=>{const old=s.character?.nativeId;syncRotation(s,await sourceSnapshot(project));if(old)await release([old]);rotationResult=null;}),!adapter.available||busy)
-    ]);
-    const picker=el('div',{class:'analysis-controls'},[
-      label(t('tool.skillId'),idInput),
-      inputNum('tool.level',level,1,65535,1,v=>level=v),
-      button(t('tool.addSkill'),add),
-      button(t('tool.currentSkill'),()=>{skillId=project.draft.attackSkill;level=project.draft.attackLevel??1;add();},!project.draft.attackSkill),
-      el('input',{type:'search',placeholder:t('tool.skillSearch'),value:skillQuery,oninput:e=>skillQuery=e.target.value}),button(t('tool.skillSearch'),()=>run(async()=>{const page=await adapter.search({kind:'skill',query:skillQuery,allItems:true,eligibleOnly:false,limit:100});skillRows=page.rows??[];}),!adapter.search||busy),
-      button(t('tool.calculate'),()=>run(async()=>{rotationResult=null;eventPage=0;rotationResult=await adapter.rotation(rotationRequest(s));}),!adapter.available||busy||!s.character||!s.cards.length)
-    ]);
-    const cards=s.cards.map((c,i)=>{
-      const card=el('article',{class:'card rotation-card',ondragover:e=>{if(dragged!==null)e.preventDefault();},ondrop:e=>{e.preventDefault();if(dragged!==null){moveRotationCard(s,dragged,c.id);dragged=null;rotationResult=null;render();}}},[
-        el('div',{class:'analysis-controls'},[
-          el('span',{class:'rotation-grip',draggable:'true',text:'⠿','aria-label':t('tool.drag'),ondragstart:e=>{dragged=c.id;e.dataTransfer.setData('text/plain',String(c.id));e.dataTransfer.effectAllowed='move';},ondragend:()=>dragged=null}),
-          el('strong',{text:t('tool.skillCard',{id:c.skillId,level:c.level,entry:c.id})}),
-          el('button',{type:'button',text:'↑','aria-label':t('tool.moveUp'),disabled:i===0,onclick:()=>{moveRotationCard(s,c.id,s.cards[i-1].id);rotationResult=null;render();}}),
-          el('button',{type:'button',text:'↓','aria-label':t('tool.moveDown'),disabled:i===s.cards.length-1,onclick:()=>{moveRotationCard(s,c.id,s.cards[i+2]?.id??null);rotationResult=null;render();}}),
-          button(t('tool.remove'),()=>{removeRotationCard(s,c.id);rotationResult=null;render();})
-        ]),
-        el('div',{class:'analysis-controls'},[
-          inputNum('tool.level',c.level,1,65535,1,v=>{c.level=v;rotationResult=null;render();}),
-          // Element catalog belongs to Core; no hard-coded assumptions.
-          label(t('tool.element'),select('tool.element',[['',t('tool.auto')],...['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'].map((key,i)=>[i,t('target.'+key)])],c.element??'',v=>{c.element=v===''?null:Number(v);rotationResult=null;render();})),
-          label(t('tool.autocast'),select('tool.autocast',[['',t('tool.none')],...autoTargets(s,c).map(x=>[x.id,t('tool.skillCard',{id:x.skillId,level:x.level,entry:x.id})])],c.autoTarget??'',v=>{setAutoTarget(s,c.id,v===''?null:Number(v));rotationResult=null;render();},c.autoOnly)),
-          check('tool.autoOnly',c.autoOnly,v=>{c.autoOnly=v;rotationResult=null;render();}),
-          check('tool.showMotion',c.showMotion,v=>{c.showMotion=v;rotationResult=null;render();})
-        ]),
-        ...(c.showMotion?[inputNum('tool.motion',c.motion??'',0,30,0.001,v=>{c.motion=v;rotationResult=null;render();}),button(t('tool.motionDefault'),()=>{c.motion=null;rotationResult=null;render();},true)]:[])
-      ]);return card;
-    });
-    const headers=['tool.skill','tool.active','tool.autocast','hits','singleDamage','totalDamage','tool.share','tool.minDamage'].map(t);
-    const eventHeaders=['tool.index','tool.skill','tool.trigger','tool.start','tool.finish','tool.globalEnd','tool.cooldownEnd','tool.aspdEnd','tool.aspdInterval','tool.motion'].map(t);
-    return [el('p',{class:'muted',text:t('tool.rotationInfo')}),controls,
-      el('p',{class:'notice',text:s.character?t('tool.synced',{name:project.name}):t('tool.unsynced')}),
-      el('div',{class:'analysis-split'},[
-        el('section',{},[el('h3',{text:t('tool.cards')}),picker,...skillRows.map(row=>button(row.name+' (#'+row.id+')',()=>{skillId=row.id;level=row.level??1;add();})),...(invalid?[el('p',{role:'alert',text:t('tool.invalidSkill')})]:[]),...cards]),
-        el('section',{},[el('h3',{text:t('tool.rotationResult')}),...(rotationResult?[el('p',{text:t('tool.total')+': '+fmt(rotationResult.totalDamage)+' · '+t('tool.minDamage')+': '+fmt(rotationResult.minTotalDamage)+' · '+t('tool.dps')+': '+fmt(rotationResult.dps)}),table(headers,rotationResult.bySkill.map(x=>el('tr',{},[textCell('#'+x.skillId+' Lv.'+x.level),textCell(fmt(x.manualCount)),textCell(fmt(x.autoCount)),textCell(fmt(x.count)),textCell(fmt(x.damagePerCast)),textCell(fmt(x.totalDamage)),textCell(fmt(x.sharePercent)+'%'),textCell(fmt(x.minTotalDamage))])))]:[pending()]),el('p',{class:'muted',text:t('tool.optimalNote')})])
-      ]),
-      el('h3',{text:t('tool.timeline')}),...(rotationResult?[el('div',{class:'rotation-timeline'},rotationResult.events.slice(eventPage*250,(eventPage+1)*250).map(x=>{const bar=el('div',{class:'rotation-event',text:'#'+x.skillId,title:'#'+x.skillId+' '+fmt(x.startMs/1000)+'s'});bar.style.marginLeft=(x.startMs/rotationResult.durationMs*100)+'%';bar.style.width=Math.max(0.3,(x.castEndMs-x.startMs)/rotationResult.durationMs*100)+'%';return bar;}))]:[pending()]),
-      el('h3',{text:t('tool.events')}),...(rotationResult?[el('div',{class:'analysis-controls'},[button('←',()=>{eventPage--;render();},eventPage===0),el('span',{text:((eventPage*250)+1)+'–'+Math.min((eventPage+1)*250,rotationResult.events.length)+' / '+rotationResult.events.length}),button('→',()=>{eventPage++;render();},(eventPage+1)*250>=rotationResult.events.length)])]:[]),table(eventHeaders,(rotationResult?.events??[]).slice(eventPage*250,(eventPage+1)*250).map((x,i)=>el('tr',{},[textCell(eventPage*250+i+1),textCell('#'+x.skillId+' Lv.'+x.level),textCell(x.triggeredBy?t('tool.autoTrigger')+' #'+x.triggeredBy:t('tool.manual')),...[x.startMs,x.castEndMs,x.gcdEndMs,x.cooldownEndMs,x.aspdEndMs,rotationResult.aspdMs,x.motionMs].map(v=>textCell(v==null?'—':fmt(v/1000)))])))];
-  }
-  function render(){body.replaceChildren(...(kind==='tool.compare'?renderCompare():renderRotation()));body.inert=busy;head.inert=busy;}
+  function render(){body.replaceChildren(...renderCompare());body.inert=busy;head.inert=busy;}
   render();surface.show();if(kind==='tool.compare'&&adapter.available){if(session.comparison.entries.length)calculateCompare();else if(typeof project.name==='string'&&project.nativeId)capture(project,true);}
 }

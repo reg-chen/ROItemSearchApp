@@ -28,6 +28,37 @@ fn live_draft_projects_same_core_result_with_native_preservation() {
         expected.damage.total_damage_min.to_string()
     );
     assert_eq!(actual.segments.len(), expected.damage.display_indices.len());
+    assert_eq!(actual.attack.matkf, expected.attack.matkf.to_string());
+    assert_eq!(
+        actual.attack.magic_max,
+        expected.attack.magic_max.to_string()
+    );
+    assert_eq!(
+        actual.attack.weapon_matk,
+        expected.inputs.right.matk.to_string()
+    );
+    assert_eq!(actual.attack.defense, expected.attack.defense);
+    assert!(
+        (actual.attack.ignore_magic_class_def + actual.attack.ignore_magic_race_def
+            - expected.attack.defense.mdef_reduction)
+            .abs()
+            < 1e-8
+    );
+    assert!(
+        (actual.attack.ignore_physical_class_def + actual.attack.ignore_physical_race_def
+            - expected.attack.defense.def_reduction)
+            .abs()
+            < 1e-8
+    );
+    assert_eq!(actual.attack.target.mdef, expected.inputs.target.mdef);
+    assert!(actual
+        .skill_name
+        .as_ref()
+        .is_some_and(|name| !name.is_empty()));
+    assert_eq!(
+        actual.segments[0].steps,
+        expected.damage.raw_segments[expected.damage.display_indices[0]].steps
+    );
     assert_eq!(view.calculation.defense, core.defense.ok());
     assert_eq!(
         view.calculation.pools.unwrap().hp_max,

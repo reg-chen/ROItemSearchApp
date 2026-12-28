@@ -1,3 +1,4 @@
+import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {openAnalysisTool} from './views/analysis-tools.js';
 import {openReplayTool} from './views/replay-tool.js';
@@ -9,6 +10,7 @@ import {analysisSession} from './state/analysis-drafts.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
+installScopedSelection();
 
 const root=document.getElementById('native-tool-root');
 const tauri=globalThis.__TAURI__;
@@ -37,7 +39,7 @@ if(typeof tauri?.core?.invoke==='function'){
     const active=workspace.projects.find(p=>p.id===workspace.active);
     const project=active?{...active}:null;
     if(!project)throw Error('No source project');
-    let pending=null;
+    let pending=null,controller=null;
     await tauri.event.listen('ro-tool-context',async()=>{
       try{
         const fresh=(await host.toolWindow.context()).workspace;
@@ -45,6 +47,7 @@ if(typeof tauri?.core?.invoke==='function'){
         const current=workspace.projects.find(p=>p.id===workspace.active);
         if(current)Object.assign(project,current);
         pending?.resolve();
+        if(context.kind==='rotation')void controller?.refresh();
       }catch(e){pending?.reject(e);}
     });
     const refresh=()=>new Promise((resolve,reject)=>{
@@ -55,7 +58,7 @@ if(typeof tauri?.core?.invoke==='function'){
       host.toolWindow.requestRefresh().catch(e=>pending?.reject(e));
     });
     const adapter={...host.analysis,refresh,snapshot:id=>host.duplicateProject(id),release:id=>host.closeProject(id),open:()=>host.openProject(),search:r=>host.search(r)};
-    openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
+    controller=openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
     break;
    }
    case 'replay':openReplayTool({...common,adapter:host.replay});break;

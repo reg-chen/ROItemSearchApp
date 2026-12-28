@@ -138,6 +138,11 @@ jobs:
           name: windows-desktop-x64-test
           path: rust/desktop/portable-test
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: twro-ruleset
+          path: rust/desktop/portable-test/data/ruleset
+          if-no-files-found: error
 
   reference:
     runs-on: windows-latest

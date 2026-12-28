@@ -204,9 +204,14 @@ pub async fn tool_window_open(
     kind: Kind,
     workspace: Option<WorkspaceInput>,
     player: Option<PlayerInput>,
-) -> Result<(), String> {
+    refresh_only: Option<bool>,
+) -> Result<bool, String> {
     if window.label() != "main" {
         return Err("main editor only".into());
+    }
+    let refresh_only = refresh_only.unwrap_or(false);
+    if refresh_only && kind != Kind::Rotation {
+        return Err("rotation refresh only".into());
     }
     let id = kind.label();
     if kind.has_projects() != workspace.is_some() || (kind == Kind::Batch) != player.is_some() {
@@ -244,10 +249,13 @@ pub async fn tool_window_open(
                 .emit("ro-tool-context", ())
                 .map_err(|e| e.to_string())?;
         }
-        if child.is_visible().map_err(|e| e.to_string())? {
+        if !refresh_only && child.is_visible().map_err(|e| e.to_string())? {
             child.set_focus().map_err(|e| e.to_string())?;
         }
-        return Ok(());
+        return Ok(true);
+    }
+    if refresh_only {
+        return Ok(false);
     }
     let state = app.state::<StandaloneWindows>();
     let mut contexts = lock(&state.contexts)?;
@@ -273,8 +281,14 @@ pub async fn tool_window_open(
     drop(contexts);
     if let Err(e) = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("tool-window.html".into()))
         .title(kind.title())
-        .inner_size(1120., 780.)
-        .min_inner_size(680., 460.)
+        .inner_size(
+            if kind == Kind::Rotation { 1210. } else { 1120. },
+            if kind == Kind::Rotation { 840. } else { 780. },
+        )
+        .min_inner_size(
+            if kind == Kind::Rotation { 880. } else { 680. },
+            if kind == Kind::Rotation { 620. } else { 460. },
+        )
         .resizable(true)
         .visible(false)
         .disable_drag_drop_handler()
@@ -283,7 +297,7 @@ pub async fn tool_window_open(
         closed(&app, id);
         return Err(e.to_string());
     }
-    Ok(())
+    Ok(true)
 }
 #[tauri::command]
 pub fn tool_window_log_update(

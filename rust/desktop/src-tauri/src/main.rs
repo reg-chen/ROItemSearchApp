@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod divine_pride;
 mod query_windows;
+mod skill_icons;
+mod skill_tree_window;
 mod standalone_windows;
 use tauri::{Emitter, Manager};
 
@@ -11,6 +14,7 @@ fn main() {
         .manage(commands::HostState::default())
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
+        .manage(skill_tree_window::SkillTreeWindow::default())
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -27,6 +31,8 @@ fn main() {
                     }
                 } else if window.label().starts_with("query-") {
                     query_windows::closed(window.app_handle(), window.label());
+                } else if window.label() == "tool-skill-tree" {
+                    skill_tree_window::closed(window.app_handle());
                 } else if window.label().starts_with("tool-") {
                     standalone_windows::closed(window.app_handle(), window.label());
                 }
@@ -34,6 +40,14 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             standalone_windows::tool_window_open,
+            skill_tree_window::skill_tree_window_open,
+            skill_tree_window::skill_tree_window_context,
+            skill_tree_window::skill_tree_window_icons,
+            skill_tree_window::skill_tree_window_edit,
+            skill_tree_window::skill_tree_window_pending,
+            skill_tree_window::skill_tree_window_finish,
+            skill_tree_window::skill_tree_window_ready,
+            skill_tree_window::skill_tree_window_close,
             standalone_windows::tool_window_log_update,
             standalone_windows::tool_window_trace_update,
             standalone_windows::tool_window_context,
@@ -43,6 +57,10 @@ fn main() {
             commands::host_status,
             commands::job_tree,
             commands::monster_snapshot,
+            commands::divine_pride_open,
+            commands::divine_pride_key,
+            commands::divine_pride_config,
+            commands::divine_pride_monster,
             commands::skill_allocation_view,
             commands::skill_rows,
             commands::skill_official,
@@ -76,6 +94,7 @@ fn main() {
             commands::lapine_profile_preview,
             commands::project_compare,
             commands::project_rotation,
+            commands::rotation_catalog,
             commands::workspace_restore,
             commands::workspace_close,
             commands::project_new,

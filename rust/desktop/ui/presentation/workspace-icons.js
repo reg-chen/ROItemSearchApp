@@ -1,4 +1,4 @@
-// Exact outline shapes from frozen ItemSearchApp.py _NEXT_ICON_PATHS.
+// Original outline shapes from frozen ItemSearchApp.py _NEXT_ICON_PATHS; food adds a matching local symbol.
 export const WORKSPACE_ICONS = Object.freeze({
   "character": [
     [
@@ -43,6 +43,13 @@ export const WORKSPACE_ICONS = Object.freeze({
         "d": "m19 17 .7 2.3L22 20l-2.3.7L19 23l-.7-2.3L16 20l2.3-.7Z"
       }
     ]
+  ],
+  "npc": [
+    ["circle", {"cx":"9","cy":"8","r":"3.5"}],
+    ["path", {"d":"M3 21v-2a6 6 0 0 1 12 0v2M15 3h6v7h-3l-3 3z"}]
+  ],
+  "food": [
+    ["path", {"d": "M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3c-2 2-3 5-3 8h4M18 3v18"}]
   ],
   "search": [
     [
@@ -164,6 +171,7 @@ export const WORKSPACE_ICONS = Object.freeze({
   ]
 });
 export const TAB_ICONS=Object.freeze({character:'character',equipment:'equipment',buff:'buff',triggers:'damage',search:'search',function:'function',current_effect:'effect',set_effect:'combo',total_effect:'total',damage:'damage',defense:'defense'});
+export const BUFF_CATEGORY_ICONS=Object.freeze({skill:"buff",food:"food",npc:"npc"});
 export function workspaceIcon(key,doc=globalThis.document){
  const ns='http://www.w3.org/2000/svg',shapes=WORKSPACE_ICONS[key];
  if(!shapes)return null;

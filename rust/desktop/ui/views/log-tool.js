@@ -15,7 +15,7 @@ export function openLogTool({element:el,t,button,hostContainer,onClose}){
   const snapshot=projects.get(selected),nodes=[];
   if(snapshot){
    nodes.push(el('div',{class:'analysis-controls'},[picker,el('span',{text:snapshot.calculationComplete===true?t('log.complete'):snapshot.calculationComplete===false?t('log.incomplete'):t('log.waiting')})]));
-   if(snapshot.status)nodes.push(el('p',{text:snapshot.status}));
+   if(snapshot.status)nodes.push(el('p',{'data-selectable-output':'',text:snapshot.status}));
    nodes.push(el('h3',{text:t('native.preservation')}),preservationDetails(snapshot.metadata??{},snapshot.snapshotCurrent,{element:el,t}));
    nodes.push(el('h3',{text:t('tool.diagnostic')}));
    if(snapshot.warnings.length)nodes.push(el('ul',{class:'migration-list'},snapshot.warnings.map(text=>el('li',{text}))));

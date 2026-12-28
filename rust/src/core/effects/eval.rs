@@ -214,6 +214,7 @@ impl Default for GradeInput {
 /// explicitly supplied Lua inputs; the character path recomputes stat/job keys.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ContextInputs {
+    pub target_monster_id: Option<u32>,
     pub get_values: HashMap<u32, Value>,
     pub learned_skills: HashMap<u32, i128>,
     pub used_skills: HashSet<u32>,
@@ -227,6 +228,7 @@ pub struct ContextInputs {
 /// A new Scope is allocated for each effect script.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Context {
+    pub target_monster_id: Option<u32>,
     pub current_slot: Option<u32>,
     pub get_values: HashMap<u32, Value>,
     pub refine: HashMap<u32, i128>,
@@ -277,6 +279,7 @@ impl Context {
         let mut enabled_skill_order: Vec<_> = inputs.learned_skills.keys().copied().collect();
         enabled_skill_order.sort_unstable();
         *self = Self {
+            target_monster_id: inputs.target_monster_id,
             get_values: inputs.get_values.clone(),
             enabled_skills: inputs.learned_skills.clone(),
             enabled_skill_order,

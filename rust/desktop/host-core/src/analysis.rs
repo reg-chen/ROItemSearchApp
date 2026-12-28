@@ -154,6 +154,60 @@ pub fn compare(
     }).collect::<Vec<_>>();
     Ok(json!({"baseline":request.baseline,"columns":columns,"effects":effects}))
 }
+/// Exact original rotation picker: profession source max-level entries by
+/// default, every named source skill searchable, including non-damage skills.
+pub fn rotation_catalog(
+    runtime: &ro_core::core::io::runtime_catalog::RuntimeCatalog,
+    store: &crate::skill_store::SkillStore,
+    job_id: u32,
+) -> Value {
+    let job = crate::damage_choices::choices(
+        runtime,
+        &Draft {
+            job_id,
+            ..Default::default()
+        },
+    )
+    .into_iter()
+    .map(|r| r.id)
+    .collect::<HashSet<_>>();
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for label in runtime.skills.labels() {
+        let id = SkillId(Id::Official(label.id));
+        let key = sid(&id);
+        let name = runtime
+            .skills
+            .name_by_id(label.id.get())
+            .unwrap_or(&label.name);
+        if name.trim().is_empty() || !seen.insert(key.clone()) {
+            continue;
+        }
+        let original = runtime.skill_rules.get(&id).map(|r| r.spec());
+        let effective = store.rules().get(&id).map(|r| r.spec());
+        let formula =
+            effective.is_some_and(|r| !r.formula.trim().is_empty() && r.formula.trim() != "0");
+        rows.push(json!({"id":key,"name":name,"code":label.code,"maximum":label.damage_max.unwrap_or(1),
+            "profession":job.contains(&key),"attack":label.formula_present||formula,"formulaAvailable":formula,
+            "originalElement":original.map(|r|r.element),"configuredElement":effective.map(|r|r.element),
+            "timingAvailable":runtime.skill_timing.as_ref().ok().and_then(|c|c.get(label.id.get())).is_some()}));
+    }
+    for row in store.rows().into_iter().filter(|r| r.source == "custom") {
+        if let Some(spec) = row.spec {
+            let formula = !spec.formula.trim().is_empty() && spec.formula.trim() != "0";
+            rows.push(json!({"id":row.id,"name":row.name,"code":"","maximum":spec.max_level,
+                "profession":false,"attack":formula,"formulaAvailable":formula,"originalElement":null,
+                "configuredElement":spec.element,"timingAvailable":false}));
+        }
+    }
+    rows.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .cmp(&b["name"].as_str())
+            .then(a["id"].as_str().cmp(&b["id"].as_str()))
+    });
+    json!(rows)
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Card {
@@ -220,10 +274,13 @@ pub fn rotation(
             false,
         )
         .map_err(|e| e.to_string())?;
+    let resolved_cards=request.cards.iter().zip(&result.project.calculation.skills).map(|(card,calculation)|
+       json!({"entryId":card.entry_id,"appliedElement":calculation.inputs.attack_element})
+    ).collect::<Vec<_>>();
     let timeline = result.timeline;
     let summary=timeline.by_skill.iter().map(|s|json!({"skillId":sid(&s.skill_id),"level":s.level,"count":s.count,"manualCount":s.manual_count,"autoCount":s.auto_count,"damagePerCast":s.damage_per_cast,"minDamagePerCast":s.min_damage_per_cast,"totalDamage":s.total_damage,"minTotalDamage":s.min_total_damage,"sharePercent":s.share_percent})).collect::<Vec<_>>();
     let events=timeline.events.iter().map(|s|json!({"entryId":s.entry_id,"skillId":sid(&s.skill_id),"level":s.level,"startMs":s.start_ms,"castEndMs":s.cast_end_ms,"gcdEndMs":s.gcd_end_ms,"cooldownEndMs":s.cooldown_end_ms,"aspdEndMs":s.aspd_end_ms,"damage":s.damage,"minDamage":s.min_damage,"triggeredBy":s.triggered_by.as_ref().map(sid),"triggeredByEntry":s.triggered_by_entry,"motionMs":s.motion_ms})).collect::<Vec<_>>();
     Ok(
-        json!({"durationMs":timeline.duration_ms,"aspdMs":result.aspd_ms,"totalDamage":timeline.total_damage,"minTotalDamage":timeline.min_total_damage,"dps":timeline.dps,"optimalityProven":timeline.optimality_proven,"bySkill":summary,"events":events}),
+        json!({"durationMs":timeline.duration_ms,"aspdMs":result.aspd_ms,"totalDamage":timeline.total_damage,"minTotalDamage":timeline.min_total_damage,"dps":timeline.dps,"optimalityProven":timeline.optimality_proven,"bySkill":summary,"events":events,"cards":resolved_cards}),
     )
 }

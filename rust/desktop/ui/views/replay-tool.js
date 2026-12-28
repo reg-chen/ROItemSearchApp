@@ -7,7 +7,7 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,h
   const s=newReplaySession();
   const surface=toolSurface(el,{hostContainer,onClose,label:t('replay.title')});
   const dialog=surface.node;
-  const controls=el('div'),output=el('section',{'aria-live':'polite'});
+  const controls=el('div'),output=el('section',{'aria-live':'polite','data-selectable-output':''});
   const body=el('div',{class:'analysis-body'},[controls,output]);
   dialog.append(el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>surface.close())]),body);
   surface.mount();
