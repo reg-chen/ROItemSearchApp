@@ -598,33 +598,7 @@
     "case": "case-040.json",
     "frozen": "slot_rejected",
     "report": {
-      "complete": false,
-      "incomplete_reasons": [
-        {
-          "item_id": 300419,
-          "kind": "missing_legacy_program",
-          "slot": 41,
-          "socket": 3
-        },
-        {
-          "item_id": 300419,
-          "kind": "missing_legacy_program",
-          "slot": 42,
-          "socket": 3
-        },
-        {
-          "item_id": 300714,
-          "kind": "missing_legacy_program",
-          "slot": 43,
-          "socket": 3
-        },
-        {
-          "item_id": 314214,
-          "kind": "missing_legacy_program",
-          "slot": 44,
-          "socket": 3
-        }
-      ],
+      "complete": true,
       "state": "frozen_slot_rejected",
       "verified_legacy_grants": [
         {
@@ -641,6 +615,32 @@
           "granted": 10,
           "id": 2038,
           "reported": 10
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 300419,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 300419,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 300714,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314214,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
         }
       ]
     }

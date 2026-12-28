@@ -1,17 +1,35 @@
-// Merge native damage-capable choices only; learned levels are drawn from the exact same source list.
+// Presentation-only groups of the same native damage-capable skill rows.
+// Level selection still uses the exact Skill ID / level in the Core draft.
 export function skillChoices(damageRows,custom=[]){
- const rows=new Map();
- const add=(id,level,source,name,formulaAvailable)=>{
+ const blocks=[
+  {id:'default',rows:[]},
+  {id:'learned',rows:[]},
+ ];
+ const seen=new Set();
+ const add=(block,id,level,source,name,formulaAvailable)=>{
   if(typeof id!=='string'||!id||!Number.isInteger(level)||level<1||level>65535)return;
-  const key=JSON.stringify([id,level]);const existing=rows.get(key);
-  if(existing){if(!existing.sources.includes(source))existing.sources.push(source);return;}
-  rows.set(key,{key,id,level,name:name||id,sources:[source],formulaAvailable});
+  const key=JSON.stringify([id,level,block.id]);
+  if(seen.has(key))return;
+  seen.add(key);
+  block.rows.push({key,id,level,name:name||id,source,group:block.id,formulaAvailable});
  };
  for(const item of damageRows??[]){
   if(!item?.id)continue;
-  add(item.id,item.maximum,'profession',item.name,item.formulaAvailable);
-  if(item.learnedValid&&Number.isInteger(item.learned)&&item.learned>0&&item.learned<=item.maximum)add(item.id,item.learned,'learned',item.name,item.formulaAvailable);
+  add(blocks[0],item.id,item.maximum,'profession',item.name,item.formulaAvailable);
+  if(item.learnedValid&&Number.isInteger(item.learned)&&item.learned>0&&item.learned<=item.maximum)
+    add(blocks[1],item.id,item.learned,'learned',item.name,item.formulaAvailable);
  }
- for(const item of custom??[])if(item.source==='custom'&&item.spec)add(item.id,item.spec.max_level,'custom',item.name);
- return [...rows.values()];
+ for(const item of custom??[])if(item.source==='custom'&&item.spec)
+  add(blocks[0],item.id,item.spec.max_level,'custom',item.name,true);
+ return blocks;
+}
+export function filterSkillChoices(blocks,id,level,preferredGroup,query=''){
+ const rows=blocks.flatMap(block=>block.rows);
+ const matches=rows.filter(row=>row.id===String(id??''));
+ const exact=matches.find(row=>row.level===level&&row.group===preferredGroup)??matches.find(row=>row.level===level);
+ const sameSkill=matches.find(row=>row.group===preferredGroup)??matches[0];
+ const selected=exact??sameSkill??null;
+ const needle=query.trim().toLocaleLowerCase();
+ const filtered=blocks.map(block=>({...block,rows:block.rows.filter(row=>row===selected||!needle||(row.name+' '+row.id).toLocaleLowerCase().includes(needle))}));
+ return {blocks:filtered,selected,available:!!selected,maximum:matches.length?Math.max(...matches.map(row=>row.level)):65535};
 }

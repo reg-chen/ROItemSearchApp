@@ -21,7 +21,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const desc=element('div',{class:'native-textbox workspace-description',tabindex:0});
  const sets=element('div',{class:'native-textbox set-description',id:'selected-set-list',tabindex:0});
  const state=element('p',{class:'search-status','aria-live':'polite'});
- const specific=element('div',{class:'native-inline'});
+ const specific=element('div',{class:'native-inline search-specific'});
  out.push(element('div',{class:'native-form-row search-form-row search-external-row'},[element('span',{'aria-hidden':'true'}),element('div',{class:'native-inline workspace-external'},[button(t('workspace.divinePride'),()=>{},true),button(t('workspace.translate'),()=>{},true)])]),specific,desc,element('div',{class:'native-section-label',text:t('workspace.setList')}),sets,state);
  const keyOf=row=>row.id+'|'+(row.kind??session.kind);
  const currentRow=()=>session.page?.rows.find(r=>keyOf(r)===candidates.value);

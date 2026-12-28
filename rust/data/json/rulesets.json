@@ -49,7 +49,7 @@
         },
         "legacy_confirmed_attachments": {
           "path": "legacy_confirmed_attachments.json",
-          "sha256": "532be492530803960c925e69ce8a3dc0817ba6b27262bd3677acf1a145813269"
+          "sha256": "27de03cbaa0d2df9446c237222309c2c92af069cd9e29954d07cb4d4ceef6395"
         },
         "roc_job_codes": {
           "path": "roc_job_codes.json",

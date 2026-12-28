@@ -8,7 +8,8 @@ import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from
 import {migrationReasonLabel,effectiveEnhancementView} from './views/native-project.js';
 import {searchSession,searchKindForSlot,clearSearch,applyCatalogSelection} from './state/catalog-search.js';
 import {workspaceSearchView} from './views/workspace-search.js';
-import {skillChoices} from './state/skill-choices.js';
+import {skillChoices,filterSkillChoices} from './state/skill-choices.js';
+import {partNavigation} from './views/part-navigation.js';
 import {openSkillEditor} from './views/skill-editor.js';
 import {catalog} from './presentation/catalog.js';
 import {DEFAULT_LOCALE,locales,normalizeLocale,translate} from './presentation/strings.js';
@@ -40,7 +41,7 @@ let logOpened=false,lastLogKey=null,logSequence=0;
 const logHistory=[];
 const buffOrderCache=new Map();
 const functionSessions=new Map();
-const characterCache=new Map(),damageChoiceCache=new Map(),damageSkillFilters=new Map();let mergeBonuses=false;const triggerCache=new Map();
+const characterCache=new Map(),damageChoiceCache=new Map(),damageSkillFilters=new Map(),damageSkillGroups=new Map();let mergeBonuses=false;const triggerCache=new Map();
 const enhancementCache=enhancementPreviews();
 const enchantSlotCache=new Map();let activeEnchant=null,activeLapine=null,querySequence=0,queryListenersInstalled=false;
 const treeCache=new Map();let customSkillRows=[];
@@ -140,7 +141,7 @@ function duplicateCurrent(){
 }
 function closeCurrentProject(project){
   if(workspace.projects.length<=1)return;
-  const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);buffOrderCache.delete(project.id);const projection=characterCache.get(project.id);if(projection?.timer)clearTimeout(projection.timer);characterCache.delete(project.id);damageChoiceCache.delete(project.id);}renderAll();};
+  const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);buffOrderCache.delete(project.id);const projection=characterCache.get(project.id);if(projection?.timer)clearTimeout(projection.timer);characterCache.delete(project.id);damageChoiceCache.delete(project.id);damageSkillGroups.delete(project.id);}renderAll();};
   if(!project.nativeId){close();return;}
   return nativeOperation(async()=>{for(const id of analysisSessionIds(analysisSessions.get(project.id)))await nativeHost.closeProject(id);await nativeHost.closeProject(project.nativeId);close();});
 }
@@ -565,7 +566,7 @@ function equipment(){
   const project=current(workspace),d=project.draft;
   const patch=(slot,update,rerender=false)=>commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
   const savePreset=(slot,piece,name)=>nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>nativeHost.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),t,globalThis.confirm,legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);hostMessage=t('native.saved');}});
-  const nav=element('select',{'aria-label':t('workspace.quickPart'),onchange:e=>document.getElementById('equip-'+e.target.value)?.scrollIntoView({block:'start'})},[element('option',{value:'',text:t('workspace.quickPart')}),...catalog.slots.map(x=>element('option',{value:x.id,text:t('slot.'+x.id)}))]);
+  const nav=partNavigation({element,t,slots:catalog.slots});
   const result=[element('div',{class:'native-inline equipment-top'},[element('strong',{text:t('workspace.equipmentCard')}),nav])];
   const nameBox=(label,id,action,active=false,disabled=false)=>element('button',{type:'button',class:'name-field'+(active?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,onclick:action,disabled});
   for(const {id,group} of catalog.slots){
@@ -662,19 +663,15 @@ function activeProjection(project=current(workspace)){
 function damageChoicesKey(project){return JSON.stringify([project.draft.jobId,project.draft.skills??[]]);}
 function paintDamageChoices(){
  const select=document.querySelector('[data-damage-skill]');if(!select)return;
- const project=current(workspace),entry=activeProjection(project),cached=damageChoiceCache.get(project.id),source=entry?.data?.damageSkills??(cached?.key===damageChoicesKey(project)?cached.rows:[]),rows=skillChoices(source,customSkillRows);
- const d=project.draft,selected=d.attackSkill&&Number.isInteger(d.attackLevel)?JSON.stringify([String(d.attackSkill),d.attackLevel]):'';
- const exact=rows.find(r=>r.key===selected),sameSkill=rows.find(r=>r.id===String(d.attackSkill));
- const available=!!(exact||sameSkill);
- const query=(damageSkillFilters.get(project.id)??'').trim().toLocaleLowerCase();
- const visible=rows.filter(row=>row.key===exact?.key||row.key===(!exact?sameSkill?.key:null)||!query||(row.name+' '+row.id).toLocaleLowerCase().includes(query));
- select.replaceChildren(element('option',{value:'',text:t('skills.choose')}),...visible.map(row=>element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+' ('+row.sources.map(source=>t('skills.'+source)).join(' / ')+')'+(row.formulaAvailable===false?' — '+t('workspace.formulaUnavailable'):'')})));
- select.value=exact?selected:(sameSkill?.key??'');
- const level=document.getElementById('damage-skill-level');if(level){level.value=available?String(d.attackLevel??sameSkill?.level??''):'';level.disabled=!available;level.max=String(sameSkill?Math.max(...rows.filter(r=>r.id===sameSkill.id).map(r=>r.level)):65535);}
- const note=document.getElementById('damage-skill-status');if(note)note.textContent=entry?.error??(!entry?.data&&d.jobId?t('catalog.loading'):selected&&!available?t('skills.stale'):'');
+ const project=current(workspace),entry=activeProjection(project),cached=damageChoiceCache.get(project.id),source=entry?.data?.damageSkills??(cached?.key===damageChoicesKey(project)?cached.rows:[]),groups=skillChoices(source,customSkillRows);
+ const d=project.draft,chosen=filterSkillChoices(groups,d.attackSkill,d.attackLevel,damageSkillGroups.get(project.id),damageSkillFilters.get(project.id)??'');
+ select.replaceChildren(element('option',{value:'',text:t('skills.choose')}),...chosen.blocks.map(block=>element('optgroup',{label:t('skills.block.'+block.id)},block.rows.map(row=>element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+(row.source==='custom'?' ('+t('skills.custom')+')':'')+(row.formulaAvailable===false?' — '+t('workspace.formulaUnavailable'):'')})))));
+ select.value=chosen.selected?.key??'';
+ const level=document.getElementById('damage-skill-level');if(level){level.value=chosen.available?String(d.attackLevel??chosen.selected.level):'';level.disabled=!chosen.available;level.max=String(chosen.maximum);}
+ const note=document.getElementById('damage-skill-status');if(note)note.textContent=entry?.error??(!entry?.data&&d.jobId?t('catalog.loading'):d.attackSkill&&!chosen.available?t('skills.stale'):'');
 }
 function damageSkillSelector(){
- const select=element('select',{'data-damage-skill':'1','aria-label':t('skills.damageSelect'),onchange:e=>{const pair=e.target.value?JSON.parse(e.target.value):[null,null];commit(draft=>selectDamageSkill(draft,pair[0],pair[1],skillMetadata(customSkillRows,pair[0])),true);}});
+ const select=element('select',{'data-damage-skill':'1','aria-label':t('skills.damageSelect'),onchange:e=>{const [id,level,group]=e.target.value?JSON.parse(e.target.value):[null,null,null];const project=current(workspace);if(group)damageSkillGroups.set(project.id,group);else damageSkillGroups.delete(project.id);commit(draft=>selectDamageSkill(draft,id,level,skillMetadata(customSkillRows,id)),true);}});
  return [select];
 }
 function buffs(){

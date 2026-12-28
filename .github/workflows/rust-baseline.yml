@@ -88,6 +88,26 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup component add rustfmt clippy
+      - name: Detect Rust toolchain
+        id: rust-toolchain
+        shell: pwsh
+        run: |
+          $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
+          $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
+          "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
+      # Cache compiler outputs and dependencies, never test results. One key
+      # per toolchain/lockfile avoids a new multi-GB cache for every UI edit.
+      - name: Restore desktop Cargo cache
+        id: desktop-cargo-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/desktop/target/debug
+            rust/desktop/target/release
+          key: cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}
       - run: npm test
       - run: cargo fmt --manifest-path host-core/Cargo.toml --check
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -95,6 +115,17 @@ jobs:
       - run: cargo clippy --locked --manifest-path host-core/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
       - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Save desktop Cargo cache
+        if: steps.desktop-cargo-cache.outputs.cache-primary-key != '' && steps.desktop-cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/desktop/target/debug
+            rust/desktop/target/release
+          key: ${{ steps.desktop-cargo-cache.outputs.cache-primary-key }}
       - name: Stage portable desktop test package
         shell: pwsh
         run: |

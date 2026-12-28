@@ -594,7 +594,8 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
         .legacy_attachments
         .iter()
         .any(|a| a.selection.ledger_id == "M070"
-            && a.state == ro_core::special::LegacyAttachmentState::SourceProgramMissing));
+            && a.selection.item.get() == 300419
+            && a.state == ro_core::special::LegacyAttachmentState::VisualOnly));
     assert_eq!(
         gear.iter()
             .filter(|p| p.item == ItemId(Id::Official(NonZeroU64::new(430001).unwrap())))
