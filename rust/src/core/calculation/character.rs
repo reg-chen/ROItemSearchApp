@@ -4,7 +4,8 @@
 use crate::{
     attack::Weapon,
     buffs::BuffId,
-    core::io::runtime_catalog::RuntimeCatalog,
+    core::calculation::catalog::CalculationCatalog,
+    core::calculation::diagnostics::InputFault,
     eval::{Context, ContextInputs, Value},
     legality::{LegalityError, Player},
     loadout::{AuxiliaryInputs, CharacterEffectResult, CharacterEvaluation, SlotNote},
@@ -50,7 +51,7 @@ pub struct CharacterRequest<'a> {
 
 #[derive(Debug)]
 pub enum CharacterError {
-    InvalidInput(&'static str),
+    InvalidInput(InputFault),
     Placement(LegalityError),
     SkillSource(String),
     Skills(SkillAllocationReport),
@@ -63,7 +64,8 @@ pub enum CharacterError {
 impl std::fmt::Display for CharacterError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidInput(e) | Self::Status(e) => f.write_str(e),
+            Self::InvalidInput(e) => e.fmt(f),
+            Self::Status(e) => f.write_str(e),
             Self::Placement(e) => e.fmt(f),
             Self::SkillSource(e) | Self::Effects(e) => f.write_str(e),
             Self::Skills(report) => write!(f, "invalid learned skills: {:?}", report.violations),
@@ -91,7 +93,36 @@ pub struct CharacterCalculation {
     pub used_skills: HashSet<u32>,
 }
 
-impl RuntimeCatalog {
+impl CharacterCalculation {
+    /// Count actual numerical-effect diagnostics once; project and pure API
+    /// callers use the same completeness contract. Prepass is excluded just
+    /// as in the original project calculation (only the final reports count).
+    pub fn effect_diagnostic_count(&self) -> usize {
+        let e = &self.effects;
+        e.character
+            .loadout
+            .effects
+            .reports
+            .iter()
+            .chain(&e.auxiliary.slot_reports)
+            .chain(&e.auxiliary.skill_reports)
+            .chain(&e.buffs.selected)
+            .chain(&e.buffs.passive)
+            .chain(&e.buffs.deferred)
+            .map(|r| r.diagnostics.len())
+            .sum()
+    }
+    pub fn complete(&self) -> bool {
+        self.effect_diagnostic_count() == 0
+            && !self
+                .special_effects
+                .legacy_attachments
+                .iter()
+                .any(|a| a.state == LegacyAttachmentState::SourceProgramMissing)
+    }
+}
+
+impl CalculationCatalog<'_> {
     pub fn calculate_character(
         &self,
         request: CharacterRequest<'_>,
@@ -112,9 +143,11 @@ impl RuntimeCatalog {
                 target.element_id
             }
             _ => {
-                return Err(CharacterError::InvalidInput(
+                return Err(CharacterError::InvalidInput(InputFault::new(
+                    "target_identity_mismatch",
+                    "target",
                     "unresolved or mismatched target ID",
-                ))
+                )))
             }
         };
 
@@ -145,7 +178,11 @@ impl RuntimeCatalog {
                 .iter()
                 .any(|note| note.slot == 102 || (note.slot == 101 && extras.pet.is_none()))
         {
-            return Err(E::InvalidInput("special slot requires a typed input"));
+            return Err(E::InvalidInput(InputFault::new(
+                "special_slot_requires_typed_input",
+                "equipment",
+                "special slot requires a typed input",
+            )));
         }
         if request.base_level == 0
             || request.base_stats.0.iter().any(|v| *v < 0)
@@ -154,13 +191,14 @@ impl RuntimeCatalog {
             || !(0..=100).contains(&request.hp.current_percent)
             || !(0..=100).contains(&request.sp.current_percent)
         {
-            return Err(E::InvalidInput(
+            return Err(E::InvalidInput(InputFault::new(
+                "invalid_character_values",
+                "character",
                 "invalid character level, stats or pool input",
-            ));
+            )));
         }
         self.placements
-            .catalog
-            .validate_loadout(&self.programs, player, &build.equipment)
+            .validate_loadout(self.programs, player, &build.equipment)
             .map_err(E::Placement)?;
         let special = self
             .prepare_special(player, &build.equipment, extras)
@@ -177,7 +215,11 @@ impl RuntimeCatalog {
             .chain(special.attachments.iter().map(|attachment| attachment.slot))
             .collect();
         if slots.iter().any(|slot| !EFFECT_SLOT_ORDER.contains(slot)) {
-            return Err(E::InvalidInput("unknown effect slot ID"));
+            return Err(E::InvalidInput(InputFault::new(
+                "unknown_effect_slot",
+                "equipment",
+                "unknown effect slot ID",
+            )));
         }
         let order: Vec<_> = EFFECT_SLOT_ORDER
             .iter()
@@ -190,6 +232,7 @@ impl RuntimeCatalog {
                 .position(|slot| *slot == piece.slot)
         });
         let tree = self
+            .source
             .skill_allocation(build.job_id)
             .map_err(|e| E::SkillSource(e.to_owned()))?;
         let learned = build
@@ -200,16 +243,18 @@ impl RuntimeCatalog {
                     id: id.get(),
                     level: *level,
                 }),
-                Id::Custom(_) => Err(E::InvalidInput(
+                Id::Custom(_) => Err(E::InvalidInput(InputFault::new(
+                    "custom_learned_skill",
+                    "learned_skills",
                     "custom damage rule cannot be a learned occupation skill",
-                )),
+                ))),
             })
             .collect::<Result<Vec<_>, _>>()?;
         let learned = tree.validate(&learned).map_err(E::Skills)?;
         let (learned_skills, learned_order) = learned.context_levels();
         let rune = request
             .rune
-            .map(|r| self.runes.validate(&self.programs, r))
+            .map(|r| self.runes.validate(self.programs, r))
             .transpose()
             .map_err(E::Rune)?;
         let mut inputs = ContextInputs {
@@ -238,9 +283,9 @@ impl RuntimeCatalog {
         }
         let aux = AuxiliaryInputs {
             notes: request.notes,
-            attack_catalog: Some(&self.attacks),
+            attack_catalog: Some(self.attacks),
             attack_selections: request.attack_selections,
-            skill_catalog: Some(&self.skill_triggers),
+            skill_catalog: Some(self.skill_triggers),
             dynamic_skills: request.dynamic_skills,
             slot_order: Some(&order),
         };
@@ -251,7 +296,7 @@ impl RuntimeCatalog {
                 base: request.base_stats,
                 include_job_bonus: request.include_job_bonus,
             },
-            jobs: &self.jobs,
+            jobs: self.jobs,
             context_inputs: &inputs,
             learned_skill_order: Some(&learned_order),
             selected_buffs: request.selected_buffs,
@@ -262,7 +307,7 @@ impl RuntimeCatalog {
             .programs
             .evaluate_character_effects_with_attachments(
                 evaluation,
-                &self.buffs,
+                self.buffs,
                 &aux,
                 rune,
                 &special.attachments,
@@ -271,7 +316,7 @@ impl RuntimeCatalog {
             .map_err(E::Effects)?;
         let hands = self.programs.hands(&canonical_gear).map_err(E::Effects)?;
         let status = calculate_status(
-            &self.job_status,
+            self.job_status,
             StatusInputs {
                 job_id: build.job_id,
                 base_level: request.base_level,

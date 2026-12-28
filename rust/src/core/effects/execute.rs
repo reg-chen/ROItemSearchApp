@@ -6,7 +6,8 @@ use crate::effects::{
 use crate::eval::{amount, evaluate, floor_div, Context, Scope, Value};
 use crate::script::{Expr, Statement};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum ResolvedTarget {
     Global,
     Selected(SelectorKind, u32),

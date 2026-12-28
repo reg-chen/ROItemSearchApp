@@ -221,3 +221,13 @@ formula, source and boundaries, not fixture-conditioned formula exceptions.
 - Main workspace close and baseline-save confirmation/success prompts use fixed, main-only native, parented Tauri message dialogs (rather than script confirm/alert on Windows). User can cancel without modifying the project/buffs. Workspace closure distinguishes unsaved projects and prior recovery failures. Comparison lines align delta indentation with values, wrap within the report instead of requiring horizontal scrolling, and show true floating ranges only where Core endpoints differ.
 - Comparison selectors now align inline with buttons; long names have a full title hint. Each captured source has its own × removal rather than a separate selection/remove workflow; only that source session is released. Nonblocking historical/verified diagnostics are not rendered as errors. True incomplete columns show a compact expandable diagnostic instead of spilling debug enum lists across the result.
 - Cast text and bar layout remain compact: themed hover hints display signed Core fixed seconds/percent, equipment variable cast percent, and common post-delay percent. Input values come directly from timing DTOs, not inferred from the clamped final result. Toolbar top-level actions are flat when inactive; keyboard focus remains visible.
+
+### Second-stage calculation contract (after 864528d)
+
+See `rust/CORE_CALCULATION_CONTRACT.md` for the new exact comparison DTO,
+borrowed calculation catalog/typed resolved target facade, machine-readable
+diagnostics, compatibility points and Dot handoff. This stage is limited
+to calculation/domain and thin adapter integration; no loader, desktop
+production or UI edits. Existing frozen numerical and migration gap
+expectations are unchanged. Dot should consume the new structured outputs
+and keep integer damage deltas as decimal strings/BigInt in the UI.

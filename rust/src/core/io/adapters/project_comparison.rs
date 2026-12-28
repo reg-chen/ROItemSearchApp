@@ -12,8 +12,7 @@ use crate::{
     },
     monster::Monster,
     skill_rules::SkillRuleCatalog,
-    stats::{Stat, StatVector},
-    Equipment, SkillId,
+    Equipment,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -37,89 +36,24 @@ impl std::fmt::Display for ComparisonError {
 }
 impl std::error::Error for ComparisonError {}
 
-/// The original comparison uses direct differences for percentage-point
-/// effects, and relative percent for damage if the baseline is nonzero.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct NumericDelta {
-    pub absolute: f64,
-    pub relative_percent: Option<f64>,
-}
-impl NumericDelta {
-    fn between(base: f64, current: f64, relative: bool) -> Self {
-        let absolute = current - base;
-        Self {
-            absolute,
-            relative_percent: if relative && base != 0.0 {
-                Some(absolute / base * 100.0)
-            } else {
-                None
-            },
-        }
+impl ComparisonError {
+    pub fn issue(self) -> crate::core::calculation::diagnostics::Issue {
+        use crate::core::calculation::diagnostics::Issue;
+        let (code, entry) = match self {
+            Self::InvalidEntry => ("invalid_comparison_entry", None),
+            Self::DuplicateEntry(id) => ("duplicate_comparison_entry", Some(id)),
+            Self::MissingBaseline(id) => ("missing_comparison_baseline", Some(id)),
+        };
+        let mut issue = Issue::rejected(code, "comparison");
+        issue.location.entry_id = entry;
+        issue
     }
 }
 
-#[derive(Debug)]
-pub struct DamageDelta {
-    pub baseline_skill: SkillId,
-    pub baseline_level: u16,
-    pub current_skill: SkillId,
-    pub current_level: u16,
-    pub minimum: NumericDelta,
-    pub maximum: NumericDelta,
-}
-
-#[derive(Debug)]
-pub struct ColumnDelta {
-    pub stats: [Option<i128>; 12],
-    pub hp: Option<i128>,
-    pub sp: Option<i128>,
-    pub aspd: Option<NumericDelta>,
-    /// Damage rows follow explicit skill selection order (or each project's
-    /// own single selected skill). Skill IDs remain attached to both sides.
-    pub damage: Vec<DamageDelta>,
-}
-impl ColumnDelta {
-    fn between(base: &ProjectCalculation, current: &ProjectCalculation) -> Self {
-        let a = &base.calculation.character;
-        let b = &current.calculation.character;
-        let a_stats: StatVector = a.effects.character.final_stats.total;
-        let b_stats: StatVector = b.effects.character.final_stats.total;
-        Self {
-            stats: Stat::ALL.map(|s| b_stats.get(s).checked_sub(a_stats.get(s))),
-            hp: b.status.hp.maximum.checked_sub(a.status.hp.maximum),
-            sp: b.status.sp.maximum.checked_sub(a.status.sp.maximum),
-            aspd: a
-                .status
-                .aspd
-                .as_ref()
-                .ok()
-                .zip(b.status.aspd.as_ref().ok())
-                .map(|(a, b)| NumericDelta::between(a.rounded, b.rounded, false)),
-            damage: base
-                .calculation
-                .skills
-                .iter()
-                .zip(&current.calculation.skills)
-                .map(|(a, b)| DamageDelta {
-                    baseline_skill: a.id.clone(),
-                    baseline_level: a.level,
-                    current_skill: b.id.clone(),
-                    current_level: b.level,
-                    minimum: NumericDelta::between(
-                        a.damage.total_damage_min as f64,
-                        b.damage.total_damage_min as f64,
-                        true,
-                    ),
-                    maximum: NumericDelta::between(
-                        a.damage.total_damage as f64,
-                        b.damage.total_damage as f64,
-                        true,
-                    ),
-                })
-                .collect(),
-        }
-    }
-}
+pub use crate::core::calculation::comparison::{
+    CombatComparison as ColumnDelta, DamageDelta, DeltaAmount, NumericDelta, RelativeStatus,
+    UnpairedSkill,
+};
 
 #[derive(Debug)]
 pub struct ComparisonColumn {
@@ -129,13 +63,16 @@ pub struct ComparisonColumn {
     pub delta: Option<ColumnDelta>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct EffectComparison {
     pub key: EffectKey,
     /// None means absent or unavailable. The column result distinguishes
     /// absence in complete builds from an incomplete/rejected calculation.
     pub values: Vec<Option<Exact>>,
     pub deltas: Vec<Option<NumericDelta>>,
+    /// Canonical numerical difference, independent of UI decimal projection.
+    /// Overflow or absent operands are unavailable, never synthetic zero.
+    pub exact_deltas: Vec<Option<Exact>>,
 }
 
 #[derive(Debug)]
@@ -204,7 +141,7 @@ impl RuntimeCatalog {
                 }
                 complete(base_index)
                     .zip(complete(i))
-                    .map(|(a, b)| ColumnDelta::between(a, b))
+                    .and_then(|(a, b)| ColumnDelta::between(&a.calculation, &b.calculation).ok())
             })
             .collect();
         let slots: BTreeSet<_> = columns
@@ -256,6 +193,7 @@ impl RuntimeCatalog {
                             key: value.key.clone(),
                             values: vec![None; columns.len()],
                             deltas: vec![None; columns.len()],
+                            exact_deltas: vec![None; columns.len()],
                         });
                         row
                     }
@@ -268,10 +206,13 @@ impl RuntimeCatalog {
                 if i == base_index || complete(base_index).is_none() || complete(i).is_none() {
                     continue;
                 }
-                row.deltas[i] = row.values[base_index].zip(row.values[i]).map(|(a, b)| {
+                row.exact_deltas[i] = row.values[base_index]
+                    .zip(row.values[i])
+                    .and_then(|(a, b)| b.checked_sub(a).ok());
+                row.deltas[i] = row.exact_deltas[i].map(|difference| {
                     // Explicit percent effects are percentage points; even
                     // damage-bonus effects are not relative DPS changes.
-                    NumericDelta::between(a.as_f64(), b.as_f64(), false)
+                    NumericDelta::between_decimal(0.0, difference.as_f64())
                 });
             }
         }
