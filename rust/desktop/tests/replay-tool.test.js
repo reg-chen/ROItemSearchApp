@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newReplaySession,setReplayFile,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayTime,formatReplayValue,replayPageSize,emptyReplayAdapter} from '../ui/state/replay-tool.js';
+import {newReplaySession,setReplayFile,updateReplayMetadata,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayTime,formatReplayValue,replayPageSize,emptyReplayAdapter} from '../ui/state/replay-tool.js';
 test('replay controls cannot create fake backend and metadata validation rejects malformed files',()=>{
  const s=newReplaySession();assert.deepEqual(emptyReplayAdapter,{});
  assert.equal(seekReplay(s,100),false);assert.throws(()=>setReplayFile(s,{id:'x',startMs:100,endMs:0}));
@@ -28,4 +28,14 @@ test('chart accepts bounded backend geometry without interpreting damage values'
  assert.equal(validReplayMark({type:'line',points:[[0,0],[1,1]]}),true);
  assert.equal(validReplayMark({type:'line',points:[[0,0],[Infinity,1]]}),false);
  assert.equal(validReplayMark({type:'script'}),false);
+});
+
+test('refresh keeps the same replay filters and clips stale bounds, but resets on a new file',()=>{
+ const s=newReplaySession();
+ setReplayFile(s,{id:'f1',startMs:1000,endMs:9000,sources:[{id:'1'}],targets:[{id:'2'}]});
+ s.source='1';s.target='2';setReplayRange(s,2000,8000);seekReplay(s,6000);
+ updateReplayMetadata(s,{id:'f1',startMs:1000,endMs:5000,sources:[{id:'1'}],targets:[]});
+ assert.equal(s.source,'1');assert.equal(s.target,null);assert.equal(s.end,null);assert.equal(s.cursor,5000);
+ updateReplayMetadata(s,{id:'f2',startMs:0,endMs:100,sources:[],targets:[]});
+ assert.equal(s.file,'f2');assert.equal(s.cursor,null);assert.equal(s.source,null);
 });

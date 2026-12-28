@@ -22,3 +22,9 @@ pub mod preset_store;
 pub mod cast_projection;
 
 pub mod batch_migration;
+pub mod calculation_projection;
+
+pub mod roc_export;
+
+pub mod analysis;
+pub mod skill_allocation_view;

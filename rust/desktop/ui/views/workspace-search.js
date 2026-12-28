@@ -4,7 +4,7 @@ import {roRichText,renderRoRichText} from '../presentation/ro-rich-text.js';
 // eligibility is still decided by the native Core catalog.
 import {clearSearch,matchingContext,runCatalogChoices,learnedLevel,canApplySearchRow,applyCatalogSelection} from '../state/catalog-search.js';
 
-export function workspaceSearchView({element,t,button,project,slot,session,ready,invoke,onChanged,isCurrent,onSelected,active=true,clearField,onForce=()=>{},loadSource}){
+export function workspaceSearchView({element,t,button,project,slot,session,ready,invoke,onChanged,isCurrent,onSelected,active=true,clearField,onForce=()=>{},loadSource,loadMonster}){
  const out=[],row=(label,control)=>element('div',{class:'native-form-row search-form-row'},[element('label',{text:label}),control]);
  const status=element('span',{class:'edit-target',text:active?t('workspace.currentPart',{part:t('slot.'+slot),kind:t('catalog.'+session.kind)+(['card','enchant','attachment'].includes(session.kind)?' '+(session.socket+1):'')}):t('workspace.unlocked')});
  const apply=button(t('workspace.apply'),()=>choose(),true);
@@ -26,9 +26,20 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const keyOf=row=>row.id+'|'+(row.kind??session.kind);
  const currentRow=()=>session.page?.rows.find(r=>keyOf(r)===candidates.value);
  const eligibleRow=()=>{const r=currentRow();return r&&session.request&&canApplySearchRow(project,session.request,r,r.level);};
- function choose(level){
+ async function choose(level){
    const selected=currentRow();if(!selected||!isCurrent(project)||!active)return;
-   if(applyCatalogSelection(project,slot,session,selected,level??selected.level)){onSelected(selected);onChanged();}
+   let monster=null;
+   if(session.kind==='monster'){
+     const ticket=session.revision,before=JSON.stringify(project.draft);
+     if(!loadMonster){state.textContent=t('monster.snapshotUnavailable');return;}
+     apply.disabled=true;state.textContent=t('monster.snapshotLoading');
+     try{
+       monster=await loadMonster(selected.id);
+       if(!isCurrent(project)||!searchInput.isConnected||ticket!==session.revision||currentRow()!==selected||JSON.stringify(project.draft)!==before)return;
+     }catch(error){if(searchInput.isConnected&&ticket===session.revision&&currentRow()===selected){state.textContent=t('monster.snapshotUnavailable')+': '+error.message;apply.disabled=false;}return;}
+   }
+   try{if(applyCatalogSelection(project,slot,session,selected,level??selected.level,monster)){onSelected(selected);onChanged();}}
+   catch(error){state.textContent=error.message;apply.disabled=false;}
  }
  function drawDetail(){
    const item=currentRow();
@@ -53,6 +64,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    if(loadSource&&['equipment','card','enchant','pet','unknown'].includes(item.kind))loadSource(item.id).then(data=>{if(!desc.isConnected||ticket!==session.revision||candidates.value!==key)return;const source=data?.items?.[0];if(source){const sourceRow={...item,description:source.description??[]};onSelected(sourceRow);renderRoRichText(desc.querySelector('.native-pre'),sourceRow.description);}}).catch(()=>{});
    desc.append(element('strong',{text:item.name+'  #'+item.id}),element('p',{class:'native-pre'},[roRichText(item.description)]),
      element('p',{class:'muted',text:t(item.eligible===true?'catalog.verified':item.eligible===false?'catalog.rejected':'catalog.unverified')+(item.reason?' · '+item.reason:'')}));
+   if(session.kind==='monster')specific.append(element('p',{class:'muted',text:t('monster.localSource')}));
    if(session.kind==='skill'){
      const learned=learnedLevel(project,item.id);
      if(Number.isInteger(learned)&&learned>0&&learned!==item.level)specific.append(button(t('catalog.selectLearned',{level:learned}),()=>choose(learned),!canApplySearchRow(project,session.request,item,learned)));

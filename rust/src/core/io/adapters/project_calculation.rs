@@ -406,22 +406,22 @@ fn legacy_skill_observations(project: &NativeProject) -> Option<BTreeMap<u32, u1
             return None;
         }
     }
-    let positive: BTreeMap<_, _> = note
-        .iter()
-        .filter(|(_, level)| **level > 0)
-        .map(|(&id, &level)| (id, level))
-        .collect();
+    // The original note is immutable evidence of historical observations.
+    // Editing the current profession's learned tree must not invalidate an
+    // unchanged external observation. Conversely, edited/new outside skills
+    // must not inherit provenance from an unrelated historical entry.
     let mut stored = BTreeMap::new();
     for (id, level) in &project.skills {
         let StoredId::Official(id) = id else {
             return None;
         };
         let id = u32::try_from(*id).ok()?;
-        if *level > 0 && stored.insert(id, *level).is_some() {
+        if stored.insert(id, *level).is_some() {
             return None;
         }
     }
-    (stored == positive).then_some(note)
+    note.retain(|id, level| stored.get(id) == Some(level));
+    Some(note)
 }
 
 impl RuntimeCatalog {

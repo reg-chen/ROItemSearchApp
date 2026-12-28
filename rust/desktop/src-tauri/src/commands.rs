@@ -26,6 +26,8 @@ use std::{
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
+type EligibilityGate = dyn Fn(&Scope, u64) -> bool + Send + Sync;
+
 pub struct HostState {
     startup_attempted: Mutex<bool>,
     startup_error: Mutex<Option<String>>,
@@ -34,7 +36,7 @@ pub struct HostState {
     pub(crate) persistence: Mutex<Persistence>,
     replay: Mutex<ReplayService>,
     batch: Mutex<ro_host_core::batch_migration::BatchService>,
-    eligibility: Option<Arc<dyn Fn(&Scope, u64) -> bool + Send + Sync>>,
+    eligibility: Option<Arc<EligibilityGate>>,
 }
 
 impl Default for HostState {
@@ -170,18 +172,26 @@ pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<Se
 pub async fn character_stats(
     app: AppHandle,
     draft: Draft,
+    id: Option<String>,
 ) -> Result<ro_host_core::status_projection::CharacterProjection, String> {
     worker(move || {
         let state = app.state::<HostState>();
         let persistence = lock(&state.persistence)?;
-        let mut projection = ro_host_core::status_projection::project(
-            persistence
-                .runtime()
-                .ok_or("Select runtime catalog first")?,
+        let skills = lock(&state.skills)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        let rules = skills
+            .as_ref()
+            .map(|s| s.rules())
+            .unwrap_or(&runtime.skill_rules);
+        let mut projection = ro_host_core::status_projection::project_live(
+            &persistence,
+            id.as_deref(),
             &draft,
+            rules,
         )?;
-        drop(persistence);
-        if let Some(skills) = lock(&state.skills)?.as_ref() {
+        if let Some(skills) = skills.as_ref() {
             skills.annotate_damage_choices(&mut projection.damage_skills);
         }
         Ok(projection)
@@ -396,6 +406,47 @@ pub async fn available_attack_triggers(
     })
     .await
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RocExportResult {
+    has_unexportable_formula: bool,
+}
+
+#[tauri::command]
+pub async fn project_export_roc(
+    app: AppHandle,
+    id: Option<String>,
+    draft: Draft,
+) -> Result<Option<RocExportResult>, String> {
+    worker(move || {
+        let prepared = {
+            let state = app.state::<HostState>();
+            let persistence = lock(&state.persistence)?;
+            let skills = lock(&state.skills)?;
+            let rules = skills
+                .as_ref()
+                .ok_or("Select runtime catalog first")?
+                .rules();
+            ro_host_core::roc_export::prepare(&persistence, id.as_deref(), &draft, rules)?
+        };
+        let Some(output) = selected(
+            app.dialog()
+                .file()
+                .add_filter("ROCalculator ROC", &["roc"])
+                .set_file_name("character.roc")
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        prepared.write(&output)?;
+        Ok(Some(RocExportResult {
+            has_unexportable_formula: prepared.has_unexportable_formula,
+        }))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>, String> {
     worker(move || {
@@ -629,6 +680,43 @@ pub async fn equipment_save(
     .await
 }
 #[tauri::command]
+pub fn monster_snapshot(
+    state: State<'_, HostState>,
+    id: String,
+) -> Result<ro_core::monster::Monster, String> {
+    let persistence = lock(&state.persistence)?;
+    let runtime = persistence
+        .runtime()
+        .ok_or("Select runtime catalog first")?;
+    let id: u32 = id.parse().map_err(|_| "Invalid monster ID")?;
+    runtime.monster_snapshot(id).cloned().map_err(str::to_owned)
+}
+
+#[tauri::command]
+pub fn skill_allocation_view(
+    state: State<'_, HostState>,
+    job_id: u32,
+    levels: Vec<ro_host_core::persistence::LearnedSkillDraft>,
+    id: Option<u32>,
+    desired: Option<u16>,
+) -> Result<ro_host_core::skill_allocation_view::AllocationView, String> {
+    let persistence = lock(&state.persistence)?;
+    let edit = match (id, desired) {
+        (Some(id), Some(level)) => Some((id, level)),
+        (None, None) => None,
+        _ => return Err("Incomplete skill edit".into()),
+    };
+    ro_host_core::skill_allocation_view::apply(
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?,
+        job_id,
+        levels,
+        edit,
+    )
+}
+
+#[tauri::command]
 pub fn job_tree(state: State<'_, HostState>, job_id: u32) -> Result<JobTreeView, String> {
     let persistence = lock(&state.persistence)?;
     let runtime = persistence
@@ -655,6 +743,25 @@ pub async fn replay_open(app: AppHandle) -> Result<Option<Metadata>, String> {
     })
     .await
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayRefreshRequest {
+    file: String,
+    latest: bool,
+}
+#[tauri::command]
+pub async fn replay_refresh(
+    app: AppHandle,
+    request: ReplayRefreshRequest,
+) -> Result<Metadata, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.replay)?.refresh(&request.file, request.latest)?;
+        Ok(result)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn replay_query(app: AppHandle, request: Query) -> Result<View, String> {
     worker(move || {
@@ -936,4 +1043,39 @@ pub async fn batch_execute(
 pub fn batch_cancel(state: State<'_, HostState>, id: u32) -> Result<(), String> {
     lock(&state.batch)?.cancel(id);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn project_compare(
+    app: AppHandle,
+    request: ro_host_core::analysis::CompareRequest,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::analysis::compare(&persistence, rules, request)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn project_rotation(
+    app: AppHandle,
+    request: ro_host_core::analysis::RotationRequest,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::analysis::rotation(&persistence, rules, request)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn betelgeuse_reduction(stars: u8, souls: u8) -> Result<u8, String> {
+    ro_core::damage::betelgeuse_reduction(stars, souls).map_err(str::to_owned)
 }

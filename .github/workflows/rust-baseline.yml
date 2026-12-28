@@ -75,6 +75,39 @@ jobs:
       - run: cargo fmt --check
         if: always()
 
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/rust/desktop/target
+    defaults:
+      run:
+        working-directory: rust/desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy
+      - run: npm test
+      - run: cargo fmt --manifest-path host-core/Cargo.toml --check
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo test --locked --manifest-path host-core/Cargo.toml
+      - run: cargo clippy --locked --manifest-path host-core/Cargo.toml --all-targets -- -D warnings
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Stage portable desktop test package
+        shell: pwsh
+        run: |
+          python scripts/stage-portable.py portable-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/release/ro-desktop.exe portable-test/ROItemSearchApp.exe
+          (Get-FileHash -Algorithm SHA256 portable-test/ROItemSearchApp.exe).Hash | Set-Content portable-test/EXE-SHA256.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-desktop-x64-test
+          path: rust/desktop/portable-test
+          if-no-files-found: error
+
   reference:
     runs-on: windows-latest
     steps:

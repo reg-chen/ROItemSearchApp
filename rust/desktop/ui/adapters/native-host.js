@@ -7,6 +7,7 @@ export function createNativeHost(invoke){
     catch(error){throw new Error(typeof error==='string'?error:error?.message??'Native host operation failed');}
   };
   return Object.freeze({
+    analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request})}),
     status:()=>call('host_status'),
     batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
     mainWindowReady:background=>call('main_window_ready',{background}),
@@ -14,6 +15,7 @@ export function createNativeHost(invoke){
     openProject:()=>call('project_open'),
     newProject:()=>call('project_new'),
     saveCurrent:(id,draft)=>call('project_save_current',{id,draft}),
+    exportRoc:(id,draft)=>call('project_export_roc',{id,draft}),
     exportPng:id=>call('project_export_png',{id}),
     names:ids=>call('catalog_names',{ids}),
     monsterNames:ids=>call('monster_names',{ids}),
@@ -25,9 +27,12 @@ export function createNativeHost(invoke){
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),
+    monsterSnapshot:id=>call('monster_snapshot',{id}),
+    skillAllocation:(jobId,levels,id=null,desired=null)=>call('skill_allocation_view',{jobId,levels,id,desired}),
     search:request=>call('catalog_search',{request}),
     choices:request=>call('catalog_choices',{request}),
-    characterStats:draft=>call('character_stats',{draft}),
+    characterStats:(draft,id=null)=>call('character_stats',{draft,id}),
+    betelgeuseReduction:(stars,souls)=>call('betelgeuse_reduction',{stars,souls}),
     enchantSlots:ids=>call('enchant_slots',{ids}),
     queryWindow:Object.freeze({
       open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
@@ -58,6 +63,7 @@ export function createNativeHost(invoke){
     }),
     replay:Object.freeze({
       open:()=>call('replay_open'),
+      refresh:request=>call('replay_refresh',{request}),
       query:request=>call('replay_query',{request}),
       packetDetail:request=>call('replay_packet',{request}),
       close:id=>call('replay_close',{id})

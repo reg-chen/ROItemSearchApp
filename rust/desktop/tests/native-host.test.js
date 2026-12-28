@@ -13,9 +13,9 @@ test('native bridge has a finite scoped command map and never accepts renderer p
   await host.query.targets({kind:'enchant',query:'x',showAll:false});
   await host.query.routes({kind:'enchant',targetId:'9007199254740993',showAll:true});
   await host.query.detail({kind:'enchant',targetId:'x',routeId:'y'});
-  await host.replay.open();await host.replay.query({file:'id'});await host.replay.packetDetail({file:'id',id:'4'});await host.replay.close('id');
+  await host.replay.open();await host.replay.refresh({file:'id',latest:true});await host.replay.query({file:'id'});await host.replay.packetDetail({file:'id',id:'4'});await host.replay.close('id');
   await host.equipment.preview({slot:4,itemId:"123",refine:12,grade:4,player:{jobId:4252,baseLevel:260}});await host.equipment.open(4);await host.equipment.save(4,{itemId:'9007199254740993'});
-  assert.deepEqual(calls.map(x=>x.name),['host_status','catalog_select','project_open','project_diagnose','project_save','project_duplicate','project_close','job_tree','catalog_search','skill_rows','skill_official','skill_set','skill_remove','skill_restore','catalog_targets','catalog_routes','catalog_detail','replay_open','replay_query','replay_packet','replay_close','equipment_enhancement_preview','equipment_open','equipment_save']);
+  assert.deepEqual(calls.map(x=>x.name),['host_status','catalog_select','project_open','project_diagnose','project_save','project_duplicate','project_close','job_tree','catalog_search','skill_rows','skill_official','skill_set','skill_remove','skill_restore','catalog_targets','catalog_routes','catalog_detail','replay_open','replay_refresh','replay_query','replay_packet','replay_close','equipment_enhancement_preview','equipment_open','equipment_save']);
   for(const name of ['catalog_select','project_open','replay_open'])assert.deepEqual(calls.find(x=>x.name===name).args,{});
   assert.equal(calls.at(-1).args.piece.itemId,'9007199254740993');
   assert.equal(host.invoke,undefined);assert.equal(host.readFile,undefined);assert.equal(host.execute,undefined);

@@ -169,3 +169,60 @@ pub fn project(
     }
     view
 }
+
+/// Map the actual shared facade status and timing without another evaluation.
+pub fn from_calculation(
+    result: &ro_core::core::io::adapters::project_calculation::ProjectCalculation,
+    skill_id: Option<&str>,
+) -> CastProjection {
+    let status = result.calculation.character.status;
+    let no = status.no_cast;
+    let mut view = CastProjection {
+        no_cast: Some(NoCastView {
+            total_dex: no.total_dex.to_string(),
+            int_part: no.int_part.to_string(),
+            score: no.score.to_string(),
+            target: no.target.to_string(),
+            reached: no.reached,
+            needed_dex: no.needed_dex.to_string(),
+            needed_int: no.needed_int.to_string(),
+            excess: no.excess.to_string(),
+        }),
+        ..Default::default()
+    };
+    match status.aspd {
+        Ok(aspd) => {
+            view.aspd = Some(AspdView {
+                rounded: aspd.rounded,
+                capped_int: aspd.capped_int.to_string(),
+                attacks_per_second: aspd.attacks_per_second,
+            })
+        }
+        Err(e) => view.aspd_error = Some(format!("{e:?}")),
+    }
+    match (result.calculation.skills.first(), skill_id) {
+        (Some(skill), Some(id)) => match &skill.timing {
+            Ok(t) => {
+                view.timing = Some(TimingView {
+                    skill_id: id.to_owned(),
+                    level: t.level,
+                    fixed_base_ms: t.fixed.base_ms,
+                    fixed_ms: t.fixed.final_ms,
+                    variable_base_ms: t.variable.base_ms,
+                    variable_ms: t.variable.final_ms,
+                    global_post_base_ms: t.delays.global_post_base_ms,
+                    global_post_ms: t.delays.global_post_ms,
+                    cooldown_base_ms: t.delays.cooldown_base_ms,
+                    cooldown_ms: t.delays.cooldown_ms,
+                    cast_total_ms: t.cast_total_ms,
+                })
+            }
+            Err(e) => view.timing_error = Some(format!("{e:?}")),
+        },
+        (None, Some(_)) => {
+            view.timing_error = Some("selected_skill_calculation_unavailable".into())
+        }
+        _ => view.timing_error = Some("no_skill_selected".into()),
+    }
+    view
+}

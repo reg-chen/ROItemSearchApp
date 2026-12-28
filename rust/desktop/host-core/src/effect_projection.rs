@@ -334,7 +334,7 @@ fn damage(kind: DamageKind) -> (&'static str, &'static str, &'static str) {
         ),
     }
 }
-fn labels(runtime: &RuntimeCatalog, key: &EffectKey) -> (String, String, String) {
+pub(crate) fn labels(runtime: &RuntimeCatalog, key: &EffectKey) -> (String, String, String) {
     let (metric, mut z, mut e) = match key.metric {
         Metric::Parameter(n) => {
             let (z, e) = parameter(n);

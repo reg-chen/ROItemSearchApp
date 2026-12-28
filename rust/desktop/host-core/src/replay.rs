@@ -1,16 +1,21 @@
 //! One bounded native replay session, no arbitrary path command and no duplicated RRF analytics.
 use crate::files::read_regular_bounded;
 use ro_core::core::tools::replay::viewer::{Metadata, Query, ReplayViewer, View};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub const MAX_REPLAY_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_PAGE_SIZE: usize = 1000;
 const MAX_QUERY_ID: usize = 32;
+const MAX_DIRECTORY_ENTRIES: usize = 4096;
 
 #[derive(Default)]
 pub struct ReplayService {
     generation: u64,
     viewer: Option<ReplayViewer>,
+    path: Option<PathBuf>,
 }
 
 impl ReplayService {
@@ -47,6 +52,7 @@ impl ReplayService {
         let viewer = ReplayViewer::open(id, name, &bytes).map_err(|e| e.to_string())?;
         let metadata = viewer.metadata().clone();
         self.viewer = Some(viewer);
+        self.path = Some(path);
         self.generation = generation;
         Ok(metadata)
     }
@@ -55,6 +61,58 @@ impl ReplayService {
             .as_ref()
             .filter(|v| v.metadata().id == file)
             .ok_or_else(|| "replay session not found".into())
+    }
+
+    /// Refresh only the chooser-selected file, or the most recently modified
+    /// regular RRF in its immediate directory when explicitly enabled.
+    /// A failed parse never retires the currently displayed snapshot.
+    pub fn refresh(&mut self, file: &str, latest: bool) -> Result<Metadata, String> {
+        self.current(file)?;
+        let current = self.path.clone().ok_or("replay path missing")?;
+        let folder = current.parent().ok_or("replay folder missing")?;
+        if fs::canonicalize(folder).map_err(|e| e.to_string())? != folder {
+            return Err("replay folder changed".into());
+        }
+        let mut selected = current.clone();
+        if latest {
+            let mut newest = None;
+            for (index, entry) in fs::read_dir(folder).map_err(|e| e.to_string())?.enumerate() {
+                if index >= MAX_DIRECTORY_ENTRIES {
+                    return Err("replay folder exceeds scan bounds".into());
+                }
+                let entry = entry.map_err(|e| e.to_string())?;
+                let path = entry.path();
+                if !path
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| x.eq_ignore_ascii_case("rrf"))
+                    || !entry.file_type().map_err(|e| e.to_string())?.is_file()
+                {
+                    continue;
+                }
+                let modified = entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .map_err(|e| e.to_string())?;
+                let candidate = (modified, path);
+                if newest.as_ref().is_none_or(|previous| &candidate > previous) {
+                    newest = Some(candidate);
+                }
+            }
+            if let Some((_, path)) = newest {
+                selected = path;
+            }
+        }
+        if selected != current {
+            return self.open(&selected);
+        }
+        let bytes = read_regular_bounded(&current, MAX_REPLAY_BYTES)?;
+        let name = self.current(file)?.metadata().name.clone();
+        let viewer =
+            ReplayViewer::open(file.to_owned(), name, &bytes).map_err(|e| e.to_string())?;
+        let metadata = viewer.metadata().clone();
+        self.viewer = Some(viewer);
+        Ok(metadata)
     }
     pub fn query(&self, query: &Query) -> Result<View, String> {
         if query.page_size == 0
@@ -91,6 +149,7 @@ impl ReplayService {
     pub fn close(&mut self, file: &str) -> Result<(), String> {
         self.current(file)?;
         self.viewer = None;
+        self.path = None;
         Ok(())
     }
 }
@@ -137,6 +196,32 @@ mod tests {
         assert!(service.packet_detail(&b.id, "../../foo").is_err());
         service.close(&b.id).unwrap();
         assert!(service.query(&query(&b.id)).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refresh_preserves_same_session_and_switches_only_to_latest_rrf() {
+        let dir = test_dir("refresh");
+        let old = dir.join("old.rrf");
+        fs::write(&old, fixture()).unwrap();
+        let mut service = ReplayService::default();
+        let first = service.open(&old).unwrap();
+        assert_eq!(service.refresh(&first.id, false).unwrap().id, first.id);
+        fs::write(&old, b"broken").unwrap();
+        assert!(service.refresh(&first.id, false).is_err());
+        assert!(service.query(&query(&first.id)).is_ok());
+        let newer = dir.join("zz-new.rrf");
+        fs::write(&newer, fixture()).unwrap();
+        fs::write(dir.join("zz-new.txt"), fixture()).unwrap();
+        let nested = dir.join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("ignored.rrf"), fixture()).unwrap();
+        let next = service.refresh(&first.id, true).unwrap();
+        assert_eq!(next.name, "zz-new.rrf");
+        assert_ne!(next.id, first.id);
+        assert!(service.refresh(&first.id, true).is_err());
+        assert!(service.query(&query(&next.id)).is_ok());
+        service.close(&next.id).unwrap();
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

@@ -211,8 +211,11 @@ impl RuntimeCatalog {
                             id,
                             m.name.clone(),
                             vec![],
-                            None,
-                            Some("preset identity only; current monster stats not proven".into()),
+                            Some(self.monster_snapshot(m.id.get()).is_ok()),
+                            Some(match self.monster_snapshot(m.id.get()) {
+                                Ok(_) => "local source snapshot; not a live API query".into(),
+                                Err(reason) => reason.into(),
+                            }),
                             None,
                         );
                     }

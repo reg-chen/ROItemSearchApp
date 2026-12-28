@@ -926,6 +926,29 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                     id:5271, reported:5, kind:ro_core::io::runtime_catalog::ExternalSkillKind::PartyEffect,
                 }
             ));
+            // A legitimate change in learned skill level does not undo the
+            // exact legacy external observation. It also cannot grant an
+            // edited external skill or alter unrelated Skill IDs.
+            let mut edited = external.clone();
+            edited
+                .skills
+                .iter_mut()
+                .find(|(id, _)| *id == StoredId::Official(14))
+                .unwrap()
+                .1 = 4;
+            let edited_result = RUNTIME
+                .calculate_project(&edited, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert!(edited_result.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::ExternalSkillObservation {
+                    id:5271, reported:5, kind:ro_core::io::runtime_catalog::ExternalSkillKind::PartyEffect,
+                }
+            ));
+            assert!(!edited_result
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&5271));
             external.details.legacy_skill_note = None;
             assert!(matches!(
                 RUNTIME.calculate_project(&external, None, &RUNTIME.skill_rules, false),

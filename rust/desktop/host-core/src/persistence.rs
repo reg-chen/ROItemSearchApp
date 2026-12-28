@@ -2656,18 +2656,22 @@ impl Persistence {
         ro_core::core::io::adapters::project_calculation::ProjectCalculationError,
     > {
         use ro_core::core::io::adapters::project_calculation::ProjectCalculationError;
-        validate_basic(draft).map_err(ProjectCalculationError::Invalid)?;
-        let previous = id
-            .map(|id| self.sessions.get(id).ok_or("unknown project session"))
-            .transpose()
-            .map_err(|e| ProjectCalculationError::Invalid(e.into()))?;
+        let project = self
+            .resolve_draft(id, draft)
+            .map_err(ProjectCalculationError::Invalid)?;
         let runtime = self
             .runtime()
             .ok_or_else(|| ProjectCalculationError::Invalid(PENDING.into()))?;
-        let project = self
-            .project_from_draft(previous, draft, None)
-            .map_err(ProjectCalculationError::Invalid)?;
         runtime.calculate_project(&project, resolved_target, rules, traced)
+    }
+
+    /// Resolve an editable draft without writing files or changing its native session.
+    pub fn resolve_draft(&self, id: Option<&str>, draft: &Draft) -> Result<NativeProject, String> {
+        validate_basic(draft)?;
+        let previous = id
+            .map(|id| self.sessions.get(id).ok_or("unknown project session"))
+            .transpose()?;
+        self.project_from_draft(previous, draft, None)
     }
 
     fn project_from_draft(
@@ -2837,7 +2841,9 @@ impl Persistence {
                 selected.push((id, skill.level))
             }
             project.skills = selected;
-            project.details.legacy_skill_note = None;
+            // Retain the exact original historical observation note. Core
+            // verifies unchanged individual observations against current skills;
+            // new or edited outside skills cannot inherit legacy evidence.
         }
         if draft.attack_skill != old.attack_skill || draft.attack_level != old.attack_level {
             let catalog = self
@@ -2845,7 +2851,17 @@ impl Persistence {
                 .as_ref()
                 .ok_or("attack skill verification requires catalog")?;
             let id = draft.attack_skill.as_deref().map(parse_id).transpose()?;
-            if id.as_ref().is_some_and(|id|!matches!(id,StoredId::Official(n) if *n<=u32::MAX.into()&&catalog.skills.display_name(*n).is_some())){return Err("unverified attack skill identity".into())}
+            if id.as_ref().is_some_and(|id| match id {
+                StoredId::Official(n) => {
+                    *n > u32::MAX.into() || catalog.skills.display_name(*n).is_none()
+                }
+                // A custom ID is a persisted editor selection, not permission to
+                // execute. The effective immutable SkillRuleCatalog validates it
+                // during calculation; removed custom rules remain explicit errors.
+                StoredId::Custom(s) => s == "custom:00000000000000000000000000000000",
+            }) {
+                return Err("unverified attack skill identity".into());
+            }
             project.details.attack_skill = id;
             project.details.attack_level = draft.attack_level;
         }

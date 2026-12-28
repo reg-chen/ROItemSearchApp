@@ -2,8 +2,8 @@
 export function newComparison(){return {next:1,entries:[],baseline:null,onlyDiff:true,force:false,showCurrent:true};}
 export function captureComparison(state,project,{replace=false}={}){
   const existing=replace&&state.entries.find(entry=>entry.projectId===project.id);
-  if(existing){existing.draft=structuredClone(project.draft);return existing.id;}
-  const entry={id:state.next++,projectId:project.id,name:project.name,draft:structuredClone(project.draft),selected:true};
+  if(existing){existing.draft=structuredClone(project.draft);existing.nativeId=project.nativeId??null;return existing.id;}
+  const entry={id:state.next++,projectId:project.id,name:project.name,nativeId:project.nativeId??null,draft:structuredClone(project.draft),selected:true};
   state.entries.push(entry);
   state.baseline??=entry.id;
   return entry.id;
@@ -28,7 +28,7 @@ export function equipmentRows(entries,slots,baseline,onlyDiff){
   }).filter(row=>!onlyDiff||row.differs.some(Boolean));
 }
 export function newRotation(){return {next:1,cards:[],duration:10,mode:'priority',motionGender:'male',character:null};}
-export function syncRotation(state,project){state.character={projectId:project.id,draft:structuredClone(project.draft)};}
+export function syncRotation(state,project){state.character={projectId:project.id,nativeId:project.nativeId??null,draft:structuredClone(project.draft)};}
 export function parseSkillId(value){
   const id=String(value).trim();
   if(/^custom:[0-9a-f]{32}$/.test(id)&&!/^custom:0{32}$/.test(id))return id;
@@ -67,3 +67,19 @@ export function analysisSession(sessions,project){
 // Integration seam: Core contract remains undefined; do not fabricate values.
 // A future adapter may consume copies, validate IDs, and return authoritative results.
 export const unavailableAnalysisAdapter=Object.freeze({available:false});
+
+
+export const comparisonSource=e=>({nativeId:e.nativeId??null,draft:structuredClone(e.draft)});
+export function comparisonRequest(state,entries,baselineMonster){
+  return {entries:entries.map(e=>({entryId:e.id,source:comparisonSource(e)})),baseline:state.baseline,baselineMonster:Boolean(baselineMonster)};
+}
+export function rotationRequest(state){
+  if(!state.character)throw Error('No synchronized character');
+  return {source:comparisonSource(state.character),durationMs:Math.round(state.duration*1000),mode:state.mode,cards:state.cards.map(c=>({
+    entryId:c.id,skillId:String(c.skillId),level:c.level,elementOverride:c.element,
+    autoCastTarget:c.autoOnly?null:c.autoTarget,autoOnly:c.autoOnly,motionMs:c.showMotion&&c.motion!==null?Math.round(c.motion*1000):null
+  }))};
+}
+export function analysisSessionIds(session){
+ return [session?.comparison?.entries?.map(e=>e.nativeId)??[],session?.rotation?.character?.nativeId,session?.damageCompare?.baseline?.nativeId].flat().filter(Boolean);
+}

@@ -41,7 +41,13 @@ test('skill official max versus actual learned selection and monster identity re
  assert.deepEqual(p.draft.skills,[{id:'2214',level:3}]);
  clearSearch(s);s.kind='monster';const monster=row('21064',null);
  await runCatalogSearch(p,6,s,async request=>response(request,[monster]));
- assert.equal(applyCatalogSelection(p,6,s,monster),true);
+ p.draft.combatSettings={monster:{monster_id:1002},def:777};
+ const snapshot={monster_id:21064,name:'dummy',size_id:0,element_id:0,element_lv:1,race_id:0,class_id:1,def_before:50,def_after:0,res:0,mdef_before:25,mdef_after:0,mres:0,monster_LUK:0};
+ assert.equal(applyCatalogSelection(p,6,s,monster),false);
+ assert.equal(p.draft.combatSettings.def,777);
+ assert.equal(applyCatalogSelection(p,6,s,monster,null,snapshot),true);
+ assert.equal(p.draft.combatSettings.def,0);
+ assert.equal(p.draft.combatSettings.monster.monster_id,21064);
  assert.equal(p.draft.targetId,'21064');assert.equal(p.draft.attackSkill,'2214');
  assert.equal(p.draft.targetStats,undefined);
 });

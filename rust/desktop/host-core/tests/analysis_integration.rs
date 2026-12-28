@@ -1,0 +1,80 @@
+use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+use ro_host_core::{
+    analysis,
+    persistence::{Persistence, PersistenceCatalogs},
+};
+use serde_json::{json, Value};
+use std::{path::Path, sync::Arc};
+
+#[test]
+fn native_comparison_rotation_use_preserved_sources_and_core() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data");
+    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let mut host = Persistence::new(Some(
+        PersistenceCatalogs::load_embedded_jobs(&data).unwrap(),
+    ));
+    host.replace_runtime(Some(runtime.clone()));
+    let fixtures = root.join("rust/fixtures/real_builds");
+    let a = host
+        .open_project(&fixtures.join("case-001.json"), None)
+        .unwrap();
+    let b = host
+        .open_project(&fixtures.join("case-003.json"), None)
+        .unwrap();
+    let a_before = host.calculation_snapshot(&a.id).unwrap().encode().unwrap();
+    let before = host
+        .calculate_draft(Some(&a.id), &a.draft, None, &runtime.skill_rules, false)
+        .unwrap();
+    let request = |filter| {
+        serde_json::from_value(json!({"entries":[
+        {"entryId":1,"source":{"nativeId":a.id,"draft":a.draft}},
+        {"entryId":2,"source":{"nativeId":b.id,"draft":b.draft}},
+        {"entryId":3,"source":{"nativeId":"missing","draft":b.draft}}
+    ],"baseline":2,"baselineMonster":filter}))
+        .unwrap()
+    };
+    let comparison = analysis::compare(&host, &runtime.skill_rules, request(false)).unwrap();
+    let filtered = analysis::compare(&host, &runtime.skill_rules, request(true)).unwrap();
+    assert_eq!(
+        comparison["columns"], filtered["columns"],
+        "display filter changes calculation"
+    );
+    let a_result = &comparison["columns"][0];
+    assert_eq!(
+        a_result["skills"][0]["maximum"],
+        before.calculation.skills[0].damage.total_damage.to_string()
+    );
+    assert!(
+        comparison["columns"][1]["delta"].is_null(),
+        "baseline must have no delta"
+    );
+    assert!(
+        comparison["columns"][2]["error"].is_string(),
+        "invalid column must remain explicit"
+    );
+    let oracle: Value =
+        serde_json::from_str(include_str!("../../../fixtures/rotation.json")).unwrap();
+    let case = &oracle["real"][0];
+    let session = host
+        .open_project(&fixtures.join(case["case"].as_str().unwrap()), None)
+        .unwrap();
+    let skill = &case["skills"][0];
+    let skill_id = skill["skill_id"]
+        .as_u64()
+        .map(|v| v.to_string())
+        .or_else(|| skill["skill_id"].as_str().map(str::to_owned))
+        .unwrap();
+    let rotation_request=serde_json::from_value(json!({"source":{"nativeId":session.id,"draft":session.draft},
+        "cards":[{"entryId":1,"skillId":skill_id,"level":skill["level"],"elementOverride":null,"autoCastTarget":null,"autoOnly":false,"motionMs":null}],
+        "durationMs":10000,"mode":"priority"})).unwrap();
+    let timeline = analysis::rotation(&host, &runtime.skill_rules, rotation_request).unwrap();
+    assert_eq!(timeline["durationMs"], 10000);
+    assert!(!timeline["events"].as_array().unwrap().is_empty());
+    assert!(timeline["totalDamage"].as_f64().unwrap() > 0.0);
+    assert_eq!(
+        host.calculation_snapshot(&a.id).unwrap().encode().unwrap(),
+        a_before,
+        "comparison mutates snapshot"
+    );
+}

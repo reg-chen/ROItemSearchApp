@@ -41,7 +41,7 @@ pub fn presets(bytes: &[u8]) -> Vec<Preset> {
         .collect()
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Monster {
     pub monster_id: i64,
     pub name: String,
@@ -137,6 +137,87 @@ pub fn is_current(data: &Value) -> bool {
 }
 
 impl Monster {
+    /// Strict snapshot loader for interactive selection. Legacy imported project
+    /// snapshots use the existing compatibility adapter instead; missing fields
+    /// in raw data must never silently become zero via the permissive parser.
+    pub fn parse_complete_snapshot(data: &Value, id: u32) -> Result<Self, &'static str> {
+        if data["id"].as_u64() != Some(u64::from(id))
+            || data["region"].as_str() != Some("twRO")
+            || data["name"]
+                .as_str()
+                .is_none_or(|name| name.trim().is_empty())
+        {
+            return Err("monster snapshot identity or region mismatch");
+        }
+        for key in [
+            "level",
+            "vit",
+            "int",
+            "str",
+            "luk",
+            "def",
+            "mDef",
+            "res",
+            "mRes",
+            "elementLevel",
+        ] {
+            if data[key]
+                .as_i64()
+                .is_none_or(|n| !(0..=1_000_000).contains(&n))
+            {
+                return Err("monster snapshot has missing or invalid numeric fields");
+            }
+        }
+        for (key, group) in [("race", "race"), ("size", "size"), ("type", "class")] {
+            if data[key]
+                .as_str()
+                .is_none_or(|v| !ALIASES[group].contains_key(&v.trim().to_lowercase()))
+            {
+                return Err("monster snapshot has unknown category");
+            }
+        }
+        let text = data["element"]
+            .as_str()
+            .ok_or("monster snapshot missing element")?;
+        let level = data["elementLevel"].as_i64().unwrap();
+        let name = match text.trim().rsplit_once(char::is_whitespace) {
+            Some((name, suffix)) if suffix.parse::<i64>().is_ok() => {
+                if suffix.parse::<i64>().ok() != Some(level) {
+                    return Err("monster snapshot inconsistent element level");
+                }
+                name
+            }
+            _ => text,
+        };
+        if !(1..=4).contains(&level)
+            || !ALIASES["element"].contains_key(&name.trim().to_lowercase())
+        {
+            return Err("monster snapshot unknown element");
+        }
+        for key in ["attackRange", "magicAttackRange"] {
+            let text = data[key]
+                .as_str()
+                .ok_or("monster snapshot missing attack range")?;
+            let valid_number = |part: &str| {
+                let part = part.trim();
+                let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+                if digits(part) {
+                    return part.parse::<u32>().is_ok();
+                }
+                let mut groups = part.split(['.', ',']);
+                let first = groups.next().unwrap_or_default();
+                (1..=3).contains(&first.len())
+                    && digits(first)
+                    && groups.all(|g| g.len() == 3 && digits(g))
+                    && part.len() <= 13
+            };
+            if text.split('-').count() != 2 || text.split('-').any(|part| !valid_number(part)) {
+                return Err("monster snapshot invalid attack range");
+            }
+        }
+        Self::parse(data)
+    }
+
     pub fn id(&self) -> Option<MonsterId> {
         let id = NonZeroU32::new(u32::try_from(self.monster_id).ok()?)?;
         Some(MonsterId(Id::Official(id)))

@@ -170,3 +170,11 @@ file writer. Continue typed damage/status/defense, comparison/rotation,
 legacy IO/tool integration and Windows native end-to-end acceptance. Do not
 duplicate arithmetic or relax input validation. Edge cases verify the general
 formula, source and boundaries, not fixture-conditioned formula exceptions.
+
+
+## Desktop integration following 45f5d32
+- Canonical live native calculation serves stats/effects/HP/SP, damage, defense and timing, with the immutable effective SkillStore overlay. Comparison, rotation and ROC call the same Core; selected skills are independently evaluated. No duplicate damage formula or fake result.
+- Native skill-tree allocation edits preserve outside observations. The exact migrated skill note remains historical; Core verifies unchanged per-ID entries and independently checks grants/external observations. Newly edited outside skills still fail ordinary legality. The regression modifies a learned skill while retaining an independently validated external observation.
+- Complete local TWRO monster snapshots are exposed by stable ID, with explicitly frozen provenance; unresolved snapshots are not filled with prior target data. No new external network path was added. Existing legacy JSON/PNG/V3/single equipment and batch safety paths remain unchanged.
+- Replay refresh/latest is scoped to the chosen directory. Remaining feature boundaries: RRF-to-Build import, HUD/minimap/screenshot/monster-info replay features, ACT12 automatic motion reference, editable arbitrary damage-chain what-if sandbox (read-only actual stage trace is connected), fresh monster API where no committed snapshot exists. These are not claims of damage-formula equivalence.
+- Existing frozen oracle/cache and all known real-build calculation differences remain unchanged. Windows desktop release build, host tests, UI tests and portable artifact are part of the baseline workflow; actual Windows user-device acceptance still needs real launch and interaction.

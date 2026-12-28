@@ -30,6 +30,16 @@ for name in files:
     shutil.copyfile(source / name, dest)
     digest = hashlib.sha256(dest.read_bytes()).hexdigest()
     checks.append(f'{digest}  data/{name}\n')
+# Committed frozen monster snapshots are explicit offline inputs, not live API data.
+monster_source = source / 'monster'
+monster_dest = data / 'monster'
+monster_dest.mkdir()
+for file in sorted(monster_source.glob('*.json')):
+    if file.is_symlink() or not file.is_file() or not file.stem.isascii() or not file.stem.isdecimal() or file.stat().st_size > 1024*1024:
+        raise SystemExit(f'invalid monster snapshot: {file.name}')
+    dest = monster_dest / file.name
+    shutil.copyfile(file, dest)
+    checks.append(f'{hashlib.sha256(dest.read_bytes()).hexdigest()}  data/monster/{file.name}\n')
 shutil.copyfile(root / 'LICENSE', args.destination / 'LICENSE')
 shutil.copyfile(root / 'README.md', args.destination / 'SOURCE-README.md')
 (args.destination / 'DATA-SHA256.txt').write_text(''.join(checks), encoding='utf-8')
@@ -37,7 +47,7 @@ shutil.copyfile(root / 'README.md', args.destination / 'SOURCE-README.md')
 
 Extract all files into a new folder, keep the data directory adjacent to the EXE, then launch it.
 The shipped data is the existing project data snapshot. No network download, updater or install is needed.
-Damage calculation is not connected in this test build. Actual searchable catalog, compatibility and file services are loaded from local data. Native data-folder selection remains available for overrides.
+The desktop uses the shared Rust calculation facade, searchable catalog, compatibility and native file services. Incomplete or unsupported scenarios are reported explicitly. Native data-folder selection remains available for overrides.
 See LICENSE and SOURCE-README.md for the original project's license and third-party data notices. This package does not change third-party content ownership.
 ''',encoding='utf-8')
 print(f'{len(files)} data files, {sum((data/name).stat().st_size for name in files)} bytes')

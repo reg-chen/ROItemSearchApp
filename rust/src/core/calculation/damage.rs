@@ -34,6 +34,15 @@ pub struct SpecialDamage {
     pub lex_aeterna: bool,
 }
 
+/// Existing Betelgeuse editor input rule. Legacy projects keep their saved
+/// reduction percentage until a user explicitly edits the star/soul controls.
+pub fn betelgeuse_reduction(stars: u8, souls: u8) -> Result<u8, &'static str> {
+    if stars > 5 || souls > 10 {
+        return Err("invalid Betelgeuse stars or souls");
+    }
+    Ok(((u16::from(stars) + u16::from(souls)) * 10).min(99) as u8)
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct TargetDamage {
     pub mdefc: f64,
@@ -684,4 +693,16 @@ pub fn calculate_damage_segment(
         total_damage_min: min.checked_mul(count).ok_or("damage total overflow")?,
         total_damage: max.checked_mul(count).ok_or("damage total overflow")?,
     })
+}
+
+#[cfg(test)]
+mod editor_input_tests {
+    #[test]
+    fn betelgeuse_editor_reduction_is_bounded() {
+        assert_eq!(super::betelgeuse_reduction(0, 0), Ok(0));
+        assert_eq!(super::betelgeuse_reduction(3, 2), Ok(50));
+        assert_eq!(super::betelgeuse_reduction(5, 10), Ok(99));
+        assert!(super::betelgeuse_reduction(6, 0).is_err());
+        assert!(super::betelgeuse_reduction(0, 11).is_err());
+    }
 }
