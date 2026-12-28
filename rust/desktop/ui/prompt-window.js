@@ -26,7 +26,9 @@ if(typeof invoke==='function'){
   const status=el('p',{class:'prompt-error','aria-live':'polite',hidden:''});
   const confirm=el('button',{type:'button',class:'prompt-confirm',text:english?'OK':'確定',disabled:true,onclick:()=>answer(true)});
   const cancel=view.inform?null:el('button',{type:'button',text:english?'Cancel':'取消',disabled:true,onclick:()=>answer(false)});
-  const setEnabled=()=>{confirm.disabled=!ready||pending;if(cancel)cancel.disabled=!ready||pending;};
+  // Once visible, keep the focused button visually stable until native close.
+  // The pending guard still rejects duplicate mouse, keyboard and Escape input.
+  const setEnabled=()=>{for(const button of [confirm,cancel].filter(Boolean)){button.disabled=!ready;button.setAttribute('aria-disabled',String(!ready||pending));}};
   async function answer(accepted){
    if(!ready||pending)return;
    pending=true;setEnabled();status.hidden=true;

@@ -89,6 +89,11 @@ impl Persistence {
             job_id: job,
             base_level: i64::from(level),
             job_level: i64::from(job_level),
+            // Stage19 imports started with data/default.json (size 0).
+            // RRF contains no chosen simulation target; preserve that editor
+            // default explicitly instead of inheriting Core's absent-field
+            // fallback of medium. This is a scenario, not replay evidence.
+            combat_settings: BTreeMap::from([("size".into(), serde_json::json!(0))]),
             ..Default::default()
         };
         for (key, value) in &mut draft.stats {
@@ -449,6 +454,15 @@ impl Persistence {
             } else if let Some(anchor) = shared_anchor {
                 shared_slots.push((anchor, gear.slot, gear.item, gear.refine, gear.grade));
             }
+        }
+        // The replay does not specify a simulator skill. Match the original
+        // ordered profession selector rather than inventing a cast observation.
+        if let Some(choice) = crate::damage_choices::choices(runtime, &draft)
+            .into_iter()
+            .find(|choice| choice.maximum > 0 && choice.formula_available)
+        {
+            draft.attack_skill = Some(choice.id);
+            draft.attack_level = Some(choice.maximum);
         }
         let mut original = self.resolve_draft(None, &draft)?;
         for (anchor_slot, occupied_slot, item, requested_refine, requested_grade) in shared_slots {

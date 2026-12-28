@@ -10,22 +10,31 @@ import {STAT_CODES,current} from '../state/workspace.js';
 import {filterTotalEffectLines} from '../views/total-effect-filter.js';
 import {BUFF_CATEGORY_ICONS,addWorkspaceIcon,workspaceIcon} from '../presentation/workspace-icons.js';
 import {pendingProjection,visualProjection} from '../state/projection-view.js';
+import {firstDefaultSkill} from '../state/skill-choices.js';
+import {selectDamageSkill,skillMetadata} from '../state/damage-inputs.js';
 import {CAST_MODE_KEY} from './workspace-state.js';
 
 export function createProjectionController({state,ui,controllers}){
   const projectionKey=project=>JSON.stringify([project.nativeId??null,project.draft]);
+  function selectDefaultDamage(project,rows){
+   if(current(state.workspace)!==project)return false;
+   const first=firstDefaultSkill(rows,project.draft.attackSkill);
+   if(!first)return false;
+   controllers.workspace.commit(d=>selectDamageSkill(d,first.id,first.maximum,skillMetadata(state.catalog.customSkillRows,first.id)),true);
+   return true;
+  }
   function updateCharacterProjection(){
    controllers.tools.scheduleRotationSync();
    const project=current(state.workspace);if(!state.host.status?.catalogReady||!state.host.client?.characterStats)return;
    const key=projectionKey(project),cached=state.projection.character.get(project.id);
-   if(cached?.key===key)return;
+   if(cached?.key===key){if(cached.data)selectDefaultDamage(project,cached.data.damageSkills);return;}
    if(cached?.timer)clearTimeout(cached.timer);
    const entry=pendingProjection(cached,key,project,structuredClone(project.draft));state.projection.character.set(project.id,entry);paintCharacterProjection();controllers.workspace.renderStatus();
    entry.timer=setTimeout(async()=>{
      if(state.projection.character.get(project.id)!==entry||projectionKey(project)!==key){if(state.projection.character.get(project.id)===entry)state.projection.character.delete(project.id);return;}
      try{const data=await state.host.client.characterStats(entry.draft,project.nativeId??null);if(state.projection.character.get(project.id)!==entry||projectionKey(project)!==key)return;entry.data=data;if(data.buffOrder)state.projection.buffOrder.set(project.id,data.buffOrder);state.projection.damageChoice.set(project.id,{key:controllers.damage.damageChoicesKey(project),rows:data.damageSkills??[]});}
      catch(error){entry.error=error.message??String(error);}
-     if(current(state.workspace)===project){paintCharacterProjection();controllers.workspace.renderStatus();updateEffectPreview();if(state.comparison.continuous)void controllers.damage.synchronizedDamage(project,entry);}
+     if(current(state.workspace)===project){if(entry.data&&selectDefaultDamage(project,entry.data.damageSkills))return;paintCharacterProjection();controllers.workspace.renderStatus();updateEffectPreview();if(state.comparison.continuous)void controllers.damage.synchronizedDamage(project,entry);}
    },60);
   }
   function paintCharacterProjection(){
@@ -61,7 +70,7 @@ export function createProjectionController({state,ui,controllers}){
    const d=current(state.workspace).draft;
    const row=(label,input,tail=[])=>ui.element('div',{class:'native-character-row'},[ui.element('label',{text:label}),input,...tail]);
    const numeric=(value,change,min=0,max=999)=>ui.element('input',{type:'number',min,max,step:1,value:value??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}});
-   const jobs=ui.element('select',{'aria-label':ui.t('job'),onchange:e=>{const id=Number(e.target.value);controllers.workspace.commit(x=>{x.jobId=id;if(id&&x.baseLevel===0){x.baseLevel=275;x.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))if(x.stats[stat]===0)x.stats[stat]=1;}},true);}},catalog.jobs.map(id=>ui.element('option',{value:id,text:id?ui.t('job.'+id):ui.t('selectJob')})));
+   const jobs=ui.element('select',{'aria-label':ui.t('job'),onchange:e=>{const id=Number(e.target.value);controllers.workspace.commit(x=>{if(x.jobId!==id){x.jobId=id;selectDamageSkill(x,null,null,null);}if(id&&x.baseLevel===0){x.baseLevel=275;x.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))if(x.stats[stat]===0)x.stats[stat]=1;}},true);}},catalog.jobs.map(id=>ui.element('option',{value:id,text:id?ui.t('job.'+id):ui.t('selectJob')})));
    jobs.value=String(d.jobId);
    const hpVisible=!!d.combatSettings?.hpsp_input_widget;
    const combatFlag=(k,v)=>controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings[k]=v;},true);

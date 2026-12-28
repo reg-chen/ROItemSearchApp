@@ -47,7 +47,10 @@ with sync_playwright() as pw:
             expect(cancel).to_be_focused()
         if accept:confirm.click()
         else:page.keyboard.press("Escape")
-        expect(confirm).to_be_disabled()
+        expect(confirm).to_have_attribute("aria-disabled","true")
+        # Keep the actual button enabled/focused visually until native close.
+        assert confirm.evaluate("(button) => !button.disabled")
+        confirm.evaluate("(button) => button.click()")
         assert calls[-1]==("prompt_window_answer",{"token":token,"accepted":accept})
         assert len([c for c,_ in calls if c=="prompt_window_answer"])==1
         page.keyboard.press("Escape")

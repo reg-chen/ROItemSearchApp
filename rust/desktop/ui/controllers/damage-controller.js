@@ -68,10 +68,10 @@ export function createDamageController({state,ui,controllers}){
    const select=document.querySelector('[data-damage-skill]');if(!select)return;
    const project=current(state.workspace),entry=controllers.projection.activeProjection(project),cached=state.projection.damageChoice.get(project.id),source=entry?.data?.damageSkills??(cached?.key===damageChoicesKey(project)?cached.rows:[]),groups=skillChoices(source,state.catalog.customSkillRows);
    const d=project.draft,chosen=filterSkillChoices(groups,d.attackSkill,d.attackLevel,state.projection.damageGroups.get(project.id),state.projection.damageFilters.get(project.id)??'');
-   const optionSignature=JSON.stringify([state.settings.locale,chosen.blocks]);
+   const optionSignature=JSON.stringify([state.settings.locale,chosen.blocks,chosen.available]);
    if(select.dataset.optionSignature!==optionSignature){
      select.dataset.optionSignature=optionSignature;
-     select.replaceChildren(ui.element('option',{value:'',text:ui.t('skills.choose')}),...chosen.blocks.map(block=>ui.element('optgroup',{label:ui.t('skills.block.'+block.id)},block.rows.map(row=>ui.element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+(row.source==='custom'?' ('+ui.t('skills.custom')+')':'')+(row.formulaAvailable===false?' — '+ui.t('workspace.formulaUnavailable'):'')})))));
+     select.replaceChildren(...(chosen.available?[]:[ui.element('option',{value:'',text:ui.t('skills.choose')})]),...chosen.blocks.map(block=>ui.element('optgroup',{label:ui.t('skills.block.'+block.id)},block.rows.map(row=>ui.element('option',{value:row.key,text:row.name+' #'+row.id+' Lv.'+row.level+(row.source==='custom'?' ('+ui.t('skills.custom')+')':'')+(row.formulaAvailable===false?' — '+ui.t('workspace.formulaUnavailable'):'')})))));
    }
    const selection=chosen.selected?.key??'';if(select.value!==selection)select.value=selection;
    const level=document.getElementById('damage-skill-level');if(level){if(document.activeElement!==level)level.value=chosen.available?String(d.attackLevel??chosen.selected.level):'';level.disabled=!chosen.available;level.max=String(chosen.maximum);}

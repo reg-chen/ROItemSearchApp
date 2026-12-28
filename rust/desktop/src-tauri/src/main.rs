@@ -29,6 +29,11 @@ fn main() {
                     let _ = window.emit("ro-workspace-close", ());
                 }
             }
+            if window.label() == prompt_window::LABEL
+                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+            {
+                prompt_window::closing(window.app_handle());
+            }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
                     for (label, child) in window.app_handle().webview_windows() {

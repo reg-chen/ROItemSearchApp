@@ -410,7 +410,9 @@ impl Persistence {
             skills: vec![],
             target: None,
             details: Default::default(),
-            combat: Default::default(),
+            // Match the original editor default (small); leave the Core
+            // fallback for older documents with an absent field unchanged.
+            combat: serde_json::Map::from_iter([("size".into(), serde_json::json!(0))]),
         };
         let draft = projection(&original)?;
         Ok(self.insert(Snapshot {

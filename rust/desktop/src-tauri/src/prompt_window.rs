@@ -113,7 +113,34 @@ fn finish(app: &AppHandle, token: Option<u32>, fallback: bool) {
     let result = restored.map(|_| session.response.unwrap_or(fallback));
     let _ = session.sender.send(result);
 }
+/// Re-enable the native owner before the owned child disappears. Otherwise
+/// Windows must activate an unrelated window while the owner is still disabled,
+/// then the Destroyed callback activates the editor again (visible focus flash).
+/// Do not explicitly steal focus: the OS restores the enabled native owner.
+pub fn closing(app: &AppHandle) {
+    let state = app.state::<PromptWindow>();
+    let token = lock(&state.0).ok().and_then(|pending| {
+        pending
+            .session
+            .as_ref()
+            .filter(|s| s.restore_owner)
+            .map(|s| s.view.token)
+    });
+    let Some(token) = token else { return };
+    if let Some(owner) = app.get_webview_window("main") {
+        if owner.set_enabled(true).is_ok() {
+            if let Ok(mut pending) = lock(&state.0) {
+                if let Some(session) = pending.session.as_mut().filter(|s| s.view.token == token) {
+                    session.restore_owner = false;
+                }
+            }
+        }
+    }
+}
+
 pub fn closed(app: &AppHandle) {
+    // Also covers abnormal destruction and initialization failures, where no
+    // CloseRequested may have been emitted.
     finish(app, None, false);
 }
 

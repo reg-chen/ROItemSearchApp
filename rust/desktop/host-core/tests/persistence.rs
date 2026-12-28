@@ -1932,6 +1932,19 @@ fn rrf_import_creates_separate_unsaved_native_project() {
     let previous = service.new_project().unwrap();
     let imported = service.import_replay(&input).unwrap();
     assert_ne!(imported.session.id, previous.id);
+    assert_eq!(previous.draft.combat_settings["size"], 0);
+    assert_eq!(imported.session.draft.combat_settings["size"], 0);
+    let choices =
+        ro_host_core::damage_choices::choices(service.runtime().unwrap(), &imported.session.draft);
+    let first = choices
+        .iter()
+        .find(|c| c.formula_available && c.maximum > 0)
+        .unwrap();
+    assert_eq!(
+        imported.session.draft.attack_skill.as_deref(),
+        Some(first.id.as_str())
+    );
+    assert_eq!(imported.session.draft.attack_level, Some(first.maximum));
     assert!(!imported.session.can_save);
     assert!(imported.session.requires_review);
     assert_eq!(imported.session.draft.job_id, 4255);
@@ -1995,6 +2008,7 @@ fn rrf_import_creates_separate_unsaved_native_project() {
         .open_project(&temp.path("import.json"), None)
         .unwrap();
     assert!(reopened.requires_review);
+    assert_eq!(reopened.draft.combat_settings["size"], 0);
     let runtime = service.runtime().unwrap();
     let partial = service
         .calculate_draft(
