@@ -7,9 +7,10 @@ use crate::{
         CombatCalculation, CombatError, CombatRequest, DamageModifiers, SkillUse, SkillWeights,
     },
     damage::SpecialDamage,
+    defense::{DefenseProfile, DefenseTarget},
     io::{
         project_json::{NativeProject, StoredId},
-        runtime_catalog::RuntimeCatalog,
+        runtime_catalog::{ExternalSkillKind, RuntimeCatalog},
     },
     monster::Monster,
     rune_rules::RuneSelection,
@@ -95,6 +96,14 @@ pub enum ProjectDiagnostic {
         socket: u8,
         requires_review: bool,
     },
+    /// A known non-numerical appearance. A dormant attachment retains its
+    /// unverified placement and must not become an eligible active item.
+    VisualOnlyAttachment {
+        slot: u16,
+        socket: u8,
+        item: u64,
+        legacy_confirmed: bool,
+    },
     MissingLegacyProgram {
         slot: u16,
         socket: u8,
@@ -111,6 +120,23 @@ pub enum ProjectDiagnostic {
         id: u32,
         reported: u16,
         granted: i128,
+    },
+    /// A preserved external party/target skill observation, not learned
+    /// or enabled. Independently selected Buff effects execute as usual.
+    ExternalSkillObservation {
+        id: u32,
+        reported: u16,
+        kind: ExternalSkillKind,
+    },
+    /// An exact source row at level zero is not a learned skill.
+    LegacyZeroSkillObservation {
+        id: u32,
+    },
+    /// Exact owner-confirmed old projectile preset retained outside active gear.
+    InactiveLegacyProjectile {
+        slot: u16,
+        item: u64,
+        right_weapon: u64,
     },
     /// A persisted source field is for incoming damage, not outgoing damage.
     IncomingDamageNotCalculated,
@@ -157,6 +183,7 @@ impl std::error::Error for ProjectCalculationError {}
 pub struct ProjectCalculation {
     pub calculation: CombatCalculation,
     pub target_source: ProjectTargetSource,
+    pub defense: std::result::Result<DefenseProfile, &'static str>,
     pub diagnostics: Vec<ProjectDiagnostic>,
 }
 impl ProjectCalculation {
@@ -338,7 +365,11 @@ fn legacy_skill_observations(project: &NativeProject) -> Option<BTreeMap<u32, u1
             return None;
         }
     }
-    note.retain(|_, level| *level > 0);
+    let positive: BTreeMap<_, _> = note
+        .iter()
+        .filter(|(_, level)| **level > 0)
+        .map(|(&id, &level)| (id, level))
+        .collect();
     let mut stored = BTreeMap::new();
     for (id, level) in &project.skills {
         let StoredId::Official(id) = id else {
@@ -349,7 +380,7 @@ fn legacy_skill_observations(project: &NativeProject) -> Option<BTreeMap<u32, u1
             return None;
         }
     }
-    (stored == note).then_some(note)
+    (stored == positive).then_some(note)
 }
 
 impl RuntimeCatalog {
@@ -381,13 +412,52 @@ impl RuntimeCatalog {
         }
         fields(&project.combat, COMBAT_KEYS, "combat")?;
         let d = &project.details;
-        if !d.unverified_equipment.is_empty() {
+        let mut inactive_equipment = Vec::new();
+        let mut unresolved_slots = Vec::new();
+        for entry in &d.unverified_equipment {
+            let source = match &entry.item {
+                Some(StoredId::Official(ammo))
+                    if entry.slot == 110
+                        && entry.candidates.as_slice() == [StoredId::Official(*ammo)]
+                        && entry.refine == 0
+                        && entry.grade == 0
+                        && entry.note.trim().is_empty()
+                        && entry.reason == "known_identity_not_eligible"
+                        && !project.equipment.iter().any(|e| e.slot == 110)
+                        && !d.dormant_attachments.iter().any(|a| a.slot == 110) =>
+                {
+                    project
+                        .equipment
+                        .iter()
+                        .find(|e| e.slot == 4)
+                        .and_then(|e| match e.item {
+                            StoredId::Official(weapon)
+                                if self.legacy_attachments.inactive_projectile_preset(
+                                    project.job_id,
+                                    weapon,
+                                    *ammo,
+                                ) =>
+                            {
+                                Some((*ammo, weapon))
+                            }
+                            _ => None,
+                        })
+                }
+                _ => None,
+            };
+            if let Some((item, right_weapon)) = source {
+                inactive_equipment.push(ProjectDiagnostic::InactiveLegacyProjectile {
+                    slot: entry.slot,
+                    item,
+                    right_weapon,
+                });
+            } else {
+                unresolved_slots.push(entry.slot);
+            }
+        }
+        if !unresolved_slots.is_empty() {
             return Err(ProjectCalculationError::UnverifiedEquipment {
-                slots: d
-                    .unverified_equipment
-                    .iter()
-                    .map(|item| item.slot)
-                    .collect(),
+                slots: unresolved_slots,
             });
         }
         let mut build = Build {
@@ -410,6 +480,7 @@ impl RuntimeCatalog {
                 .transpose()?,
         };
         let mut observed = Vec::new();
+        let mut zero_observations = Vec::new();
         if let (Some(note), Ok(tree)) = (
             legacy_skill_observations(project),
             self.skill_allocation(build.job_id),
@@ -427,7 +498,12 @@ impl RuntimeCatalog {
                         .iter()
                         .any(|label| label.id.get() == id)
                 {
-                    observed.push((id, *level));
+                    if *level == 0 {
+                        zero_observations
+                            .push(ProjectDiagnostic::LegacyZeroSkillObservation { id });
+                    } else {
+                        observed.push((id, *level));
+                    }
                     false
                 } else {
                     true
@@ -553,7 +629,7 @@ impl RuntimeCatalog {
         flag("editor_force_search", false)?;
         int("betelgeuse_def", 0)?;
         int("betelgeuse_soul", 0)?;
-        int("monster_attack_element", 0)?;
+        let incoming_element = u32::try_from(int("monster_attack_element", 0)?).ok();
         let calculation = self
             .calculate_combat_resolved(
                 CombatRequest {
@@ -603,6 +679,12 @@ impl RuntimeCatalog {
                     reported,
                     granted,
                 });
+            } else if let Some(kind) = self.trees.external_observation_kind(id, reported) {
+                observed_diagnostics.push(ProjectDiagnostic::ExternalSkillObservation {
+                    id,
+                    reported,
+                    kind,
+                });
             } else {
                 unresolved.push(UnverifiedLegacySkill {
                     id,
@@ -617,13 +699,28 @@ impl RuntimeCatalog {
         let mut diagnostics = d
             .dormant_attachments
             .iter()
-            .map(|a| ProjectDiagnostic::DormantAttachment {
-                slot: a.slot,
-                socket: a.socket,
-                requires_review: a.requires_review,
+            .map(|a| match &a.item {
+                Some(StoredId::Official(item))
+                    if a.candidates.as_slice() == [StoredId::Official(*item)]
+                        && self.is_visual_only_attachment(a.slot, a.socket, *item) =>
+                {
+                    ProjectDiagnostic::VisualOnlyAttachment {
+                        slot: a.slot,
+                        socket: a.socket,
+                        item: *item,
+                        legacy_confirmed: false,
+                    }
+                }
+                _ => ProjectDiagnostic::DormantAttachment {
+                    slot: a.slot,
+                    socket: a.socket,
+                    requires_review: a.requires_review,
+                },
             })
             .collect::<Vec<_>>();
         diagnostics.extend(observed_diagnostics);
+        diagnostics.extend(inactive_equipment);
+        diagnostics.extend(zero_observations);
         diagnostics.extend(
             d.migration_corrections
                 .iter()
@@ -631,6 +728,14 @@ impl RuntimeCatalog {
         );
         for a in &calculation.character.special_effects.legacy_attachments {
             match a.state {
+                LegacyAttachmentState::VisualOnly => {
+                    diagnostics.push(ProjectDiagnostic::VisualOnlyAttachment {
+                        slot: a.selection.slot,
+                        socket: a.selection.socket,
+                        item: a.selection.item.get(),
+                        legacy_confirmed: true,
+                    })
+                }
                 LegacyAttachmentState::SourceProgramMissing => {
                     diagnostics.push(ProjectDiagnostic::MissingLegacyProgram {
                         slot: a.selection.slot,
@@ -647,7 +752,11 @@ impl RuntimeCatalog {
                 _ => {}
             }
         }
-        if c.contains_key("monster_attack_element") || c.contains_key("monster") {
+        let defense = calculation.character.defense_profile(
+            level("base_level")?,
+            DefenseTarget::from_battle(battle, incoming_element),
+        );
+        if defense.is_err() {
             diagnostics.push(ProjectDiagnostic::IncomingDamageNotCalculated);
         }
         let e = &calculation.character.effects;
@@ -670,6 +779,7 @@ impl RuntimeCatalog {
         Ok(ProjectCalculation {
             calculation,
             target_source,
+            defense,
             diagnostics,
         })
     }

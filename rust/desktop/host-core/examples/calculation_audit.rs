@@ -427,6 +427,17 @@ fn main() {
     );
     let cases = oracle["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 55);
+    let defense_oracle: Value =
+        serde_json::from_str(include_str!("../../../fixtures/real_build_defense.json")).unwrap();
+    assert_eq!(defense_oracle["baseline"], oracle["baseline"]);
+    let defenses: BTreeMap<_, _> = defense_oracle["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["case"].as_str().unwrap(), &row["expected"]))
+        .collect();
+    assert_eq!(defenses.len(), 40);
+
     let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
     let mut host = Persistence::new(Some(
         PersistenceCatalogs::load_embedded_jobs(&data).unwrap(),
@@ -450,9 +461,14 @@ fn main() {
                 Ok(result) if c["outcome"] == "calculated" => {
                     let actual = projection(&result);
                     let expected = oracle_stages(c, &actual);
+                    let defense_actual = result
+                        .defense
+                        .as_ref()
+                        .map_or_else(|error| json!({"error":error}), |v| json!(v));
                     println!(
-                        "{name}: {:?}; diagnostics: {:?}",
+                        "{name}: {:?}; defense: {:?}; diagnostics: {:?}",
                         projection_difference(&actual, &expected),
+                        difference(&defense_actual, defenses[name.as_str()], "defense"),
                         result.diagnostics
                     );
                 }
@@ -494,6 +510,7 @@ fn main() {
                 (Ok(a), Ok(b)) => {
                     assert_eq!(projection(a), projection(&b), "case-{n:03} live draft");
                     assert_eq!(a.diagnostics, b.diagnostics);
+                    assert_eq!(a.defense, b.defense, "case-{n:03} live draft defense");
                 }
                 (Err(a), Err(b)) => {
                     assert_eq!(classify(a), classify(&b), "case-{n:03} live rejection")
@@ -562,6 +579,8 @@ fn main() {
                             "case-{n:03} roundtrip diagnostics"
                         );
                         assert_eq!(a.target_source, b.target_source);
+                        assert_eq!(a.defense, b.defense, "case-{n:03} roundtrip defense");
+
                         verified_grants.extend(a.diagnostics.iter().filter_map(|diagnostic| {
                             match diagnostic {
                                 ProjectDiagnostic::LegacySkillGrant {
@@ -590,7 +609,7 @@ fn main() {
                             "case-{n:03} enabled skills"
                         );
                         assert_eq!(ac.used_skills, bc.used_skills, "case-{n:03} used skills");
-                        if c["outcome"] == "slot_rejected" {
+                        let mut report = if c["outcome"] == "slot_rejected" {
                             json!({"state":"frozen_slot_rejected","complete":a.complete()})
                         } else {
                             let expected = oracle_stages(c, &actual);
@@ -608,7 +627,118 @@ fn main() {
                             } else {
                                 json!({"state":"partial_match"})
                             }
+                        };
+                        if let Some(expected_defense) = defenses.get(name.as_str()) {
+                            let actual_defense = a
+                                .defense
+                                .as_ref()
+                                .map_or_else(|err| json!({"error":err}), |v| json!(v));
+                            if let Some(diff) =
+                                difference(&actual_defense, expected_defense, "defense")
+                            {
+                                if report["state"] == "match" || report["state"] == "partial_match"
+                                {
+                                    report["state"] = json!("difference");
+                                    report["first"] = json!(diff);
+                                    report["complete"] = json!(a.complete());
+                                }
+                                report["defense_first"] = json!(diff);
+                            }
                         }
+                        // Preserve exactly why otherwise-equal projections are
+                        // incomplete. Item names are intentionally not used.
+                        let native = host.calculation_snapshot(&session.id).unwrap();
+                        let incomplete: Vec<_> = a.diagnostics.iter().filter_map(|d| match d {
+                            ProjectDiagnostic::MissingLegacyProgram { slot, socket, item } => {
+                                Some(json!({"kind":"missing_legacy_program","slot":slot,"socket":socket,"item_id":item}))
+                            }
+                            ProjectDiagnostic::DormantAttachment { slot, socket, requires_review: true } => {
+                                let source = native.details.dormant_attachments.iter().find(|x| x.slot == *slot && x.socket == *socket).expect("dormant source");
+                                Some(json!({"kind":"unverified_attachment","slot":slot,"socket":socket,"item":source.item,"candidates":source.candidates,"host":source.intended_host,"reason":source.reason}))
+                            }
+                            ProjectDiagnostic::EffectDiagnostics { count } => {
+                                Some(json!({"kind":"effect_diagnostics","count":count}))
+                            }
+                            _ => None,
+                        }).collect();
+                        assert_eq!(
+                            a.complete(),
+                            incomplete.is_empty(),
+                            "case-{n:03} completeness diagnostic"
+                        );
+                        if !incomplete.is_empty() {
+                            report["incomplete_reasons"] = json!(incomplete);
+                        }
+                        let visual: Vec<_> = a.diagnostics.iter().filter_map(|d| match d {
+                            ProjectDiagnostic::VisualOnlyAttachment { slot, socket, item, legacy_confirmed } =>
+                                Some(json!({"slot":slot,"socket":socket,"item_id":item,"legacy_confirmed":legacy_confirmed})),
+                            _ => None,
+                        }).collect();
+                        if !visual.is_empty() {
+                            report["visual_only_attachments"] = json!(visual);
+                        }
+                        let external: Vec<_> = a
+                            .diagnostics
+                            .iter()
+                            .filter_map(|d| match d {
+                                ProjectDiagnostic::ExternalSkillObservation {
+                                    id,
+                                    reported,
+                                    kind,
+                                } => Some(json!({"id":id,"reported":reported,"kind":kind})),
+                                _ => None,
+                            })
+                            .collect();
+                        if !external.is_empty() {
+                            report["external_skill_observations"] = json!(external);
+                        }
+                        let zero: Vec<_> = a
+                            .diagnostics
+                            .iter()
+                            .filter_map(|d| match d {
+                                ProjectDiagnostic::LegacyZeroSkillObservation { id } => Some(*id),
+                                _ => None,
+                            })
+                            .collect();
+                        if !zero.is_empty() {
+                            report["legacy_zero_skill_observations"] = json!(zero);
+                        }
+                        let inactive: Vec<_> = a.diagnostics.iter().filter_map(|d| match d {
+                            ProjectDiagnostic::InactiveLegacyProjectile { slot, item, right_weapon } =>
+                                Some(json!({"slot":slot,"item_id":item,"right_weapon_id":right_weapon})),
+                            _ => None,
+                        }).collect();
+                        if !inactive.is_empty() {
+                            report["inactive_legacy_projectiles"] = json!(inactive);
+                            // Prove that preserving the old projectile row does
+                            // not inject a single numerical effect or weapon input.
+                            let mut removed = native.clone();
+                            removed
+                                .details
+                                .unverified_equipment
+                                .retain(|e| e.slot != 110);
+                            let without = project(&runtime, &removed).unwrap();
+                            assert_eq!(actual, projection(&without));
+                            assert_eq!(
+                                ac.effects.character,
+                                without.calculation.character.effects.character
+                            );
+                            // Changing the exact recorded tuple cannot inherit
+                            // the owner-reviewed exception.
+                            let mut changed = native.clone();
+                            let ammo = changed
+                                .details
+                                .unverified_equipment
+                                .iter_mut()
+                                .find(|e| e.slot == 110)
+                                .unwrap();
+                            ammo.note = "AddExtParam(0, 41, 100)".into();
+                            assert!(matches!(
+                                project(&runtime, &changed),
+                                Err(ProjectCalculationError::UnverifiedEquipment { .. })
+                            ));
+                        }
+                        report
                     }
                     (Err(a), Err(b)) => {
                         let reason = classify(&a);

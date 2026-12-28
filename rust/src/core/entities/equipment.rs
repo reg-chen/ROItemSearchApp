@@ -108,6 +108,14 @@ impl Sets {
     }
 
     /// Existing authoritative member IDs for one specific set definition.
+    pub(crate) fn references_item(&self, item: u64) -> bool {
+        self.references.contains_key(&item)
+            || self
+                .requirements
+                .values()
+                .any(|members| members.contains(&item))
+    }
+
     pub(crate) fn required_members(&self, combo: u64) -> Option<&HashSet<u64>> {
         self.requirements.get(&combo)
     }

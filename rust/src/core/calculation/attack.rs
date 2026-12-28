@@ -179,7 +179,7 @@ fn global(effects: &AggregatedEffects, metric: Metric, unit: AggregateUnit) -> f
     effects.formula_sum(metric, ResolvedTarget::Global, Direction::Neutral, unit)
 }
 
-fn defense_multiplier(defense: f64, reduction_percent: f64, magic: bool) -> f64 {
+pub(crate) fn defense_multiplier(defense: f64, reduction_percent: f64, magic: bool) -> f64 {
     let reduction = reduction_percent / 100.0;
     if reduction > 0.99 || defense == 0.0 {
         return 1.0;
@@ -193,7 +193,10 @@ fn defense_multiplier(defense: f64, reduction_percent: f64, magic: bool) -> f64 
     ((constant + adjusted) / (constant + adjusted * 10.0)).max(-0.99)
 }
 
-fn resistance_multiplier(resistance: f64, reduction_percent: f64) -> Result<f64, &'static str> {
+pub(crate) fn resistance_multiplier(
+    resistance: f64,
+    reduction_percent: f64,
+) -> Result<f64, &'static str> {
     let reduction = reduction_percent / 100.0;
     if reduction > 0.99 {
         return Ok(1.0);

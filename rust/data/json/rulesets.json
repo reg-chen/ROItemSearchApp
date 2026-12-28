@@ -37,7 +37,7 @@
         },
         "skill_tree_profile": {
           "path": "skill_tree_profile.json",
-          "sha256": "775116f826374445a8c134f6da5b60a217e0c256995064d473444fe6e58df872"
+          "sha256": "4681dd12bd2af4f11cc1720e93453f0684f115119a543670d9e0b29cd8ed8139"
         },
         "placement_profiles": {
           "path": "placement_profiles.json",
@@ -49,7 +49,7 @@
         },
         "legacy_confirmed_attachments": {
           "path": "legacy_confirmed_attachments.json",
-          "sha256": "dfc88984e957d18a36463a38ac034b2c282a82ba4fe39809856bb37571ae9164"
+          "sha256": "532be492530803960c925e69ce8a3dc0817ba6b27262bd3677acf1a145813269"
         },
         "roc_job_codes": {
           "path": "roc_job_codes.json",

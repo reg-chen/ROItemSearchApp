@@ -436,7 +436,9 @@ fn verify_combat_cases(cases: &[Case]) {
             assert_eq!(result.character.special_effects.pet, extras.pet);
             for outcome in &result.character.special_effects.legacy_attachments {
                 let expected = if case.name == "confirmed-missing-program" {
-                    LegacyAttachmentState::SourceProgramMissing
+                    // M040 has since been independently confirmed as pure visual;
+                    // the immutable fixture's numerical outputs remain unchanged.
+                    LegacyAttachmentState::VisualOnly
                 } else {
                     LegacyAttachmentState::Applied
                 };
@@ -832,7 +834,12 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             result.calculation.character.armor_refinement
         );
         if case.name == "confirmed-missing-program" {
-            assert!(!result.complete());
+            assert!(result.complete());
+            assert!(result.diagnostics.iter().any(|d| matches!(d,
+                ro_core::io::adapters::project_calculation::ProjectDiagnostic::VisualOnlyAttachment {
+                    item: 314213, legacy_confirmed: true, ..
+                }
+            )));
         }
 
         if case.name == "magic-split" {
@@ -895,6 +902,68 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             assert!(matches!(
                 RUNTIME.calculate_project(&observed, None, &RUNTIME.skill_rules, false),
                 Err(ProjectCalculationError::UnverifiedLegacySkills(_))
+            ));
+            // Known external observations are not player grants; a matching
+            // preserved legacy note may coexist with the normal buff inputs.
+            let mut external = project.clone();
+            external.skills.push((StoredId::Official(5271), 5));
+            external.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(5271, 5)".into());
+            let external_result = RUNTIME
+                .calculate_project(&external, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(
+                external_result.calculation.skills[0].damage.raw_segments,
+                result.calculation.skills[0].damage.raw_segments
+            );
+            assert!(!external_result
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&5271));
+            assert!(external_result.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::ExternalSkillObservation {
+                    id:5271, reported:5, kind:ro_core::io::runtime_catalog::ExternalSkillKind::PartyEffect,
+                }
+            ));
+            external.details.legacy_skill_note = None;
+            assert!(matches!(
+                RUNTIME.calculate_project(&external, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::Combat(
+                    ro_core::combat::CombatError::Character(
+                        ro_core::character::CharacterError::Skills(_)
+                    )
+                ))
+            ));
+            external.skills.last_mut().unwrap().1 = 6;
+            external.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(5271, 6)".into());
+            assert!(matches!(
+                RUNTIME.calculate_project(&external, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::UnverifiedLegacySkills(_))
+            ));
+            let mut zero = project.clone();
+            zero.skills.push((StoredId::Official(5382), 0));
+            zero.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(5382, 0)".into());
+            let zero_result = RUNTIME
+                .calculate_project(&zero, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(
+                zero_result.calculation.skills[0].damage.raw_segments,
+                result.calculation.skills[0].damage.raw_segments
+            );
+            assert!(zero_result.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::LegacyZeroSkillObservation { id: 5382 }
+            ));
+            zero.details.legacy_skill_note = None;
+            assert!(matches!(
+                RUNTIME.calculate_project(&zero, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::Combat(
+                    ro_core::combat::CombatError::Character(
+                        ro_core::character::CharacterError::Skills(_)
+                    )
+                ))
             ));
             // A requested refinement on an empty slot is editor metadata,
             // not an equipped shield or a left-hand attack input.

@@ -130,6 +130,14 @@ pub struct SkillActivation {
 }
 
 impl SkillTriggerCatalog {
+    pub(crate) fn references_item(&self, id: u64) -> bool {
+        self.rules.iter().any(|r| {
+            r.condition.item.get() == id
+                || r.condition.partners.contains(&id)
+                || r.condition.requires.contains(&id)
+        })
+    }
+
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
         Self::read(&std::fs::read(path).map_err(|e| e.to_string())?)
     }
@@ -535,6 +543,12 @@ fn occurrence(gear: &[Equipment], selection: AttackSelection) -> Option<&ItemId>
 }
 
 impl AttackTriggerCatalog {
+    pub(crate) fn references_item(&self, id: u64) -> bool {
+        self.rules
+            .values()
+            .any(|r| r.item.get() == id || r.requires.iter().any(|group| group.contains(&id)))
+    }
+
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
         Self::read(&std::fs::read(path).map_err(|e| e.to_string())?)
     }

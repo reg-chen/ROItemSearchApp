@@ -460,6 +460,12 @@ impl LoadoutCatalog {
             .ok_or_else(|| format!("missing item {id}"))
     }
 
+    /// A known program (even malformed or empty) or set dependency needs
+    /// review before a historical visual-only classification can be reused.
+    pub(crate) fn has_item_effect_source(&self, id: u64) -> bool {
+        self.programs.contains_key(&id) || self.sets.references_item(id)
+    }
+
     /// Readonly metadata for all calculation stages; malformed item data is
     /// reported when the item is referenced, never silently replaced by zero.
     pub fn item_metadata(&self, id: u64) -> Result<&ItemMetadata, String> {

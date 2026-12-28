@@ -52,6 +52,21 @@ struct IndependentSkill {
     maximum: u16,
     source_item_id: u64,
 }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalSkillKind {
+    ExternalAction,
+    PartyEffect,
+    TargetEffect,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExternalObservationSkill {
+    id: u32,
+    code: String,
+    maximum: u16,
+    kind: ExternalSkillKind,
+}
 #[derive(Deserialize)]
 struct TreeProfile {
     schema_version: u32,
@@ -60,6 +75,8 @@ struct TreeProfile {
     jobs: BTreeMap<u32, JobTree>,
     #[serde(default)]
     independent_skills: Vec<IndependentSkill>,
+    #[serde(default)]
+    external_observation_skills: Vec<ExternalObservationSkill>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct SkillNeed {
@@ -123,11 +140,38 @@ impl SkillTreeCatalog {
                 }
             }
         }
+        let mut external_ids = BTreeSet::new();
+        for source in &profile.external_observation_skills {
+            if source.maximum == 0
+                || !external_ids.insert(source.id)
+                || !ids
+                    .get(&source.code)
+                    .is_some_and(|ids| ids.len() == 1 && ids.contains(&source.id))
+            {
+                return Err(format!(
+                    "invalid external skill observation source {}",
+                    source.id
+                ));
+            }
+        }
         ids.retain(|_, v| v.len() > 1);
         Ok(Self {
             profile,
             ambiguous: ids,
         })
+    }
+    /// Observations can be reported by a legacy project, but never count
+    /// as points, learned skill levels or the player's own granted skills.
+    pub(crate) fn external_observation_kind(
+        &self,
+        id: u32,
+        level: u16,
+    ) -> Option<ExternalSkillKind> {
+        self.profile
+            .external_observation_skills
+            .iter()
+            .find(|s| s.id == id && (1..=s.maximum).contains(&level))
+            .map(|s| s.kind)
     }
     pub fn job_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.profile.jobs.keys().copied()

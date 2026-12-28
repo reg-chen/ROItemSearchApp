@@ -41,7 +41,8 @@ for job_id, entry in jobs.items():
 # +200 carry capacity per level up to level 10; the client skill entry and
 # description match that value exactly. No occupation page contains this skill.
 code = "ALL_INCCARRY"
-info = client.parse_skill_info((root / "data/SkillInfoList.lub").read_text(encoding="utf-8-sig"))[code]
+skill_info = client.parse_skill_info((root / "data/SkillInfoList.lub").read_text(encoding="utf-8-sig"))
+info = skill_info[code]
 descs = client.parse_skill_descriptions((root / "data/SkillDescript.lub").read_text(encoding="utf-8-sig"))
 item_source = (root / "data/iteminfo_new.lua").read_text(encoding="utf-8-sig")
 item_block = re.search(r"(?m)^\t\[7776\] = \{[\s\S]*?^\t\},", item_source).group()
@@ -53,11 +54,33 @@ with (root / "data/skillneme.csv").open(encoding="utf-8-sig", newline="") as str
     ids = {int(row["ID"]) for row in csv.DictReader(stream) if row["Code"] == code}
 assert ids == {681}
 independent_skills = [{"id": 681, "code": code, "maximum": info["MaxLv"], "source_item_id": 7776}]
+# Owner confirmed that these legacy skill observations can describe effects
+# cast by others. They are neither learned points nor a grant to the player.
+# Check exact official identity, active skill maximum and target description.
+external_sources = [
+    (148, "AC_CHARGEARROW", 1, "external_action", "命中的目標會受到ATK150%"),
+    (5001, "GC_DARKCROW", 5, "target_effect", "被近距離物理攻擊時傷害加大"),
+    (369, "PA_GOSPEL", 10, "party_effect", "隊員10種正面效果"),
+    (5214, "AG_DEADLY_PROJECTION", 5, "target_effect", "魔法免疫能力無效"),
+    (5269, "CD_MEDIALE_VOTUM", 5, "party_effect", "自己和隊員"),
+    (5271, "CD_ARGUTUS_VITA", 5, "party_effect", "自己和隊員"),
+    (5272, "CD_ARGUTUS_TELUM", 5, "party_effect", "自己和隊員"),
+]
+with (root / "data/skillneme.csv").open(encoding="utf-8-sig", newline="") as stream:
+    codes = {}
+    for row in csv.DictReader(stream):
+        codes.setdefault(row["Code"], set()).add(int(row["ID"]))
+external_observation_skills = []
+for skill_id, skill_code, maximum, kind, evidence in external_sources:
+    assert codes[skill_code] == {skill_id}
+    assert skill_info[skill_code]["MaxLv"] == maximum and not skill_info[skill_code].get("IsPassive", False)
+    assert evidence in descs[skill_code], skill_code
+    external_observation_skills.append({"id": skill_id, "code": skill_code, "maximum": maximum, "kind": kind})
 source_paths = ["data/skillneme.csv", "data/iteminfo_new.lua", "data/SkillDescript.lub", "data/skill_tree.yml", "data/job_dict.py", "data/skilltreeview.lub", "data/SkillInfoList.lub", "skill_client_data.py", "ro_core.py"]
 # Hash canonical Git blobs, not OS-dependent checkout bytes. The shared
 # helper also rejects tracked modifications to the frozen source.
 output = {"schema_version": 1, "source_sha256": {p: source_sha(root, p) for p in source_paths},
-          "sources": payload["sources"], "jobs": out_jobs, "independent_skills": independent_skills}
+          "sources": payload["sources"], "jobs": out_jobs, "independent_skills": independent_skills, "external_observation_skills": external_observation_skills}
 destination = Path(sys.argv[3])
 encoded = (json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 if sys.argv[4:] == ["--check"]:

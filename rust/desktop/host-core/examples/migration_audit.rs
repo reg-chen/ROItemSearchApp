@@ -101,6 +101,7 @@ fn main() {
                             for attachment in report.legacy_attachments {
                                 let key = match attachment.state {
                                     LegacyAttachmentState::Eligible => "confirmed_eligible",
+                                    LegacyAttachmentState::VisualOnly => "confirmed_visual_only",
                                     LegacyAttachmentState::DormantHost => "confirmed_dormant",
                                     LegacyAttachmentState::SourceProgramMissing => {
                                         "confirmed_missing_program"

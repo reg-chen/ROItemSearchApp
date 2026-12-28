@@ -52,6 +52,8 @@ pub enum LegacyAttachmentState {
     Applied,
     DormantHost,
     SourceProgramMissing,
+    /// Owner-confirmed appearance-only identity with no current numerical source.
+    VisualOnly,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LegacyAttachmentOutcome {
@@ -87,6 +89,19 @@ pub(crate) struct PreparedSpecial {
 }
 
 impl RuntimeCatalog {
+    /// Only a specifically confirmed visual ID, in a costume effect socket,
+    /// and without a current program/set/trigger dependency is non-numerical.
+    /// This does not establish that the item can be attached to a host.
+    pub(crate) fn is_visual_only_attachment(&self, slot: u16, socket: u8, item: u64) -> bool {
+        matches!(slot, 41..=44)
+            && socket == 3
+            && self.legacy_attachments.visual_only(item)
+            && self.items.get(item).is_some()
+            && !self.programs.has_item_effect_source(item)
+            && !self.attacks.references_item(item)
+            && !self.skill_triggers.references_item(item)
+    }
+
     /// Positive source pet classification, a valid ordinal and an executable
     /// program; never treat intimacy as an armor grade in the public Build.
     pub fn validate_pet(&self, player: Player, pet: PetSelection) -> Result<(), SpecialInputError> {
@@ -260,6 +275,14 @@ impl RuntimeCatalog {
             }
             let state = if !host_matches {
                 LegacyAttachmentState::DormantHost
+            } else if !source_has_program
+                && self.is_visual_only_attachment(
+                    selected.slot,
+                    selected.socket,
+                    selected.item.get(),
+                )
+            {
+                LegacyAttachmentState::VisualOnly
             } else if !source_has_program
                 || self.programs.item_metadata(selected.item.get()).is_err()
             {

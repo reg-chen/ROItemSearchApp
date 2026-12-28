@@ -47,12 +47,26 @@
     "case": "case-006.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match",
+      "state": "match",
       "verified_legacy_grants": [
         {
           "granted": 1,
           "id": 1013,
           "reported": 1
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 310322,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 300152,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
         }
       ]
     }
@@ -76,6 +90,32 @@
     "frozen": "slot_rejected",
     "report": {
       "complete": false,
+      "incomplete_reasons": [
+        {
+          "item_id": 29727,
+          "kind": "missing_legacy_program",
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 29160,
+          "kind": "missing_legacy_program",
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 313724,
+          "kind": "missing_legacy_program",
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314171,
+          "kind": "missing_legacy_program",
+          "slot": 44,
+          "socket": 3
+        }
+      ],
       "state": "frozen_slot_rejected",
       "verified_legacy_grants": [
         {
@@ -113,8 +153,14 @@
     "case": "case-012.json",
     "frozen": "calculated",
     "report": {
-      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 5214, reported: 5, granted: 0 }]",
-      "state": "blocked"
+      "external_skill_observations": [
+        {
+          "id": 5214,
+          "kind": "target_effect",
+          "reported": 5
+        }
+      ],
+      "state": "match"
     }
   },
   {
@@ -158,15 +204,79 @@
     "case": "case-018.json",
     "frozen": "calculated",
     "report": {
-      "reason": "unverified_equipment:[110]",
-      "state": "blocked"
+      "complete": true,
+      "external_skill_observations": [
+        {
+          "id": 148,
+          "kind": "external_action",
+          "reported": 1
+        },
+        {
+          "id": 5001,
+          "kind": "target_effect",
+          "reported": 5
+        }
+      ],
+      "first": "damage.attack.cannonball_atk: 0 != 100",
+      "inactive_legacy_projectiles": [
+        {
+          "item_id": 18000,
+          "right_weapon_id": 510139,
+          "slot": 110
+        }
+      ],
+      "legacy_zero_skill_observations": [
+        5382
+      ],
+      "state": "difference",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 261,
+          "reported": 5
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 29161,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 314212,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
     }
   },
   {
     "case": "case-019.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match"
+      "state": "match",
+      "visual_only_attachments": [
+        {
+          "item_id": 29161,
+          "legacy_confirmed": false,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 300566,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314212,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
     }
   },
   {
@@ -231,6 +341,14 @@
     "frozen": "slot_rejected",
     "report": {
       "complete": false,
+      "incomplete_reasons": [
+        {
+          "item_id": 29144,
+          "kind": "missing_legacy_program",
+          "slot": 43,
+          "socket": 3
+        }
+      ],
       "state": "frozen_slot_rejected",
       "verified_legacy_grants": [
         {
@@ -245,7 +363,7 @@
     "case": "case-029.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match",
+      "state": "match",
       "verified_legacy_grants": [
         {
           "granted": 5,
@@ -277,6 +395,20 @@
           "id": 5272,
           "reported": 5
         }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 310322,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 314172,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
       ]
     }
   },
@@ -292,15 +424,30 @@
     "case": "case-031.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 369, reported: 1, granted: 0 }]",
-      "state": "blocked"
+      "complete": true,
+      "external_skill_observations": [
+        {
+          "id": 369,
+          "kind": "party_effect",
+          "reported": 1
+        }
+      ],
+      "state": "frozen_slot_rejected",
+      "visual_only_attachments": [
+        {
+          "item_id": 314172,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
     }
   },
   {
     "case": "case-032.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match",
+      "state": "match",
       "verified_legacy_grants": [
         {
           "granted": 5,
@@ -326,6 +473,20 @@
           "granted": 5,
           "id": 5272,
           "reported": 5
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 29226,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 314813,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
         }
       ]
     }
@@ -372,12 +533,32 @@
     "case": "case-037.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match",
+      "state": "match",
       "verified_legacy_grants": [
         {
           "granted": 1,
           "id": 1013,
           "reported": 1
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 300385,
+          "legacy_confirmed": false,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 29225,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314213,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
         }
       ]
     }
@@ -395,6 +576,20 @@
     "frozen": "slot_rejected",
     "report": {
       "complete": false,
+      "incomplete_reasons": [
+        {
+          "candidates": [
+            4750,
+            4783
+          ],
+          "host": 19484,
+          "item": null,
+          "kind": "unverified_attachment",
+          "reason": "unverified_active_attachment",
+          "slot": 10,
+          "socket": 3
+        }
+      ],
       "state": "frozen_slot_rejected"
     }
   },
@@ -403,6 +598,32 @@
     "frozen": "slot_rejected",
     "report": {
       "complete": false,
+      "incomplete_reasons": [
+        {
+          "item_id": 300419,
+          "kind": "missing_legacy_program",
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 300419,
+          "kind": "missing_legacy_program",
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 300714,
+          "kind": "missing_legacy_program",
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314214,
+          "kind": "missing_legacy_program",
+          "slot": 44,
+          "socket": 3
+        }
+      ],
       "state": "frozen_slot_rejected",
       "verified_legacy_grants": [
         {
@@ -427,8 +648,25 @@
     "case": "case-041.json",
     "frozen": "slot_rejected",
     "report": {
-      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 5269, reported: 5, granted: 0 }, UnverifiedLegacySkill { id: 5271, reported: 5, granted: 0 }, UnverifiedLegacySkill { id: 5272, reported: 5, granted: 0 }]",
-      "state": "blocked"
+      "complete": true,
+      "external_skill_observations": [
+        {
+          "id": 5269,
+          "kind": "party_effect",
+          "reported": 5
+        },
+        {
+          "id": 5271,
+          "kind": "party_effect",
+          "reported": 5
+        },
+        {
+          "id": 5272,
+          "kind": "party_effect",
+          "reported": 5
+        }
+      ],
+      "state": "frozen_slot_rejected"
     }
   },
   {
@@ -512,8 +750,14 @@
     "case": "case-049.json",
     "frozen": "calculated",
     "report": {
-      "reason": "unverified_legacy_skills:[UnverifiedLegacySkill { id: 5214, reported: 5, granted: 0 }]",
-      "state": "blocked"
+      "external_skill_observations": [
+        {
+          "id": 5214,
+          "kind": "target_effect",
+          "reported": 5
+        }
+      ],
+      "state": "match"
     }
   },
   {
@@ -527,7 +771,7 @@
     "case": "case-051.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match",
+      "state": "match",
       "verified_legacy_grants": [
         {
           "granted": 5,
@@ -559,6 +803,20 @@
           "id": 5272,
           "reported": 5
         }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 310322,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 314172,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
       ]
     }
   },
@@ -573,7 +831,15 @@
     "case": "case-053.json",
     "frozen": "calculated",
     "report": {
-      "state": "partial_match"
+      "state": "match",
+      "visual_only_attachments": [
+        {
+          "item_id": 29225,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        }
+      ]
     }
   },
   {
