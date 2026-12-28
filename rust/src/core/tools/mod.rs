@@ -1,4 +1,5 @@
 //! Read-only auxiliary queries and replay. No character formulas or V3 mutation.
+pub mod buff_order;
 pub mod enchant;
 pub mod lapine;
 pub mod reform;

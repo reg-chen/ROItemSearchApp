@@ -3,12 +3,20 @@
 export async function saveNamedPreset(name,save,t,confirm=globalThis.confirm){
   const key=String(name??'').trim();
   if(!key)throw Error(t('preset.enterName'));
+  if(key.includes('.'))throw Error(t('preset.noDot'));
   try{return await save(key,false);}
   catch(error){
     if(error?.message!=='preset already exists')throw error;
     if(!confirm(t('preset.confirmOverwrite',{name:key})))return false;
     return save(key,true);
   }
+}
+export function presetNameInput({element,t,value,onChanged}){
+  return element('input',{placeholder:t('workspace.presetName'),title:t('preset.noDot'),value,
+    onbeforeinput:e=>{if((e.data??'').includes('.'))e.preventDefault();},
+    onpaste:e=>{if((e.clipboardData?.getData('text')??'').includes('.'))e.preventDefault();},
+    oninput:e=>{const input=e.target;const clean=input.value.replaceAll('.','');if(clean!==input.value)input.value=clean;onChanged(input.value);}
+  });
 }
 export function openPresetManager({element:el,t,button,slot,anchor,adapter,load,replace,hasData,isCurrent,onLoaded,confirm=globalThis.confirm}){
   const dialog=el('dialog',{class:'skin-editor equipment-preset-dialog','aria-label':t('preset.manager',{slot:t('slot.'+slot)})});

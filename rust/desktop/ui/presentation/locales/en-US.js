@@ -270,6 +270,7 @@ export default {
   "q.randomLapine": "Random enchantment",
   "q.editProbability": "Create / edit probability table",
   "q.reload": "Reload",
+  "preset.noDot": "Preset name must not contain a period (.)",
   "preset.enterName": "Enter a preset name",
   "preset.confirmOverwrite": "Replace existing preset “{name}”?",
   "preset.manager": "{slot}: saved presets",

@@ -221,3 +221,19 @@ body {min-width:920px;background:var(--bg)}
 .equipment-preset-dialog h2 {margin:0 0 8px;font-size:14px}
 .equipment-preset-dialog>select[size] {height:min(310px,calc(100vh - 120px));min-height:120px;width:100%;overflow:auto}
 .equipment-preset-dialog>p {margin:6px 0;min-height:1em}
+
+.native-character-row>output.allocation-points {min-width:0;overflow-wrap:anywhere}
+/* Original left-bottom timing panel: actual source values, optional cycle bars. */
+.native-cast{min-height:0;flex:none}
+.native-cast button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.cast-no-cast,.cast-no-cast-detail{font-size:11px}
+.cast-tracks{display:grid;gap:4px}
+.cast-track{position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--border);border-radius:5px;min-height:24px;background:var(--surface);color:var(--text)}
+.cast-track-fill{position:absolute;inset:0 auto 0 0;width:0;opacity:.32;z-index:-1}
+.cast-track-cast .cast-track-fill{background:#22c55e}
+.cast-track-gcd .cast-track-fill{background:#22d3ee}
+.cast-track-cooldown .cast-track-fill{background:#94a3b8}
+.cast-track-aspd .cast-track-fill{background:#f59e0b}
+.cast-track-text{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:3px 5px;font-size:10px;min-height:24px}
+.cast-track-text span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.cast-track-text span:last-child{font-variant-numeric:tabular-nums}

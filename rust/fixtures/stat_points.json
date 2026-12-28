@@ -1,0 +1,444 @@
+[
+  {
+    "level": 1,
+    "jobId": 4252,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 100,
+      "statUsed": 0,
+      "statRemaining": 100,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 99,
+    "jobId": 4302,
+    "stats": [
+      9,
+      10,
+      11,
+      99,
+      100,
+      101,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 1273,
+      "statUsed": 1976,
+      "statRemaining": -703,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 100,
+    "jobId": 4308,
+    "stats": [
+      99,
+      100,
+      101,
+      104,
+      105,
+      106,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 1295,
+      "statUsed": 4083,
+      "statRemaining": -2788,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 150,
+    "jobId": 4301,
+    "stats": [
+      120,
+      120,
+      120,
+      120,
+      120,
+      120,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 2597,
+      "statUsed": 6474,
+      "statRemaining": -3877,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 151,
+    "jobId": 4309,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 2625,
+      "statUsed": 0,
+      "statRemaining": 2625,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 185,
+    "jobId": 4252,
+    "stats": [
+      130,
+      1,
+      110,
+      100,
+      105,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 3647,
+      "statUsed": 3596,
+      "statRemaining": 51,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 186,
+    "jobId": 4252,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 3680,
+      "statUsed": 0,
+      "statRemaining": 3680,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 199,
+    "jobId": 4252,
+    "stats": [
+      130,
+      130,
+      130,
+      130,
+      130,
+      130,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 4116,
+      "statUsed": 8514,
+      "statRemaining": -4398,
+      "traitTotal": 0,
+      "traitUsed": 0,
+      "traitRemaining": 0
+    }
+  },
+  {
+    "level": 200,
+    "jobId": 4252,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 0,
+      "statRemaining": 4151,
+      "traitTotal": 7,
+      "traitUsed": 21,
+      "traitRemaining": -14
+    }
+  },
+  {
+    "level": 201,
+    "jobId": 4252,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 0,
+      "statRemaining": 4151,
+      "traitTotal": 10,
+      "traitUsed": 0,
+      "traitRemaining": 10
+    }
+  },
+  {
+    "level": 204,
+    "jobId": 4252,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 0,
+      "statRemaining": 4151,
+      "traitTotal": 19,
+      "traitUsed": 12,
+      "traitRemaining": 7
+    }
+  },
+  {
+    "level": 205,
+    "jobId": 4252,
+    "stats": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 0,
+      "statRemaining": 4151,
+      "traitTotal": 26,
+      "traitUsed": 12,
+      "traitRemaining": 14
+    }
+  },
+  {
+    "level": 275,
+    "jobId": 4307,
+    "stats": [
+      130,
+      130,
+      100,
+      1,
+      1,
+      1,
+      100,
+      14,
+      10,
+      20,
+      0,
+      0
+    ],
+    "expected": {
+      "statTotal": 4099,
+      "statUsed": 3477,
+      "statRemaining": 622,
+      "traitTotal": 292,
+      "traitUsed": 144,
+      "traitRemaining": 148
+    }
+  },
+  {
+    "level": 285,
+    "jobId": 4252,
+    "stats": [
+      130,
+      130,
+      130,
+      130,
+      130,
+      130,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 8514,
+      "statRemaining": -4363,
+      "traitTotal": 330,
+      "traitUsed": 600,
+      "traitRemaining": -270
+    }
+  },
+  {
+    "level": 286,
+    "jobId": 4252,
+    "stats": [
+      130,
+      130,
+      130,
+      130,
+      130,
+      130,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 8514,
+      "statRemaining": -4363,
+      "traitTotal": 330,
+      "traitUsed": 600,
+      "traitRemaining": -270
+    }
+  },
+  {
+    "level": 999,
+    "jobId": 4252,
+    "stats": [
+      999,
+      999,
+      999,
+      999,
+      999,
+      999,
+      999,
+      999,
+      999,
+      999,
+      999,
+      999
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 2019042,
+      "statRemaining": -2014891,
+      "traitTotal": 330,
+      "traitUsed": 5994,
+      "traitRemaining": -5664
+    }
+  },
+  {
+    "level": 275,
+    "jobId": 4255,
+    "stats": [
+      0,
+      -1,
+      1,
+      2,
+      3,
+      4,
+      -3,
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": {
+      "statTotal": 4151,
+      "statUsed": 12,
+      "statRemaining": 4139,
+      "traitTotal": 292,
+      "traitUsed": 7,
+      "traitRemaining": 285
+    }
+  }
+]

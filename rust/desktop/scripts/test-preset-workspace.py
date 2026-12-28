@@ -59,11 +59,15 @@ with sync_playwright() as pw:
  assert row.locator('input').input_value()=='舊版'
  assert page.locator('#equip-8 .short-number').input_value()=='12'
  assert page.locator('#equip-8 .short-grade').input_value()=='4'
+ row.locator('input').fill('新.版')
+ assert '.' not in row.locator('input').input_value()
  row.locator('input').fill('新版')
+ row.locator('input').press('End');row.locator('input').press('.')
+ assert row.locator('input').input_value()=='新版'
  row.locator('button').first.click()
- new=store/'飾品左_新版.json'
+ new=store/'新版.accessory_left.json'
  page.locator('#status span',has_text='已儲存').wait_for(timeout=30000)
- assert new.exists()
+ assert new.exists() and not (store/'飾品左_新版.json').exists()
  assert row.locator('input').input_value()==''
  before=new.read_bytes()
  row.locator('input').fill('新版')

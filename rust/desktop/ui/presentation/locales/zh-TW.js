@@ -270,6 +270,7 @@ export default {
   "q.randomLapine": "隨機附魔",
   "q.editProbability": "建立／編輯機率表",
   "q.reload": "重新載入",
+  "preset.noDot": "儲存名稱不可包含句點（.）",
   "preset.enterName": "請輸入儲存名稱",
   "preset.confirmOverwrite": "已存在「{name}」，確定要覆蓋？",
   "preset.manager": "{slot}：讀取裝備",

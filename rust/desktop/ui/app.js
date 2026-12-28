@@ -1,5 +1,6 @@
+import {castStatusView,paintCastStatus} from './views/cast-status.js';
 import {SPECIAL_DAMAGE_KEYS,visibleWeights,skillMetadata,selectDamageSkill,targetValue,setTargetValue,betelgeuseVisible,setBetelgeuse} from './state/damage-inputs.js';
-import {openPresetManager,saveNamedPreset} from './views/preset-manager.js';
+import {openPresetManager,saveNamedPreset,presetNameInput} from './views/preset-manager.js';
 import {equipmentBaseline,applyEquipmentPreset} from './state/equipment-preset.js';
 import {functionEditorView,createFunctionEditorSession} from './views/function-editor.js';
 import {setNativeSnapshot,enhancementPreviews,occupiedSlot,snapshotMatches} from './state/native-project.js';
@@ -30,14 +31,14 @@ const $=id=>document.getElementById(id);
 const workspace=newWorkspace();
 const analysisSessions=new Map(),searchSessions=new Map();
 let nativeHost=null,nativeStatus=null,hostBusy=false,hostMessage='';
-let buffRows=null,buffLoading=false;
+const buffOrderCache=new Map();
 const functionSessions=new Map();
 const characterCache=new Map(),damageChoiceCache=new Map(),damageSkillFilters=new Map();let mergeBonuses=false;const triggerCache=new Map();
 const enhancementCache=enhancementPreviews();
 const enchantSlotCache=new Map();let activeEnchant=null,activeLapine=null,querySequence=0,queryListenersInstalled=false;
 const treeCache=new Map();let customSkillRows=[];
 function syncHostStatus(status){
-  nativeStatus=status;functionSessions.clear();characterCache.clear();damageChoiceCache.clear();enchantSlotCache.clear();activeEnchant=null;activeLapine=null;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffRows=null;triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
+  nativeStatus=status;functionSessions.clear();characterCache.clear();damageChoiceCache.clear();enchantSlotCache.clear();activeEnchant=null;activeLapine=null;sourceCache.clear();names.clear();monsterNames.clear();runeRows=[];namesEpoch++;treeCache.clear();buffOrderCache.clear();triggerCache.clear();enhancementCache.clear();for(const session of searchSessions.values())clearSearch(session);customSkillRows=[];
   if(status?.catalogReady&&nativeHost.runeChoices)nativeHost.runeChoices().then(rows=>{runeRows=rows;renderPanels();}).catch(()=>{});
   if(status?.skillsReady)nativeHost.skills.rows().then(rows=>{customSkillRows=rows;renderPanels();}).catch(()=>{});
   setQueryTransport(status?.catalogReady?nativeHost.query:null);
@@ -107,7 +108,7 @@ function duplicateCurrent(){
 }
 function closeCurrentProject(project){
   if(workspace.projects.length<=1)return;
-  const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);}renderAll();};
+  const close=()=>{if(closeProject(workspace,project.id)){analysisSessions.delete(project.id);searchSessions.delete(project.id);enhancementCache.release(project.id);buffOrderCache.delete(project.id);const projection=characterCache.get(project.id);if(projection?.timer)clearTimeout(projection.timer);characterCache.delete(project.id);damageChoiceCache.delete(project.id);}renderAll();};
   if(!project.nativeId){close();return;}
   return nativeOperation(async()=>{await nativeHost.closeProject(project.nativeId);close();});
 }
@@ -174,7 +175,7 @@ function commit(edit,rerender=false) {
   if(applyEdit(current(workspace),edit)) {
     hostMessage='';
     if(rerender) renderPanels();
-    renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab)tab.textContent=t(id)+' ('+(id==='buff'?current(workspace).draft.selectedBuffs?.length??0:current(workspace).draft.attackSelections?.length??0)+')';}
+    renderToolbar();renderProjects();renderStatus();updateNames();updateEnchantSlots();updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab)tab.textContent=t(id)+' ('+(id==='buff'?((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)):current(workspace).draft.attackSelections?.length??0)+')';}
   }
 }
 function numberField(label,value,onChange,min=0,max=999999999) {
@@ -357,7 +358,7 @@ function updateCharacterProjection(){
  const entry={key,project,data:null,error:''};characterCache.set(project.id,entry);paintCharacterProjection();
  entry.timer=setTimeout(async()=>{
    if(characterCache.get(project.id)!==entry||JSON.stringify(project.draft)!==key){if(characterCache.get(project.id)===entry)characterCache.delete(project.id);return;}
-   try{const data=await nativeHost.characterStats(structuredClone(project.draft));if(characterCache.get(project.id)!==entry||JSON.stringify(project.draft)!==key)return;entry.data=data;damageChoiceCache.set(project.id,{key:damageChoicesKey(project),rows:data.damageSkills??[]});}
+   try{const data=await nativeHost.characterStats(structuredClone(project.draft));if(characterCache.get(project.id)!==entry||JSON.stringify(project.draft)!==key)return;entry.data=data;if(data.buffOrder)buffOrderCache.set(project.id,data.buffOrder);damageChoiceCache.set(project.id,{key:damageChoicesKey(project),rows:data.damageSkills??[]});}
    catch(error){entry.error=error.message??String(error);}
    if(current(workspace)===project){paintCharacterProjection();updateEffectPreview();}
  },60);
@@ -365,6 +366,11 @@ function updateCharacterProjection(){
 function paintCharacterProjection(){
  const p=current(workspace),entry=characterCache.get(p.id);
  const currentEntry=entry?.key===JSON.stringify(p.draft)?entry:null,data=currentEntry?.data;
+ const allocation=document.querySelector('[data-allocation-points]');
+ if(allocation){
+   const points=data?.allocationPoints;
+   allocation.textContent=points?t('workspace.statPointsRemaining',{stat:points.statRemaining,trait:points.traitRemaining}):t('workspace.statPoints');
+ }
  const show=v=>v==null?'?':(String(v).startsWith('-')?String(v):'+'+v);
  for(const out of document.querySelectorAll('[data-stat-projection]')){
    const row=data?.rows?.find(x=>x.stat===out.dataset.statProjection);
@@ -379,6 +385,8 @@ function paintCharacterProjection(){
    out.title=t('workspace.statJob')+': '+(row.job??'?')+'; '+t('workspace.statGear')+': '+(row.equipment??'?')+'; '+t('workspace.statOther')+': '+(row.other??'?')+'; '+t('workspace.statTotal')+': '+(row.total??'?');
  }
  paintDamageChoices();paintEvaluatedEffects();
+ const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,currentEntry,castMode,{element,t});
+ document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
  const note=document.getElementById('character-projection-status');if(note){note.textContent=currentEntry?.error??'';if(data)note.textContent=(data.complete?'':t('workspace.statPartial')+' ')+(data.warnings??[]).join(' · ');note.hidden=!note.textContent;}
 }
 function character(){
@@ -390,7 +398,7 @@ function character(){
  const hpVisible=!!d.combatSettings?.hpsp_input_widget;
  const combatFlag=(k,v)=>commit(x=>{x.combatSettings??={};x.combatSettings[k]=v;},true);
  return [title('character'),
-    row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>commit(x=>x.baseLevel=v),0),[element('output',{text:t('workspace.statPoints')})]),
+    row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>commit(x=>x.baseLevel=v),0),[element('output',{'data-allocation-points':'',class:'allocation-points','aria-live':'polite',text:t('workspace.statPoints')})]),
     row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>commit(x=>x.jobLevel=v),0),[element('output',{text:t('workspace.jobLevelInput')})]),
     row('JOB',jobs,[button(t('workspace.skillTable'),skillTreeDialog,!d.jobId||!nativeStatus?.catalogReady),check('HPSP',hpVisible,v=>combatFlag('hpsp_input_widget',v))]),
     element('div',{class:'stat-component-legend'},[element('span'),element('span',{class:'stat-projection'},['statJobShort','statGearShort','statOtherShort','statTotalShort'].map(key=>element('span',{text:t('workspace.'+key)})))]),
@@ -434,7 +442,7 @@ function equipment(){
       section.append(...slotPreservationView(project,id,{element,t}));result.push(section);continue;
     }
     if(supportsPreset){
-      const key=project.id+':'+id,preset=element('input',{placeholder:t('workspace.presetName'),value:presetNames.get(key)??'',oninput:e=>presetNames.set(key,e.target.value)});
+      const key=project.id+':'+id,preset=presetNameInput({element,t,value:presetNames.get(key)??'',onChanged:name=>presetNames.set(key,name)});
       section.append(element('div',{class:'native-inline preset-strip'},[preset,button(t('save'),()=>savePreset(id,piece,preset.value),!piece.itemId||!nativeStatus?.equipmentReady),button(t('workspace.loadEquipment'),e=>openPreset(id,e.currentTarget),!nativeStatus?.equipmentReady||!nativeHost?.presets)]));
       const refine=element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:piece.refine,'aria-label':t('refine'),onchange:e=>{if(e.target.validity.valid)patch(id,x=>x.refine=Number(e.target.value),true);}});
       const grade=element('select',{class:'short-grade','aria-label':t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value),true)},['N','D','C','B','A'].map((name,i)=>element('option',{value:i,text:name})));grade.value=String(piece.grade);
@@ -450,7 +458,7 @@ function equipment(){
       }):null}),...slotPreservationView(project,id,{element,t}));
     }else if(['rune','pet','skill'].includes(group)){
       const value=group==='skill'?(d.skills??[]):d[group];
-      const key=project.id+':'+id,preset=element('input',{placeholder:t('workspace.presetName'),value:presetNames.get(key)??'',oninput:e=>presetNames.set(key,e.target.value)});
+      const key=project.id+':'+id,preset=presetNameInput({element,t,value:presetNames.get(key)??'',onChanged:name=>presetNames.set(key,name)});
       const ready=!!nativeStatus?.equipmentReady&&!!nativeHost?.categoryPreset;
       section.append(element('div',{class:'native-inline preset-strip category-preset'},[
         preset,button(t('save'),()=>nativeOperation(async()=>{
@@ -517,15 +525,36 @@ function damageSkillSelector(){
  return [select];
 }
 function buffs(){
- const project=current(workspace),d=project.draft,body=element('div',{class:'workspace-choice-list'}),filter=element('input',{type:'search',placeholder:t('workspace.buffSearch'),'aria-label':t('workspace.buffSearch')});
- function fill(){const query=filter.value.trim().toLocaleLowerCase();body.replaceChildren(...(buffRows??[]).filter(row=>(row.label+' '+row.category).toLocaleLowerCase().includes(query)).map(row=>{
-   const id=String(row.id),checked=(project.draft.selectedBuffs??[]).includes(id);
-   return check((row.category??'')+' '+row.label,checked,on=>{commit(x=>{const exclusive=new Set(row.exclusiveGroups??[]);x.selectedBuffs=(x.selectedBuffs??[]).filter(v=>v!==id&&(!on||!(buffRows.find(r=>String(r.id)===v)?.exclusiveGroups??[]).some(g=>exclusive.has(g))));if(on)x.selectedBuffs.push(id);});fill();},false);
- }));}
- filter.addEventListener('input',fill);
- if(buffRows===null&&!buffLoading&&nativeStatus?.catalogReady&&nativeHost?.buffs){buffLoading=true;nativeHost.buffs().then(rows=>{buffRows=rows;fill();}).catch(error=>{body.textContent=error.message;}).finally(()=>{buffLoading=false;});}
- fill();
- return [filter,element('p',{class:'muted',text:t('workspace.buffPreview')}),body];
+ const project=current(workspace),body=element('div',{class:'workspace-choice-list','data-buff-order':'1'}),filter=element('input',{type:'search',placeholder:t('workspace.buffSearch'),'aria-label':t('workspace.buffSearch')});
+ function fill(){
+   const query=filter.value.trim().toLocaleLowerCase(),order=activeProjection(project)?.data?.buffOrder??buffOrderCache.get(project.id);
+   if(!order){body.textContent=activeProjection(project)?.error??t('catalog.loading');return;}
+   const priorityRows=order.priority,regularRows=order.regular;
+   const byId=new Map([...priorityRows,...regularRows].filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
+   const renderSection=ordered=>{
+     const shown=[];
+     for(const info of ordered){
+     const row=info;
+     const label=(row.category??'')+' '+row.label;
+     if(!label.toLocaleLowerCase().includes(query))continue;
+     const id=info.id,checked=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id);
+     const control=check(label,checked,on=>{commit(x=>{
+       if(info.dynamic){x.dynamicSkills=(x.dynamicSkills??[]).filter(v=>v!==Number(id));if(on)x.dynamicSkills.push(Number(id));return;}
+       const exclusive=new Set(row.exclusiveGroups??[]);x.selectedBuffs=(x.selectedBuffs??[]).filter(v=>v!==id&&(!on||!(byId.get(v)?.exclusiveGroups??[]).some(g=>exclusive.has(g))));if(on)x.selectedBuffs.push(id);
+     });fill();},false);
+     control.dataset.buffId=id;control.dataset.buffGroup=String(info.group);
+     if(info.stale)control.title=t('workspace.statPartial');
+     else if(info.sources?.length)control.title=info.sources.join('\n');
+     shown.push(control);
+     }
+     return shown;
+   };
+   const priority=renderSection(priorityRows);
+   const regular=renderSection(regularRows);
+   body.replaceChildren(...priority,...(priority.length&&regular.length?[element('hr',{'data-buff-separator':'1'})]:[]),...regular);
+ }
+ filter.addEventListener('input',fill);body.addEventListener('buff-order-changed',fill);
+ fill();return [filter,element('p',{class:'muted',text:t('workspace.buffPreview')}),body];
 }
 function triggerView(){
  const p=current(workspace),d=p.draft,key=JSON.stringify(d.equipment),filter=element('input',{type:'search',placeholder:t('workspace.triggerSearch')}),body=element('div',{class:'workspace-choice-list'});
@@ -710,8 +739,14 @@ function refreshSourceView(){
  });
  updateEffectPreview();paintEvaluatedEffects();
 }
+let castMode='bar';
+const CAST_MODE_KEY='ro-desktop-cast-mode-v1';
+try{if(localStorage.getItem(CAST_MODE_KEY)==='text')castMode='text';}catch{}
 function castStatus(){
- return element('div',{class:'native-cast'},[element('div',{class:'native-inline'},[element('span',{text:t('workspace.information')}),button(t('workspace.bar'),()=>{},true),button(t('workspace.text'),()=>{},true)]),element('p',{text:'固詠 / 變詠 —'}),element('p',{text:'共通延遲 / 技能冷卻 —'}),element('p',{text:'ASPD —'})]);
+ return castStatusView({element,t,button,mode:castMode,onMode:mode=>{
+   castMode=mode;try{localStorage.setItem(CAST_MODE_KEY,mode);}catch{}
+   renderPanel('left');
+ }});
 }
 let showRawEffects=false,showEffectSources=true,hidePhysicalEffects=false,hideMagicEffects=false;
 function rawView(){return element('section',{class:'native-effects'},[...(showRawEffects?[element('div',{class:'native-section-label',text:t('workspace.rawEffects')}),element('div',{class:'native-textbox',id:'raw-item',text:t('workspace.notImplemented')}),element('div',{class:'native-textbox',text:t('workspace.notImplemented')})]:[]),element('div',{class:'native-section-label',text:t('workspace.effectParse')})]);}
@@ -732,7 +767,7 @@ function moveAndRender(id,column,before=null){
 }
 function tabButton(id,column,key){
   const node=element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
-    id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id)+(id==='buff'?' ('+(current(workspace).draft.selectedBuffs?.length??0)+')':id==='triggers'?' ('+(current(workspace).draft.attackSelections?.length??0)+')':''),
+    id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:t(id)+(id==='buff'?' ('+(((current(workspace).draft.selectedBuffs?.length??0)+(current(workspace).draft.dynamicSkills?.length??0)))+')':id==='triggers'?' ('+(current(workspace).draft.attackSelections?.length??0)+')':''),
     title:t('moveTabHint'),onclick:()=>{layout.active[column]=id;persistLayout();renderPanel(column);$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
   node.addEventListener('dragstart',e=>{
     draggedTab=id;e.dataTransfer.effectAllowed='move';
@@ -772,6 +807,7 @@ function renderPanel(column){
   const content=key==='character'?character():key==='equipment'?equipment():key==='search'?search():key==='buff'?buffs():key==='triggers'?triggerView():key==='function'?functionsView():resultTabs.has(key)?results(key):key?[title(key),notice()]:[element('div',{class:'empty',text:t('emptyColumn')})];
   const bar=element('div',{class:'tabs',role:'tablist','aria-label':t('workspaceTabs')},layout.tabs[column].map(id=>tabButton(id,column,key)));
   if(!key)bar.append(element('span',{class:'empty-tab-hint',text:t('dropTabHere')}));
+  if(column==='left')for(const animation of $(column).querySelector('.native-cast')?.getAnimations?.({subtree:true})??[])animation.cancel();
   $(column).replaceChildren(...(column==='right'?[rawView()]:[]),bar,element('div',{class:'panel-body',role:'tabpanel','data-tab':key??'',id:key?'panel-'+key:'panel-empty-'+column,...(key?{'aria-labelledby':'tab-'+key}:{})},content),...(column==='left'?[castStatus()]:column==='right'?[resultFilters()]:[]));
   $(column).querySelector('.panel-body').scrollTop=scrollByTab.get(key)??0;refreshSourceView();paintCharacterProjection();
 }

@@ -8,6 +8,7 @@ pub mod refinement;
 pub mod skill_formula;
 pub mod skill_rules;
 pub mod special;
+pub mod stat_points;
 pub mod stats;
 pub mod status;
 pub mod timing;

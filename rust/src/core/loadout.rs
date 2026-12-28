@@ -131,6 +131,10 @@ pub struct AuxiliaryResult {
     pub slot_report_slots: Vec<u16>,
     pub equipment_order: Vec<EquipmentStageEntry>,
     pub active_skill_triggers: Vec<SkillActivation>,
+    /// Presentation-only availability, independent of checked trigger choices.
+    pub available_skill_triggers: Vec<SkillActivation>,
+    /// Positive skill levels after the equipment pass, before trigger/passive effects.
+    pub equipment_enabled_skills: Vec<u32>,
     pub skill_reports: Vec<Report>,
 }
 
@@ -826,7 +830,14 @@ impl LoadoutCatalog {
         auxiliary.skill_note_prepass = skill_note_prepass;
         self.add_static_effects(&mut loadout)?;
         let equipment = aggregate_reports(auxiliary.equipment_reports(&loadout))?;
+        auxiliary.equipment_enabled_skills = context
+            .enabled_skills
+            .iter()
+            .filter_map(|(&id, &level)| (level > 0).then_some(id))
+            .collect();
+        auxiliary.equipment_enabled_skills.sort_unstable();
         if let (Some(skills), Some(state)) = (aux.skill_catalog, learned.as_ref()) {
+            auxiliary.available_skill_triggers = skills.available_rules(state);
             auxiliary.active_skill_triggers =
                 skills.active(state, request.selected_buffs, aux.dynamic_skills)?;
             auxiliary.skill_reports = skills.execute(

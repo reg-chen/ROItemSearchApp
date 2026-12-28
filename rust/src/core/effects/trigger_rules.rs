@@ -338,6 +338,16 @@ impl SkillTriggerCatalog {
             .map(|r| r.condition.item.get())
     }
 
+    /// First occurrence order of dynamic skill IDs in the source rules.
+    pub fn dynamic_display_order(&self) -> Vec<u32> {
+        let mut seen = HashSet::new();
+        self.rules
+            .iter()
+            .flat_map(|rule| rule.skills.iter().copied())
+            .filter(|id| self.dynamic.contains(id) && seen.insert(*id))
+            .collect()
+    }
+
     /// Buff-ID binding and dynamic skill-ID choices for an eligible rule.
     pub fn choices(&self, id: TriggerId) -> Option<(Vec<BuffId>, Vec<u32>)> {
         let rule = self.rules.iter().find(|r| r.id == id)?;
