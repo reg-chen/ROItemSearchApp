@@ -1,7 +1,9 @@
 use ro_core::core::io::catalog_search::SearchRequest;
 use ro_core::legality::Player;
 use ro_host_core::{
-    persistence::{Draft, EquipmentDraft, Persistence},
+    persistence::{
+        Draft, EnchantApplyContext, EnchantPatch, EnchantSelection, EquipmentDraft, Persistence,
+    },
     startup::LoadedData,
 };
 use serde::de::DeserializeOwned;
@@ -25,6 +27,13 @@ fn main() {
     );
     let data = LoadedData::load(&args[0], args[2].with_extension("skills.json")).unwrap();
     let skills = data.skills;
+    let catalog = data.catalog;
+    // Simulate only the platform window lifecycle/events; all query/application
+    // and persistence operations below use real portable Rust services.
+    let mut scope: Option<EnchantApplyContext> = None;
+    let mut token = String::new();
+    let mut selection: Option<EnchantSelection> = None;
+    let mut patch: Option<EnchantPatch> = None;
     let mut p = Persistence::new(data.persistence_catalogs);
     p.replace_runtime(Some(data.runtime));
     let input = std::io::stdin();
@@ -61,6 +70,106 @@ fn main() {
                 "catalog_search" => {
                     let r: SearchRequest = arg(a, "request")?;
                     value(p.runtime().unwrap().search(&r)?)
+                }
+                "catalog_choices" => {
+                    let r: SearchRequest = arg(a, "request")?;
+                    value(p.runtime().unwrap().search_choices(&r)?)
+                }
+                "character_stats" => {
+                    let d: Draft = arg(a, "draft")?;
+                    value(ro_host_core::status_projection::project(
+                        p.runtime().unwrap(),
+                        &d,
+                    )?)
+                }
+                "enchant_slots" => {
+                    let ids: Vec<String> = arg(a, "ids")?;
+                    let mut out = std::collections::BTreeMap::new();
+                    for id in ids {
+                        let slots = catalog
+                            .routes(ro_core::core::tools::QueryKind::Enchant, &id, false)?
+                            .iter()
+                            .filter_map(|r| r.id.rsplit_once(':')?.1.parse::<u8>().ok())
+                            .filter(|s| *s < 4)
+                            .collect::<std::collections::BTreeSet<_>>();
+                        out.insert(id, slots);
+                    }
+                    value(out)
+                }
+                "catalog_targets" => {
+                    let r = &a["request"];
+                    value(catalog.targets(
+                        arg(r, "kind")?,
+                        &arg::<String>(r, "query")?,
+                        arg(r, "showAll")?,
+                    )?)
+                }
+                "catalog_routes" => {
+                    let r = &a["request"];
+                    value(catalog.routes(
+                        arg(r, "kind")?,
+                        &arg::<String>(r, "targetId")?,
+                        arg(r, "showAll")?,
+                    )?)
+                }
+                "catalog_detail" => {
+                    let r = &a["request"];
+                    value(catalog.detail(
+                        arg(r, "kind")?,
+                        &arg::<String>(r, "targetId")?,
+                        &arg::<String>(r, "routeId")?,
+                    )?)
+                }
+                "query_window_open" => {
+                    scope = arg(a, "scope")?;
+                    token = arg(a, "token")?;
+                    selection = None;
+                    patch = None;
+                    Ok(Value::Null)
+                }
+                "query_window_context" => {
+                    let ctx = scope.as_ref().ok_or("missing scope")?;
+                    Ok(
+                        json!({"token":token,"kind":"enchant","initialTargetId":ctx.host_id,"socket":ctx.socket,"selectedItemId":ctx.expected_item_id,"scoped":true}),
+                    )
+                }
+                "query_window_ready" | "query_window_close" => Ok(Value::Null),
+                "query_window_submit" => {
+                    if arg::<String>(a, "token")? != token || selection.is_some() {
+                        return Err("stale/busy context".into());
+                    }
+                    selection = Some(arg(a, "selection")?);
+                    Ok(Value::Null)
+                }
+                "query_window_apply" => {
+                    if arg::<String>(a, "token")? != token {
+                        return Err("stale context".into());
+                    }
+                    let d: Draft = arg(a, "draft")?;
+                    let result = p.apply_enchant(
+                        &catalog,
+                        &d,
+                        scope.as_ref().ok_or("missing scope")?,
+                        selection.as_ref().ok_or("missing selection")?,
+                    )?;
+                    patch = Some(result.clone());
+                    value(result)
+                }
+                "query_window_finish" => {
+                    if arg::<String>(a, "token")? != token {
+                        return Err("stale context".into());
+                    }
+                    let success: bool = arg(a, "success")?;
+                    if success {
+                        scope.as_mut().ok_or("missing scope")?.expected_item_id =
+                            Some(patch.as_ref().ok_or("missing patch")?.item_id.clone());
+                    }
+                    selection = None;
+                    patch = None;
+                    let ctx = scope.as_ref().ok_or("missing scope")?;
+                    Ok(
+                        json!({"token":token,"success":success,"message":arg::<String>(a,"message")?,"context":{"token":token,"kind":"enchant","initialTargetId":ctx.host_id,"socket":ctx.socket,"selectedItemId":ctx.expected_item_id,"scoped":true}}),
+                    )
                 }
                 "item_sources" => {
                     let ids: Vec<String> = arg(a, "ids")?;

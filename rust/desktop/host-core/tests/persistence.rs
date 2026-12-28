@@ -969,3 +969,136 @@ fn existing_actual_attack_trigger_selection_roundtrips_and_rejects_duplicate() {
     draft.attack_selections.push(trigger);
     assert!(host.save_current(&saved.id, &draft, None).is_err());
 }
+
+#[test]
+fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin() {
+    use ro_core::core::{io::runtime_catalog::RuntimeCatalog, tools::QueryKind};
+    use ro_host_core::{
+        catalog::CatalogService,
+        persistence::{EnchantApplyContext, EnchantSelection, EnchantStorage, EquipmentDraft},
+    };
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data");
+    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let catalog_service = CatalogService::load_with_runtime(&data, &runtime).unwrap();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let created = host.new_project().unwrap();
+    let mut draft = created.draft;
+    draft.job_id = 4255;
+    draft.base_level = 275;
+    draft.job_level = 60;
+    draft.equipment.insert(
+        2,
+        EquipmentDraft {
+            slot: None,
+            item_id: Some("450177".into()),
+            refine: 12,
+            grade: 4,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: "preserve exact requested value".into(),
+        },
+    );
+    // Actual official Gray Wolf armor fourth hole, direct preview row.
+    let route = "1:3";
+    let detail = catalog_service
+        .detail(QueryKind::Enchant, "450177", route)
+        .unwrap();
+    let row = detail
+        .rows
+        .iter()
+        .find(|r| r.item_id == Some(310478))
+        .unwrap();
+    let context = EnchantApplyContext {
+        session_id: created.id.clone(),
+        slot: 2,
+        socket: 3,
+        host_id: Some("450177".into()),
+        expected_item_id: None,
+    };
+    let selection = EnchantSelection::Route {
+        target_id: "450177".into(),
+        route_id: route.into(),
+        row_id: row.id.clone(),
+        item_id: "310478".into(),
+    };
+    // Wire JSON format used by IPC.
+    let context: EnchantApplyContext =
+        serde_json::from_value(serde_json::to_value(context).unwrap()).unwrap();
+    let selection: EnchantSelection =
+        serde_json::from_value(serde_json::to_value(selection).unwrap()).unwrap();
+    let patch = host
+        .apply_enchant(&catalog_service, &draft, &context, &selection)
+        .unwrap();
+    assert_eq!(patch.item_id, "310478");
+    assert_eq!(patch.storage, EnchantStorage::EquipmentEnchant);
+    assert_eq!(draft.equipment[&2].enchants[3], None);
+    assert_eq!(
+        patch.draft.equipment[&2].enchants[3].as_deref(),
+        Some("310478")
+    );
+    assert_eq!(patch.draft.equipment[&2].refine, 12);
+    assert_eq!(patch.draft.equipment[&2].grade, 4);
+    assert_eq!(patch.draft.equipment[&2].note, draft.equipment[&2].note);
+    assert!(host
+        .apply_enchant(&catalog_service, &patch.draft, &context, &selection)
+        .is_err());
+    let wrong_row = EnchantSelection::Route {
+        target_id: "450177".into(),
+        route_id: route.into(),
+        row_id: row.id.clone(),
+        item_id: "310479".into(),
+    };
+    assert!(host
+        .apply_enchant(&catalog_service, &draft, &context, &wrong_row)
+        .is_err());
+    let mut stale = draft.clone();
+    stale.equipment.get_mut(&2).unwrap().item_id = Some("450178".into());
+    assert!(host
+        .apply_enchant(&catalog_service, &stale, &context, &selection)
+        .is_err());
+    let mut wrong = context.clone();
+    wrong.socket = 2;
+    assert!(host
+        .apply_enchant(&catalog_service, &draft, &wrong, &selection)
+        .is_err());
+    let mut card = draft.clone();
+    card.equipment.get_mut(&2).unwrap().cards[3] = Some("4001".into());
+    assert!(host
+        .apply_enchant(&catalog_service, &card, &context, &selection)
+        .is_err());
+    let mut closed = context.clone();
+    closed.session_id = "999999".into();
+    assert!(host
+        .apply_enchant(&catalog_service, &draft, &closed, &selection)
+        .is_err());
+    let temp = Temp::new();
+    let path = temp.path("linked-enchant.json");
+    let saved = host
+        .save_project(&path, Some(&created.id), &patch.draft, None)
+        .unwrap();
+    assert_eq!(host.open_project(&path, None).unwrap().draft, saved.draft);
+    // Hostless, explicitly validated costume stone, independent storage.
+    let stone_context = EnchantApplyContext {
+        session_id: saved.id.clone(),
+        slot: 44,
+        socket: 1,
+        host_id: None,
+        expected_item_id: None,
+    };
+    let stone = EnchantSelection::SlotOnly {
+        item_id: "313524".into(),
+    };
+    let patch = host
+        .apply_enchant(&catalog_service, &saved.draft, &stone_context, &stone)
+        .unwrap();
+    assert_eq!(patch.storage, EnchantStorage::SlotEnchant);
+    assert_eq!(patch.draft.slot_enchants[0].item_id, "313524");
+    assert!(!patch.draft.equipment.contains_key(&44));
+    let saved = host
+        .save_project(&path, Some(&saved.id), &patch.draft, None)
+        .unwrap();
+    assert_eq!(host.open_project(&path, None).unwrap().draft, saved.draft);
+}

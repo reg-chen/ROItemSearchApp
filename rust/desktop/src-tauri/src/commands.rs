@@ -29,9 +29,9 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 pub struct HostState {
     startup_attempted: Mutex<bool>,
     startup_error: Mutex<Option<String>>,
-    catalog: Mutex<Option<CatalogService>>,
+    pub(crate) catalog: Mutex<Option<CatalogService>>,
     skills: Mutex<Option<SkillStore>>,
-    persistence: Mutex<Persistence>,
+    pub(crate) persistence: Mutex<Persistence>,
     replay: Mutex<ReplayService>,
     eligibility: Option<Arc<dyn Fn(&Scope, u64) -> bool + Send + Sync>>,
 }
@@ -68,7 +68,7 @@ pub struct HostStatus {
     legacy_catalog_ready: bool,
 }
 
-fn lock<T>(value: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {
+pub(crate) fn lock<T>(value: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {
     value
         .lock()
         .map_err(|_| "Desktop service unavailable".into())
@@ -91,7 +91,7 @@ fn status(state: &HostState) -> Result<HostStatus, String> {
     })
 }
 
-async fn worker<T: Send + 'static>(
+pub(crate) async fn worker<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(job)
@@ -159,6 +159,35 @@ pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<Se
     .await
 }
 #[tauri::command]
+pub async fn character_stats(
+    app: AppHandle,
+    draft: Draft,
+) -> Result<ro_host_core::status_projection::CharacterProjection, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        ro_host_core::status_projection::project(
+            persistence
+                .runtime()
+                .ok_or("Select runtime catalog first")?,
+            &draft,
+        )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_choices(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?
+            .search_choices(&request)
+    })
+    .await
+}
+#[tauri::command]
 pub async fn item_sources(
     app: AppHandle,
     ids: Vec<String>,
@@ -220,6 +249,37 @@ fn with_catalog<T>(
             .as_ref()
             .ok_or("Select a game data directory first")?,
     )
+}
+#[tauri::command]
+pub async fn enchant_slots(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+    if ids.len() > 64 {
+        return Err("too many item IDs".into());
+    }
+    worker(move || {
+        with_catalog(&app, |c| {
+            let mut out = std::collections::BTreeMap::new();
+            for id in ids {
+                if !id
+                    .parse::<u64>()
+                    .is_ok_and(|n| n > 0 && n.to_string() == id)
+                {
+                    return Err("invalid item identity".into());
+                }
+                let slots = c
+                    .routes(QueryKind::Enchant, &id, false)?
+                    .iter()
+                    .filter_map(|row| row.id.rsplit_once(':')?.1.parse::<u8>().ok())
+                    .filter(|s| *s < 4)
+                    .collect::<std::collections::BTreeSet<_>>();
+                out.insert(id, slots.into_iter().collect());
+            }
+            Ok(out)
+        })
+    })
+    .await
 }
 #[tauri::command]
 pub async fn catalog_targets(

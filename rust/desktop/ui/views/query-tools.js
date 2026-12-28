@@ -6,22 +6,25 @@ const specs={
   reform:{headers:['q.condition','q.content'],materials:true},
   rune:{headers:['q.category','q.material','q.id','q.quantity']}
 };
-export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQueryAdapter}){
+export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQueryAdapter,hostContainer=null,context=null,onClose=null}){
   const state=newQueryState(kind),spec=specs[kind];
-  const modal=el('dialog',{class:'analysis-dialog query-dialog','aria-label':t('q.'+kind)});
+  const standalone=!!hostContainer;
+  if(context?.initialTargetId)state.targetId=context.initialTargetId;
+  const modal=el(standalone?'section':'dialog',{class:standalone?'query-window':'analysis-dialog query-dialog','aria-label':t('q.'+kind)});
   const body=el('div',{class:'analysis-body query-grid'+(spec.log?' query-with-log':'')});
   const left=el('section',{class:'query-pane'}),middle=el('section',{class:'query-pane'}),log=el('section',{class:'query-pane'});
   body.append(left,middle,...(spec.log?[log]:[]));
-  modal.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.'+kind)}),button(t('tool.close'),()=>modal.close())]),body);
-  document.body.append(modal);modal.addEventListener('close',()=>{version++;modal.remove();},{once:true});
+  modal.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.'+kind)}),button(t('tool.close'),()=>standalone?onClose?.():modal.close())]),body);
+  if(standalone)hostContainer.replaceChildren(modal);else{document.body.append(modal);modal.addEventListener('close',()=>{version++;modal.remove();},{once:true});}
   let version=0;
+  let preferredSocket=context?.socket??null;
   const enabled=adapter.available===true;
   const notice=key=>el('p',{class:'notice',text:t(key)});
   const label=key=>el('h3',{text:t(key)});
   const search=el('input',{type:'search',placeholder:t(kind==='lapine'?'q.searchExtended':'q.search'),'aria-label':t('q.search'),oninput:e=>{state.query=e.target.value;refreshTargets();}});
   const targets=el('select',{size:12,'aria-label':t('q.targets'),onchange:e=>{if(selectTarget(state,e.target.value))refreshRoutes();}});
   const all=el('input',{type:'checkbox',onchange:e=>{state.showAll=e.target.checked;refreshTargets();}});
-  left.append(search,...(kind==='lapine'?[el('label',{class:'check'},[all,document.createTextNode(t('q.showAll'))])]:[]),label('q.targets'),targets);
+  left.append(...(context?.scoped?[el('p',{class:'muted',text:t('workspace.currentPart',{part:'#'+context.initialTargetId,kind:t('catalog.enchant')+' '+(context.socket+1)})})]:[]),search,...(kind==='lapine'?[el('label',{class:'check'},[all,document.createTextNode(t('q.showAll'))])]:[]),label('q.targets'),targets);
   const listStatus=el('p',{class:'notice','aria-live':'polite'});left.append(listStatus);
   function renderTargets(){
     targets.replaceChildren(...state.targets.map(row=>el('option',{value:row.id,text:row.label})));targets.value=state.targetId??'';
@@ -29,20 +32,19 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   }
   const text=value=>value==null?'—':String(value);
   const table=(headers,rows,selectable=false)=>{
-    const displayed=rows.map(row=>el('tr',{class:state.rowId===row.id?'query-selected':''},row.cells.map((value,index)=>el('td',{},[
-      selectable&&index===0?button(text(value),()=>{if(selectRow(state,row.id))renderDetail();}):document.createTextNode(text(value))
-    ]))));
+    const displayed=rows.map(row=>el('tr',{class:state.rowId===row.id?'query-selected':'',...(selectable?{onclick:()=>{if(selectRow(state,row.id))renderDetail();}}:{})},[...row.cells.map(value=>el('td',{text:text(value)})),...(kind==='enchant'&&selectable?[el('td',{},[button(t('q.apply'),()=>{if(selectRow(state,row.id))runAction('apply');},!canApply(row))])]:[])]));
     return el('div',{class:'analysis-table-wrap'},[el('table',{class:'analysis-table'},[
-      el('thead',{},[el('tr',{},headers.map(key=>el('th',{scope:'col',text:t(key)})))]),el('tbody',{},displayed)
+      el('thead',{},[el('tr',{},[...headers.map(key=>el('th',{scope:'col',text:t(key)})),...(kind==='enchant'&&selectable?[el('th',{scope:'col',text:t('q.apply')})]:[])])]),el('tbody',{},displayed)
     ])]);
   };
+  function canApply(row){return !!(enabled&&context?.scoped&&state.targetId===context.initialTargetId&&row?.canApply&&row.slotId===context.socket&&typeof adapter.performAction==='function'&&!state.busy);}
   function actions(){
     const row=state.detail?.rows?.find(x=>x.id===state.rowId);
     // This UI does not invent probability results or mutate a project. A future
     // Core tool adapter supplies action capability and verified output.
     const available=enabled&&typeof adapter.performAction==='function'&&!state.busy&&state.detail;
     const action=(id,key,allowed)=>button(t(key),()=>runAction(id),!(available&&allowed));
-    if(kind==='enchant')return [action('random','q.random',state.detail?.canRandom),action('apply','q.apply',row?.canApply)];
+    if(kind==='enchant')return [action('random','q.random',false),action('apply','q.apply',canApply(row))];
     if(kind==='lapine')return [action('random','q.randomLapine',state.detail?.canRandom),...(state.showAll?[action('editProbability','q.editProbability',state.detail?.canEditProbability),action('reload','q.reload',state.detail?.canReload)]:[])];
     return [];
   }
@@ -50,7 +52,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     const route=state.routes.find(x=>x.id===state.routeId);
     const groups=new Map(state.routes.filter(x=>x.groupId!=null).map(x=>[x.groupId,x.groupLabel??x.groupId]));
     const choose=id=>{if(selectRoute(state,id))refreshDetail();};
-    const groupSelect=el('select',{'aria-label':t('q.enchantRoute'),onchange:e=>choose(state.routes.find(x=>x.groupId===e.target.value)?.id)},[...groups].map(([id,name])=>el('option',{value:id,text:name})));
+    const groupSelect=el('select',{'aria-label':t('q.enchantRoute'),onchange:e=>choose(state.routes.find(x=>x.groupId===e.target.value&&x.id.endsWith(':'+ (context?.socket??route?.id.split(':').at(-1))))?.id??state.routes.find(x=>x.groupId===e.target.value)?.id)},[...groups].map(([id,name])=>el('option',{value:id,text:name})));
     groupSelect.value=route?.groupId??'';
     const routes=groups.size?state.routes.filter(x=>x.groupId===route?.groupId):state.routes;
     const tabs=el('div',{class:'analysis-controls','aria-label':t('q.routes')},routes.map(route=>el('button',{type:'button',text:route.label,'aria-pressed':String(route.id===state.routeId),onclick:()=>choose(route.id)})));
@@ -75,7 +77,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     if(!enabled){renderTargets();renderDetail();return;}
     state.busy=true;state.detail=null;renderTargets();renderDetail();
     try{
-      const data=await adapter.listTargets(queryRequest(state));if(ticket!==version)return;
+      const data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
       replaceTargets(state,data);state.busy=false;renderTargets();await refreshRoutes();
     }catch{if(ticket===version){state.busy=false;state.error=true;replaceTargets(state,[]);renderTargets();renderDetail();}}
   }
@@ -84,9 +86,9 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     if(!enabled||!state.targetId){renderDetail();return;}
     state.busy=true;state.detail=null;renderDetail();
     try{
-      const routes=await adapter.listRoutes(routesRequest(state));if(ticket!==version)return;
+      const routes=await adapter.listRoutes(routesRequest(state));if(ticket!==version||modal.isConnected===false)return;
       replaceRoutes(state,routes);
-      state.busy=false;await refreshDetail();
+      state.busy=false;if(preferredSocket!==null){const matching=state.routes.find(route=>route.id.endsWith(':'+preferredSocket));if(matching)selectRoute(state,matching.id);preferredSocket=null;}await refreshDetail();
     }catch{if(ticket===version){state.busy=false;state.error=true;renderDetail();}}
   }
   async function refreshDetail(){
@@ -94,16 +96,17 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     if(!enabled||!state.targetId||!state.routeId){state.busy=false;state.detail=null;state.rowId=null;renderDetail();return;}
     state.busy=true;renderDetail();
     try{
-      const detail=await adapter.loadDetail(detailRequest(state));if(ticket!==version)return;
+      const detail=await adapter.loadDetail(detailRequest(state));if(ticket!==version||modal.isConnected===false)return;
       state.detail=detail;state.rowId=null;state.busy=false;renderDetail();
     }catch{if(ticket===version){state.detail=null;state.busy=false;state.error=true;renderDetail();}}
   }
   async function runAction(action){
+    const row=state.detail?.rows?.find(x=>x.id===state.rowId);if(action==='apply'&&!canApply(row))return;
     const ticket=++version;state.busy=true;state.error=false;renderDetail();
     try{
-      const result=await adapter.performAction({...detailRequest(state),action,rowId:state.rowId});if(ticket!==version)return;
-      if(result?.log)state.log.push(...result.log);state.busy=false;await refreshDetail();
-    }catch{if(ticket===version){state.busy=false;state.error=true;renderDetail();}}
+      const result=await adapter.performAction({...detailRequest(state),action,rowId:state.rowId,itemId:row?.itemId==null?null:String(row.itemId)});if(ticket!==version||modal.isConnected===false)return;
+      if(result?.log)state.log.push(...result.log);state.busy=false;if(action==='apply'){renderDetail();}else await refreshDetail();
+    }catch(error){if(ticket===version){state.busy=false;state.error=true;state.log.push(String(error?.message??error));renderDetail();}}
   }
-  modal.showModal();refreshTargets();return modal;
+  if(!standalone)modal.showModal();refreshTargets();return modal;
 }

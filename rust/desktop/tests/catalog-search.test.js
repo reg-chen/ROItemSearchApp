@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newWorkspace,current,addProject,applyEdit,replaceEquipmentItem} from '../ui/state/workspace.js';
-import {searchSession,clearSearch,catalogRequest,runCatalogSearch,matchingContext,canApplySearchRow,applyCatalogSelection} from '../ui/state/catalog-search.js';
+import {searchSession,clearSearch,catalogRequest,runCatalogSearch,runCatalogChoices,matchingContext,canApplySearchRow,applyCatalogSelection} from '../ui/state/catalog-search.js';
 const row=(id,eligible=true,level=null)=>({id,name:'name '+id,description:[],eligible,reason:null,level});
 function setup(){const w=newWorkspace(),p=current(w),map=new Map(),s=searchSession(map,p);p.draft.jobId=4252;p.draft.baseLevel=260;return {w,p,s,map};}
 const response=(request,rows)=>({rows,total:rows.length,offset:request.offset,truncated:false});
@@ -75,4 +75,12 @@ test('verified slot-only stone is independent of physical item selection and rep
  assert.equal(p.draft.slotEnchants.find(e=>e.slot===42).itemId,'100');
  replaceEquipmentItem(p.draft,41,'123');
  assert.equal(p.draft.slotEnchants.find(e=>e.slot===41&&e.socket===0).itemId,'313524');
+});
+
+test('filled equipment field browses all applicable IDs, preselect is not search filter',async()=>{
+ const {p,s}=setup();replaceEquipmentItem(p.draft,6,'100');s.selectedId='100';s.preferredId='100';
+ const rows=Array.from({length:200},(_,i)=>({...row(String(i+1)),kind:'equipment'}));
+ assert.equal(await runCatalogChoices(p,6,s,async request=>{assert.equal(request.query,'');assert.equal(request.eligibleOnly,true);return response(request,rows);}),true);
+ assert.equal(s.page.rows.length,200);assert.equal(s.selectedId,'100');assert.equal(applyCatalogSelection(p,6,s,rows[150]),true);
+ assert.equal(p.draft.equipment[6].itemId,'151');
 });

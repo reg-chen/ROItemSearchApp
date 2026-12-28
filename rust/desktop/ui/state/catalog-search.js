@@ -16,11 +16,11 @@ export function clearSearch(session){
 export function catalogRequest(project,slot,session){
  const d=project.draft,kind=session.kind;
  if(!SEARCH_KINDS.includes(kind))throw new TypeError('Unknown search kind');
- const request={kind,query:session.query.trim()||session.preferredId||'',offset:session.offset,limit:SEARCH_PAGE_SIZE};
+ const request={kind,query:session.query.trim(),offset:session.offset,limit:SEARCH_PAGE_SIZE};
  if(['equipment','card','enchant','attachment','rune','pet'].includes(kind))request.slot=slot;
  if(['equipment','card','enchant','attachment','skill','rune','pet'].includes(kind)&&d.jobId&&Number.isInteger(d.baseLevel))
    request.player={jobId:d.jobId,baseLevel:d.baseLevel};
- if(['equipment','card','enchant','attachment'].includes(kind)){if(request.player)request.eligibleOnly=!session.includeOther;if(session.includeOther)request.allItems=true;}
+ if(['equipment','card','enchant','attachment'].includes(kind)){if(request.player&&slot!=null)request.eligibleOnly=!session.includeOther;if(session.includeOther||slot==null)request.allItems=true;}
  if(['card','enchant','attachment'].includes(kind)){
   request.socket=session.socket;
   const item=d.equipment[slot]?.itemId;if(item&&!(kind==='enchant'&&session.slotOnly))request.hostId=item;
@@ -45,6 +45,20 @@ export async function runCatalogSearch(project,slot,session,invoke){
    if(revision===session.revision)session.error=error.message??String(error);
    return false;
  }finally{if(revision===session.revision)session.loading=false;}
+}
+export async function runCatalogChoices(project,slot,session,invoke){
+ const request=catalogRequest(project,slot,session),revision=++session.revision;
+ request.offset=0;session.offset=0;session.request=request;session.loading=true;session.error='';session.page=null;
+ try{
+   const page=await invoke(request);
+   if(revision!==session.revision)return false;
+   if(!matchingContext(project,slot,session,request)){clearSearch(session);return false;}
+   if(!page||!Array.isArray(page.rows)||page.rows.length>100000||page.total!==page.rows.length||page.offset!==0||page.truncated||
+      page.rows.some(row=>typeof row.id!=='string'||typeof row.name!=='string'||!Array.isArray(row.description)||![true,false,null].includes(row.eligible)))
+     throw new TypeError('Invalid or incomplete native selector response');
+   session.page=page;return true;
+ }catch(error){if(revision===session.revision)session.error=error.message??String(error);return false;}
+ finally{if(revision===session.revision)session.loading=false;}
 }
 export function learnedLevel(project,id){
  return project.draft.skills?.find(skill=>skill.id===id)?.level;

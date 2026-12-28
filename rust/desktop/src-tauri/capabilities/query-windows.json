@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "query-windows",
+  "description": "Native query-only child windows; no project IO or direct draft mutation. A scoped enchant may propose an application to the main editor.",
+  "windows": [
+    "query-enchant",
+    "query-lapine",
+    "query-reform",
+    "query-rune"
+  ],
+  "permissions": [
+    "allow-catalog-targets",
+    "allow-catalog-routes",
+    "allow-catalog-detail",
+    "allow-query-window-context",
+    "allow-query-window-ready",
+    "allow-query-window-close",
+    "allow-query-window-submit",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

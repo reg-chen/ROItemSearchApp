@@ -5,7 +5,7 @@ const KEY='ro-desktop-appearance-v1';
 const media=matchMedia('(prefers-color-scheme: dark)');
 let raw=null;
 try{raw=JSON.parse(localStorage.getItem(KEY));}catch{/* Optional browser storage. */}
-const appearance=restoreAppearance(raw,presets);
+let appearance=restoreAppearance(raw,presets);
 const skins=()=>[...presets,...appearance.custom];
 const selected=()=>skins().find(s=>s.id===appearance.skinId)??presets.find(s=>s.id==='fluent');
 
@@ -19,6 +19,7 @@ function persist(){
   catch{return false;}
 }
 function apply(){paintApp();persist();}
+globalThis.addEventListener('storage',event=>{if(event.key===KEY){try{appearance=restoreAppearance(JSON.parse(event.newValue),presets);paintApp();}catch{}}});
 media.addEventListener('change',()=>{if(appearance.mode==='system')paintApp();});
 paintApp();
 

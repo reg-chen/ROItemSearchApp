@@ -210,7 +210,7 @@ impl EquipmentDraft {
             note,
         })
     }
-    fn stored(&self, slot: u16) -> Result<Option<StoredEquipment>, String> {
+    pub(crate) fn stored(&self, slot: u16) -> Result<Option<StoredEquipment>, String> {
         if self.slot.is_some_and(|s| s != slot) {
             return Err("selected equipment slot mismatch".into());
         }
@@ -296,6 +296,54 @@ pub struct RuneDraft {
 pub struct PetDraft {
     pub item_id: String,
     pub intimacy: u8,
+}
+
+/// Immutable origin captured by the native tool window. The main renderer
+/// supplies its latest draft separately, never allowing the child to rewrite it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnchantApplyContext {
+    pub session_id: String,
+    pub slot: u16,
+    pub socket: u8,
+    pub host_id: Option<String>,
+    pub expected_item_id: Option<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum EnchantSelection {
+    Route {
+        target_id: String,
+        route_id: String,
+        row_id: String,
+        item_id: String,
+    },
+    SlotOnly {
+        item_id: String,
+    },
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EnchantStorage {
+    EquipmentEnchant,
+    SlotEnchant,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnchantPatch {
+    pub session_id: String,
+    pub slot: u16,
+    pub socket: u8,
+    pub host_id: Option<String>,
+    pub expected_item_id: Option<String>,
+    pub item_id: String,
+    pub storage: EnchantStorage,
+    pub draft: Draft,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -766,7 +814,7 @@ fn stored_item(id: &StoredId) -> Result<ItemId, String> {
         StoredId::Custom(_) => Err("custom equipment programs are not registered".into()),
     }
 }
-fn equipment_core(piece: &StoredEquipment) -> Result<Equipment, String> {
+pub(crate) fn equipment_core(piece: &StoredEquipment) -> Result<Equipment, String> {
     let attachments = |ids: &[Option<StoredId>]| {
         ids.iter()
             .map(|id| id.as_ref().map(stored_item).transpose())
@@ -1804,6 +1852,157 @@ impl Persistence {
                 Ok(serde_json::json!({"selection":selection,"display":display}))
             })
             .collect()
+    }
+    /// Validate an exact scoped tool selection against the latest editor draft.
+    /// No file or retained snapshot is mutated. Main commits the returned draft
+    /// only if its revision still equals the supplied draft.
+    pub fn apply_enchant(
+        &self,
+        catalog: &crate::catalog::CatalogService,
+        draft: &Draft,
+        context: &EnchantApplyContext,
+        selection: &EnchantSelection,
+    ) -> Result<EnchantPatch, String> {
+        if !self.sessions.contains_key(&context.session_id) {
+            return Err("enchant origin project session is closed or unknown".into());
+        }
+        validate_basic(draft)?;
+        if context.socket >= 4 || !known_slot(context.slot) {
+            return Err("invalid enchant origin slot/socket".into());
+        }
+        let runtime = self
+            .runtime()
+            .ok_or("enchant application requires runtime catalog")?;
+        let player = Player {
+            job_id: draft.job_id,
+            base_level: draft
+                .base_level
+                .try_into()
+                .map_err(|_| "invalid player level")?,
+        };
+        let slot = context.slot;
+        let socket = context.socket;
+        let index = usize::from(socket);
+        let old = draft.equipment.get(&slot);
+        if old.and_then(|r| r.item_id.as_ref()) != context.host_id.as_ref() {
+            return Err("enchant origin equipment has changed".into());
+        }
+        if old
+            .and_then(|r| r.cards.get(index))
+            .and_then(Option::as_ref)
+            .is_some()
+        {
+            return Err("enchant selection cannot overwrite a card".into());
+        }
+        let existing_enchant = old
+            .and_then(|r| r.enchants.get(index))
+            .and_then(Option::as_ref);
+        let independent = draft
+            .slot_enchants
+            .iter()
+            .find(|r| r.slot == slot && r.socket == socket);
+        let existing = existing_enchant.or_else(|| independent.map(|r| &r.item_id));
+        if existing != context.expected_item_id.as_ref() {
+            return Err("enchant origin attachment has changed".into());
+        }
+        // Legacy review data occupies a separate representational boundary and
+        // cannot be silently replaced by a new regular enchant.
+        let snapshot = &self.sessions[&context.session_id].original;
+        if snapshot
+            .details
+            .dormant_attachments
+            .iter()
+            .any(|r| r.slot == slot && r.socket == socket)
+            || snapshot
+                .details
+                .confirmed_legacy_attachments
+                .iter()
+                .any(|r| r.slot == slot && r.socket == socket)
+            || snapshot
+                .details
+                .unverified_equipment
+                .iter()
+                .any(|r| r.slot == slot)
+        {
+            return Err("enchant origin contains unresolved legacy data; review required".into());
+        }
+        let mut patch = draft.clone();
+        let (item_id, storage) = match selection {
+            EnchantSelection::Route {
+                target_id,
+                route_id,
+                row_id,
+                item_id,
+            } => {
+                if context.host_id.as_deref() != Some(target_id.as_str()) || independent.is_some() {
+                    return Err(
+                        "route does not belong to the originating equipment/socket kind".into(),
+                    );
+                }
+                let (id, actual_socket) =
+                    catalog.resolve_enchant_selection(runtime, target_id, route_id, row_id)?;
+                if actual_socket != socket {
+                    return Err("enchant route belongs to another socket".into());
+                }
+                if id.to_string() != *item_id {
+                    return Err("displayed enchant row changed; reopen selection".into());
+                }
+                let row = patch
+                    .equipment
+                    .get_mut(&slot)
+                    .ok_or("enchant route requires equipment")?;
+                let host = stored_item(&parse_id(target_id)?)?;
+                let item = stored_item(&StoredId::Official(id))?;
+                let placement = &runtime.placements.catalog;
+                placement
+                    .attachment_candidate(player, slot, &host, socket, Attachment::Enchant, &item)
+                    .map_err(|v| format!("ineligible enchant: {v:?}"))?;
+                // Preserve requested enhancements; validate only effective caps.
+                row.enchants.resize(4, None);
+                row.enchants[index] = Some(id.to_string());
+                let requested = equipment_core(&row.stored(slot)?.ok_or("missing enchant host")?)?;
+                let effective = placement
+                    .effective_piece(player, &requested)
+                    .map_err(|e| e.to_string())?;
+                placement
+                    .validate_piece(&runtime.programs, player, &effective)
+                    .map_err(|e| e.to_string())?;
+                (id.to_string(), EnchantStorage::EquipmentEnchant)
+            }
+            EnchantSelection::SlotOnly { item_id } => {
+                if existing_enchant.is_some() {
+                    return Err(
+                        "independent slot enchant cannot overwrite equipment attachment".into(),
+                    );
+                }
+                let item = stored_item(&parse_id(item_id)?)?;
+                runtime
+                    .placements
+                    .catalog
+                    .validate_slot_enchant(&runtime.programs, player, slot, socket, &item)
+                    .map_err(|e| e.to_string())?;
+                patch
+                    .slot_enchants
+                    .retain(|r| r.slot != slot || r.socket != socket);
+                patch.slot_enchants.push(SlotEnchantView {
+                    slot,
+                    socket,
+                    item_id: item_id.clone(),
+                });
+                (item_id.clone(), EnchantStorage::SlotEnchant)
+            }
+        };
+        validate_basic(&patch)?;
+        Ok(EnchantPatch {
+            session_id: context.session_id.clone(),
+            slot,
+            socket,
+            host_id: context.host_id.clone(),
+            expected_item_id: context.expected_item_id.clone(),
+            item_id,
+            storage,
+            draft: patch,
+        })
     }
     pub fn save_project(
         &mut self,

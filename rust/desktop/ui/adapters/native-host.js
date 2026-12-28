@@ -24,6 +24,16 @@ export function createNativeHost(invoke){
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),
     search:request=>call('catalog_search',{request}),
+    choices:request=>call('catalog_choices',{request}),
+    characterStats:draft=>call('character_stats',{draft}),
+    enchantSlots:ids=>call('enchant_slots',{ids}),
+    queryWindow:Object.freeze({
+      open:(kind,token,scope=null)=>call('query_window_open',{kind,token,scope}),
+      context:()=>call('query_window_context'),ready:()=>call('query_window_ready'),close:()=>call('query_window_close'),
+      submit:(token,selection)=>call('query_window_submit',{token,selection}),
+      apply:(token,draft)=>call('query_window_apply',{token,draft}),
+      finish:(token,success,message='')=>call('query_window_finish',{token,success,message})
+    }),
     itemSources:ids=>call('item_sources',{ids}),
     skills:Object.freeze({
       rows:()=>call('skill_rows'),

@@ -157,3 +157,31 @@ physical occurrence is removed; the shield row's requested empty-slot
 controls and correction provenance are preserved. A pristine empty glove
 row can receive the full wrong-slot row, while incompatible occupied rows
 or distinct content remain reviewable rather than being overwritten.
+
+## Contextual selection and independent native tools
+
+The equipment field controls the search context. Selecting an occupied field
+clears the keyword and selects the current stable item ID within the **complete**
+applicable dropdown (not an exact-ID search). The compact catalog command
+returns all matching rows, bounded by the authoritative catalog size; source
+detail is requested only for selection. Search-all is an explicit browse
+preference and does not bypass placement validation.
+
+The four lookup tools open separate OS-level Tauri windows, not DOM dialogs or
+resizable overlays. Their window-scoped ACL exposes read-only catalog commands
+and tool context/selection only. A linked enchant selection sends the exact
+source route/row/item and immutable project/slot/socket/host context to the main
+window. The native host revalidates source identity, placement and current
+draft; the main UI commits one undoable patch and updates the context for
+another application. No child window can write a project or execute arbitrary
+filesystem operations. Independent window creation/show/focus is compiled for
+Windows; actual WebView2 visual/focus acceptance still requires Windows.
+
+Character status now projects the active draft through existing Rust job and
+effect stages, displaying base/job/equipment/other and totals where verified.
+Incomplete evaluation is explicitly reported, not manufactured. The skill
+panel preserves official group/position/requirement metadata and actual learned
+levels; automatic prerequisite/point allocation remains unavailable until Core
+exposes it. Damage remains unconnected. The browser integration harness uses
+real Rust host services and a test-only transport for window events, not a
+mock calculation engine or Windows OS lifecycle acceptance test.

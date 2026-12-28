@@ -108,3 +108,21 @@ fn actual_source_search_and_placement() {
     assert!(search(serde_json::json!({"kind":"enchant","hostId":"bad"})).is_err());
     assert!(search(serde_json::json!({"kind":"card","socket":4})).is_err());
 }
+
+#[test]
+fn complete_original_context_selector_keeps_every_matching_equipment() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let catalog = RuntimeCatalog::load_with_embedded_profiles(&root.join("../data")).unwrap();
+    let request=serde_json::from_value::<SearchRequest>(serde_json::json!({"kind":"equipment","query":"","player":{"jobId":4255,"baseLevel":275},"slot":3,"eligibleOnly":true,"limit":80})).unwrap();
+    let paged = catalog.search(&request).unwrap();
+    let complete = catalog.search_choices(&request).unwrap();
+    assert!(complete.total > 80);
+    assert_eq!(complete.total, paged.total);
+    assert_eq!(complete.rows.len(), complete.total);
+    assert!(!complete.truncated);
+    assert!(complete
+        .rows
+        .iter()
+        .all(|row| row.eligible == Some(true) && row.description.is_empty()));
+    assert!(complete.rows.iter().any(|row| row.id == "460020"));
+}

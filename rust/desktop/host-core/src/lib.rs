@@ -8,3 +8,5 @@ pub mod replay;
 pub mod skill_store;
 
 pub mod startup;
+
+pub mod status_projection;

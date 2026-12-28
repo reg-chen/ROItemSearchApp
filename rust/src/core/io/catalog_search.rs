@@ -71,10 +71,13 @@ fn item(id: u64) -> Option<ItemId> {
     NonZeroU64::new(id).map(|id| ItemId(Id::Official(id)))
 }
 fn matches(q: &str, id: u64, name: &str, extra: &str) -> bool {
-    q.is_empty()
-        || id.to_string().contains(q)
-        || name.to_lowercase().contains(q)
-        || extra.to_lowercase().contains(q)
+    q.is_empty() || {
+        let id = id.to_string();
+        let name = name.to_lowercase();
+        let extra = extra.to_lowercase();
+        q.split_whitespace()
+            .all(|word| id.contains(word) || name.contains(word) || extra.contains(word))
+    }
 }
 fn bounded(text: &str) -> String {
     text.chars().take(320).collect()
@@ -87,14 +90,30 @@ fn eligibility(result: Result<(), crate::legality::Violation>) -> (Option<bool>,
 }
 impl RuntimeCatalog {
     pub fn search(&self, request: &SearchRequest) -> Result<SearchPage, String> {
+        self.search_impl(request, false)
+    }
+    /// Compact complete match list for the original equipment dropdown.
+    /// Uses the same native eligibility predicates as paged search; omits large descriptions.
+    pub fn search_choices(&self, request: &SearchRequest) -> Result<SearchPage, String> {
+        self.search_impl(request, true)
+    }
+    fn search_impl(&self, request: &SearchRequest, compact: bool) -> Result<SearchPage, String> {
         if request.query.len() > 512 || request.offset.unwrap_or(0) > 100_000 {
             return Err("search input exceeds bounds".into());
         }
-        let limit = usize::from(request.limit.unwrap_or(50));
-        if !(1..=100).contains(&limit) || request.socket.is_some_and(|s| s >= 4) {
+        let limit = if compact {
+            100_001
+        } else {
+            usize::from(request.limit.unwrap_or(50))
+        };
+        if (!compact && !(1..=100).contains(&limit)) || request.socket.is_some_and(|s| s >= 4) {
             return Err("search limit/socket out of bounds".into());
         }
-        let offset = request.offset.unwrap_or(0) as usize;
+        let offset = if compact {
+            0
+        } else {
+            request.offset.unwrap_or(0) as usize
+        };
         let q = request.query.trim().to_lowercase();
         let player = request.player.as_ref().map(|p| Player {
             job_id: p.job_id,
@@ -297,7 +316,13 @@ impl RuntimeCatalog {
                     ];
                     for info in self.items.iter() {
                         let id = info.id;
-                        if !matches(&q, id, &info.base_name, &info.resource) {
+                        if !q.split_whitespace().all(|word| {
+                            matches(word, id, &info.base_name, &info.resource)
+                                || info
+                                    .description
+                                    .iter()
+                                    .any(|line| line.to_lowercase().contains(word))
+                        }) {
                             continue;
                         }
                         let kinds = self.placements.search_kinds.get(&id);
@@ -316,7 +341,13 @@ impl RuntimeCatalog {
                         let Some(info) = self.items.get(*id) else {
                             continue;
                         };
-                        if !matches(&q, *id, &info.base_name, &info.resource) {
+                        if !q.split_whitespace().all(|word| {
+                            matches(word, *id, &info.base_name, &info.resource)
+                                || info
+                                    .description
+                                    .iter()
+                                    .any(|line| line.to_lowercase().contains(word))
+                        }) {
                             continue;
                         }
                         for &(candidate_kind, source) in sources {
@@ -340,6 +371,11 @@ impl RuntimeCatalog {
                     )
                 });
                 let total = candidates.len();
+                if compact && total > 100_000 {
+                    return Err(
+                        "matching catalog exceeds complete selector bound; refine query".into(),
+                    );
+                }
                 for (id, info, candidate_kind) in candidates.into_iter().skip(offset).take(limit) {
                     let (eligible, reason) = if eligible_only {
                         (Some(true), None)
@@ -350,7 +386,11 @@ impl RuntimeCatalog {
                         candidate_kind,
                         id,
                         info.display_name(),
-                        info.description.iter().take(32).cloned().collect(),
+                        if compact {
+                            vec![]
+                        } else {
+                            info.description.iter().take(32).cloned().collect()
+                        },
                         eligible,
                         reason,
                         None,
@@ -376,6 +416,9 @@ impl RuntimeCatalog {
             )
         });
         let total = found.len();
+        if compact && total > 100_000 {
+            return Err("matching catalog exceeds complete selector bound; refine query".into());
+        }
         let rows = found
             .into_iter()
             .skip(offset)

@@ -146,6 +146,82 @@ impl CatalogService {
         }
         Ok(rows)
     }
+    /// Resolve a chosen display row, not a random roll. Confirm the raw
+    /// occurrence because merged display tables can contain rows from earlier
+    /// occurrences sharing a table ID but belonging to different equipment.
+    pub fn resolve_enchant_selection(
+        &self,
+        runtime: &RuntimeCatalog,
+        target_id: &str,
+        route_id: &str,
+        row_id: &str,
+    ) -> Result<(u64, u8), String> {
+        use ro_core::core::tools::enchant::{display_rows, EnchantKind};
+        validate_id(row_id)?;
+        let detail = self.detail(QueryKind::Enchant, target_id, route_id)?;
+        let displayed = detail
+            .rows
+            .iter()
+            .find(|r| r.id == row_id)
+            .ok_or("unknown enchant row")?;
+        if !displayed.can_apply {
+            return Err("unresolved enchant output".into());
+        }
+        let (item, socket) = self.catalog.enchant_output(target_id, route_id, row_id)?;
+        let host = target_id
+            .parse::<u64>()
+            .map_err(|_| "unresolved enchant host ID")?;
+        if host == 0 || host.to_string() != target_id {
+            return Err("invalid stable enchant host ID".into());
+        }
+        let (table, route_socket) = route_id.split_once(':').ok_or("invalid enchant route")?;
+        let table = table.parse::<u64>().map_err(|_| "invalid enchant table")?;
+        if route_socket.parse::<u8>().ok() != Some(socket) || socket >= 4 {
+            return Err("invalid enchant route socket".into());
+        }
+        let index = row_id.parse::<usize>().map_err(|_| "invalid enchant row")?;
+        let row = self
+            .catalog
+            .enchant
+            .iter()
+            .find(|t| t.id == table)
+            .and_then(|t| t.slots.get(&socket))
+            .and_then(|s| display_rows(s).get(index).copied())
+            .ok_or("missing enchant source row")?;
+        if !matches!(row.kind, EnchantKind::Random | EnchantKind::Perfect) || row.from.is_some() {
+            return Err(
+                "advanced enchant upgrade selection is not supported; no random execution".into(),
+            );
+        }
+        let unique = |code: &str| {
+            runtime
+                .item_codes
+                .get(code)
+                .filter(|ids| ids.len() == 1)
+                .and_then(|ids| ids.first().copied())
+        };
+        if unique(&row.output) != Some(item) {
+            return Err("unverified enchant source output".into());
+        }
+        // Do not let a same-ID table's merged display rows grant another host's route.
+        let exact = runtime.enchant_occurrences.iter().any(|t| {
+            t.id == table
+                && t.targets.iter().any(|code| unique(code) == Some(host))
+                && t.slots.get(&socket).is_some_and(|s| {
+                    s.rows.iter().any(|source| {
+                        source.kind == row.kind
+                            && source.output == row.output
+                            && source.from == row.from
+                            && source.rate == row.rate
+                    })
+                })
+        });
+        if !exact {
+            return Err("enchant row is not an exact occurrence for this host/socket".into());
+        }
+        Ok((item, socket))
+    }
+
     pub fn detail(
         &self,
         kind: QueryKind,

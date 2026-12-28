@@ -61,12 +61,19 @@ pub struct SkillNode {
     pub requires: Vec<SkillNeed>,
 }
 #[derive(Clone, Debug, Serialize)]
+pub struct SkillPosition {
+    pub code: String,
+    pub group: usize,
+    pub index: usize,
+}
+#[derive(Clone, Debug, Serialize)]
 pub struct JobTreeView {
     pub job_id: u32,
     pub chain: Vec<String>,
     pub points: Vec<u16>,
     pub groups: Vec<Vec<String>>,
     pub nodes: Vec<SkillNode>,
+    pub layout: Vec<SkillPosition>,
     pub gaps: Vec<Gap>,
 }
 pub struct SkillTreeCatalog {
@@ -160,7 +167,7 @@ impl SkillTreeCatalog {
                 ids: vec![job_id.to_string()],
             });
         }
-        let nodes = self
+        let nodes: Vec<SkillNode> = self
             .profile
             .sources
             .tree(&j.chain)?
@@ -202,12 +209,60 @@ impl SkillTreeCatalog {
                 }
             })
             .collect();
+        let mut layout = Vec::new();
+        let mut placed = BTreeSet::new();
+        let known = nodes
+            .iter()
+            .map(|node| node.code.as_str())
+            .collect::<BTreeSet<_>>();
+        for (group, stages) in j.groups.iter().enumerate() {
+            let mut positions = BTreeMap::new();
+            for stage in stages {
+                if let Some(codes) = self.profile.sources.positions.get(stage) {
+                    for (index, code) in codes.iter().enumerate() {
+                        if known.contains(code.as_str()) {
+                            positions.insert(code.clone(), index);
+                        }
+                    }
+                }
+            }
+            let mut positions = positions.into_iter().collect::<Vec<_>>();
+            positions.sort_by_key(|(_, index)| *index);
+            let mut used = BTreeSet::new();
+            for (code, index) in positions {
+                if placed.insert(code.clone()) {
+                    let mut actual = index;
+                    // Source arrays preserve order, but merged job pages may share
+                    // an index. Present both rather than overlap/hide a real skill.
+                    while !used.insert(actual) {
+                        actual += 1;
+                    }
+                    layout.push(SkillPosition {
+                        code,
+                        group,
+                        index: actual,
+                    });
+                }
+            }
+        }
+        let mut extra = 0;
+        for node in &nodes {
+            if placed.insert(node.code.clone()) {
+                layout.push(SkillPosition {
+                    code: node.code.clone(),
+                    group: j.groups.len(),
+                    index: extra,
+                });
+                extra += 1;
+            }
+        }
         Ok(JobTreeView {
             job_id,
             chain: j.chain.clone(),
             points: j.points.clone(),
             groups: j.groups.clone(),
             nodes,
+            layout,
             gaps,
         })
     }

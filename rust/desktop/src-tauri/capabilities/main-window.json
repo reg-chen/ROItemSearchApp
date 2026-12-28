@@ -38,6 +38,14 @@
     "allow-skill-remove",
     "allow-skill-restore",
     "allow-job-tree",
-    "allow-project-diagnose"
+    "allow-project-diagnose",
+    "allow-catalog-choices",
+    "allow-character-stats",
+    "allow-enchant-slots",
+    "allow-query-window-open",
+    "allow-query-window-apply",
+    "allow-query-window-finish",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

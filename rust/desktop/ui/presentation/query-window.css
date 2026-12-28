@@ -1,0 +1,12 @@
+/* Independent native window: no dialog overlay, no dynamic window sizing. */
+html,body {margin:0;min-width:0;min-height:100%;width:100%;height:100%}
+body {display:block;overflow:hidden}
+#native-query-root {height:100%;width:100%;box-sizing:border-box}
+.query-window {height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text)}
+.query-window .analysis-head {flex:none}
+.query-window .analysis-body {flex:1;min-height:0;max-height:none;overflow:auto}
+.query-window .query-grid {min-height:0}
+.query-window .query-pane {min-height:0}
+.query-window .analysis-table-wrap {overflow:auto}
+.query-window .query-selected {background:var(--accent-soft)}
+.query-window tr {cursor:default}

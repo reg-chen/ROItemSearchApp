@@ -1,11 +1,27 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod query_windows;
+use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::HostState::default())
+        .manage(query_windows::QueryWindows::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                if window.label() == "main" {
+                    for (label, child) in window.app_handle().webview_windows() {
+                        if label.starts_with("query-") {
+                            let _ = child.close();
+                        }
+                    }
+                } else if window.label().starts_with("query-") {
+                    query_windows::closed(window.app_handle(), window.label());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::host_status,
             commands::job_tree,
@@ -16,6 +32,16 @@ fn main() {
             commands::skill_restore,
             commands::catalog_select,
             commands::catalog_search,
+            commands::catalog_choices,
+            commands::character_stats,
+            commands::enchant_slots,
+            query_windows::query_window_open,
+            query_windows::query_window_context,
+            query_windows::query_window_ready,
+            query_windows::query_window_close,
+            query_windows::query_window_submit,
+            query_windows::query_window_apply,
+            query_windows::query_window_finish,
             commands::item_sources,
             commands::catalog_targets,
             commands::catalog_routes,

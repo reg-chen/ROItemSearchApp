@@ -26,11 +26,13 @@ def invoke(command,args):
  return response['ok']
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=str(args.chromium),headless=True,args=['--no-sandbox'])
- page=b.new_page(viewport={'width':1510,'height':900},color_scheme='light')
+ page=b.new_context(viewport={'width':1510,'height':900},color_scheme='light').new_page()
  errors=[]
  page.on('pageerror',lambda e:errors.append(str(e)))
  page.expose_function('rustInvoke',invoke)
- page.add_init_script("globalThis.__TAURI__={core:{invoke:(command,args)=>window.rustInvoke(command,args??{})}};")
+ bridge='''const bus=new BroadcastChannel('ro-test-window-events'); const callbacks=new Map();bus.onmessage=e=>{for(const cb of callbacks.get(e.data.name)??[])cb({payload:e.data.payload});};
+ globalThis.__TAURI__={core:{invoke:async(command,args)=>{const result=await window.rustInvoke(command,args??{});if(command==='query_window_submit')bus.postMessage({name:'ro-query-selection',payload:args.token});if(command==='query_window_finish')bus.postMessage({name:'ro-query-applied',payload:result});return result;}},event:{listen:async(name,callback)=>{if(!callbacks.has(name))callbacks.set(name,[]);callbacks.get(name).push(callback);return ()=>{};}}};'''
+ page.add_init_script(bridge)
  page.goto(f'http://127.0.0.1:{server.server_port}/')
  page.locator('#toolbar summary',has_text='檔案').wait_for()
  page.wait_for_timeout(500)
@@ -48,27 +50,69 @@ with sync_playwright() as pw:
  inp=page.get_by_role('searchbox',name='以名稱或物品 ID 搜尋')
  inp.fill('460020')
  page.locator('#panel-search select').first.wait_for()
- page.locator("#panel-search select option[value=\'460020\']").wait_for(state="attached",timeout=30000)
- page.locator('#panel-search select').select_option('460020')
+ page.locator("#panel-search select option[value^='460020|']").wait_for(state="attached",timeout=30000)
+ page.locator('#panel-search select').select_option('460020|equipment')
  page.get_by_role('button',name='套用',exact=True).click()
  page.locator('#equip-3 button.name-field').first.wait_for()
- expected=next(r['name'] for c,a,resp in reversed(calls) if c=='catalog_search' for r in resp.get('ok',{}).get('rows',[]) if r['id']=='460020');actual=page.locator('#equip-3 button.name-field').first.inner_text();print('shield selection',expected,actual,flush=True);assert expected==actual
+ expected=next(r['name'] for c,a,resp in reversed(calls) if c=='catalog_choices' for r in resp.get('ok',{}).get('rows',[]) if r['id']=='460020');actual=page.locator('#equip-3 button.name-field').first.inner_text();print('shield selection',expected,actual,flush=True);assert expected==actual
  # same original card socket click filters attachment; use actual known card
  page.locator('#equip-3 button.name-field').nth(1).click(); inp.fill('4058')
- page.locator("#panel-search select option[value=\'4058\']").wait_for(state="attached",timeout=30000)
- page.locator('#panel-search select').select_option('4058');page.get_by_role('button',name='套用',exact=True).click()
+ page.locator("#panel-search select option[value^='4058|']").wait_for(state="attached",timeout=30000)
+ page.locator('#panel-search select').select_option('4058|card');page.get_by_role('button',name='套用',exact=True).click()
  page.locator('#equip-3 button.name-field').nth(4).click();inp.fill('310853')
- page.locator("#panel-search select option[value=\'310853\']").wait_for(state="attached",timeout=30000)
- page.locator('#panel-search select').select_option('310853');page.get_by_role('button',name='套用',exact=True).click()
+ page.locator("#panel-search select option[value^='310853|']").wait_for(state="attached",timeout=30000)
+ page.locator('#panel-search select').select_option('310853|enchant');page.get_by_role('button',name='套用',exact=True).click()
+ # Filled field keeps all applicable options, empty keyword, selected current item.
+ page.locator('#equip-3 button.name-field').first.click()
+ page.locator("#panel-search select option[value^='460020|']").wait_for(state='attached',timeout=60000)
+ assert inp.input_value()=='' and page.locator('#panel-search select').input_value()=='460020|equipment'
+ assert page.locator('#panel-search select option').count()>80
+ assert not page.get_by_role('button',name='解除同步',exact=True).count()
+ # Real linked armor choice for actual source route/socket.
+ page.locator('#equip-2 button.name-field').first.click();inp.fill('450177')
+ page.locator("#panel-search select option[value^='450177|']").wait_for(state='attached',timeout=60000)
+ page.locator('#panel-search select').select_option('450177|equipment');page.get_by_role('button',name='套用',exact=True).click()
+ link=page.locator('#equip-2 .native-inline').filter(has=page.get_by_role('button',name='附魔',exact=True)).last.get_by_role('button',name='附魔',exact=True)
+ link.wait_for(timeout=60000);link.click()
+ child=page.context.new_page();child.on('pageerror',lambda e:errors.append(str(e)));child.expose_function('rustInvoke',invoke);child.add_init_script(bridge)
+ child.goto(f'http://127.0.0.1:{server.server_port}/query-window.html')
+ child.locator('select[aria-label]').first.wait_for(timeout=60000)
+ child.locator('table tbody tr').first.wait_for(timeout=60000)
+ # Actual route row resolved by native source; choose the known table1/socket3 explicitly.
+ child.locator("select:has(option[value='1'])").select_option("1")
+ for _ in range(100):
+  child.wait_for_timeout(100)
+  if any(c=="catalog_detail" and a.get("request",{}).get("routeId")=="1:3" and "ok" in r for c,a,r in calls):break
+ detail=next(resp['ok'] for c,a,resp in reversed(calls) if c=='catalog_detail' and resp.get('ok'))
+ choices=[(i,r) for i,r in enumerate(detail['rows']) if r.get('itemId')==310478 and r.get('slotId')==3]
+ if not choices:
+  tabs=child.locator('button[aria-pressed]')
+  for j in range(tabs.count()):
+   if '第四洞' in tabs.nth(j).inner_text():tabs.nth(j).click();child.wait_for_timeout(300);break
+  detail=next(resp['ok'] for c,a,resp in reversed(calls) if c=='catalog_detail' and resp.get('ok'))
+  choices=[(i,r) for i,r in enumerate(detail['rows']) if r.get('itemId')==310478 and r.get('slotId')==3]
+ assert choices,detail
+ index,row=choices[0]
+ child.locator('table').first.locator('tbody tr').nth(index).get_by_role('button',name='套用附魔',exact=True).click()
+ page.locator('#status span',has_text='已套用附魔').wait_for(timeout=30000)
+ assert any(c=='query_window_apply' and resp.get('ok',{}).get('itemId')=='310478' for c,a,resp in calls)
+ child.screenshot(path=str(shots/'ro-native-enchant-window.png'))
+ child.close()
+ # Live original character status and actual source equipment changes.
+ page.locator('#tab-character').click();page.locator('[data-stat-projection="STR"]').wait_for()
+ page.wait_for_timeout(1000)
+ assert any(c=='character_stats' and resp.get('ok',{}).get('rows') for c,a,resp in calls)
+ page.screenshot(path=str(shots/'ro-character-stats.png'))
+ page.locator('#tab-equipment').click()
  # Confirm raw all-items browsing works without permitting mismatched placement
  page.locator('#equip-3 button.name-field').first.click()
  page.locator('#panel-search input[type=checkbox]').first.check()
- inp.fill('501');page.locator("#panel-search select option[value='501']").wait_for(state="attached",timeout=30000)
- page.locator('#panel-search select').select_option('501')
+ inp.fill('501');page.locator("#panel-search select option[value^='501|']").wait_for(state="attached",timeout=30000)
+ page.locator('#panel-search select').select_option('501|unknown')
  assert page.get_by_role('button',name='套用',exact=True).is_disabled()
  page.locator('#panel-search input[type=checkbox]').first.uncheck()
- inp.fill('460020');page.locator("#panel-search select option[value='460020']").wait_for(state="attached",timeout=30000)
- page.locator('#panel-search select').select_option('460020')
+ inp.fill('460020');page.locator("#panel-search select option[value^='460020|']").wait_for(state="attached",timeout=30000)
+ page.locator('#panel-search select').select_option('460020|equipment')
  page.screenshot(path=str(shots/'ro-rebuilt-search.png'))
  # Native standalone preset write from original per-slot row
  page.locator('#equip-3 .preset-strip input').fill('真正裝備測試')
@@ -77,7 +121,7 @@ with sync_playwright() as pw:
  assert preset.exists()
  # Actual typed skill profile and buff source browsing
  page.locator('#tab-character').click();page.get_by_role('button',name='技能表',exact=True).click()
- page.locator('dialog .analysis-table tbody tr').first.wait_for(timeout=30000)
+ page.locator('dialog .skill-tree-card').first.wait_for(timeout=30000)
  page.get_by_role('button',name='關閉',exact=True).click()
  page.locator('#tab-buff').click();page.locator('#panel-buff input[type=checkbox]').first.wait_for(timeout=30000)
  page.locator('#panel-buff input[type=checkbox]').first.check()
