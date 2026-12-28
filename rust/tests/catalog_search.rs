@@ -97,7 +97,24 @@ fn actual_source_search_and_placement() {
     assert!(!skill.rows[0].name.is_empty());
     let monster = search(serde_json::json!({"kind":"monster","query":"21064"})).unwrap();
     assert_eq!(monster.rows[0].id, "21064");
-    assert_eq!(monster.rows[0].eligible, None);
+    // A complete local source is selectable. An incomplete source remains
+    // visible for discovery but cannot be applied as a real target.
+    assert_eq!(monster.rows[0].eligible, Some(true));
+    assert_eq!(
+        monster.rows[0].reason.as_deref(),
+        Some("local source snapshot; not a live API query")
+    );
+    let snapshot = c.monster_snapshot(21064).unwrap();
+    assert_eq!(snapshot.monster_id, 21064);
+    assert_eq!(
+        (snapshot.size_id, snapshot.def_before, snapshot.def_after),
+        (0, 50, 0)
+    );
+    let incomplete = search(serde_json::json!({"kind":"monster","query":"22669"})).unwrap();
+    assert_eq!(incomplete.rows[0].id, "22669");
+    assert_eq!(incomplete.rows[0].eligible, Some(false));
+    assert!(incomplete.rows[0].reason.is_some());
+    assert!(c.monster_snapshot(22669).is_err());
     let rune = search(serde_json::json!({"kind":"rune","query":"冰河武器"})).unwrap();
     assert_eq!(rune.rows[0].id, "1260024");
     let page = search(serde_json::json!({"kind":"equipment","limit":1})).unwrap();

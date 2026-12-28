@@ -614,7 +614,9 @@ mod tests {
         let other = dir.join("鎧甲_預設.json");
         fs::write(&old, "old").unwrap();
         fs::write(&other, "other").unwrap();
-        assert_eq!(s.open(10, "預設").unwrap(), old);
+        // The store returns an absolute canonical path. Windows TEMP can
+        // use an 8.3 alias and omit the extended-length prefix.
+        assert_eq!(s.open(10, "預設").unwrap(), old.canonicalize().unwrap());
         assert_eq!(s.list(10).unwrap(), vec!["預設"]);
         assert_eq!(fs::read_to_string(&old).unwrap(), "old");
         assert_eq!(
@@ -696,8 +698,8 @@ mod tests {
         assert_eq!(
             store.batch_candidates().unwrap(),
             vec![
-                (2, "a.v1".into(), dotted.clone()),
-                (10, "legacy".into(), old.clone()),
+                (2, "a.v1".into(), dotted.canonicalize().unwrap()),
+                (10, "legacy".into(), old.canonicalize().unwrap()),
             ]
         );
         assert_eq!(fs::read_to_string(&old).unwrap(), "source");
