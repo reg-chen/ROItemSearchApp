@@ -62,11 +62,26 @@ permission sets.
   projects or apply a stale selection. Exact lookup results come from the
   loaded shared source capture. Query tools return ID-bearing rows, not
   name-based game rules.
-- Divine Pride monster lookup is a native platform adapter. It uses scoped
-  requests, bounded response parsing and trusted config; credentials are
-  session-only by default, may be explicitly remembered using native
-  credential storage, and are never read back into UI. Incomplete/malformed
-  monster input does not silently substitute fabricated data.
+- Monster lookup uses one native provider selected in Preferences: Divine Pride
+  (default, existing credential remains compatible) or RagnaPlace (fixed
+  `twro` renewal gateway). Both keys may be independently remembered in Windows
+  Credential Manager; the renderer receives only configuration status and never
+  existing keys. Provider selection is stored separately as a non-secret setting.
+  Requests use fixed HTTPS endpoints, bounded response parsing, separate
+  per-provider cache and rate limiting, no redirects, no cross-provider fallback.
+  RagnaPlace sends the key only in the documented `x-api-key` header. Its scalar
+  attack and magicAttack fields are preserved as base values, not fabricated
+  upper bounds or attack distances. Missing maximum attack fields remain null
+  and do not enter outgoing damage / reduction calculations. A missing class
+  can be resolved only by explicit MVP evidence or matching local Taiwan
+  statistics; the source is shown. Required calculation fields, other
+  gateways and unknown categories are rejected. The prior RagnaPlace cache
+  format is invalidated; there is no silent network provider fallback. The
+  response's database link remains tied to its source. RagnaPlace lookup is
+  opt-in/BYOK for non-commercial use; cache expires after 24 hours. See the
+  [RagnaPlace API reference](https://ragnaplace.com/en/api/reference),
+  [OpenAPI](https://api.ragnaplace.com/v1/openapi.json), and
+  [terms](https://ragnaplace.com/en/terms).
 
 ## Replay transport
 

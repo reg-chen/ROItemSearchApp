@@ -161,6 +161,7 @@ export default {
   "log.title": "紀錄 / Log",
   "log.complete": "計算已完成",
   "log.incomplete": "計算未完成，詳見 Log",
+  "log.reviewRequired": "資料待確認",
   "log.details": "詳見 Log",
   "log.waiting": "等待計算結果",
   "log.history": "本次視窗紀錄",

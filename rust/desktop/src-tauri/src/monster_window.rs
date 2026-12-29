@@ -221,7 +221,7 @@ pub async fn monster_window_locations(
             return Ok(vec![]);
         };
         match kind.as_str() {
-            "monster" => Ok(nav.locations(ro_host_core::divine_pride::canonical_id(&id)?)),
+            "monster" => Ok(nav.locations(ro_host_core::monster_api::canonical_id(&id)?)),
             "map" => Ok(nav.map_monsters(&id)),
             _ => Err("invalid navigation kind".into()),
         }
@@ -255,13 +255,13 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
             .ok()
             .and_then(|p| std::fs::canonicalize(p).ok())
         {
-            let dir = parent.join("monster-cache");
+            let provider = lock(&app.state::<crate::commands::HostState>().monster_apis)?.active();
+            let dir = provider.cache_dir(&parent);
             let local = std::fs::symlink_metadata(&dir)
                 .ok()
                 .is_some_and(|m| m.file_type().is_dir())
                 && std::fs::canonicalize(&dir).ok().is_some_and(|p| {
-                    p.parent() == Some(parent.as_path())
-                        && p.file_name().and_then(|n| n.to_str()) == Some("monster-cache")
+                    p.parent() == Some(parent.as_path()) && p.file_name() == dir.file_name()
                 });
             if let Some(entries) = local.then(|| std::fs::read_dir(&dir).ok()).flatten() {
                 for entry in entries.flatten().take(512) {
@@ -269,11 +269,11 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
                     let Some(id) = name
                         .to_str()
                         .and_then(|s| s.strip_suffix(".json"))
-                        .and_then(|s| ro_host_core::divine_pride::canonical_id(s).ok())
+                        .and_then(|s| ro_host_core::monster_api::canonical_id(s).ok())
                     else {
                         continue;
                     };
-                    if let Ok(cached) = ro_host_core::divine_pride::read_cache(&dir, id) {
+                    if let Ok(cached) = provider.read_cache(&parent, id) {
                         rows.insert(id, cached.monster.name);
                     }
                 }
@@ -299,7 +299,7 @@ pub async fn monster_window_lookup(
     token: u32,
     id: String,
     fresh: bool,
-) -> Result<ro_host_core::divine_pride::MonsterLookup, String> {
+) -> Result<ro_host_core::monster_api::MonsterLookup, String> {
     check(&window, token)?;
     let revision = {
         let state = window.app_handle().state::<MonsterWindow>();
@@ -329,10 +329,20 @@ pub async fn monster_window_lookup(
     Ok(result)
 }
 #[tauri::command]
-pub fn monster_window_link(window: WebviewWindow, token: u32, id: String) -> Result<(), String> {
+pub fn monster_window_link(
+    window: WebviewWindow,
+    token: u32,
+    id: String,
+    provider: Option<ro_host_core::monster_api::Provider>,
+) -> Result<(), String> {
     check(&window, token)?;
-    crate::divine_pride::open_entry("monster", &id)
+    let provider = match provider {
+        Some(p) => p,
+        None => lock(&window.app_handle().state::<HostState>().monster_apis)?.active(),
+    };
+    crate::monster_api::open_entry(provider, "monster", &id)
 }
+
 #[tauri::command]
 pub fn monster_window_submit(
     window: WebviewWindow,

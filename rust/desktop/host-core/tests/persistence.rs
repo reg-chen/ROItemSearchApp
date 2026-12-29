@@ -1773,6 +1773,11 @@ fn verified_api_monster_survives_v3_and_core_target_resolution() {
     let mut monster = runtime.monster_snapshot(21981).unwrap().clone();
     let external = 1_234_567u32;
     monster.monster_id = i64::from(external);
+    // A provider may report scalar base attacks rather than maxima.
+    monster.monster_base_atk = Some(20_380);
+    monster.monster_base_matk = Some(7_313);
+    monster.monster_c_atk = None;
+    monster.monster_c_matk = None;
     let mut draft = Draft {
         job_id: 4255,
         target_id: Some(external.to_string()),
@@ -1813,6 +1818,9 @@ fn verified_api_monster_survives_v3_and_core_target_resolution() {
         .resolve_draft(Some(&session.id), &session.draft)
         .unwrap();
     assert_eq!(project.combat.get("def"), Some(&json!(monster.def_after)));
+    assert_eq!(project.combat["monster"]["monster_base_atk"], json!(20_380));
+    assert_eq!(project.combat["monster"]["monster_c_atk"], json!(null));
+    assert_eq!(project.combat["monster"]["monster_c_matk"], json!(null));
     let result = runtime
         .calculate_project(&project, None, &runtime.skill_rules, false)
         .unwrap();

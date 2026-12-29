@@ -129,7 +129,7 @@ test('Divine Pride bridge is explicit fixed-purpose and credential is never retu
   await host.divinePride.lookup('21064',true);
   assert.equal(await host.divinePride.config(),true);
   assert.deepEqual(calls,[
-    {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993'}},
+    {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993',provider:null}},
     {name:'divine_pride_monster',args:{id:'21064',fresh:true}},
     {name:'divine_pride_config',args:{}}
   ]);
@@ -143,10 +143,14 @@ test('native preferences uses explicit key write or clear and returns only statu
  assert.deepEqual(await host.divinePride.preferences('status'),{configured:true,remembered:true});
  await host.divinePride.preferences('save','synthetic-key',true);
  await host.divinePride.preferences('clear');
+ await host.divinePride.preferences('save','ragna-test-key',true,'ragnaplace');
+ await host.divinePride.preferences('select',null,null,'ragnaplace');
  assert.deepEqual(calls,[
-  {name:'divine_pride_preferences',args:{action:'status',key:null,remember:null}},
-  {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true}},
-  {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null}},
+  {name:'divine_pride_preferences',args:{action:'status',key:null,remember:null,provider:null}},
+  {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true,provider:null}},
+  {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null,provider:null}},
+  {name:'divine_pride_preferences',args:{action:'save',key:'ragna-test-key',remember:true,provider:'ragnaplace'}},
+  {name:'divine_pride_preferences',args:{action:'select',key:null,remember:null,provider:'ragnaplace'}},
  ]);
 });
 

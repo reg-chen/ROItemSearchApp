@@ -47,7 +47,7 @@ pub struct HostState {
     baseline: Mutex<()>,
     pending_png: Mutex<Option<(u64, ro_host_core::persistence::PreparedPngSave)>>,
     active_calculations: Arc<std::sync::atomic::AtomicUsize>,
-    divine_pride: Mutex<crate::divine_pride::DivinePride>,
+    pub(crate) monster_apis: Mutex<crate::monster_api::MonsterApis>,
     pub(crate) persistence: Mutex<Persistence>,
     eligibility: Option<Arc<EligibilityGate>>,
 }
@@ -62,7 +62,7 @@ impl Default for HostState {
             baseline: Mutex::new(()),
             pending_png: Mutex::new(None),
             active_calculations: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            divine_pride: Mutex::new(crate::divine_pride::DivinePride::default()),
+            monster_apis: Mutex::new(crate::monster_api::MonsterApis::default()),
             persistence: Mutex::new(Persistence::new(None)),
             eligibility: None,
         }

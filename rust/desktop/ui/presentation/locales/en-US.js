@@ -161,6 +161,7 @@ export default {
   "log.title": "Log",
   "log.complete": "Calculation complete",
   "log.incomplete": "Calculation incomplete — see Log",
+  "log.reviewRequired": "Data needs review",
   "log.details": "See Log",
   "log.waiting": "Waiting for calculation",
   "log.history": "Window session log",

@@ -1,3 +1,4 @@
+import {installScopedSelection} from './presentation/scoped-selection.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {attachPreparedTooltip,hideTooltip,installTitleTooltips} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
@@ -7,6 +8,7 @@ import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 import {roRichText} from './presentation/ro-rich-text.js';
 installTitleTooltips();
+installScopedSelection();
 
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
 let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}

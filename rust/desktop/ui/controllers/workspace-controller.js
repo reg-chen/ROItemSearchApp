@@ -164,7 +164,7 @@ export function createWorkspaceController({state,ui,controllers}){
     const project=current(state.workspace);
     const n=Object.values(project.draft.equipment).filter(x=>x.itemId!==null).length;
     const live=controllers.projection.activeProjection(project),complete=live?.data?.complete;
-    const diagnostic=live?.error||complete===false?ui.t('log.incomplete'):complete===true?(live.data.warnings?.length?ui.t('log.details'):''):project.nativeMetadata?.requiresReview?ui.t('log.details'):'';
+    const diagnostic=live?.error||complete===false?ui.t('log.incomplete'):complete!==true&&project.nativeMetadata?.requiresReview?ui.t('log.reviewRequired'):'';
     ui.$('status').replaceChildren(ui.element('span',{text:ui.t('draftStatus',{count:n})}),ui.element('span',{'aria-live':'polite',text:state.host.message||ui.t(visualProjection(state.projection.character.get(project.id),controllers.projection.projectionKey(project))?.pending?'workspace.calculationUpdating':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':state.host.status&&!state.host.status.catalogReady?'native.catalogPending':state.host.status?.catalogReady?'workspace.dataReady':'pending')}),...(diagnostic?[ui.button(diagnostic,controllers.tools.openLog,!state.host.client?.toolWindow)]:[]));controllers.tools.publishLog();
 
   }

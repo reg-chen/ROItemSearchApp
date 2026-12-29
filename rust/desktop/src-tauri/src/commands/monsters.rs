@@ -1,32 +1,56 @@
-//! Native Divine Pride preferences, lookup and monster snapshot access.
+//! Native monster provider preferences, lookup and snapshot access.
 use super::{lock, selected, worker, HostState};
+use ro_host_core::monster_api::Provider;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
-pub fn divine_pride_open(kind: String, id: String) -> Result<(), String> {
-    crate::divine_pride::open_entry(&kind, &id)
+pub fn divine_pride_open(
+    state: State<'_, HostState>,
+    kind: String,
+    id: String,
+    provider: Option<Provider>,
+) -> Result<(), String> {
+    let provider = match provider {
+        Some(p) => p,
+        None => lock(&state.monster_apis)?.active(),
+    };
+    crate::monster_api::open_entry(provider, &kind, &id)
 }
 #[tauri::command]
-pub fn divine_pride_preferences(
+pub async fn divine_pride_preferences(
     window: WebviewWindow,
-    state: State<'_, HostState>,
     action: String,
     key: Option<String>,
     remember: Option<bool>,
+    provider: Option<Provider>,
 ) -> Result<serde_json::Value, String> {
     crate::standalone_windows::context(
         &window,
         Some(crate::standalone_windows::Kind::Preferences),
     )?;
-    let mut dp = lock(&state.divine_pride)?;
-    match action.as_str() {
-        "status" => {}
-        "save" => dp.save_preference(key, remember.unwrap_or(false))?,
-        "clear" => dp.clear_preference()?,
-        _ => return Err("invalid preferences action".into()),
-    }
-    Ok(dp.preference_status())
+    let app = window.app_handle().clone();
+    worker(move || {
+        let state = app.state::<HostState>();
+        let mut dp = lock(&state.monster_apis)?;
+        let provider = provider.unwrap_or_default();
+        match action.as_str() {
+            "status" => {}
+            "save" => dp.save_preference(provider, key, remember.unwrap_or(false))?,
+            "select" => dp.select(
+                provider,
+                &window
+                    .app_handle()
+                    .path()
+                    .app_local_data_dir()
+                    .map_err(|_| "Preferences directory unavailable")?,
+            )?,
+            "clear" => dp.clear_preference(provider)?,
+            _ => return Err("invalid preferences action".into()),
+        }
+        Ok(dp.preference_status())
+    })
+    .await
 }
 #[tauri::command]
 pub async fn divine_pride_config(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
@@ -45,8 +69,8 @@ pub async fn divine_pride_config(app: AppHandle, window: WebviewWindow) -> Resul
         else {
             return Ok(false);
         };
-        let key = ro_host_core::divine_pride::key_from_config(&path)?;
-        lock(&app.state::<HostState>().divine_pride)?.set_key(Some(key))?;
+        let key = ro_host_core::monster_api::key_from_config(&path)?;
+        lock(&app.state::<HostState>().monster_apis)?.set_key(Some(key))?;
         Ok(true)
     })
     .await
@@ -56,38 +80,38 @@ pub async fn divine_pride_monster(
     app: AppHandle,
     id: String,
     fresh: bool,
-) -> Result<ro_host_core::divine_pride::MonsterLookup, String> {
+) -> Result<ro_host_core::monster_api::MonsterLookup, String> {
     worker(move || {
-        let id = ro_host_core::divine_pride::canonical_id(&id)?;
+        let id = ro_host_core::monster_api::canonical_id(&id)?;
         let state = app.state::<HostState>();
         // Cache is separate from committed / chooser-controlled data files.
         let dir = app
             .path()
             .app_local_data_dir()
-            .map_err(|_| "Local cache directory unavailable")?
-            .join("monster-cache");
+            .map_err(|_| "Local cache directory unavailable")?;
+        let mut service = lock(&state.monster_apis)?;
+        let provider = service.active();
+        let local = lock(&state.persistence)?
+            .runtime_snapshot()
+            .and_then(|runtime| runtime.monster_snapshot(id).ok().cloned());
         let result = if !fresh {
-            if let Ok(cached) = ro_host_core::divine_pride::read_cache(&dir, id) {
+            if let Ok(cached) = provider.read_cache(&dir, id) {
                 cached
             } else {
-                let local = lock(&state.persistence)?
-                    .runtime()
-                    .ok_or("Select runtime catalog first")?
-                    .monster_snapshot(id)
-                    .ok()
-                    .cloned();
-                if let Some(monster) = local {
-                    return Ok(ro_host_core::divine_pride::MonsterLookup {
+                if let Some(monster) = local.clone() {
+                    return Ok(ro_host_core::monster_api::MonsterLookup {
                         monster,
                         source: "local",
                         fetched_at: None,
+                        class_source: None,
                     });
                 }
-                lock(&state.divine_pride)?.lookup(&dir, id, false)?
+                service.lookup(&dir, id, false, local.as_ref())?
             }
         } else {
-            lock(&state.divine_pride)?.lookup(&dir, id, true)?
+            service.lookup(&dir, id, true, local.as_ref())?
         };
+        drop(service);
         lock(&state.persistence)?.register_verified_monster(result.monster.clone())?;
         Ok(result)
     })

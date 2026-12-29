@@ -1,4 +1,5 @@
 import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
+import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
 import {formatSetRequirements} from '../presentation/set-list.js';
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
@@ -67,7 +68,7 @@ export function createProjectionController({state,ui,controllers}){
    const movementNode=document.getElementById('movement-status');if(movementNode)paintMovementStatus(movementNode,displayEntry,{element:ui.element,t:ui.t});
    const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
    document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
-   const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?ui.t('log.incomplete'):data?.warnings?.length?ui.t('log.details'):'';note.hidden=!note.textContent;}
+   const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?ui.t('log.incomplete'):'';note.hidden=!note.textContent;}
    restoreEquipmentScroll(equipmentPanel,equipmentAnchor);controllers.tools.publishLog();
   }
   function character(){
@@ -98,96 +99,142 @@ export function createProjectionController({state,ui,controllers}){
    const project=current(state.workspace),body=ui.element('div',{class:'workspace-choice-list','data-buff-order':'1'}),filter=ui.element('input',{type:'search',placeholder:ui.t('workspace.buffSearch'),'aria-label':ui.t('workspace.buffSearch')});
    const priorityBody=ui.element('div',{'data-buff-priority':''}),separator=ui.element('hr',{'data-buff-separator':'1'}),regularBody=ui.element('div',{'data-buff-regular':''});
    const tabs=ui.element('div',{class:'buff-category-tabs',role:'group','aria-label':ui.t('workspace.buffCategoryFilter')},['all','skill','food','npc'].map(category=>{
-     const tab=ui.element('button',{type:'button','data-buff-category':category,'aria-pressed':String(regularBuffCategory===category),text:ui.t('workspace.buffCategory.'+category),onclick:()=>{regularBuffCategory=category;fill(true);}});
+     const tab=ui.element('button',{type:'button','data-buff-category':category,'aria-pressed':String(regularBuffCategory===category),text:ui.t('workspace.buffCategory.'+category),onclick:()=>{regularBuffCategory=category;fill();}});
      if(category!=='all')addWorkspaceIcon(tab,BUFF_CATEGORY_ICONS[category]);
      return tab;
    }));
    body.append(priorityBody,separator,tabs,regularBody);
-   function fill(regularOnly=false){
-     const query=filter.value.trim().toLocaleLowerCase(),order=activeProjection(project)?.data?.buffOrder??state.projection.buffOrder.get(project.id);
-     if(!order){priorityBody.textContent=activeProjection(project)?.error??ui.t('catalog.loading');separator.hidden=true;tabs.hidden=true;regularBody.replaceChildren();return;}
-     tabs.hidden=false;
-     const priorityRows=order.priority,regularRows=order.regular;
-     const allRows=[...priorityRows,...regularRows],byId=new Map(allRows.filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
-     const renderSection=ordered=>{
-       const shown=[];
-       for(const info of ordered){
-       const row=info;
-       const label=(state.settings.locale==='en-US'&&row.labelEn)||row.label,category=BUFF_CATEGORY_ICONS[row.category]?ui.t('workspace.buffCategory.'+row.category):'';
-       const details=buffTooltipLines(info,{t:ui.t,english:state.settings.locale==='en-US',category});
-       if(![label,row.label,row.labelEn,row.movement?.itemId,row.movement?.skillId,category,row.category??'',...details.map(line=>line.text)].join(' ').toLocaleLowerCase().includes(query))continue;
-       const id=info.id,selected=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id),legacyMovement=movementLinkedSelection(project.draft,row),checked=selected||legacyMovement;
-       if(legacyMovement&&!selected)details.push({kind:'muted',text:ui.t('movement.legacyOnly')});
-       const control=ui.check(label,checked,on=>{controllers.workspace.commit(x=>{
-         if(isMovementLinkedRow(row)){applyLinkedBuffSelection(x,row,on,byId,allRows);return;}
-         if(info.dynamic){x.dynamicSkills=(x.dynamicSkills??[]).filter(v=>v!==Number(id));if(on)x.dynamicSkills.push(Number(id));return;}
-         x.selectedBuffs=applyBuffSelection(x.selectedBuffs??[],[id],on,byId);
-       });fill();},false);
-       control.dataset.buffId=id;control.dataset.buffGroup=String(info.group);
+   let priorityControls=new Map(),regularControls=new Map(),allRows=[],byId=new Map();
+   let orderRef=null,orderSignature='',viewSignature=null;
+   const categoryName=category=>BUFF_CATEGORY_ICONS[category]?ui.t('workspace.buffCategory.'+category):'';
+   const selected=row=>row.dynamic?(project.draft.dynamicSkills??[]).includes(Number(row.id)):(project.draft.selectedBuffs??[]).includes(row.id);
+   function selection(entry){
+     if(entry.kind==='preset')return buffSelectionState(project.draft.selectedBuffs??[],entry.members);
+     if(entry.kind==='movement')return {checked:movementBuffSelected(project.draft,entry.row,allRows),partial:false};
+     return {checked:selected(entry.row)||movementLinkedSelection(project.draft,entry.row),partial:false};
+   }
+   function change(entry,on){
+     controllers.workspace.commit(draft=>{
+       if(entry.kind==='preset'){
+         draft.selectedBuffs=applyBuffSelection(draft.selectedBuffs??[],entry.members,on,byId);return;
+       }
+       const row=entry.row;
+       if(entry.kind==='movement'){applyMovementBuff(draft,row,on,allRows,byId);return;}
+       if(isMovementLinkedRow(row)){applyLinkedBuffSelection(draft,row,on,byId,allRows);return;}
+       if(row.dynamic){
+         const id=Number(row.id);draft.dynamicSkills=(draft.dynamicSkills??[]).filter(v=>v!==id);
+         if(on)draft.dynamicSkills.push(id);return;
+       }
+       draft.selectedBuffs=applyBuffSelection(draft.selectedBuffs??[],[row.id],on,byId);
+     });
+     refreshSelection();
+   }
+   function create(entry){
+     // Capture a stable key, not a particular Core response or draft.
+     return ui.check(entry.label,false,on=>{
+       const record=priorityControls.get(entry.key)??regularControls.get(entry.key);
+       if(record)change(record.entry,on);
+     });
+   }
+   function update(record,entry){
+     // Only update the row's visible content or tooltip when they changed.
+     const node=record.node,input=record.input??=node.querySelector('input');
+     const displayKey=JSON.stringify([entry.label,entry.category,entry.kind,entry.row?.group]);
+     if(record.displayKey!==displayKey){
+       record.displayKey=displayKey;
+       node.lastChild.nodeValue=entry.label;
+       node.querySelector('.buff-category-icon')?.remove();
+       const category=categoryName(entry.category);
        if(category){
-         const icon=workspaceIcon(BUFF_CATEGORY_ICONS[row.category]);
-         icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
-         control.querySelector('input').setAttribute('aria-label',category+'：'+label);
-       }
-       attachEffectTooltip(control,label,details);
-       shown.push(control);
-       }
-       return shown;
-     };
-     if(!regularOnly){
-       const priority=renderSection(priorityRows);priorityBody.replaceChildren(...priority);separator.hidden=!priority.length;
+         const icon=workspaceIcon(BUFF_CATEGORY_ICONS[entry.category]);icon.classList.add('buff-category-icon');node.insertBefore(icon,node.lastChild);
+         input.setAttribute('aria-label',category+'：'+entry.label);
+       }else input.removeAttribute('aria-label');
+       if(entry.kind==='buff'){node.dataset.buffId=entry.row.id;node.dataset.buffGroup=String(entry.row.group);}
+       else if(entry.kind==='preset')node.dataset.buffPreset=String(entry.itemId);
+       else node.dataset.movementBuff=entry.row.key+':'+entry.row.value;
      }
-     for(const tab of tabs.querySelectorAll('[data-buff-category]'))tab.setAttribute('aria-pressed',String(tab.dataset.buffCategory===regularBuffCategory));
-     const presets=[];
+     record.entry=entry;
+     updateSelection(record);
+   }
+   function updateSelection(record){
+     const {entry,node,input}=record,value=selection(entry);
+     if(input.checked!==value.checked)input.checked=value.checked;
+     if(input.indeterminate!==value.partial)input.indeterminate=value.partial;
+     const legacy=entry.kind==='buff'&&movementLinkedSelection(project.draft,entry.row)&&!selected(entry.row);
+     const tipKey=entry.tipKey+(legacy?'|legacy':'');
+     if(record.tipKey!==tipKey){
+       record.tipKey=tipKey;
+       const details=legacy?[...entry.details,{kind:'muted',text:ui.t('movement.legacyOnly')}]:entry.details;
+       attachEffectTooltip(node,entry.label,details);
+     }
+   }
+   function refreshSelection(){
+     for(const record of priorityControls.values())updateSelection(record);
+     for(const record of regularControls.values())updateSelection(record);
+   }
+   const describe=entry=>({...entry,tipKey:JSON.stringify([entry.label,entry.details])});
+   function fill(){
+     const query=filter.value.trim().toLocaleLowerCase(),order=activeProjection(project)?.data?.buffOrder??state.projection.buffOrder.get(project.id);
+     if(!order){
+       const message=activeProjection(project)?.error??ui.t('catalog.loading');
+       if(priorityBody.textContent!==message)priorityBody.textContent=message;
+       separator.hidden=true;tabs.hidden=true;
+       if(regularBody.firstChild)regularBody.replaceChildren();
+       priorityControls.clear();regularControls.clear();viewSignature=null;orderRef=null;return;
+     }
+     if(orderRef!==order){
+       orderRef=order;const nextSignature=JSON.stringify(order);
+       if(nextSignature!==orderSignature||!viewSignature){
+         orderSignature=nextSignature;
+         allRows=[...order.priority,...order.regular];byId=new Map(allRows.filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
+       }
+     }
+     // Reuse the same row identities when a new Core object has identical
+     // content: linked movement exclusivity also relies on that identity.
+     const signature=[orderSignature,query,regularBuffCategory,state.settings.locale];
+     // Typical Buff edits only affect selection. Pending and resolved Core
+     // projections both preserve the DOM, focus, scroll, and active tooltip.
+     if(viewSignature?.every((value,index)=>value===signature[index])){refreshSelection();return;}
+     viewSignature=signature;tabs.hidden=false;
+     const english=state.settings.locale==='en-US';
+     const describeRows=rows=>rows.flatMap(row=>{
+       const label=(english&&row.labelEn)||row.label,category=categoryName(row.category);
+       const details=buffTooltipLines(row,{t:ui.t,english,category});
+       if(![label,row.label,row.labelEn,row.movement?.itemId,row.movement?.skillId,category,row.category??'',...details.map(line=>line.text)].join(' ').toLocaleLowerCase().includes(query))return [];
+       return [describe({key:(row.dynamic?'dynamic:':'buff:')+row.id,kind:'buff',row,label,category:row.category,details})];
+     });
+     const priority=describeRows(order.priority);
+     priorityControls=reconcileKeyedRows(priorityBody,priority,priorityControls,create,update);
+     separator.hidden=!priority.length;
+     for(const tab of tabs.querySelectorAll('[data-buff-category]')){const pressed=String(tab.dataset.buffCategory===regularBuffCategory);if(tab.getAttribute('aria-pressed')!==pressed)tab.setAttribute('aria-pressed',pressed);}
+     const regular=[];
      if(regularBuffCategory==='all'||regularBuffCategory==='food'){
        for(const preset of order.presets??[]){
-         const members=preset.memberIds??[];
-         const rows=members.map(id=>byId.get(id)).filter(Boolean);
+         const members=preset.memberIds??[],rows=members.map(id=>byId.get(id)).filter(Boolean);
          if(rows.length!==members.length)continue;
          const label=preset.label;
-         if(![label,'food',ui.t('workspace.buffCategory.food'),...rows.map(row=>row.label)].join(' ').toLocaleLowerCase().includes(query))continue;
-         const selection=buffSelectionState(project.draft.selectedBuffs??[],members);
-         const control=ui.check(label,selection.checked,on=>{
-           controllers.workspace.commit(x=>{x.selectedBuffs=applyBuffSelection(x.selectedBuffs??[],members,on,byId);});
-           fill();
-         },false);
-         control.dataset.buffPreset=String(preset.itemId);
-         const input=control.querySelector('input');input.indeterminate=selection.partial;
-         input.setAttribute('aria-label',ui.t('workspace.buffCategory.food')+'：'+label);
-         const icon=workspaceIcon(BUFF_CATEGORY_ICONS.food);icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
-         const detail=[{kind:'muted',text:ui.t('effectTip.seconds',{value:preset.seconds})},
-           {kind:'heading',text:ui.t('workspace.buffPresetMembers')}];
-         for(const row of rows){
-           detail.push({kind:'heading',text:row.label});
-           detail.push(...buffTooltipLines(row,{t:ui.t,english:state.settings.locale==='en-US'}));
-         }
+         if(![label,'food',categoryName('food'),...rows.map(row=>row.label)].join(' ').toLocaleLowerCase().includes(query))continue;
+         const details=[{kind:'muted',text:ui.t('effectTip.seconds',{value:preset.seconds})},{kind:'heading',text:ui.t('workspace.buffPresetMembers')}];
+         for(const row of rows){details.push({kind:'heading',text:row.label});details.push(...buffTooltipLines(row,{t:ui.t,english}));}
          if(preset.unmodeledEffects?.length){
-           detail.push({kind:'heading',text:ui.t('workspace.buffPresetUnmodeled')});
-           for(const effect of preset.unmodeledEffects)detail.push({kind:'muted',text:effect.label+' · '+ui.t('effectTip.seconds',{value:effect.seconds})});
+           details.push({kind:'heading',text:ui.t('workspace.buffPresetUnmodeled')});
+           for(const effect of preset.unmodeledEffects)details.push({kind:'muted',text:effect.label+' · '+ui.t('effectTip.seconds',{value:effect.seconds})});
          }
-         attachEffectTooltip(control,label,detail);presets.push(control);
+         regular.push(describe({key:'preset:'+preset.itemId,kind:'preset',itemId:preset.itemId,members,label,category:'food',details}));
        }
      }
-     const movementRows=[];
      for(const row of movementBuffRows(allRows)){
        if(regularBuffCategory!=='all'&&row.category!==regularBuffCategory)continue;
-       const label=ui.t(row.label),category=ui.t('workspace.buffCategory.'+row.category);
+       const label=ui.t(row.label),category=categoryName(row.category);
        if(![label,category,ui.t('movement.label')].join(' ').toLocaleLowerCase().includes(query))continue;
-       const control=ui.check(label,movementBuffSelected(project.draft,row,allRows),on=>{
-         controllers.workspace.commit(x=>applyMovementBuff(x,row,on,allRows,byId));fill();
-       },false);
-       control.dataset.movementBuff=row.key+':'+row.value;
-       const input=control.querySelector('input');input.setAttribute('aria-label',category+'：'+label);
-       const icon=workspaceIcon(BUFF_CATEGORY_ICONS[row.category]);icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
        const details=[{kind:'muted',text:ui.t(row.key==='posture'?'movement.postureSelection':'movement.manualState')}];
-       attachEffectTooltip(control,label,details);
-       movementRows.push(control);
+       regular.push(describe({key:'movement:'+row.key+':'+row.value,kind:'movement',row,label,category:row.category,details}));
      }
-     const regular=renderSection(regularBuffCategory==='all'?regularRows:regularRows.filter(row=>row.category===regularBuffCategory));
-     regularBody.replaceChildren(...presets,...movementRows,...regular);
+     regular.push(...describeRows(regularBuffCategory==='all'?order.regular:order.regular.filter(row=>row.category===regularBuffCategory)));
+     regularControls=reconcileKeyedRows(regularBody,regular,regularControls,create,update);
    }
-   filter.addEventListener('input',()=>fill());body.addEventListener('buff-order-changed',()=>fill());
-   fill();return [filter,ui.element('p',{class:'muted',text:ui.t('workspace.buffPreview')}),body];
+   filter.addEventListener('input',fill);body.addEventListener('buff-order-changed',fill);
+   fill();return [ui.element('div',{class:'buff-search-sticky'},[filter]),body];
   }
   function triggerView(){
    const p=current(state.workspace),d=p.draft,key=JSON.stringify(d.equipment),filter=ui.element('input',{type:'search',placeholder:ui.t('workspace.triggerSearch')}),body=ui.element('div',{class:'workspace-choice-list'});
@@ -201,7 +248,7 @@ export function createProjectionController({state,ui,controllers}){
    }));}
    filter.addEventListener('input',fill);
    if(record?.key!==key&&state.host.status?.catalogReady&&state.host.client?.triggers){record={key};state.projection.triggers.set(p.id,record);const expected=record;state.host.client.triggers(d).then(rows=>{if(state.projection.triggers.get(p.id)!==expected)return;expected.rows=rows;fill();}).catch(error=>{expected.error=error.message;fill();});}
-   fill();return [filter,ui.element('p',{class:'muted',text:ui.t('workspace.triggerPreview')}),body];
+   fill();return [filter,body];
   }
   function projectSourceIds(project){
    const ids=[];

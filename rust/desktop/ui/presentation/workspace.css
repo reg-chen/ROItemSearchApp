@@ -23,7 +23,8 @@ body {min-width:920px;background:var(--bg)}
 .tabs button[aria-selected=true] {--control-fg:var(--text);--control-bg:var(--surface);--control-border:var(--accent);box-shadow:none}
 .panel-body {padding:7px;flex:1;min-height:0;background:var(--surface);border:1px solid var(--border)}
 .panel-body>h2 {font-size:13px;margin:2px 0 8px;font-weight:500}
-.panel-body button,.panel-body input,.panel-body select {min-height:24px;padding:2px 4px;border-radius:5px}
+.panel-body button,.panel-body input,.panel-body select {min-height:24px;padding:2px 4px}
+.panel-body button,.panel-body input {border-radius:5px}
 .panel-body input[type=checkbox] {min-height:0}
 .panel-body .native-form-row {display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px;margin:5px 0}
 .native-form-row>label {text-align:right}
@@ -83,7 +84,11 @@ body {min-width:920px;background:var(--bg)}
 .panel-body .muted,.panel-body .notice {font-size:12px}
 .native-result-filters {display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11px}
 .native-result-filters .check {margin:0}
-#status {padding:3px 7px;font-size:11px}
+#status {padding:3px 7px;font-size:11px;min-height:29px;flex:none;align-items:center}
+#status span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status button {min-height:22px;padding:2px 7px;font-size:11px;flex:none;white-space:nowrap}
+#panel-buff {scrollbar-gutter:stable}
+.buff-search-sticky {position:sticky;top:0;z-index:2;padding:3px 0 5px;background:var(--surface)}
 .panel-body {padding:7px 10px;background:var(--bg)}
 .panel-body[data-tab=search] {padding:12px 18px}
 .panel-body .native-form-row {grid-template-columns:80px minmax(0,1fr)}
@@ -200,7 +205,7 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .panel-body[data-tab=damage],.panel-body[data-tab=defense] {display:flex;flex-direction:column;gap:6px;container-type:inline-size}
 .damage-skill-controls {grid-template-columns:minmax(112px,1fr) minmax(115px,1.7fr) minmax(46px,.55fr) minmax(79px,1fr) minmax(74px,.9fr);margin:0}
 .damage-skill-controls .field {min-width:0}
-.damage-formula-controls {grid-template-columns:minmax(0,1fr) minmax(90px,20%);margin:0}
+.damage-formula-controls {grid-template-columns:minmax(0,1fr) minmax(66px,18%) auto;margin:0}
 .damage-tools {display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:space-between;padding-top:6px}
 .damage-tools button {font-size:11px;flex:1 0 auto;white-space:nowrap}
 .damage-separator {border-top:1px solid var(--border);padding-top:5px;margin:3px 0 0}
@@ -214,8 +219,8 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .damage-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .damage-monster-button {width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px;min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;font-family:MingLiU,Consolas,monospace}
-.calculation-display-controls {display:flex;justify-content:flex-end;flex:none;align-items:center}
-.calculation-display-controls select {width:auto;max-width:100%;font-size:12px}
+.panel-body select.calculation-display-select {width:auto;max-width:100%;height:26px;min-height:26px;font-size:12px;flex:none}
+.defense-header .damage-monster-button {flex:1;min-width:0;width:auto}
 /* Calculation report cards share the app theme and remain compact at narrow widths. */
 .panel-body[data-tab=damage] .calculation-visual,.panel-body[data-tab=defense] .calculation-visual {font-family:inherit;white-space:normal;padding:5px;line-height:1.35;background:var(--bg);display:flex;flex-direction:column;gap:6px}
 .calculation-visual-card {background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px;min-width:0}
@@ -255,7 +260,7 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
  .damage-special {grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 }
 .native-result-filters label.native-inline>span {flex:none;overflow:visible}
-.native-result-filters label.native-inline>select {width:auto;min-width:72px;flex:none}
+.native-result-filters label.native-inline>select {width:auto;min-width:64px;height:23px;min-height:23px;padding:1px 5px;flex:none}
 
 .equipment-preset-dialog {width:min(360px,calc(100vw - 20px));padding:10px;box-sizing:border-box}
 .equipment-preset-dialog h2 {margin:0 0 8px;font-size:14px}

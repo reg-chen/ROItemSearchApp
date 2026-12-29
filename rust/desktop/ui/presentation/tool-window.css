@@ -5,9 +5,6 @@ body {display:block}
 .native-tool-surface .analysis-head {flex:none}
 .native-tool-surface .analysis-body {flex:1;min-height:0;max-height:none;overflow:auto}
 .native-tool-surface.batch-migration-dialog {overflow:auto}
-.native-tool-surface.preferences-dialog {overflow:auto;gap:12px;padding:18px}
-.native-tool-surface.preferences-dialog .field {flex:none}
-.native-tool-surface.preferences-dialog .native-inline {flex-wrap:wrap}
 .skill-stage-head {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .skill-stage-head h3 {margin:7px 0 0}
 .skill-stage-head output {font-variant-numeric:tabular-nums;font-weight:600}

@@ -30,5 +30,5 @@ pub mod analysis;
 pub mod damage_baseline;
 mod damage_worksheet;
 pub mod defense_baseline;
-pub mod divine_pride;
+pub mod monster_api;
 pub mod skill_allocation_view;

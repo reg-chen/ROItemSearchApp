@@ -45,14 +45,40 @@ with tempfile.TemporaryDirectory(prefix='ro-buff-ui-') as tmp:
    assert npcs.count()==12,npcs.count()
    assert npcs.locator('svg.buff-category-icon').count()==12
    select=page.locator('[data-buff-regular] label',has_text='露那佛瑪的祝福(攻擊力)').locator('input')
+   select.scroll_into_view_if_needed()
+   select.evaluate('e=>{window.clickedBuff=e;window.buffPanel=e.closest(".panel-body");window.buffScroll=window.buffPanel.scrollTop;window.buffRect=e.getBoundingClientRect().top;window.buffWorkspace=document.querySelector("#workspace").getBoundingClientRect().height;window.buffHeader=window.buffPanel.querySelector(".buff-search-sticky");}')
    select.check()
+   assert select.evaluate('e=>e===window.clickedBuff && e.checked')
+   page.locator('#cast-status-content[aria-busy=false]').wait_for(timeout=60000)
+   assert select.evaluate('e=>e===window.clickedBuff && e.checked && e.isConnected && Math.abs(window.buffPanel.scrollTop-window.buffScroll)<=2 && Math.abs(e.getBoundingClientRect().top-window.buffRect)<=2 && Math.abs(document.querySelector("#workspace").getBoundingClientRect().height-window.buffWorkspace)<=1')
+   assert page.locator('.buff-search-sticky').evaluate('e=>getComputedStyle(e).position==="sticky" && e.getBoundingClientRect().top>=window.buffPanel.getBoundingClientRect().top-1')
    page.locator('[data-buff-category=food]').click()
    assert page.locator('[data-buff-category=food]').get_attribute('aria-pressed')=='true'
    assert page.locator('[data-buff-regular] label',has_text='露那佛瑪的祝福(攻擊力)').count()==0
    page.locator('[data-buff-category=npc]').click()
    assert page.locator('[data-buff-regular] label',has_text='露那佛瑪的祝福(攻擊力)').locator('input').is_checked()
    assert page.locator('[data-buff-regular] label').evaluate_all(r"(rows)=>rows.every(r=>!/^\s*(npc|food|skill)\b/i.test(r.textContent))")
-   print('NPC 12 rows, category icons, priority DOM identity and selection retained',flush=True)
+   page.locator('[data-buff-category=all]').click()
+   cart=page.locator('[data-movement-buff="cart:true"] input')
+   cart.scroll_into_view_if_needed()
+   cart.evaluate('e=>window.cartBefore=e')
+   previous=cart.is_checked()
+   cart.set_checked(not previous)
+   page.locator('#cast-status-content[aria-busy=false]').wait_for(timeout=60000)
+   assert cart.evaluate('e=>e===window.cartBefore && e.isConnected')
+   cart.set_checked(previous)
+   page.locator('#cast-status-content[aria-busy=false]').wait_for(timeout=60000)
+   assert cart.evaluate('e=>e===window.cartBefore && e.isConnected')
+   page.locator('#tab-damage').click()
+   mode=page.locator('#panel-damage .calculation-display-select')
+   assert mode.evaluate('e=>e.parentElement.classList.contains("damage-formula-controls") && Math.abs(e.getBoundingClientRect().bottom-e.parentElement.querySelector("#calculation-percent").getBoundingClientRect().bottom)<=1')
+   assert page.locator('#panel-damage .calculation-display-controls').count()==0
+   assert mode.evaluate('e=>!CSS.supports("appearance","base-select") || (getComputedStyle(e).appearance==="base-select" && getComputedStyle(e,"::picker(select)").borderRadius==="7px")')
+   mode.select_option('text')
+   assert mode.input_value()=='text'
+   page.locator('#tab-defense').click()
+   assert page.locator('#panel-defense .defense-header .calculation-display-select').count()==1
+   print('NPC 12 rows, category icons, Buff/auxiliary DOM and scroll stability, sticky search, compact shared report selector and rounded picker PASS',flush=True)
    assert not errors,errors
    browser.close()
  finally:

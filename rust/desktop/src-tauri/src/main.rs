@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod divine_pride;
+mod monster_api;
 mod monster_window;
 mod query_windows;
 mod skill_icons;
