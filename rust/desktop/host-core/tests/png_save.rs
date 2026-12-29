@@ -49,7 +49,12 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
     let image = STANDARD.decode(RASTER).unwrap();
     let saved = p.commit_png_save(prepared, &image).unwrap();
     assert!(saved.can_save);
-    assert_eq!(p.current_png_path(&saved.id).unwrap().unwrap(), path);
+    // Windows can return a canonical extended-length path even when the
+    // temporary directory was supplied using an 8.3 short-name alias.
+    assert_eq!(
+        fs::canonicalize(p.current_png_path(&saved.id).unwrap().unwrap()).unwrap(),
+        fs::canonicalize(&path).unwrap()
+    );
     assert_eq!(fs::read(&source).unwrap(), old);
     let bytes = fs::read(&path).unwrap();
     let canonical = p.resolve_draft(Some(&session.id), &draft).unwrap();
