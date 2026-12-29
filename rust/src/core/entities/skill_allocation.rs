@@ -367,6 +367,27 @@ impl SkillAllocationTree {
         id: u32,
         desired: u16,
     ) -> Result<SkillEditResult, SkillAllocationViolation> {
+        self.edit_with_policy(levels, id, desired, false)
+    }
+
+    /// Planning only: allow incomplete region funding and point overflow,
+    /// report both explicitly, and keep strict calculation validation intact.
+    pub fn edit_draft(
+        &self,
+        levels: &[LearnedSkill],
+        id: u32,
+        desired: u16,
+    ) -> Result<SkillEditResult, SkillAllocationViolation> {
+        self.edit_with_policy(levels, id, desired, true)
+    }
+
+    fn edit_with_policy(
+        &self,
+        levels: &[LearnedSkill],
+        id: u32,
+        desired: u16,
+        planning: bool,
+    ) -> Result<SkillEditResult, SkillAllocationViolation> {
         let node = self
             .node(id)
             .ok_or(SkillAllocationViolation::UnknownSkill { id })?;
@@ -425,14 +446,14 @@ impl SkillAllocationTree {
                     .unwrap_or(self.ceilings.len() - 1);
                 let mut candidate = levels.clone();
                 for &(parent, level) in &required {
-                    if self.nodes[&parent].region <= node.region.min(active)
+                    if (planning || self.nodes[&parent].region <= node.region.min(active))
                         && get(&candidate, parent) < level
                     {
                         set(&mut candidate, parent, level);
                     }
                 }
                 let report = self.inspect(&candidate);
-                if let Some(region) = exceeded(&report) {
+                if let Some(region) = exceeded(&report).filter(|_| !planning) {
                     status = SkillEditStatus::PointsExceeded { region };
                     break;
                 }
@@ -441,6 +462,7 @@ impl SkillAllocationTree {
                     .iter()
                     .take(node.region)
                     .position(|p| p.used < p.maximum)
+                    .filter(|_| !planning)
                 {
                     levels = candidate;
                     status = SkillEditStatus::RegionLocked { region };
@@ -455,7 +477,7 @@ impl SkillAllocationTree {
                 }
                 let next = get(&candidate, id) + 1;
                 set(&mut candidate, id, next);
-                if let Some(region) = exceeded(&self.inspect(&candidate)) {
+                if let Some(region) = exceeded(&self.inspect(&candidate)).filter(|_| !planning) {
                     status = SkillEditStatus::PointsExceeded { region };
                     break;
                 }

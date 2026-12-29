@@ -195,6 +195,8 @@ pub struct SetEffects {
 #[serde(rename_all = "camelCase")]
 pub struct EffectViews {
     pub slots: Vec<SlotEffects>,
+    /// Evaluated custom slot notes, separate from equipment and attack triggers.
+    pub notes: Vec<SlotEffects>,
     pub items: Vec<ItemEffects>,
     pub sets: Vec<SetEffects>,
     pub set_total: Vec<EffectRow>,
@@ -334,7 +336,7 @@ fn damage(kind: DamageKind) -> (&'static str, &'static str, &'static str) {
         ),
     }
 }
-fn labels(runtime: &RuntimeCatalog, key: &EffectKey) -> (String, String, String) {
+pub(crate) fn labels(runtime: &RuntimeCatalog, key: &EffectKey) -> (String, String, String) {
     let (metric, mut z, mut e) = match key.metric {
         Metric::Parameter(n) => {
             let (z, e) = parameter(n);
@@ -493,7 +495,7 @@ fn flag(f: Flag) -> (&'static str, &'static str, &'static str) {
         Flag::Investigate => ("investigate", "浸透勁", "Investigate"),
     }
 }
-fn rows(runtime: &RuntimeCatalog, agg: &AggregatedEffects) -> (Vec<EffectRow>, bool) {
+pub(crate) fn rows(runtime: &RuntimeCatalog, agg: &AggregatedEffects) -> (Vec<EffectRow>, bool) {
     let mut output = Vec::new();
     let mut truncated = false;
     for t in &agg.totals {
@@ -699,6 +701,7 @@ fn views(
 ) -> Result<EffectViews, String> {
     let pass = &loadout.effects;
     let mut slots: BTreeMap<u16, Vec<&Report>> = BTreeMap::new();
+    let mut notes: BTreeMap<u16, Vec<&Report>> = BTreeMap::new();
     let mut sets: BTreeMap<u64, Vec<&Report>> = BTreeMap::new();
     let mut set_reports = Vec::new();
     let mut items = Vec::new();
@@ -725,12 +728,17 @@ fn views(
                         .slot_report_slots
                         .get(i)
                         .ok_or("auxiliary effect slot missing")?;
-                    slots.entry(slot).or_default().push(
-                        full.auxiliary
-                            .slot_reports
-                            .get(i)
-                            .ok_or("auxiliary report missing")?,
-                    );
+                    let report = full
+                        .auxiliary
+                        .slot_reports
+                        .get(i)
+                        .ok_or("auxiliary report missing")?;
+                    slots.entry(slot).or_default().push(report);
+                    // Notes and attack trigger programs occupy the same ordered stage,
+                    // but have distinct origins. Do not show trigger effects as notes.
+                    if report.events.iter().any(|event| matches!(event.source.origin, ro_core::effects::EffectOrigin::SlotNote(id) if id == slot)) {
+                        notes.entry(slot).or_default().push(report);
+                    }
                 }
             }
         }
@@ -751,6 +759,12 @@ fn views(
     truncated |= item_truncated;
     let mut slot_rows = Vec::new();
     let mut set_rows = Vec::new();
+    let mut note_rows = Vec::new();
+    for (slot, reports) in notes {
+        let (r, t) = rows(runtime, &aggregate_reports(reports)?);
+        truncated |= t;
+        note_rows.push(SlotEffects { slot, rows: r });
+    }
     for (slot, reports) in slots {
         let (r, t) = rows(runtime, &aggregate_reports(reports)?);
         truncated |= t;
@@ -772,6 +786,7 @@ fn views(
     truncated |= t;
     Ok(EffectViews {
         slots: slot_rows,
+        notes: note_rows,
         items,
         sets: set_rows,
         set_total,

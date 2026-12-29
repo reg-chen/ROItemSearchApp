@@ -903,6 +903,81 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                 RUNTIME.calculate_project(&observed, None, &RUNTIME.skill_rules, false),
                 Err(ProjectCalculationError::UnverifiedLegacySkills(_))
             ));
+            // A historic equipment-granted Cart Boost note may coexist
+            // with a manually selected buff from a different profession.
+            let buff = RUNTIME
+                .buffs
+                .displays()
+                .find(|b| b.skill_ids.contains(&2478))
+                .unwrap()
+                .id;
+            let mut manual = project.clone();
+            manual.details.selected_buffs.push(buff);
+            manual.details.legacy_buff_ids.push(118);
+            let without_observation = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            manual.skills.push((StoredId::Official(2478), 3));
+            manual.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(2478, 3)".into());
+            let with_observation = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(
+                with_observation.calculation.skills[0].damage.raw_segments,
+                without_observation.calculation.skills[0]
+                    .damage
+                    .raw_segments
+            );
+            assert!(!with_observation
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&2478));
+            assert!(with_observation.diagnostics.contains(&ro_core::io::adapters::project_calculation::ProjectDiagnostic::LegacyBuffObservation { id: 2478, reported: 3 }));
+            // Unchecking the buff never converts the old note into a learned skill.
+            manual.details.selected_buffs.retain(|id| *id != buff);
+            let unchecked = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(
+                unchecked.calculation.skills[0].damage.raw_segments,
+                result.calculation.skills[0].damage.raw_segments
+            );
+            assert!(!unchecked
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&2478));
+            // Both the legacy checkbox and its normalized ID may be absent
+            // after a gear change. The historical buff observation remains
+            // inert, without rejecting otherwise valid character/damage work.
+            manual.details.legacy_buff_ids.retain(|id| *id != 118);
+            let inactive = RUNTIME
+                .calculate_project(&manual, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(
+                inactive.calculation.skills[0].damage.raw_segments,
+                result.calculation.skills[0].damage.raw_segments
+            );
+            assert!(!inactive
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&2478));
+            assert!(inactive.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::InactiveLegacyBuffObservation {
+                    id: 2478, reported: 3
+                }
+            ));
+            // An out-of-range observed level still fails validation.
+            manual.skills.last_mut().unwrap().1 = 6;
+            manual.details.legacy_skill_note =
+                Some("EnableSkill(14, 5)\nEnableSkill(2478, 6)".into());
+            assert!(matches!(
+                RUNTIME.calculate_project(&manual, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::UnverifiedLegacySkills(_))
+            ));
             // Known external observations are not player grants; a matching
             // preserved legacy note may coexist with the normal buff inputs.
             let mut external = project.clone();
@@ -926,6 +1001,29 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                     id:5271, reported:5, kind:ro_core::io::runtime_catalog::ExternalSkillKind::PartyEffect,
                 }
             ));
+            // A legitimate change in learned skill level does not undo the
+            // exact legacy external observation. It also cannot grant an
+            // edited external skill or alter unrelated Skill IDs.
+            let mut edited = external.clone();
+            edited
+                .skills
+                .iter_mut()
+                .find(|(id, _)| *id == StoredId::Official(14))
+                .unwrap()
+                .1 = 4;
+            let edited_result = RUNTIME
+                .calculate_project(&edited, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert!(edited_result.diagnostics.contains(
+                &ro_core::io::adapters::project_calculation::ProjectDiagnostic::ExternalSkillObservation {
+                    id:5271, reported:5, kind:ro_core::io::runtime_catalog::ExternalSkillKind::PartyEffect,
+                }
+            ));
+            assert!(!edited_result
+                .calculation
+                .character
+                .enabled_skills
+                .contains_key(&5271));
             external.details.legacy_skill_note = None;
             assert!(matches!(
                 RUNTIME.calculate_project(&external, None, &RUNTIME.skill_rules, false),

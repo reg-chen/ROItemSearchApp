@@ -353,7 +353,7 @@ def main():
     supplemental = [
         "skill_tree_profile.json", "placement_profiles.json",
         "legacy_job_names.json", "legacy_confirmed_attachments.json",
-        "roc_job_codes.json", "damage_job_prefixes.json",
+        "roc_job_codes.json", "damage_job_prefixes.json", "npc_buffs.json",
     ]
     files = ["combat_tables.json", "jobs.json", "job_status.json", *outputs, *supplemental]
     on_disk = {path.name for path in OUT.glob("*.json")} - {"rulesets.json"}

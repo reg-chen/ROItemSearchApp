@@ -1,3 +1,4 @@
+import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {hasPreservation,snapshotMatches,slotPreservation,effectiveEnhancement,enhancementRequest} from '../state/native-project.js';
 const text=value=>String(value??'');
 const label=(t,key)=>{const result=t(key);return result===key?key.split('.').at(-1):result;};
@@ -31,11 +32,8 @@ function appendRows(body,title,rows,element,t,keys){
   if(rows.length)body.append(element('h3',{text:t(title)}),table(element,t,keys,rows));
 }
 function slotName(t,row){return label(t,'slot.'+row.slot);}
-export function openPreservation(project,{element,t,button}){
-  const data=project.nativeMetadata??{};
-  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.preservationDetails')});
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  const body=element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t(snapshotMatches(project)?'native.preservationSnapshot':'native.preservationStale')}),...(data.requiresReview?[element('p',{class:'migration-warning',text:t('native.requiresReview')})]:[])]);
+export function preservationDetails(data,snapshotCurrent,{element,t}){
+  const body=element('div',{class:'analysis-body'},[element('p',{class:'notice',text:t(snapshotCurrent?'native.preservationSnapshot':'native.preservationStale')}),...(data.requiresReview?[element('p',{class:'migration-warning',text:t('native.requiresReview')})]:[])]);
   appendRows(body,'native.dormant', (data.dormantAttachments??[]).map(row=>[slotName(t,row),row.socket+1,itemId(row),row.sourceName,(row.candidates??[]).join(', '),row.intendedHost,migrationReasonLabel(t,row.reason)]),element,t,['native.slot','native.socket','native.itemId','native.sourceName','native.candidates','native.intendedHost','native.reason']);
   appendRows(body,'native.confirmedLegacy',(data.confirmedLegacyAttachments??[]).map(row=>[slotName(t,row),row.socket+1,row.hostId,row.itemId,row.ledgerId,migrationReasonLabel(t,row.programStatus),migrationReasonLabel(t,row.source)]),element,t,['native.slot','native.socket','native.intendedHost','native.itemId','native.ledgerId','native.programStatus','native.sourceEvidence']);
   appendRows(body,'native.occupied',(data.occupiedSlots??[]).map(row=>[slotName(t,row),label(t,'slot.'+row.hostSlot),row.hostId,row.sourceName??row.source,row.requestedRefine,grade(row.requestedGrade)]),element,t,['native.slot','native.primarySlot','native.intendedHost','native.sourceName','refine','grade']);
@@ -44,6 +42,13 @@ export function openPreservation(project,{element,t,button}){
   appendRows(body,'native.unverified', (data.unverifiedEquipment??[]).map(row=>[slotName(t,row),itemId(row),row.sourceName,migrationReasonLabel(t,row.reason)]),element,t,['native.slot','native.itemId','native.sourceName','native.reason']);
   appendRows(body,'native.corrections', (data.migrationCorrections??[]).map(row=>[row.field,row.from,row.to,migrationReasonLabel(t,row.reason)]),element,t,['native.field','native.from','native.to','native.reason']);
   appendRows(body,'native.blockers',(data.migrationBlockers??[]).map(row=>[row.field,migrationReasonLabel(t,row.category),(row.candidates??[]).join(', '),row.detail]),element,t,['native.field','native.category','native.candidates','native.reason']);
+  return body;
+}
+export function openPreservation(project,{element,t,button}){
+  const data=project.nativeMetadata??{};
+  const dialog=element('dialog',{class:'analysis-dialog','aria-label':t('native.preservationDetails')});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  const body=preservationDetails(data,snapshotMatches(project),{element,t});
   dialog.append(element('header',{class:'analysis-head'},[element('h2',{text:t('native.preservationDetails')}),button(t('tool.close'),()=>dialog.close())]),body);
   document.body.append(dialog);dialog.showModal();
 }
@@ -52,25 +57,39 @@ const grade=value=>value==null?'':['N','D','C','B','A'][value]??String(value);
 export function effectiveEnhancementView(project,slot,{element,t,preview}){
  const row=effectiveEnhancement(project,slot);
  if(!row)return [];
- const node=element('p',{class:'muted enhancement-status','aria-live':'polite'});
+ const node=element('p',{class:'muted enhancement-status','aria-live':'polite','data-enhancement-slot':slot});
+ let lastRequest=null;
  const update=value=>{
-  if(value.pending)node.textContent=t('native.enhancementPending');
-  else if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent=t('native.enhancementApplied',{effective:'+'+value.effectiveRefine+' / '+grade(value.effectiveGrade)});
+  if(value.pending)return;
+  const panel=node.closest('.panel-body'),anchor=captureEquipmentScroll(panel);
+  if(value.effectiveRefine===value.requestedRefine&&value.effectiveGrade===value.requestedGrade)node.textContent='';
   else node.textContent=t('native.enhancementEffective',{requested:'+'+value.requestedRefine+' / '+grade(value.requestedGrade),effective:'+'+value.effectiveRefine+' / '+grade(value.effectiveGrade)});
-  node.hidden=!node.textContent;
+  node.hidden=!node.textContent;node.setAttribute('aria-busy','false');
+  restoreEquipmentScroll(panel,anchor);
  };
- if(!preview){update(row);return [node];}
- const expected=JSON.stringify(enhancementRequest(project,slot));
- update({pending:true});
- const promise=preview(project,slot);
- if(promise)promise.then(value=>{
-  if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot)))update(value);
- }).catch(error=>{
-  if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot))){
-    node.textContent=t('native.enhancementUnavailable',{reason:error.message??String(error)});
-    node.hidden=false;
-  }
- });
+ node.hidden=true;
+ node.refreshEnhancement=()=>{
+  const request=enhancementRequest(project,slot),expected=JSON.stringify(request);
+  if(expected===lastRequest)return;
+  lastRequest=expected;
+  if(!request){const panel=node.closest('.panel-body'),anchor=captureEquipmentScroll(panel);node.textContent='';node.hidden=true;restoreEquipmentScroll(panel,anchor);return;}
+  const current=effectiveEnhancement(project,slot);
+  if(current&&!current.pending)update(current);
+  if(!preview)return;
+  node.setAttribute('aria-busy','true');
+  const promise=preview(project,slot);
+  if(promise)promise.then(value=>{
+   if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot)))update(value);
+  }).catch(error=>{
+   if(node.isConnected&&expected===JSON.stringify(enhancementRequest(project,slot))){
+     const panel=node.closest('.panel-body'),anchor=captureEquipmentScroll(panel);
+     node.textContent=t('native.enhancementUnavailable',{reason:error.message??String(error)});
+     node.hidden=false;node.setAttribute('aria-busy','false');
+     restoreEquipmentScroll(panel,anchor);
+   }
+  });
+ };
+ node.refreshEnhancement();
  return [node];
 }
 

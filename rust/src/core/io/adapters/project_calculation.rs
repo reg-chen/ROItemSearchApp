@@ -76,6 +76,7 @@ const COMBAT_KEYS: &[&str] = &[
     "betelgeuse_reduction_percent",
     "special",
     "editor_force_search",
+    "rrf_import_evidence",
     // The legacy blank project may retain a null attack selection.
     "skill_id",
     "skill_level",
@@ -131,6 +132,18 @@ pub enum ProjectDiagnostic {
         id: u32,
         reported: u16,
         kind: ExternalSkillKind,
+    },
+    /// An unchanged historical skill note associated with a separately
+    /// selected legacy buff checkbox. It grants neither skills nor points.
+    LegacyBuffObservation {
+        id: u32,
+        reported: u16,
+    },
+    /// A known manually selectable buff retained in a historical availability
+    /// note after its grant/checkbox disappeared. It has no active effect.
+    InactiveLegacyBuffObservation {
+        id: u32,
+        reported: u16,
     },
     /// An exact source row at level zero is not a learned skill.
     LegacyZeroSkillObservation {
@@ -227,21 +240,28 @@ impl std::fmt::Display for ProjectRotationError {
 }
 impl std::error::Error for ProjectRotationError {}
 
+impl ProjectDiagnostic {
+    pub fn blocks_completion(&self) -> bool {
+        matches!(
+            self,
+            Self::MissingLegacyProgram { .. }
+                | Self::DormantAttachment {
+                    requires_review: true,
+                    ..
+                }
+                | Self::EffectDiagnostics { .. }
+        )
+    }
+}
+
 impl ProjectCalculation {
     /// Completeness refers to the outgoing/status calculation, not incoming
     /// damage or whether a historical migration required review.
     pub fn complete(&self) -> bool {
-        !self.diagnostics.iter().any(|d| {
-            matches!(
-                d,
-                ProjectDiagnostic::MissingLegacyProgram { .. }
-                    | ProjectDiagnostic::DormantAttachment {
-                        requires_review: true,
-                        ..
-                    }
-                    | ProjectDiagnostic::EffectDiagnostics { .. }
-            )
-        })
+        !self
+            .diagnostics
+            .iter()
+            .any(ProjectDiagnostic::blocks_completion)
     }
 }
 
@@ -406,22 +426,22 @@ fn legacy_skill_observations(project: &NativeProject) -> Option<BTreeMap<u32, u1
             return None;
         }
     }
-    let positive: BTreeMap<_, _> = note
-        .iter()
-        .filter(|(_, level)| **level > 0)
-        .map(|(&id, &level)| (id, level))
-        .collect();
+    // The original note is immutable evidence of historical observations.
+    // Editing the current profession's learned tree must not invalidate an
+    // unchanged external observation. Conversely, edited/new outside skills
+    // must not inherit provenance from an unrelated historical entry.
     let mut stored = BTreeMap::new();
     for (id, level) in &project.skills {
         let StoredId::Official(id) = id else {
             return None;
         };
         let id = u32::try_from(*id).ok()?;
-        if *level > 0 && stored.insert(id, *level).is_some() {
+        if stored.insert(id, *level).is_some() {
             return None;
         }
     }
-    (stored == positive).then_some(note)
+    note.retain(|id, level| stored.get(id) == Some(level));
+    Some(note)
 }
 
 impl RuntimeCatalog {
@@ -474,6 +494,21 @@ impl RuntimeCatalog {
                 && !matches!(key.as_str(), "base_level" | "job_level" | "mhp" | "msp")
             {
                 return Err(invalid(&format!("stats.{key}")));
+            }
+        }
+        // Replay evidence is never an evaluated input. A partial import may
+        // be saved as V3, but must not be reported as a verified calculation.
+        if let Some(evidence) = project.combat.get("rrf_import_evidence") {
+            if evidence.get("schema_version").and_then(Value::as_u64) != Some(1)
+                || (evidence.get("reviewed").and_then(Value::as_bool) != Some(true)
+                    && !evidence
+                        .get("warnings")
+                        .and_then(Value::as_array)
+                        .is_some_and(Vec::is_empty))
+            {
+                return Err(invalid(
+                    "RRF import has unresolved observations; review before calculation/export",
+                ));
             }
         }
         fields(&project.combat, COMBAT_KEYS, "combat")?;
@@ -775,6 +810,33 @@ impl RuntimeCatalog {
                     reported,
                     kind,
                 });
+            } else if self.buffs.displays().any(|buff| {
+                buff.skill_ids.contains(&id)
+                    && (d.selected_buffs.contains(&buff.id)
+                        || buff
+                            .buff_ids
+                            .iter()
+                            .any(|id| d.legacy_buff_ids.contains(id)))
+            }) {
+                // The old editor stored equipment-provided availability with
+                // learned notes. A matching checkbox is independent evidence
+                // of a manually selected effect, not of learning/granting
+                // this skill. Its catalog effect already ran exactly once.
+                observed_diagnostics
+                    .push(ProjectDiagnostic::LegacyBuffObservation { id, reported });
+            } else if self
+                .buffs
+                .displays()
+                .any(|buff| buff.skill_ids.contains(&id))
+                && self
+                    .trees
+                    .valid_historical_skill_level(&self.skills, id, reported)
+            {
+                // A historical out-of-job buff availability note may remain
+                // after changing gear. Preserve it as evidence only; the
+                // explicit checkbox and current grant alone control effects.
+                observed_diagnostics
+                    .push(ProjectDiagnostic::InactiveLegacyBuffObservation { id, reported });
             } else {
                 unresolved.push(UnverifiedLegacySkill {
                     id,

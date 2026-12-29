@@ -40,6 +40,17 @@ impl JobStatusCatalog {
         Self::read(&text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
+    /// Highest level with actual HP/SP source rows, for character-independent
+    /// preset validation; not an invented player level.
+    pub fn max_supported_level(&self, job_id: u32) -> Option<u16> {
+        let row = self.0.get(&job_id)?;
+        row.hp
+            .iter()
+            .zip(&row.sp)
+            .rposition(|(hp, sp)| *hp > 0 && *sp > 0)
+            .and_then(|index| u16::try_from(index).ok()?.checked_add(201))
+    }
+
     pub fn base_pools(&self, job_id: u32, base_level: u16) -> (i64, i64) {
         let Some(row) = self.0.get(&job_id) else {
             return (0, 0);

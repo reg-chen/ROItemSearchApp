@@ -1,15 +1,17 @@
-import {emptyReplayAdapter,newReplaySession,setReplayFile,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayValue,formatReplayTime,replayTabs,replayCharts} from '../state/replay-tool.js';
+import {toolSurface} from './tool-surface.js';
+import {emptyReplayAdapter,newReplaySession,setReplayFile,updateReplayMetadata,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayValue,formatReplayTime,replayTabs,replayCharts} from '../state/replay-tool.js';
 
 import {replayChart} from './replay-chart.js';
 
-export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter}){
+export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,hostContainer=null,onClose=null}){
   const s=newReplaySession();
-  const dialog=el('dialog',{class:'analysis-dialog','aria-label':t('replay.title')});
-  const controls=el('div'),output=el('section',{'aria-live':'polite'});
+  const surface=toolSurface(el,{hostContainer,onClose,label:t('replay.title')});
+  const dialog=surface.node;
+  const controls=el('div'),output=el('section',{'aria-live':'polite','data-selectable-output':''});
   const body=el('div',{class:'analysis-body'},[controls,output]);
-  dialog.append(el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>dialog.close())]),body);
-  document.body.append(dialog);
-  let closed=false,serial=0,playing=false,busy=false,timer=null,refreshTimer=null,lastTick=0,view=null,error=false,optionsOpen=false;
+  dialog.append(...(hostContainer?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('replay.title')}),button(t('tool.close'),()=>surface.close())])]),body);
+  surface.mount();
+  let closed=false,serial=0,playing=false,busy=false,replacing=false,refreshing=false,timer=null,refreshTimer=null,lastTick=0,view=null,error=false,optionsOpen=false;
   const can=key=>typeof adapter[key]==='function';
   const label=(key,node)=>el('label',{class:'field'},[el('span',{text:t(key)}),node]);
   const b=(key,action,disabled=false)=>button(t(key),action,disabled);
@@ -37,6 +39,7 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter})
   function resetQuery(){s.page=0;s.selectedPacket=null;void request();}
   function setOption(key,value){s.options[key]=value;if(key==='packets'&&!value&&s.tab==='packets')selectReplayTab(s,'statistics');resetQuery();}
   async function request(){
+    if(refreshing||replacing)return;
     if(!s.file||!can('query')){view=null;render();return;}
     const token=++serial;busy=true;error=false;view=null;render();
     try{
@@ -47,27 +50,27 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter})
     finally{if(!closed&&token===serial){busy=false;render();}}
   }
   async function openFile(){
-    if(!can('open'))return;
-    stop();stopRefresh();const token=++serial;busy=true;error=false;render();
+    if(!can('open')||refreshing||replacing)return;
+    stop();stopRefresh();const token=++serial;busy=true;replacing=true;error=false;render();
     try{
       const meta=await adapter.open();
       if(closed||token!==serial){if(meta?.id&&can('close'))await adapter.close(meta.id);return;}
-      if(meta){const old=s.file;setReplayFile(s,meta);view=null;if(old&&old!==s.file&&can('close'))await adapter.close(old);}
+      if(meta){setReplayFile(s,meta);view=null;}
     }catch{if(!closed&&token===serial)error=true;}
-    finally{if(!closed&&token===serial){busy=false;if(!error&&s.file)void request();else render();scheduleRefresh();}}
+    finally{replacing=false;if(!closed&&token===serial){busy=false;if(!error&&s.file)void request();else render();scheduleRefresh();}}
   }
   function scheduleRefresh(){
     stopRefresh();
     if(!s.file||!can('refresh')||s.refresh<=0)return;
     refreshTimer=setInterval(async()=>{
       if(closed||busy||playing)return;
-      const old=s.file,token=++serial;busy=true;
+      const old=s.file,token=++serial;busy=true;refreshing=true;error=false;
       try{
         const meta=await adapter.refresh({file:old,latest:s.latest});
-        if(closed||token!==serial)return;
-        if(meta){if(meta.id!==old)setReplayFile(s,meta);else s.metadata=meta;}
+        if(closed||token!==serial){if(meta?.id&&can('close'))await adapter.close(meta.id);return;}
+        if(meta)updateReplayMetadata(s,meta);
       }catch{if(!closed&&token===serial)error=true;}
-      finally{if(!closed&&token===serial){busy=false;if(!error)void request();else render();}}
+      finally{refreshing=false;if(!closed&&token===serial){busy=false;if(!error)void request();else render();}}
     },s.refresh*1000);
   }
   function togglePlay(){
@@ -158,5 +161,5 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter})
     output.replaceChildren(...nodes);
   }
   function render(){renderControls();renderOutput();}
-  render();dialog.showModal();
+  render();surface.show();
 }

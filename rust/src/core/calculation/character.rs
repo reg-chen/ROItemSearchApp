@@ -213,6 +213,10 @@ impl RuntimeCatalog {
             .transpose()
             .map_err(E::Rune)?;
         let mut inputs = ContextInputs {
+            target_monster_id: build.target.as_ref().and_then(|id| match &id.0 {
+                Id::Official(id) => Some(id.get()),
+                Id::Custom(_) => None,
+            }),
             get_values: HashMap::from([
                 (11, Value::Int(i128::from(request.base_level))),
                 (12, Value::Int(i128::from(request.job_level))),

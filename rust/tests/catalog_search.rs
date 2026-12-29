@@ -69,9 +69,19 @@ fn actual_source_search_and_placement() {
             .iter()
             .map(|m| m.id.as_str())
             .collect::<Vec<_>>(),
-        vec!["490508", "490976"]
+        vec!["490976", "490508"]
     );
     assert!(!set.raw_program.is_empty());
+    let stones = c.item_sources(&["311425".into()]).unwrap();
+    let set = stones.sets.iter().find(|s| s.id == "2000003066").unwrap();
+    assert_eq!(
+        set.members
+            .iter()
+            .map(|member| member.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["311426", "311425"]
+    );
+    assert!(!set.all_members_present);
     assert_eq!(
         sources
             .items
@@ -97,9 +107,66 @@ fn actual_source_search_and_placement() {
     assert!(!skill.rows[0].name.is_empty());
     let monster = search(serde_json::json!({"kind":"monster","query":"21064"})).unwrap();
     assert_eq!(monster.rows[0].id, "21064");
-    assert_eq!(monster.rows[0].eligible, None);
+    // A complete local source is selectable. An incomplete source remains
+    // visible for discovery but cannot be applied as a real target.
+    assert_eq!(monster.rows[0].eligible, Some(true));
+    assert_eq!(
+        monster.rows[0].reason.as_deref(),
+        Some("local source snapshot; not a live API query")
+    );
+    let snapshot = c.monster_snapshot(21064).unwrap();
+    assert_eq!(snapshot.monster_id, 21064);
+    assert_eq!(
+        (snapshot.size_id, snapshot.def_before, snapshot.def_after),
+        (0, 50, 0)
+    );
+    let incomplete = search(serde_json::json!({"kind":"monster","query":"22669"})).unwrap();
+    assert_eq!(incomplete.rows[0].id, "22669");
+    assert_eq!(incomplete.rows[0].eligible, Some(false));
+    assert!(incomplete.rows[0].reason.is_some());
+    assert!(c.monster_snapshot(22669).is_err());
     let rune = search(serde_json::json!({"kind":"rune","query":"冰河武器"})).unwrap();
     assert_eq!(rune.rows[0].id, "1260024");
+    let glacier = vec![
+        "2組套裝效果。",
+        "ATK+35，MATK+35。",
+        "",
+        "4組套裝效果。",
+        "P.ATK+2，S.MATK+2。",
+        "強化每+5，",
+        "P.ATK再+1，S.MATK再+1。",
+        "",
+        "6組套裝效果。",
+        "近距離物理傷害+4%，",
+        "遠距離物理傷害+4%，",
+        "全屬性魔法傷害+3%。",
+    ];
+    assert_eq!(rune.rows[0].description, glacier);
+    assert_eq!(rune.rows[0].eligible, None);
+    assert_eq!(rune.rows[0].reason, None);
+    let request = serde_json::from_value::<SearchRequest>(
+        serde_json::json!({"kind":"rune","query":"冰河武器"}),
+    )
+    .unwrap();
+    assert_eq!(
+        c.search_choices(&request).unwrap().rows[0].description,
+        glacier
+    );
+    let doubt = search(serde_json::json!({"kind":"rune","query":"1260000"})).unwrap();
+    assert_eq!(doubt.rows[0].name, "神秘零件");
+    assert_eq!(
+        doubt.rows[0].description,
+        vec![
+            "2組套裝效果。",
+            "強化每+3，",
+            "ATK+2，MATK+2。",
+            "",
+            "4組套裝效果。",
+            "對全體型魔物的",
+            "物理/魔法傷害+1%，",
+            "ATK+10，MATK+10。"
+        ]
+    );
     let page = search(serde_json::json!({"kind":"equipment","limit":1})).unwrap();
     let next = search(serde_json::json!({"kind":"equipment","limit":1,"offset":1})).unwrap();
     assert!(page.truncated && next.truncated && page.total == next.total);

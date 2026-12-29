@@ -72,6 +72,7 @@ pub struct CharacterProjection {
     pub buff_order: crate::buff_order::BuffOrder,
     pub scope: &'static str,
     pub cast_info: crate::cast_projection::CastProjection,
+    pub calculation: crate::calculation_projection::CalculationView,
 }
 fn rows(
     base: StatVector,
@@ -233,7 +234,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             damage_skills,
             buff_order,
             effects: None,
-            scope: "active_draft",
+            scope: "editor_preview",
+            calculation: Default::default(),
             cast_info: crate::cast_projection::CastProjection::unavailable(),
         });
     }
@@ -332,7 +334,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             damage_skills,
             buff_order,
             effects: None,
-            scope: "active_draft",
+            scope: "editor_preview",
+            calculation: Default::default(),
             cast_info: crate::cast_projection::CastProjection::unavailable(),
         });
     }
@@ -479,7 +482,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                 skills,
                 damage_skills,
                 effects,
-                scope: "active_draft",
+                scope: "editor_preview",
+                calculation: Default::default(),
                 cast_info: crate::cast_projection::project(
                     runtime,
                     draft,
@@ -513,7 +517,8 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         skills,
                         damage_skills,
                         effects,
-                        scope: "active_draft",
+                        scope: "editor_preview",
+                        calculation: Default::default(),
                         cast_info: ro_core::aggregation::aggregate(&result.loadout.effects.reports)
                             .map(|effects| {
                                 crate::cast_projection::project(runtime, draft, &gear, &f, &effects)
@@ -544,11 +549,140 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         damage_skills,
                         buff_order,
                         effects: None,
-                        scope: "active_draft",
+                        scope: "editor_preview",
+                        calculation: Default::default(),
                         cast_info: crate::cast_projection::CastProjection::unavailable(),
                     })
                 }
             }
         }
     }
+}
+
+/// Canonical production workspace projection, from the same normalized native
+/// snapshot as save/ROC/compare/rotation. No fallback to partial equipment
+/// arithmetic when the authoritative calculation rejects a build.
+pub fn project_live(
+    persistence: &crate::persistence::Persistence,
+    id: Option<&str>,
+    draft: &Draft,
+    rules: &ro_core::skill_rules::SkillRuleCatalog,
+) -> Result<CharacterProjection, String> {
+    let runtime = persistence
+        .runtime()
+        .ok_or("Select runtime catalog first")?;
+    let base = StatVector(LABELS.map(|s| i128::from(*draft.stats.get(s).unwrap_or(&0))));
+    let allocation_points = u16::try_from(draft.base_level)
+        .ok()
+        .filter(|level| *level > 0 && draft.job_id != 0)
+        .and_then(|level| {
+            ro_core::stat_points::allocation_points(
+                level,
+                draft.job_id,
+                LABELS.map(|name| *draft.stats.get(name).unwrap_or(&0)),
+            )
+            .ok()
+            .map(AllocationPointView::from)
+        });
+    let learned = draft
+        .skills
+        .iter()
+        .filter(|s| s.level > 0)
+        .filter_map(|s| s.id.parse::<u32>().ok())
+        .collect::<Vec<_>>();
+    let mut view = CharacterProjection {
+        rows: rows(base, None, None, None),
+        allocation_points,
+        stage: "unavailable",
+        complete: false,
+        warnings: Vec::new(),
+        skills: skill_rows(runtime, draft),
+        damage_skills: crate::damage_choices::choices(runtime, draft),
+        effects: None,
+        buff_order: crate::buff_order::project(
+            runtime,
+            draft.job_id,
+            learned.iter().copied(),
+            &draft.dynamic_skills,
+            None,
+        ),
+        scope: "active_draft",
+        cast_info: crate::cast_projection::CastProjection::unavailable(),
+        calculation: Default::default(),
+    };
+    let native = match persistence.resolve_draft(id, draft) {
+        Ok(v) => v,
+        Err(e) => {
+            view.calculation.damage_error = Some(e.clone());
+            view.calculation.defense_error = Some(e.clone());
+            view.warnings.push(e);
+            return Ok(view);
+        }
+    };
+    // A missing/invalid selected skill must not suppress a valid independent
+    // character/defense result. Only run the status-only facade on rejection.
+    let (result, damage_error) = match runtime.calculate_project(&native, None, rules, false) {
+        Ok(result) => {
+            let error = result
+                .calculation
+                .skills
+                .is_empty()
+                .then(|| "no_skill_selected".into());
+            (Ok(result), error)
+        }
+        Err(
+            e @ ro_core::core::io::adapters::project_calculation::ProjectCalculationError::Combat(
+                ro_core::combat::CombatError::Skill { .. },
+            ),
+        ) => (
+            runtime.calculate_project_with_skills(&native, None, rules, &[], false),
+            Some(e.to_string()),
+        ),
+        Err(e) => (Err(e), None),
+    };
+    let result = match result {
+        Ok(result) => result,
+        Err(e) => {
+            let message = e.to_string();
+            view.calculation.defense_error = Some(message.clone());
+            view.calculation.damage_error = damage_error.or_else(|| Some(message.clone()));
+            view.warnings.push(message);
+            return Ok(view);
+        }
+    };
+    let effects = &result.calculation.character.effects;
+    let stats = effects.character.final_stats;
+    view.rows = rows(
+        stats.base,
+        Some(stats.job),
+        Some(effects.after_equipment.equip),
+        Some(stats),
+    );
+    view.complete = result.complete();
+    view.stage = "evaluated";
+    view.warnings
+        .extend(result.diagnostics.iter().map(|d| format!("{d:?}")));
+    view.buff_order = crate::buff_order::project(
+        runtime,
+        draft.job_id,
+        learned.iter().copied(),
+        &draft.dynamic_skills,
+        Some(&effects.auxiliary),
+    );
+    match crate::effect_projection::full(runtime, effects) {
+        Ok(v) => view.effects = Some(v),
+        Err(e) => {
+            view.complete = false;
+            view.warnings.push(e);
+        }
+    }
+    view.cast_info =
+        crate::cast_projection::from_calculation(&result, draft.attack_skill.as_deref());
+    view.calculation = crate::calculation_projection::CalculationView::from_project(
+        &result,
+        damage_error,
+        runtime,
+        rules,
+    );
+    Ok(view)
 }

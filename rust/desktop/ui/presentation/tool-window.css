@@ -1,0 +1,27 @@
+/* Actual native window surface, never a second modal inside the editor. */
+html,body,#native-tool-root {margin:0;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
+body {display:block}
+.native-tool-surface {width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text)}
+.native-tool-surface .analysis-head {flex:none}
+.native-tool-surface .analysis-body {flex:1;min-height:0;max-height:none;overflow:auto}
+.native-tool-surface.batch-migration-dialog {overflow:auto}
+.native-tool-surface.preferences-dialog {overflow:auto;gap:12px;padding:18px}
+.native-tool-surface.preferences-dialog .field {flex:none}
+.native-tool-surface.preferences-dialog .native-inline {flex-wrap:wrap}
+.skill-stage-head {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.skill-stage-head h3 {margin:7px 0 0}
+.skill-stage-head output {font-variant-numeric:tabular-nums;font-weight:600}
+.skill-stage-head output.negative {color:#e14b4b}
+.skill-tree-icon {width:28px;height:28px;object-fit:contain}
+.skill-tree-icon[hidden]{display:none}
+.native-tool-surface .skill-tree-card {min-height:84px}
+.skill-hover {position:fixed;z-index:20;width:min(340px,calc(100vw - 16px));max-height:min(430px,calc(100vh - 16px));overflow:auto;box-sizing:border-box;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 18px #0004;padding:10px;font-size:12px}
+.skill-hover[hidden]{display:none}
+.skill-hover p{margin:5px 0 8px}
+.skill-description{line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.skill-stage-tabs {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;border-bottom:1px solid var(--border);padding-bottom:6px}
+.skill-stage-tabs button {display:flex;align-items:center;gap:8px;color:var(--text);background:var(--surface);border:1px solid var(--border);padding:6px 10px}
+.skill-stage-tabs button.active {border-color:var(--accent);background:var(--accent-soft)}
+.skill-stage-tabs output {font-weight:600;font-variant-numeric:tabular-nums}
+.skill-stage-tabs output.negative {color:var(--warning)}
+.skill-stage-page[hidden]{display:none}

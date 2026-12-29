@@ -141,3 +141,132 @@ fn ledger_positive_equipment_evidence_and_rune_name() {
     assert_eq!(c.runes.limits()[&rune].maximum(), 6);
     assert!(c.programs.item_metadata(rune.get()).is_ok());
 }
+
+#[test]
+fn ep19_explicit_grade_eligibility_for_official_event_weapons() {
+    use ro_core::{
+        aggregation::aggregate,
+        core::io::official_placement::UnresolvedReason,
+        effects::{DamageKind, Metric, SelectorKind},
+        eval::{Context, ContextInputs},
+        execute::ResolvedTarget,
+        item_metadata::ItemField,
+    };
+    let c = catalog();
+    let rules = &c.placements.catalog;
+    // Exact independently recorded event list; any unresolved occupation remains
+    // independently fail-closed, not inferred from positive grade eligibility.
+    let ids = [
+        500054, 500055, 510075, 510076, 520021, 530034, 540056, 550089, 550090, 560037, 570032,
+        580033, 590047, 590048, 600030, 610041, 620019, 630019, 640034, 650028, 700059, 800015,
+        810015, 820011, 830015, 840010,
+    ];
+    let profile: serde_json::Value =
+        serde_json::from_str(include_str!("../data/json/placement_profiles.json")).unwrap();
+    assert_eq!(profile["explicit_gradable_weapons"], serde_json::json!(ids));
+    let mut unresolved = Vec::new();
+    for item in ids {
+        assert_eq!(
+            c.programs
+                .item_metadata(item)
+                .unwrap()
+                .value_or_zero(ItemField::WeaponLevel),
+            5
+        );
+        let Some(player) = c
+            .jobs
+            .ids()
+            .map(|job_id| Player {
+                job_id,
+                base_level: 275,
+            })
+            .find(|player| rules.equipment_candidate(*player, 4, &id(item)).is_ok())
+        else {
+            assert!(
+                c.placements
+                    .audit
+                    .unresolved
+                    .get(&UnresolvedReason::UnknownOccupation)
+                    .is_some_and(|ids| ids.contains(&item)),
+                "unclassified placement {item}"
+            );
+            unresolved.push(item);
+            continue;
+        };
+        let requested = Equipment {
+            slot: 4,
+            item: id(item),
+            refine: 12,
+            grade: 4,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+        };
+        let effective = rules.effective_piece(player, &requested).unwrap();
+        assert_eq!((effective.refine, effective.grade), (12, 4), "item {item}");
+    }
+    println!("EP19 separate unresolved occupation cases: {unresolved:?}");
+    // Verify the actual grade-aware attachment through normalized equipment,
+    // source program execution and effect aggregation; not a private Build.
+    let player = Player {
+        job_id: 4307,
+        base_level: 264,
+    };
+    let requested = Equipment {
+        slot: 4,
+        item: id(510076),
+        refine: 12,
+        grade: 4,
+        cards: vec![None; 4],
+        enchants: vec![None, Some(id(311458)), None, None],
+    };
+    let effective = rules.effective_piece(player, &requested).unwrap();
+    assert!(rules
+        .validate_piece(&c.programs, player, &effective)
+        .is_ok());
+    let result = c
+        .programs
+        .evaluate(
+            &[effective],
+            &ContextInputs::default(),
+            &mut Context::default(),
+            true,
+        )
+        .unwrap();
+    let report = result
+        .effects
+        .invocations
+        .iter()
+        .position(|row| row.item == 311458)
+        .unwrap();
+    let totals = aggregate(&result.effects.reports[report..report + 1]).unwrap();
+    let amount = |metric, target| {
+        totals
+            .totals
+            .iter()
+            .find(|row| row.key.metric == metric && row.key.target == target)
+            .map(|row| row.exact.numerator())
+            .unwrap_or(0)
+    };
+    for (param, expected) in [(200, 150), (140, 5), (243, 16), (237, 6), (238, 6)] {
+        assert_eq!(
+            amount(Metric::Parameter(param), ResolvedTarget::Global),
+            expected
+        );
+    }
+    for size in 0..=2 {
+        assert_eq!(
+            amount(
+                Metric::Damage(DamageKind::Magical),
+                ResolvedTarget::Selected(SelectorKind::Size, size)
+            ),
+            18
+        );
+    }
+    assert_eq!(
+        amount(
+            Metric::Damage(DamageKind::Magical),
+            ResolvedTarget::Selected(SelectorKind::Element, 10)
+        ),
+        18
+    );
+}

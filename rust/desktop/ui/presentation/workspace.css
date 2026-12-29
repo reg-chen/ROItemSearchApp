@@ -6,7 +6,9 @@ body {min-width:920px;background:var(--bg)}
 #toolbar .toolbar-end {gap:4px}
 #toolbar button,#toolbar select,#toolbar summary {min-height:24px;padding:2px 7px;font-size:12px}
 #toolbar .tools-menu summary {border:0;border-radius:3px;list-style:none}
-#toolbar .tools-menu summary:hover {background:var(--subtle)}
+#toolbar[data-pointer-active] .tools-menu summary:hover {background:var(--subtle)}
+#toolbar>button,#toolbar>button:hover:not(:disabled) {background:transparent;border-color:transparent}
+#toolbar[data-pointer-active]>button:hover:not(:disabled) {background:var(--subtle);border-color:var(--border)}
 #toolbar .tools-menu-list {min-width:190px;padding:3px;gap:1px;left:0}
 #toolbar .tools-menu-list button {text-align:left;border:none}
 #projects {margin:5px 7px;padding:3px 9px;min-height:42px;border:1px solid var(--border);border-radius:6px;gap:5px;overflow:visible}
@@ -35,7 +37,7 @@ body {min-width:920px;background:var(--bg)}
 .workspace-description {min-height:230px;flex:1}
 .set-description {height:160px;min-height:90px}
 .native-section-label {margin:7px 0 3px;font-weight:500}
-.panel-body[data-tab=search] {display:flex;flex-direction:column;min-height:0}
+.panel-body[data-tab=search] {display:flex;flex-direction:column;min-height:0;gap:6px}
 .native-pre {white-space:pre-wrap;margin:5px 0}
 .page-controls {justify-content:flex-end;margin:2px 0;font-size:11px}
 .search-status {margin:3px 0;font-size:12px;color:var(--muted)}
@@ -181,7 +183,7 @@ body {min-width:920px;background:var(--bg)}
 .damage-skill-status:empty {display:none}
 .damage-skill-status {margin:3px 0}
 /* Search labels, selected result and external actions share one control edge. */
-.panel-body[data-tab=search] .search-form-row {grid-template-columns:80px minmax(0,1fr);gap:6px;margin:2px 0}
+.panel-body[data-tab=search] .search-form-row {grid-template-columns:80px minmax(0,1fr);gap:6px;margin:0}
 .panel-body[data-tab=search] .search-form-row>label {text-align:left;overflow-wrap:anywhere}
 .panel-body[data-tab=search] .search-form-row>select {width:100%;min-width:0}
 .panel-body[data-tab=search] .search-entry {flex-wrap:wrap;gap:6px}
@@ -190,9 +192,9 @@ body {min-width:920px;background:var(--bg)}
 .panel-body[data-tab=search] .workspace-external {display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;gap:6px;min-width:0}
 .panel-body[data-tab=search] .workspace-external button:first-child {flex:1 1 145px;min-width:0;white-space:normal}
 .panel-body[data-tab=search] .workspace-external button:last-child {flex:0 0 auto;margin-left:auto}
-/* Original damage page: skill row, source formula, comparison row, special
+/* Original damage page: skill row, source formula, report, comparison row, special
    modifiers, target, lookup and calculate/rotation. Wrap within pane, not body. */
-.panel-body[data-tab=damage],.panel-body[data-tab=defense] {display:flex;flex-direction:column;gap:4px;container-type:inline-size}
+.panel-body[data-tab=damage],.panel-body[data-tab=defense] {display:flex;flex-direction:column;gap:6px;container-type:inline-size}
 .damage-skill-controls {grid-template-columns:minmax(112px,1fr) minmax(115px,1.7fr) minmax(46px,.55fr) minmax(79px,1fr) minmax(74px,.9fr);margin:0}
 .damage-skill-controls .field {min-width:0}
 .damage-formula-controls {grid-template-columns:minmax(0,1fr) minmax(90px,20%);margin:0}
@@ -208,7 +210,9 @@ body {min-width:920px;background:var(--bg)}
 .damage-target-attributes .field input,.damage-target-attributes .field select,.damage-target-stats .field input {width:100%;max-width:none;min-width:0}
 .damage-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .damage-monster-button {width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px}
+.panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px;min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;font-family:MingLiU,Consolas,monospace}
+.calculation-report-line {color:var(--text)}
+.calculation-report-line.dimmed {color:var(--muted)}
 .native-result-filters label.native-inline {margin-left:auto;gap:4px;font-size:11px;white-space:nowrap}
 @container (max-width:450px) {
  .damage-skill-controls {grid-template-columns:minmax(105px,1fr) minmax(0,1.4fr) 48px}
@@ -227,6 +231,22 @@ body {min-width:920px;background:var(--bg)}
 .native-cast{min-height:0;flex:none}
 .native-cast button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
 .cast-no-cast,.cast-no-cast-detail{font-size:11px}
+/* Compact worksheet for text mode. Bar/animation styling is independent. */
+.cast-text-no-cast{padding:5px 7px;border:1px solid var(--border);border-radius:5px;background:var(--subtle)}
+.cast-text-no-cast-heading{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
+.cast-text-label{color:var(--muted);font-size:11px;font-weight:600}
+.cast-text-status{font-size:11px;font-weight:600}
+.cast-text-status.is-unreached{color:var(--warning)}
+.cast-text-status.is-reached{color:var(--accent)}
+.cast-text-score{margin-top:3px;font-variant-numeric:tabular-nums;font-size:13px;overflow-wrap:anywhere}
+.cast-text-gap{color:var(--muted);font-size:11px;margin-top:2px}
+.cast-text-timing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px;margin:5px 0}
+.cast-text-timing-cell{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 4px;min-width:0;padding:4px 2px;border-bottom:1px solid var(--border)}
+.cast-text-timing-cell dt,.cast-text-timing-cell dd{margin:0}
+.cast-text-value{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cast-text-base{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.cast-text-aspd{display:flex;gap:4px 8px;align-items:baseline;flex-wrap:wrap;padding:2px;font-variant-numeric:tabular-nums}
+.cast-text-aspd .cast-text-base{margin-left:auto}
 .cast-tracks{display:grid;gap:4px}
 .cast-track{position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--border);border-radius:5px;min-height:24px;background:var(--surface);color:var(--text)}
 .cast-track-fill{position:absolute;inset:0 auto 0 0;width:0;opacity:.32;z-index:-1}
@@ -247,3 +267,56 @@ body {min-width:920px;background:var(--bg)}
 .batch-migration-row:last-child {border-bottom:none}
 .batch-status[data-batch-status=ready],.batch-status[data-batch-status=converted] {color:var(--accent)}
 .batch-status[data-batch-status=blocked],.batch-status[data-batch-status=failed] {color:var(--text);font-weight:600}
+
+/* Note summary is a display field; clicking opens the function editor. */
+.equipment-row .native-inline>button.note-field {white-space:pre-wrap;overflow-wrap:anywhere;min-height:21px;height:auto;text-overflow:clip}
+
+/* The original 15px vector icons follow the active palette. */
+.with-workspace-icon {display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.workspace-icon {width:15px;height:15px;flex:none;color:inherit;pointer-events:none}
+.tabs button.with-workspace-icon {white-space:nowrap}
+
+/* Match the original compact layout: one consistent separation between rows,
+   description and set group; empty conditional controls occupy no space. */
+.panel-body[data-tab=search] .native-edit-row,
+.panel-body[data-tab=search] .native-section-label,
+.panel-body[data-tab=search] .search-status {margin:0}
+.panel-body[data-tab=search] .search-specific:empty,
+.panel-body[data-tab=search] .search-status:empty,
+#damage-comparison-result:empty {display:none}
+.panel-body[data-tab=search] .workspace-description,.panel-body[data-tab=search] .set-description {margin:0}
+/* Original hover-based equipment locator, independent of pane clipping. */
+.part-nav {margin-left:auto;flex:none}
+.part-nav-popup {position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);box-shadow:0 4px 12px var(--shadow);z-index:30;width:max-content;max-width:calc(100vw - 16px)}
+.part-nav-popup:popover-open,.part-nav-popup.fallback-open {display:grid;gap:6px}
+.part-nav-popup:not(:popover-open):not(.fallback-open) {display:none}
+.part-nav-row {display:grid;grid-template-columns:repeat(4,minmax(78px,1fr));gap:6px}
+.part-nav-row button {min-width:0;white-space:normal;padding:5px 7px}
+.equipment-row {position:relative}
+.equipment-row.part-nav-flash::after {content:"";position:absolute;inset:2px;pointer-events:none;border:2px solid rgba(65,155,255,.75);background:rgba(48,140,245,.25);border-radius:6px;z-index:1}
+
+/* Pending projection keeps its existing geometry and marks old display values. */
+#cast-status-content[aria-busy=true],.results-text[aria-busy=true],#panel-character[aria-busy=true] .stat-projection {opacity:.68}
+
+.workspace-choice-list .buff-category-icon {width:15px;height:15px;flex:none;color:var(--muted)}
+
+.buff-category-tabs {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;align-items:center}
+.buff-category-tabs button {font-size:11px;padding:3px 6px;min-height:24px;white-space:nowrap}
+.buff-category-tabs button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+
+.buff-category-tabs[hidden],.workspace-choice-list hr[hidden]{display:none}
+
+/* Keep the ID and session credential controls usable in the resizable search column. */
+.dp-controls {flex-wrap:wrap}
+.dp-controls>input {flex:1 1 130px;min-width:120px}
+.dp-controls>button {flex:0 1 auto;white-space:normal;overflow-wrap:anywhere}
+
+/* Shared, theme-aware detail surface for buff / trigger rows. */
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:min(420px,calc(100vh - 16px));overflow:auto;box-sizing:border-box;background:var(--tooltip);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip[hidden] {display:none}
+.effect-tooltip.is-passive {pointer-events:none}
+.effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
+.effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
+.effect-tip-detail,.effect-tip-muted,.effect-tip-code {margin:2px 0}
+.effect-tip-muted {color:var(--muted);font-size:12px}
+.effect-tip-code {font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}

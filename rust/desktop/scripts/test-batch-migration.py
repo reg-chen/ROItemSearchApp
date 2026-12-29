@@ -24,8 +24,15 @@ with tempfile.TemporaryDirectory(prefix="ro-batch-browser-") as work:
         p = subprocess.Popen([str(args.harness.resolve()),str(root/"data"),str(source),str(temp/"save.json"),str(temp/"preset.json")],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,text=True,bufsize=1)
         server = http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root/"rust/desktop/ui")))
         threading.Thread(target=server.serve_forever,daemon=True).start()
+        tool_context = {}
         def invoke(command, arguments):
-            if command == "main_window_ready": return None
+            if command in ("main_window_ready", "tool_window_ready", "tool_window_close"): return None
+            if command == "tool_window_open":
+                tool_context.update(arguments)
+                return None
+            if command == "tool_window_context":
+                return tool_context
+
             p.stdin.write(json.dumps({"command":command,"args":arguments},ensure_ascii=False)+"\n")
             p.stdin.flush()
             response = json.loads(p.stdout.readline())
@@ -46,21 +53,30 @@ with tempfile.TemporaryDirectory(prefix="ro-batch-browser-") as work:
                 page.wait_for_timeout(1200)
                 page.locator("#toolbar summary",has_text="工具").click()
                 page.get_by_role("button",name="批次轉換舊版 JSON",exact=True).click()
-                dialog=page.locator("dialog.batch-migration-dialog")
+                assert tool_context.get("kind") == "batch"
+                assert page.locator("dialog.batch-migration-dialog").count() == 0
+                child=page.context.new_page()
+                child.on("pageerror",lambda error:errors.append(str(error)))
+                child.expose_function("rustInvoke",invoke)
+                child.add_init_script("globalThis.__TAURI__={core:{invoke:(command,args)=>window.rustInvoke(command,args??{})},event:{listen:async()=>()=>{}}};")
+                child.goto(f"http://127.0.0.1:{server.server_port}/tool-window.html")
+                dialog=child.locator("section.native-tool-surface.batch-migration-dialog")
+                dialog.wait_for(timeout=60000)
+                assert child.locator("dialog").count() == 0
                 dialog.get_by_role("button",name="選擇完整專案資料夾").click()
                 dialog.locator("[data-batch-status=ready]").wait_for(timeout=60000)
                 assert f.read_bytes()==original
-                page.once("dialog",lambda d:d.dismiss())
+                child.once("dialog",lambda d:d.dismiss())
                 dialog.get_by_role("button",name="轉換可用檔案").click()
                 assert f.read_bytes()==original
-                page.once("dialog",lambda d:d.accept())
+                child.once("dialog",lambda d:d.accept())
                 dialog.get_by_role("button",name="轉換可用檔案").click()
                 dialog.locator("[data-batch-status=converted]").wait_for(timeout=60000)
                 assert json.loads(f.read_bytes())["_roitemsearch_build"]["version"]==3
-                dialog.get_by_role("button",name="選擇單件預設資料夾").click()
+                dialog.get_by_role("button",name="選擇單一裝備 JSON 資料夾").click()
                 dialog.locator("[data-batch-status=ready]").wait_for(timeout=60000)
                 assert old.read_bytes()==old_bytes
-                page.once("dialog",lambda d:d.accept())
+                child.once("dialog",lambda d:d.accept())
                 dialog.get_by_role("button",name="轉換可用檔案").click()
                 dialog.locator("[data-batch-status=converted]").wait_for(timeout=60000)
                 assert not old.exists() and (presets/"gear.accessory_left.json").is_file()

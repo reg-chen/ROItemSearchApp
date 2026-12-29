@@ -2,3 +2,5 @@
 rust/data/json/*.json text eol=lf
 rust/data/lua/custom/*.lua text eol=lf
 rust/data/binary/*.bin binary
+# Preserve exact upstream supplemental notice bytes for SHA256 verification.
+rust/desktop/licenses/supplemental/** -text

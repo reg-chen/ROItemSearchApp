@@ -2,6 +2,23 @@
 export const SPECIAL_DAMAGE_KEYS=['wanzih','poison_weak','magic_poison','attribute_seal','sneak_attack','spore_attack','dark_crow','rush_attack','oleum_attack','lex_aeterna'];
 export const WEIGHT_FIELDS={weapon:'WeaponWeight',shield:'ShieldWeight',cart:'CartWeight'};
 const sourceKeys={size:'size_id',element:'element_id',race:'race_id',class:'class_id',element_lv:'element_lv',defc:'def_before',def:'def_after',mdefc:'mdef_before',mdef:'mdef_after',res:'res',mres:'mres'};
+// Typed local snapshot from Core. Replacing the monster also replaces every
+// target-specific input; failed/missing sources never inherit a prior target.
+export function clearMonster(draft){
+ const c=draft.combatSettings??={};
+ for(const key of [...Object.keys(sourceKeys),'monster_luk','monster','betelgeuse_def','betelgeuse_soul','betelgeuse_reduction_percent'])delete c[key];
+ draft.targetId=null;
+}
+export function applyMonsterSnapshot(draft,id,snapshot){
+ if(!snapshot||String(snapshot.monster_id)!==id)throw Error('Monster snapshot identity mismatch');
+ for(const key of [...Object.values(sourceKeys),'monster_LUK'])if(!Number.isSafeInteger(snapshot[key]))throw Error('Incomplete monster snapshot');
+ clearMonster(draft);
+ const c=draft.combatSettings;
+ draft.targetId=id;
+ c.monster=structuredClone(snapshot);
+ for(const [key,source] of Object.entries(sourceKeys))c[key]=snapshot[source];
+ c.monster_luk=snapshot.monster_LUK/10;
+}
 export function targetValue(combat,key){
  const m=combat.monster??{};
  if(key==='monster_luk')return combat.monster_luk??m.luk??(m.monster_LUK==null?0:Number(m.monster_LUK)/10);
@@ -33,8 +50,7 @@ export function selectDamageSkill(draft,id,level,spec){
 export function betelgeuseVisible(combat){
  return ['size','element','race','class','element_lv','def','defc','res','mdef','mdefc','mres'].map(k=>Number(targetValue(combat,k))).join('|')==='2|0|9|1|2|346|191|500|102|105|500'&&Number(combat.damage_multiplier_percent??100)===1;
 }
-export function setBetelgeuse(draft,key,value){
- const c=draft.combatSettings??={};c[key]=value;
- // Original preset setting, not a computed damage result.
- c.betelgeuse_reduction_percent=Math.min((Number(c.betelgeuse_def??0)+Number(c.betelgeuse_soul??0))*10,99);
+export function setBetelgeuse(draft,key,value,reduction){
+ if(!['betelgeuse_def','betelgeuse_soul'].includes(key)||!Number.isInteger(reduction)||reduction<0||reduction>99)throw Error('Invalid Core reduction response');
+ const c=draft.combatSettings??={};c[key]=value;c.betelgeuse_reduction_percent=reduction;
 }

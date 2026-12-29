@@ -104,6 +104,14 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .analysis-body {padding:14px 16px;max-height:calc(94vh - 64px);overflow:auto}
 .analysis-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
 .analysis-controls .field {max-width:220px}
+.analysis-controls .compare-inline-field {display:flex;flex-direction:row;align-items:center;gap:8px;max-width:420px;min-width:0}
+.compare-inline-field>span{white-space:nowrap;flex:none}
+.compare-inline-field>select{min-width:0;width:clamp(120px,24vw,300px);text-overflow:ellipsis}
+.compare-snapshot{display:flex;align-items:center;gap:6px;border-radius:5px;border:1px solid var(--border);background:var(--surface);padding-left:8px;min-width:0;max-width:100%}
+.compare-snapshot>span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.compare-snapshot>button.close{border:0;background:transparent;flex:none;min-height:26px;width:26px;padding:0}
+.compare-snapshot>button.close:hover{background:var(--subtle)}
+.compare-diagnostic pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 .analysis-controls input[type=number] {width:100px}
 .analysis-table-wrap {overflow:auto;margin:8px 0}
 .analysis-table {border-collapse:collapse;min-width:100%}
@@ -144,3 +152,38 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .catalog-row .analysis-controls {margin:5px 0 0}
 .slot-enchant-editor {border-top:1px solid var(--border);margin:8px 0 4px;padding-top:4px}
 .slot-enchant-editor .row {justify-content:space-between;flex-wrap:wrap}
+
+/* Rotation timeline is a projection of Core event start/end timestamps. */
+.rotation-timeline { overflow:auto; max-height:22rem; border:1px solid currentColor; padding:.2rem; }
+.rotation-event { box-sizing:border-box; overflow:hidden; min-width:2px; white-space:nowrap; height:.85rem; font-size:.65rem; border-radius:2px; background:var(--accent,#7892bc); color:var(--surface,#fff); margin-bottom:2px; }
+
+.about-body .about-license {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:45vh;overflow:auto;margin:8px 0 0}
+/* Frozen original rotation layout: one outer scroller, natural height cards,
+   resizable native window and authoritative per-skill results/timeline. */
+.rotation-body{gap:7px}
+.rotation-body h3,.rotation-body p{margin:3px 0}
+.rotation-context{display:grid;gap:3px}
+.rotation-options{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.rotation-options .field{min-width:90px}
+.rotation-options .field:nth-child(2){min-width:220px}
+.rotation-split{display:grid;grid-template-columns:minmax(360px,2fr) minmax(0,3fr);gap:12px;align-items:start}
+.rotation-picker{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center}
+.rotation-picker>select{width:100%;min-width:0}
+.rotation-cards{display:grid;gap:7px;padding:5px;border:1px solid var(--border);border-radius:5px;margin:5px 0}
+.rotation-card{padding:7px;border:1px solid var(--border);border-radius:8px;display:grid;gap:5px}
+.rotation-card-head{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.rotation-card-head>strong{flex:1 1 120px;min-width:0}
+.rotation-card-head>small{flex:1 1 130px}
+.rotation-card-head button{padding:2px 6px;min-width:25px}
+.rotation-card-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;align-items:end}
+.rotation-card-options .field{min-width:0}
+.rotation-card-options select{width:100%;min-width:0}
+.rotation-drop-end{height:16px}
+.rotation-results .analysis-table-wrap{min-height:265px;max-height:500px;overflow:auto}
+.rotation-total{font-size:19px;display:block;margin:6px 0}
+.rotation-timeline{min-height:195px;max-height:390px;overflow:auto}
+.rotation-events .analysis-table-wrap{min-height:155px;max-height:245px;overflow:auto}
+.rotation-body .analysis-table{white-space:nowrap}
+@media(max-width:880px){.rotation-split{grid-template-columns:minmax(0,1fr)}}
+.rotation-body input[type=search]{width:100%;box-sizing:border-box;margin:4px 0}
+.rotation-body .native-inline{display:flex;align-items:center;gap:5px;flex-wrap:wrap}

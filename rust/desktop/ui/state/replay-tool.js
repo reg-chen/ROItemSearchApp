@@ -16,6 +16,17 @@ export function setReplayFile(s,meta){
   s.file=meta.id;s.metadata=meta;s.start=null;s.end=null;s.cursor=null;
   s.page=0;s.source=null;s.target=null;s.selectedPacket=null;
 }
+export function updateReplayMetadata(s,meta){
+  if(meta?.id!==s.file){setReplayFile(s,meta);return;}
+  if(!Number.isSafeInteger(meta.startMs)||!Number.isSafeInteger(meta.endMs)||meta.startMs>meta.endMs)throw new TypeError('Invalid replay metadata');
+  s.metadata=meta;
+  if(s.start!==null&&(s.start<meta.startMs||s.start>meta.endMs))s.start=null;
+  if(s.end!==null&&(s.end<meta.startMs||s.end>meta.endMs))s.end=null;
+  if(s.cursor!==null)seekReplay(s,s.cursor);
+  if(s.source!==null&&!meta.sources?.some(x=>String(x.id)===s.source))s.source=null;
+  if(s.target!==null&&!meta.targets?.some(x=>String(x.id)===s.target))s.target=null;
+  s.page=0;s.selectedPacket=null;
+}
 export function queryReplay(s){
   return {file:s.file,tab:s.tab,chart:s.chart,source:s.source,target:s.target,
     startMs:s.start,endMs:s.end,cursorMs:s.cursor,page:s.page,pageSize:replayPageSize,

@@ -62,17 +62,13 @@ fn safe_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 fn linked(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return true;
-        }
+        meta.file_type().is_symlink() || meta.file_attributes() & 0x400 != 0
     }
-    false
+    #[cfg(not(windows))]
+    meta.file_type().is_symlink()
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -315,7 +311,7 @@ impl PresetStore {
         persistence: &Persistence,
         slot: u16,
         source: &Path,
-        player: Player,
+        _player: Player,
     ) -> Result<BatchDraft, String> {
         let kind = match slot {
             100 => Some(PresetKind::Rune),
@@ -328,9 +324,8 @@ impl PresetStore {
                 persistence.open_category_preset(source, kind)?.preset,
             ))
         } else {
-            Ok(BatchDraft::Equipment(
-                persistence.open_equipment_for_player(source, slot, player)?,
-            ))
+            let (piece, witness) = persistence.open_equipment_for_preset_migration(source, slot)?;
+            Ok(BatchDraft::Equipment(piece, witness))
         }
     }
     fn batch_snapshot(path: &Path, expected: &[u8]) -> Result<(), String> {
@@ -339,7 +334,7 @@ impl PresetStore {
         }
         Ok(())
     }
-    /// Dry-run through the same typed codecs and player placement validation.
+    /// Dry-run through typed codecs and source-supported joint placement evidence.
     pub fn batch_check(
         &self,
         persistence: &Persistence,
@@ -369,8 +364,8 @@ impl PresetStore {
             Self::batch_snapshot(&source, expected)?;
             match Self::batch_decode(persistence, slot, &source, player)? {
                 BatchDraft::Category(preset) => persistence.save_category_preset(stage, &preset)?,
-                BatchDraft::Equipment(piece) => {
-                    persistence.save_equipment_for_player(stage, slot, &piece, player)?
+                BatchDraft::Equipment(piece, witness) => {
+                    persistence.save_equipment_for_player(stage, slot, &piece, witness)?
                 }
             }
             Self::batch_snapshot(&source, expected)
@@ -524,7 +519,7 @@ impl PresetStore {
     }
 }
 enum BatchDraft {
-    Equipment(EquipmentDraft),
+    Equipment(EquipmentDraft, Player),
     Category(CategoryPresetDraft),
 }
 struct Remove(PathBuf);
@@ -618,7 +613,9 @@ mod tests {
         let other = dir.join("鎧甲_預設.json");
         fs::write(&old, "old").unwrap();
         fs::write(&other, "other").unwrap();
-        assert_eq!(s.open(10, "預設").unwrap(), old);
+        // The store returns an absolute canonical path. Windows TEMP can
+        // use an 8.3 alias and omit the extended-length prefix.
+        assert_eq!(s.open(10, "預設").unwrap(), old.canonicalize().unwrap());
         assert_eq!(s.list(10).unwrap(), vec!["預設"]);
         assert_eq!(fs::read_to_string(&old).unwrap(), "old");
         assert_eq!(
@@ -700,8 +697,8 @@ mod tests {
         assert_eq!(
             store.batch_candidates().unwrap(),
             vec![
-                (2, "a.v1".into(), dotted.clone()),
-                (10, "legacy".into(), old.clone()),
+                (2, "a.v1".into(), dotted.canonicalize().unwrap()),
+                (10, "legacy".into(), old.canonicalize().unwrap()),
             ]
         );
         assert_eq!(fs::read_to_string(&old).unwrap(), "source");

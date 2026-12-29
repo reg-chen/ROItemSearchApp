@@ -1,11 +1,13 @@
+import {toolSurface} from './tool-surface.js';
 // Formula source is opaque text/JSON to the renderer; Core validates and persists.
-export function openSkillEditor({element:el,t,button,adapter,onChanged=()=>{}}){
- const modal=el('dialog',{class:'analysis-dialog','aria-label':t('skills.title')});
+export function openSkillEditor({element:el,t,button,adapter,onChanged=()=>{},hostContainer=null,onClose=null}){
+ const surface=toolSurface(el,{hostContainer,onClose,label:t('skills.title')});
+ const modal=surface.node;
  const status=el('p',{'aria-live':'polite'}),body=el('div',{class:'analysis-body'});
- modal.append(el('header',{class:'analysis-head'},[el('h2',{text:t('skills.title')}),button(t('tool.close'),()=>modal.close())]),body);
- document.body.append(modal);let rows=[],selected=null,busy=false,closed=false,dirty=false;
+ modal.append(...(hostContainer?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('skills.title')}),button(t('tool.close'),()=>surface.close())])]),body);
+ surface.mount();let rows=[],selected=null,busy=false,closed=false,dirty=false;
  modal.addEventListener('close',()=>{closed=true;modal.remove();},{once:true});
- if(!adapter){body.append(el('p',{class:'notice',text:t('skills.pending')}));modal.showModal();return;}
+ if(!adapter){body.append(el('p',{class:'notice',text:t('skills.pending')}));surface.show();return;}
  const filter=el('input',{type:'search',placeholder:t('skills.search'),oninput:()=>renderList()});
  const list=el('select',{size:12,'aria-label':t('skills.search'),onchange:e=>choose(e.target.value)});
  const name=el('input',{'aria-label':t('skills.name'),oninput:()=>{dirty=true;}});
@@ -24,5 +26,5 @@ export function openSkillEditor({element:el,t,button,adapter,onChanged=()=>{}}){
  button(t('skills.original'),()=>run(async()=>{if(!selected)throw new Error(t('skills.chooseOfficial'));const spec=await adapter.official(selected.id);source.value=JSON.stringify(spec,null,2);dirty=true;}))
  ];
  body.append(el('p',{class:'notice',text:t('skills.boundary')}),filter,el('div',{class:'analysis-split'},[list,el('section',{},[selectedLabel,name,source,el('div',{class:'analysis-controls'},actions)])]),status);
- modal.showModal();run(()=>refresh(null));return modal;
+ surface.show();run(()=>refresh(null));return modal;
 }

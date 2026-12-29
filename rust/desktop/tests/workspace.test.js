@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,current,applyEdit,undo,redo,addProject,closeProject,parseOfficialId,emptyEquipment} from '../ui/state/workspace.js';
+import {newWorkspace,current,applyEdit,undo,redo,addProject,duplicateProjectName,closeProject,parseOfficialId,emptyEquipment} from '../ui/state/workspace.js';
 import {catalog} from '../ui/presentation/catalog.js';
 import {zhTW} from '../ui/presentation/strings.js';
 
@@ -34,4 +34,12 @@ test('display slots and job identifiers are unique and translated',()=>{
   assert.equal(new Set(catalog.slots.map(s=>s.id)).size,catalog.slots.length);
   for(const s of catalog.slots)assert.ok(zhTW['slot.'+s.id]);
   for(const id of catalog.jobs.filter(Boolean))assert.ok(zhTW['job.'+id]);
+});
+
+test('duplicate labels are localized, unique, and do not rename the original',()=>{
+ const w=newWorkspace(),source=current(w);source.name='裝備.json';
+ let name=duplicateProjectName(w,source.name,'複製');assert.equal(name,'裝備.json複製');
+ addProject(w,true).name=name;
+ assert.equal(duplicateProjectName(w,source.name,'複製'),'裝備.json複製 (2)');
+ assert.equal(source.name,'裝備.json');
 });

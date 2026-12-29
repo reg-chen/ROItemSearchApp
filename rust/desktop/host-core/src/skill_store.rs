@@ -140,6 +140,14 @@ impl SkillStore {
         }
     }
 
+    pub fn calculation_name(&self, id: &str) -> Option<&str> {
+        self.overlay
+            .rules
+            .get(id)
+            .map(|entry| entry.name.as_str())
+            .or_else(|| self.names.get(id).map(String::as_str))
+    }
+
     pub fn rows(&self) -> Vec<SkillRow> {
         let mut names = self.names.clone();
         for (key, entry) in &self.overlay.rules {

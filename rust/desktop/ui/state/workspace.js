@@ -57,6 +57,13 @@ export function redo(project) {
   project.draft=project.future.pop();
   return true;
 }
+export function duplicateProjectName(workspace,sourceName,suffix){
+ const base=String(sourceName)+suffix;
+ const existing=new Set(workspace.projects.map(p=>String(p.name)));
+ if(!existing.has(base))return base;
+ let n=2;while(existing.has(base+' ('+n+')'))n++;
+ return base+' ('+n+')';
+}
 export function addProject(workspace, duplicate=false) {
   const id=workspace.next++;
   workspace.projects.push({id,name:id,draft:duplicate?structuredClone(current(workspace).draft):newDraft(),past:[],future:[]});

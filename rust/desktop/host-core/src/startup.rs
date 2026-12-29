@@ -46,6 +46,14 @@ pub struct LoadedData {
 }
 impl LoadedData {
     pub fn load(path: &Path, overlay: PathBuf) -> Result<Self, String> {
+        Self::load_inner(path, overlay, false)
+    }
+    /// Packaged desktop data must provide its matched versioned ruleset.
+    /// Raw source checkout / explicitly selected legacy data may use embedded defaults.
+    pub fn load_portable(path: &Path, overlay: PathBuf) -> Result<Self, String> {
+        Self::load_inner(path, overlay, true)
+    }
+    fn load_inner(path: &Path, overlay: PathBuf, require_external: bool) -> Result<Self, String> {
         if !path.is_absolute()
             || !fs::symlink_metadata(path)
                 .map_err(|e| e.to_string())?
@@ -54,14 +62,38 @@ impl LoadedData {
         {
             return Err("select a regular absolute data directory".into());
         }
-        let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(path)?);
+        let profile = path.join("ruleset");
+        let assets = match fs::symlink_metadata(&profile) {
+            Ok(_) => {
+                let data = fs::canonicalize(path).map_err(|e| e.to_string())?;
+                let resolved = fs::canonicalize(&profile).map_err(|e| e.to_string())?;
+                if resolved.parent() != Some(data.as_path())
+                    || resolved.file_name().and_then(|v| v.to_str()) != Some("ruleset")
+                {
+                    return Err(
+                        "portable ruleset must remain inside the selected data directory".into(),
+                    );
+                }
+                Some(ro_core::core::io::rulesets::RulesetAssets::load(&profile)?)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !require_external => None,
+            Err(e) => return Err(format!("portable ruleset unavailable: {e}")),
+        };
+        let runtime = Arc::new(match &assets {
+            Some(assets) => RuntimeCatalog::load_from_assets(path, assets)?,
+            None => RuntimeCatalog::load_with_embedded_profiles(path)?,
+        });
         let catalog = CatalogService::load_with_runtime(path, &runtime)?;
         let skills = SkillStore::load(path, overlay)?;
-        let (persistence_catalogs, legacy_error) =
-            match PersistenceCatalogs::load_embedded_jobs(path) {
-                Ok(c) => (Some(c), None),
-                Err(e) => (None, Some(e)),
-            };
+        let (persistence_catalogs, legacy_error) = match match &assets {
+            Some(assets) => {
+                PersistenceCatalogs::with_jobs(path, assets.catalog("legacy_job_names.json")?)
+            }
+            None => PersistenceCatalogs::load_embedded_jobs(path),
+        } {
+            Ok(c) => (Some(c), None),
+            Err(e) => (None, Some(e)),
+        };
         Ok(Self {
             runtime,
             catalog,

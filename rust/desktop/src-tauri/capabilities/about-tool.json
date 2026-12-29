@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "about-tool",
+  "description": "Read-only fixed native report window; no project, file picker, process, network or event emission access.",
+  "windows": [
+    "tool-about"
+  ],
+  "permissions": [
+    "allow-tool-window-context",
+    "allow-tool-window-ready",
+    "allow-tool-window-close"
+  ]
+}

@@ -35,6 +35,52 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
     assert_eq!(group(&baseline.buff_order, &magic), 2); // predecessor High Wizard
     assert_eq!(group(&baseline.buff_order, &learned), 2); // predecessor Warlock
     assert_eq!(group(&baseline.buff_order, &other), 4);
+    // Literal ordinary foods and NPC buffs use the exact shared effect
+    // evaluator/label projection without a selected build activation.
+    let strength = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "力量料理")
+        .unwrap();
+    assert!(strength
+        .effect_details
+        .iter()
+        .any(|effect| effect.display == "+10" && effect.label.contains("STR")));
+    let npc = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "露那佛瑪的祝福(攻擊力)")
+        .unwrap();
+    assert_eq!(npc.effect_details.len(), 2);
+    assert!(npc
+        .effect_details
+        .iter()
+        .all(|effect| effect.display == "+10%"));
+    // Real source rule for Rescue Angel: the equipment is eligible without
+    // check/activation. Its text is source evidence, not inferred from a timer.
+    let mut loadout = ro_core::triggers::Loadout::default();
+    loadout.items.insert(312405, (0, 0));
+    let auxiliary = ro_core::loadout::AuxiliaryResult {
+        available_skill_triggers: runtime.skill_triggers.available_rules(&loadout),
+        ..Default::default()
+    };
+    let rescue =
+        ro_host_core::buff_order::project(&runtime, draft.job_id, [], &[], Some(&auxiliary));
+    let angel = rescue
+        .iter()
+        .find(|row| row.id == "5076" && row.dynamic)
+        .unwrap();
+    let detail = angel
+        .source_details
+        .iter()
+        .find(|source| source.item_id == 312405)
+        .unwrap();
+    assert_eq!(detail.seconds, Some(300));
+    assert_eq!(detail.description, "全屬性魔法傷害 +15%");
+    assert_eq!(detail.chance_pct, None);
+    assert!(detail.item_name.contains("超級初學者石"));
+    assert!(auxiliary.active_skill_triggers.is_empty());
+
     draft.skills.push(LearnedSkillDraft {
         id: "2206".into(),
         level: 1,
@@ -96,6 +142,13 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         .expect("available actual A-grade shield trigger");
     assert_eq!(dynamic.group, 1);
     assert!(dynamic.sources.iter().any(|s| s.contains("上古白金盾-LT")));
+    assert!(dynamic
+        .source_details
+        .iter()
+        .any(|detail| detail.item_id == 460133
+            && detail.seconds == Some(30)
+            && detail.description == "魔法免疫"
+            && detail.minimum_grade == 4));
     draft.equipment.get_mut(&3).unwrap().grade = 0;
     let ungraded = project(&runtime, &draft).unwrap();
     assert_eq!(ungraded.stage, "evaluated");

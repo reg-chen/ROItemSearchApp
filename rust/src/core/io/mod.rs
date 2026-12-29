@@ -79,6 +79,7 @@ mod tests {
 pub(crate) mod query_tables;
 pub mod skill_timing_source;
 
+pub mod monster_navigation;
 pub mod runtime_catalog;
 
 pub mod catalog_search;

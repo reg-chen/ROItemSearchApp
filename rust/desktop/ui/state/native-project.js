@@ -2,7 +2,7 @@
 // editable Build draft; it is not equipment and cannot reach calculation.
 const fields=['preservedSlotEnchants','preservedEmptySlotMetadata','dormantAttachments','occupiedSlots','confirmedLegacyAttachments','migrationCorrections','unverifiedEquipment','migrationBlockers'];
 export function projectMetadata(response){
-  return {...Object.fromEntries([...fields,'effectiveEnhancements'].map(key=>[key,structuredClone(Array.isArray(response?.[key])?response[key]:[])])),requiresReview:response?.requiresReview===true,playerConfigured:response?.playerConfigured!==false};
+  return {...Object.fromEntries([...fields,'effectiveEnhancements'].map(key=>[key,structuredClone(Array.isArray(response?.[key])?response[key]:[])])),rrfReviewPending:response?.rrfReviewPending===true,rrfWarnings:structuredClone(response?.rrfWarnings??[]),requiresReview:response?.requiresReview===true,playerConfigured:response?.playerConfigured!==false};
 }
 export function setNativeSnapshot(project,response,{draft= response.draft,keepDraft=false}={}){
   if(typeof response?.id!=='string'||!response.id||!response.draft?.stats||!response.draft?.equipment)

@@ -79,7 +79,9 @@ for skill_id, skill_code, maximum, kind, evidence in external_sources:
 source_paths = ["data/skillneme.csv", "data/iteminfo_new.lua", "data/SkillDescript.lub", "data/skill_tree.yml", "data/job_dict.py", "data/skilltreeview.lub", "data/SkillInfoList.lub", "skill_client_data.py", "ro_core.py"]
 # Hash canonical Git blobs, not OS-dependent checkout bytes. The shared
 # helper also rejects tracked modifications to the frozen source.
-output = {"schema_version": 1, "source_sha256": {p: source_sha(root, p) for p in source_paths},
+display_positions = ro_core.stage19_parse_skill_treeview_text((root / "data/skilltreeview.lub").read_text(encoding="utf-8-sig"))
+assert all(list(display_positions[stage]) == codes for stage, codes in payload["sources"]["positions"].items())
+output = {"display_positions": display_positions, "schema_version": 1, "source_sha256": {p: source_sha(root, p) for p in source_paths},
           "sources": payload["sources"], "jobs": out_jobs, "independent_skills": independent_skills, "external_observation_skills": external_observation_skills}
 destination = Path(sys.argv[3])
 encoded = (json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")

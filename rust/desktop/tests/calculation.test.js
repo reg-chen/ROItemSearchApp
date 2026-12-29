@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {damageText,defenseText,paintCalculationText} from '../ui/views/calculation.js';
+const t=k=>k;
+test('canonical damage displays exact i64 strings, no JS recomputation and explicit errors',()=>{
+ const view={damage:{level:3,totalMin:'9007199254740993',totalMax:'9007199254740994',segments:[{
+  label:'main',input:{attack_element:0},hitMin:'100',hitMax:'200',hits:3,skillResult:'3100',totalMin:'300',totalMax:'600',steps:[]
+ }]}};
+ const result=damageText(view,t,true);
+ assert.match(result,/9,007,199,254,740,993/);
+ assert.match(result,/9,007,199,254,740,994/);
+ assert.equal(damageText({damageError:'formula unavailable'},t),'formula unavailable');
+ assert.equal(damageText({damageError:'no_skill_selected'},t),'calc.noSkill');
+ assert.equal(defenseText({defenseError:'unresolved'},t),'unresolved');
+});
+
+test('legacy magic report uses canonical hit totals and ordered percentages, not raw pipeline steps',()=>{
+ const steps=[
+  ['matk_percent',0],['size',15],['target_element',20],['element_tolerance',1.5],['magic_element',100],
+  ['race',0],['class',10],['specific_monster',0],['smatk',50],['element_multiplier',175],
+  ['mdef_flat',100],['skill_equipment',25],['skill_passive',0]
+ ].map(([stage,bonus])=>({stage,max:{bonus,after:123456789}}));
+ const result=damageText({damage:{skillName:'念力連擊攻擊',level:10,totalMin:'650161780',totalMax:'650161780',segments:[
+  {label:'main',input:{kind:'magic',attack_element:8},hitMin:'65016178',hitMax:'65016178',hits:10,skillResult:'3000',formula:'300*Lv',steps}
+ ],attack:{matkf:'1417',back_matk:1869,weapon_matk:'210',magic_max:'3500',ignore_magic_class_def:0,ignore_magic_race_def:0,target:{mdef:200,mres:200},defense:{mdef_reduction:0,mdef_multiplier:0.5,mres_reduction:20,mres_multiplier:0.9}}}},t);
+ assert.match(result,/單次傷害: +65,016,178\n/);
+ assert.match(result,/總傷害: +650,161,780\n/);
+ for(const expected of ['使用技能: 念力連擊攻擊','單次傷害: 65,016,178','打擊次數: 10 次','總傷害: 650,161,780','前MATK: 1,417','後MATK: 1,869','武器MATK: 210','MATK%: 0%','屬性耐受性: 50%','無視魔法階級防禦: 0%','無視魔法種族防禦: 0%','魔法破防後傷害: 50.00%','技能增傷(裝備段): 25%','技能公式: 300*Lv'])assert.ok(result.replace(/: +/g,': ').includes(expected),expected);
+ assert.ok(result.indexOf('魔法體型')<result.indexOf('魔法種族'));
+ assert.ok(!result.includes('65,016,178 ~ 65,016,178'));
+ assert.ok(!result.includes('650,161,780 ~ 650,161,780'));
+ assert.ok(result.includes('【target.ghost】=================以下總傷害數值==========================='));
+ assert.ok(!result.includes('123,456,789'));
+});
+test('defense groups canonical remaining damage and absent values stay unknown rather than zero',()=>{
+ const result=defenseText({defense:{front_def:60,after_def:150,total_res:10,back_physical_multiplier:.8,full_melee_multiplier:.5,full_range_multiplier:.75,full_magic_multiplier:0}},t);
+ for(const expected of ['DEF: 60 + 150','後段物理減傷','全段物理減傷','全段魔法減傷','後段物理減免後傷害: 80%','全段(近)減免後傷害: 50%','魔法減免後傷害: 0%','MDEF: — + —'])assert.ok(result.includes(expected),expected);
+});
+
+test('critical damage report preserves an actual floating range, not an invented maximum',()=>{
+ const segment={input:{kind:'magic',attack_element:0,critical_hit:100},hitMin:'100',hitMax:'150',hits:2,totalMin:'200',totalMax:'300',steps:[]};
+ const report=damageText({damage:{skillName:'critical',segments:[segment],totalMin:'200',totalMax:'300'}},t);
+ assert.match(report,/單次傷害: +100 ~ 150\n/);
+ assert.match(report,/總傷害: +200 ~ 300\n/);
+
+});
+
+test('alternating report rows preserve exact plain text, scroll and unchanged DOM identity',()=>{
+ const doc={
+  createDocumentFragment:()=>({children:[],append(c){this.children.push(c);}}),
+  createTextNode:textContent=>({textContent}),
+  createElement:()=>({textContent:'',className:'',classList:{contains:k=>k==='calculation-report-line'}})
+ };
+ let replacements=0;
+ const node={ownerDocument:doc,textContent:'',scrollTop:123,scrollLeft:45,firstElementChild:null,
+  replaceChildren(fragment){this.children=fragment.children;this.firstElementChild=this.children[0];this.textContent=this.children.map(c=>c.textContent).join('');this.scrollTop=0;this.scrollLeft=0;replacements++;}
+ };
+ const text='角色防禦\nDEF: 216 + 1586\nMDEF: 282 + 135\n\n技能: <自訂>';
+ paintCalculationText(node,text);
+ assert.equal(node.textContent,text);
+ assert.deepEqual(node.children.filter(c=>c.className).map(c=>c.className),['calculation-report-line','calculation-report-line dimmed','calculation-report-line','calculation-report-line dimmed','calculation-report-line']);
+ assert.equal(node.scrollTop,123);assert.equal(node.scrollLeft,45);
+ paintCalculationText(node,text);assert.equal(replacements,1);
+});

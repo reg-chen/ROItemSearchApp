@@ -4,7 +4,11 @@ import {replayZhTW,replayEnUS} from './locales/replay.js';
 import {workspaceZhTW,workspaceEnUS} from './locales/workspace.js';
 import {functionEditorZhTW,functionEditorEnUS} from './locales/function-editor.js';
 import {lapineProbabilityZhTW,lapineProbabilityEnUS} from './locales/lapine-probability-editor.js';
-const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS};
+import {calculationZhTW,calculationEnUS} from "./locales/calculation.js";
+import {skillTreeZhTW,skillTreeEnUS} from "./locales/skill-tree.js";
+import {monsterWindowZhTW,monsterWindowEnUS} from "./locales/monster-window.js";
+import {effectTooltipZhTW,effectTooltipEnUS} from "./locales/effect-tooltip.js";
+const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.

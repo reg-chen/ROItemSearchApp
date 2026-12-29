@@ -33,8 +33,65 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 use std::{num::NonZeroU64, sync::Arc};
+mod workspace_session;
+pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const CATALOG_TOTAL_LIMIT: usize = 128 * 1024 * 1024;
+/// A user-visible project title is only a filename suggestion, not a path.
+pub fn project_save_filename(name: Option<&str>) -> String {
+    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+        return "character.json".into();
+    };
+    let mut safe: String = name
+        .chars()
+        .take(180)
+        .map(|ch| {
+            if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+            {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    safe = safe.trim().trim_matches('.').trim().to_owned();
+    if safe.is_empty() {
+        return "character.json".into();
+    }
+    let stem = safe.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
+        safe.insert(0, '_');
+    }
+    if !safe.to_ascii_lowercase().ends_with(".json") {
+        safe.push_str(".json");
+    }
+    safe
+}
+
 const PROJECT_LIMIT: usize = 32 * 1024 * 1024;
 const PRESET_LIMIT: usize = 256 * 1024;
 const MAX_SESSIONS: usize = 128;
@@ -122,7 +179,7 @@ impl PersistenceCatalogs {
             include_bytes!("../../../data/json/legacy_job_names.json"),
         )
     }
-    fn with_jobs(data: &Path, jobs: &[u8]) -> Result<Self, String> {
+    pub(crate) fn with_jobs(data: &Path, jobs: &[u8]) -> Result<Self, String> {
         if !data.is_absolute()
             || !fs::symlink_metadata(data)
                 .map_err(|e| e.to_string())?
@@ -740,6 +797,28 @@ fn validate_combat(key: &str, value: &serde_json::Value) -> Result<(), String> {
     }
     Ok(())
 }
+fn rrf_warnings(project: &NativeProject) -> Vec<String> {
+    project
+        .combat
+        .get("rrf_import_evidence")
+        .and_then(|e| e.get("warnings"))
+        .and_then(serde_json::Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+fn rrf_review_pending(project: &NativeProject) -> bool {
+    project.combat.get("rrf_import_evidence").is_some_and(|e| {
+        e.get("reviewed").and_then(serde_json::Value::as_bool) != Some(true)
+            && !e
+                .get("warnings")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(Vec::is_empty)
+    })
+}
 fn validate_basic(draft: &Draft) -> Result<(), String> {
     // The JS draft only has safe integer fields. Reject out-of-range values
     // instead of truncating a native u64/i64 domain value during transport.
@@ -812,10 +891,18 @@ pub struct ProjectSession {
     pub unverified_equipment: Vec<UnverifiedEquipmentView>,
     pub migration_corrections: Vec<MigrationCorrection>,
     pub requires_review: bool,
+    pub rrf_review_pending: bool,
+    pub rrf_warnings: Vec<String>,
     pub player_configured: bool,
     pub effective_enhancements: Vec<EffectiveEnhancementView>,
     pub occupied_slots: Vec<SharedOccupancyView>,
     pub preserved_empty_slot_metadata: Vec<ro_core::core::io::project_json::StoredEmptySlot>,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayImport {
+    pub session: ProjectSession,
+    pub warnings: Vec<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1325,6 +1412,7 @@ pub struct Persistence {
     catalogs: Option<PersistenceCatalogs>,
     runtime: Option<Arc<RuntimeCatalog>>,
     sessions: BTreeMap<String, Snapshot>,
+    verified_monsters: BTreeMap<u32, ro_core::monster::Monster>,
     diagnostics: BTreeMap<String, ro_core::core::io::legacy_json::LegacyInput>,
     next_id: u64,
 }
@@ -1334,6 +1422,7 @@ impl Persistence {
             catalogs,
             runtime: None,
             sessions: BTreeMap::new(),
+            verified_monsters: BTreeMap::new(),
             diagnostics: BTreeMap::new(),
             next_id: 1,
         }
@@ -1348,6 +1437,22 @@ impl Persistence {
             }
         }
         self.runtime = runtime;
+    }
+    /// Only native source readers can call this; never expose an IPC command that
+    /// inserts renderer-supplied monster records.
+    pub fn register_verified_monster(
+        &mut self,
+        monster: ro_core::monster::Monster,
+    ) -> Result<(), String> {
+        let id = u32::try_from(monster.monster_id)
+            .ok()
+            .filter(|v| *v > 0)
+            .ok_or("Invalid native monster identity")?;
+        if self.verified_monsters.len() >= 1024 && !self.verified_monsters.contains_key(&id) {
+            return Err("Native monster registry exhausted".into());
+        }
+        self.verified_monsters.insert(id, monster);
+        Ok(())
     }
     pub fn runtime(&self) -> Option<&RuntimeCatalog> {
         self.runtime.as_deref()
@@ -1527,11 +1632,14 @@ impl Persistence {
                 .unwrap_or_default(),
             player_configured: player_from_project(&snapshot.original).is_ok()
                 && snapshot.original.job_id != 0,
-            requires_review: !snapshot
-                .original
-                .details
-                .confirmed_legacy_attachments
-                .is_empty()
+            rrf_review_pending: rrf_review_pending(&snapshot.original),
+            rrf_warnings: rrf_warnings(&snapshot.original),
+            requires_review: rrf_review_pending(&snapshot.original)
+                || !snapshot
+                    .original
+                    .details
+                    .confirmed_legacy_attachments
+                    .is_empty()
                 || !snapshot.original.details.unverified_equipment.is_empty()
                 || snapshot
                     .original
@@ -1712,6 +1820,9 @@ impl Persistence {
                     }
                 }
                 Ok(mut project) => {
+                    if let Err(error) = runtime.restore_legacy_selections(&mut project, true) {
+                        blockers.push(blocker("combat", "unsupported_mapping", vec![], error));
+                    }
                     if let Err(error) = normalize_requested(runtime, &mut project) {
                         blockers.push(blocker(
                             "enhancement_projection",
@@ -1821,6 +1932,12 @@ impl Persistence {
                 {
                     // Older V3 may have raw requested controls without the new preference field.
                     // Preserve unknown out-of-catalog snapshots unchanged instead of guessing.
+                    // Earlier V3 writers retained legacy checkbox fields in combat.
+                    if project.combat.contains_key("skill_trigger_codes")
+                        || project.combat.contains_key("unnumbered_buffs")
+                    {
+                        runtime.restore_legacy_selections(&mut project, false)?;
+                    }
                     let mut candidate = project.clone();
                     if normalize_requested(runtime, &mut candidate).is_ok() {
                         project = candidate;
@@ -1907,9 +2024,7 @@ impl Persistence {
                     migrated.validate()?;
                 }
                 if let Some(runtime) = self.runtime.as_deref() {
-                    migrated.details.selected_buffs = runtime
-                        .buffs
-                        .restore_legacy_ids(&migrated.details.legacy_buff_ids);
+                    runtime.restore_legacy_selections(&mut migrated, true)?;
                     normalize_requested(runtime, &mut migrated)?;
                     validate_project_gear(runtime, &migrated)?;
                 }
@@ -1930,6 +2045,287 @@ impl Persistence {
             original,
             draft,
         }))
+    }
+
+    /// Explicit acknowledgement of omissions after reviewing/editing the
+    /// draft. This is not a declaration that omitted observations were known.
+    pub fn acknowledge_rrf_review(&mut self, id: &str, draft: &Draft) -> Result<(), String> {
+        self.resolve_draft(Some(id), draft)?;
+        let session = self.sessions.get_mut(id).ok_or("Unknown project session")?;
+        let evidence = session
+            .original
+            .combat
+            .get_mut("rrf_import_evidence")
+            .and_then(serde_json::Value::as_object_mut)
+            .ok_or("Not an RRF import")?;
+        if evidence
+            .get("schema_version")
+            .and_then(serde_json::Value::as_u64)
+            != Some(1)
+        {
+            return Err("Unsupported RRF import evidence".into());
+        }
+        evidence.insert("reviewed".into(), serde_json::Value::Bool(true));
+        Ok(())
+    }
+
+    /// Import an explicitly chosen replay into a separate unsaved session.
+    pub fn import_replay(&mut self, path: &Path) -> Result<ReplayImport, String> {
+        self.reserve_session()?;
+        let bytes = crate::files::read_regular_bounded(path, crate::replay::MAX_REPLAY_BYTES)?;
+        let replay = ro_core::core::io::rrf::read(&bytes).map_err(|e| e.to_string())?;
+        let observed = ro_core::core::io::rrf::import::observe(&replay);
+        let runtime = self.runtime().ok_or("Select runtime catalog first")?;
+        let evidence = serde_json::to_value(&observed).map_err(|e| e.to_string())?;
+        let mut warnings = observed.warnings;
+        let raw_job = observed.job.ok_or("RRF missing character occupation")?;
+        let job = if runtime.jobs.get(raw_job).is_some() && raw_job != 0 {
+            raw_job
+        } else {
+            let matches: Vec<_> = runtime
+                .jobs
+                .ids()
+                .filter(|id| {
+                    *id != 0
+                        && runtime
+                            .jobs
+                            .get(*id)
+                            .is_some_and(|j| j.pure_jobs.contains(&raw_job))
+                })
+                .collect();
+            if let [id] = matches.as_slice() {
+                *id
+            } else {
+                return Err(format!("RRF occupation {raw_job} not uniquely mapped"));
+            }
+        };
+        let level = observed
+            .base_level
+            .filter(|n| (1..=999).contains(n))
+            .ok_or("RRF missing/invalid base level")?;
+        let job_level = observed
+            .job_level
+            .filter(|n| (1..=999).contains(n))
+            .ok_or("RRF missing/invalid job level")?;
+        let mut draft = Draft {
+            job_id: job,
+            base_level: i64::from(level),
+            job_level: i64::from(job_level),
+            ..Default::default()
+        };
+        for (key, value) in &mut draft.stats {
+            if let Some(n) = observed.stats.get(key.as_str()).filter(|n| **n <= 999) {
+                *value = i64::from(*n);
+            } else {
+                warnings.push(format!("Stat {key} unobserved; editor default retained"));
+            }
+        }
+        let mut learned = BTreeMap::<u32, u16>::new();
+        for (code, level) in observed.skills {
+            if level == 0 {
+                continue;
+            }
+            let prefix = code.chars().take(23).collect::<String>();
+            let ids: BTreeSet<_> = runtime
+                .skills
+                .labels()
+                .iter()
+                .filter(|s| s.code.chars().take(23).eq(prefix.chars()))
+                .map(|s| s.id.get())
+                .collect();
+            if ids.len() == 1 {
+                let id = *ids.first().unwrap();
+                if let Some(old) = learned.insert(id, level) {
+                    if old != level {
+                        learned.remove(&id);
+                        warnings.push(format!("Conflicting skill observation {id}"));
+                    }
+                }
+            } else {
+                warnings.push(format!("Unmapped/ambiguous skill {code}"));
+            }
+        }
+        draft.skills = learned
+            .into_iter()
+            .map(|(id, level)| LearnedSkillDraft {
+                id: id.to_string(),
+                level,
+            })
+            .collect();
+        draft.selected_buffs = runtime
+            .buffs
+            .restore_legacy_ids(&observed.efst)
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let known_buffs: BTreeSet<_> = runtime
+            .buffs
+            .displays()
+            .flat_map(|b| b.buff_ids.iter().copied())
+            .collect();
+        let unknown_buffs: Vec<_> = observed
+            .efst
+            .into_iter()
+            .filter(|id| !known_buffs.contains(id))
+            .collect();
+        if !unknown_buffs.is_empty() {
+            warnings.push(format!("Unmapped replay status IDs: {unknown_buffs:?}"));
+        }
+        if let Some(pet) = observed.pet {
+            let species = match pet.renamed {
+                Some(0) => pet.name,
+                Some(_) => pet
+                    .class
+                    .and_then(|id| runtime.monster_snapshot(id).ok().map(|m| m.name.clone())),
+                None => None,
+            };
+            let intimacy = pet.intimacy.filter(|v| *v <= 1000).map(|v| match v {
+                0..=100 => 0,
+                101..=250 => 1,
+                251..=750 => 2,
+                751..=900 => 3,
+                _ => 4,
+            });
+            let ids: Vec<_> =
+                species
+                    .as_ref()
+                    .map(|species| {
+                        runtime
+                            .items
+                            .iter()
+                            .filter(|item| {
+                                ["寵物蛋", "魔物蛋", "魔物之蛋", "寵物之蛋"]
+                                    .iter()
+                                    .any(|suffix| item.base_name == format!("{species}{suffix}"))
+                                    && runtime.placements.search_kinds.get(&item.id).is_some_and(
+                                        |k| {
+                                            k.contains(
+                                            &ro_core::core::io::official_placement::SourceKind::Pet,
+                                        )
+                                        },
+                                    )
+                            })
+                            .map(|i| i.id)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+            if let ([id], Some(intimacy)) = (ids.as_slice(), intimacy) {
+                draft.pet = Some(PetDraft {
+                    item_id: id.to_string(),
+                    intimacy,
+                });
+            } else {
+                warnings.push(
+                    "Active pet species/egg or intimacy unresolved; raw observation retained"
+                        .into(),
+                );
+            }
+        }
+        if observed.max_hp.is_some() || observed.max_sp.is_some() {
+            warnings.push(
+                "Observed final HP/SP maxima retained; no inferred base HP/SP written".into(),
+            );
+        }
+        let player = Player {
+            job_id: job,
+            base_level: level as u16,
+        };
+        for gear in observed.gear {
+            if gear.item == 0 {
+                warnings.push(format!(
+                    "Slot {}: hostless recorded attachments {:?}; review manually",
+                    gear.slot, gear.cards
+                ));
+                continue;
+            }
+            let item = ItemId(Id::Official(NonZeroU64::new(u64::from(gear.item)).unwrap()));
+            let rules = &runtime.placements.catalog;
+            let mut piece = EquipmentDraft {
+                slot: None,
+                item_id: Some(gear.item.to_string()),
+                refine: gear.refine,
+                grade: gear.grade,
+                cards: vec![None; 4],
+                enchants: vec![None; 4],
+                note: String::new(),
+            };
+            for (i, id) in gear.cards.into_iter().enumerate() {
+                if id == 0 {
+                    continue;
+                }
+                let attach = ItemId(Id::Official(NonZeroU64::new(u64::from(id)).unwrap()));
+                let card = rules
+                    .attachment_candidate(
+                        player,
+                        gear.slot,
+                        &item,
+                        i as u8,
+                        Attachment::Card,
+                        &attach,
+                    )
+                    .is_ok();
+                let enchant = rules
+                    .attachment_candidate(
+                        player,
+                        gear.slot,
+                        &item,
+                        i as u8,
+                        Attachment::Enchant,
+                        &attach,
+                    )
+                    .is_ok();
+                match (card, enchant) {
+                    (true, false) => piece.cards[i] = Some(id.to_string()),
+                    (false, true) => piece.enchants[i] = Some(id.to_string()),
+                    _ => warnings.push(format!(
+                        "Slot {} socket {}: replay attachment {id} unresolved",
+                        gear.slot,
+                        i + 1
+                    )),
+                }
+            }
+            if !gear.random_options.is_empty() {
+                warnings.push(format!(
+                    "Slot {}: raw random options {:?}; manual review required",
+                    gear.slot, gear.random_options
+                ));
+            }
+            draft.equipment.insert(gear.slot, piece);
+            // Use normal Core validation, not replay privileges. Retain all
+            // separately valid pieces even when one observed placement fails.
+            if let Err(e) = self.resolve_draft(None, &draft) {
+                draft.equipment.remove(&gear.slot);
+                warnings.push(format!(
+                    "Slot {} item {} not activated: {e}",
+                    gear.slot, gear.item
+                ));
+            }
+        }
+        let mut original = self.resolve_draft(None, &draft)?;
+        // Preserve raw numeric observations and review details in opaque V3
+        // combat metadata; these are not editable/evaluated combat controls.
+        original.details.legacy_buff_ids = evidence
+            .get("efst")
+            .and_then(serde_json::Value::as_array)
+            .map(|v| {
+                v.iter()
+                    .filter_map(|id| id.as_u64().and_then(|id| u32::try_from(id).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        original.combat.insert(
+            "rrf_import_evidence".into(),
+            serde_json::json!({"schema_version":1,"observations":evidence,"warnings":warnings,"reviewed":false}),
+        );
+        let name = display_name(path)?;
+        let draft = projection(&original)?;
+        let session = self.insert(Snapshot {
+            source: None,
+            name,
+            original,
+            draft,
+        });
+        Ok(ReplayImport { session, warnings })
     }
 
     pub fn new_project(&mut self) -> Result<ProjectSession, String> {
@@ -2107,7 +2503,14 @@ impl Persistence {
             let StoredId::Official(n) = parse_id(id)? else {
                 continue;
             };
-            if let Some(monster) = runtime.monsters.iter().find(|m| u64::from(m.id.get()) == n) {
+            if let Some(monster) = u32::try_from(n)
+                .ok()
+                .and_then(|n| self.verified_monsters.get(&n))
+            {
+                result.insert(id.clone(), monster.name.clone());
+            } else if let Some(monster) =
+                runtime.monsters.iter().find(|m| u64::from(m.id.get()) == n)
+            {
                 result.insert(id.clone(), monster.name.clone());
             }
         }
@@ -2656,18 +3059,22 @@ impl Persistence {
         ro_core::core::io::adapters::project_calculation::ProjectCalculationError,
     > {
         use ro_core::core::io::adapters::project_calculation::ProjectCalculationError;
-        validate_basic(draft).map_err(ProjectCalculationError::Invalid)?;
-        let previous = id
-            .map(|id| self.sessions.get(id).ok_or("unknown project session"))
-            .transpose()
-            .map_err(|e| ProjectCalculationError::Invalid(e.into()))?;
+        let project = self
+            .resolve_draft(id, draft)
+            .map_err(ProjectCalculationError::Invalid)?;
         let runtime = self
             .runtime()
             .ok_or_else(|| ProjectCalculationError::Invalid(PENDING.into()))?;
-        let project = self
-            .project_from_draft(previous, draft, None)
-            .map_err(ProjectCalculationError::Invalid)?;
         runtime.calculate_project(&project, resolved_target, rules, traced)
+    }
+
+    /// Resolve an editable draft without writing files or changing its native session.
+    pub fn resolve_draft(&self, id: Option<&str>, draft: &Draft) -> Result<NativeProject, String> {
+        validate_basic(draft)?;
+        let previous = id
+            .map(|id| self.sessions.get(id).ok_or("unknown project session"))
+            .transpose()?;
+        self.project_from_draft(previous, draft, None)
     }
 
     fn project_from_draft(
@@ -2837,7 +3244,9 @@ impl Persistence {
                 selected.push((id, skill.level))
             }
             project.skills = selected;
-            project.details.legacy_skill_note = None;
+            // Retain the exact original historical observation note. Core
+            // verifies unchanged individual observations against current skills;
+            // new or edited outside skills cannot inherit legacy evidence.
         }
         if draft.attack_skill != old.attack_skill || draft.attack_level != old.attack_level {
             let catalog = self
@@ -2845,7 +3254,17 @@ impl Persistence {
                 .as_ref()
                 .ok_or("attack skill verification requires catalog")?;
             let id = draft.attack_skill.as_deref().map(parse_id).transpose()?;
-            if id.as_ref().is_some_and(|id|!matches!(id,StoredId::Official(n) if *n<=u32::MAX.into()&&catalog.skills.display_name(*n).is_some())){return Err("unverified attack skill identity".into())}
+            if id.as_ref().is_some_and(|id| match id {
+                StoredId::Official(n) => {
+                    *n > u32::MAX.into() || catalog.skills.display_name(*n).is_none()
+                }
+                // A custom ID is a persisted editor selection, not permission to
+                // execute. The effective immutable SkillRuleCatalog validates it
+                // during calculation; removed custom rules remain explicit errors.
+                StoredId::Custom(s) => s == "custom:00000000000000000000000000000000",
+            }) {
+                return Err("unverified attack skill identity".into());
+            }
             project.details.attack_skill = id;
             project.details.attack_level = draft.attack_level;
         }
@@ -2864,7 +3283,20 @@ impl Persistence {
                     .iter()
                     .any(|m| u64::from(m.id.get()) == *id)
                 {
-                    return Err("selected monster ID not verified in source catalog".into());
+                    let verified = u32::try_from(*id)
+                        .ok()
+                        .and_then(|id| self.verified_monsters.get(&id));
+                    // The registered API response proves the target identity.
+                    // Scenario controls remain user-editable (including aliases
+                    // in legacy snapshot fields), not frozen combat inputs.
+                    let snapshot_id = draft
+                        .combat_settings
+                        .get("monster")
+                        .and_then(|m| m.get("monster_id"))
+                        .and_then(serde_json::Value::as_i64);
+                    if verified.is_none() || snapshot_id != i64::try_from(*id).ok() {
+                        return Err("selected monster ID not verified in source catalog or native API snapshot".into());
+                    }
                 }
             }
             project.target = selected;
@@ -3168,6 +3600,50 @@ impl Persistence {
                 })
                 .collect(),
         })
+    }
+    /// A standalone preset has no owning character. Resolve names against
+    /// all source-supported placements, then prove that the whole piece
+    /// (including its attachments) is legal for at least one actual job.
+    /// Any ambiguity across jobs is rejected rather than selecting one by
+    /// the active desktop profile. Actual use still validates that player.
+    pub(crate) fn open_equipment_for_preset_migration(
+        &self,
+        path: &Path,
+        slot: u16,
+    ) -> Result<(EquipmentDraft, Player), String> {
+        let runtime = self.runtime.as_deref().ok_or(PENDING)?;
+        let mut candidates = runtime
+            .jobs
+            .ids()
+            .filter_map(|job_id| {
+                runtime
+                    .job_status
+                    .max_supported_level(job_id)
+                    .map(|base_level| Player { job_id, base_level })
+            })
+            .collect::<Vec<_>>();
+        candidates.sort_by_key(|p| p.job_id);
+        let gate = |scope: &Scope, id| {
+            candidates
+                .iter()
+                .any(|&player| placement_candidate(runtime, player, scope, id))
+        };
+        let draft = self.open_equipment(path, slot, Some(&gate))?;
+        let equipment = equipment_core(&draft.stored(slot)?.ok_or("empty preset")?)?;
+        let catalog = &runtime.placements.catalog;
+        let witness = candidates
+            .into_iter()
+            .find(|&player| {
+                catalog
+                    .effective_piece(player, &equipment)
+                    .is_ok_and(|effective| {
+                        catalog
+                            .validate_piece(&runtime.programs, player, &effective)
+                            .is_ok()
+                    })
+            })
+            .ok_or("no source-supported job can equip this entire preset")?;
+        Ok((draft, witness))
     }
     pub fn open_equipment_for_player(
         &self,

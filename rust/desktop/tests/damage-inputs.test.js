@@ -32,6 +32,6 @@ test('actual skill metadata selects source element and same skill level preserve
 test('original conditional target preset and all ten unique modifier keys',()=>{
  const c={size:2,element:0,race:9,class:1,element_lv:2,def:346,defc:191,res:500,mdef:102,mdefc:105,mres:500,damage_multiplier_percent:1};
  assert.equal(betelgeuseVisible(c),true);assert.equal(betelgeuseVisible({...c,element_lv:1}),false);
- const draft={combatSettings:c};setBetelgeuse(draft,'betelgeuse_def',5);setBetelgeuse(draft,'betelgeuse_soul',10);
+ const draft={combatSettings:c};setBetelgeuse(draft,'betelgeuse_def',5,50);setBetelgeuse(draft,'betelgeuse_soul',10,99);
  assert.equal(c.betelgeuse_reduction_percent,99);assert.equal(new Set(SPECIAL_DAMAGE_KEYS).size,10);
 });

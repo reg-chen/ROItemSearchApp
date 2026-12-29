@@ -1,4 +1,5 @@
 // Native entry adapter only: file/folder paths come from OS dialogs, never IPC.
+use crate::standalone_windows::{self, Kind};
 use ro_core::core::io::adapters::plan::Scope;
 use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
 use ro_core::core::io::runtime_catalog::JobTreeView;
@@ -14,7 +15,6 @@ use ro_host_core::{
         Draft, EffectiveEnhancementView, Eligibility, EquipmentDraft, LegacyDiagnostic,
         Persistence, ProjectSession,
     },
-    replay::ReplayService,
     skill_store::{SkillRow, SkillStore},
     startup::{portable_data_dir, LoadedData},
 };
@@ -23,18 +23,19 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
 };
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogButtons, MessageDialogKind};
+
+type EligibilityGate = dyn Fn(&Scope, u64) -> bool + Send + Sync;
 
 pub struct HostState {
     startup_attempted: Mutex<bool>,
     startup_error: Mutex<Option<String>>,
     pub(crate) catalog: Mutex<Option<CatalogService>>,
     skills: Mutex<Option<SkillStore>>,
+    divine_pride: Mutex<crate::divine_pride::DivinePride>,
     pub(crate) persistence: Mutex<Persistence>,
-    replay: Mutex<ReplayService>,
-    batch: Mutex<ro_host_core::batch_migration::BatchService>,
-    eligibility: Option<Arc<dyn Fn(&Scope, u64) -> bool + Send + Sync>>,
+    eligibility: Option<Arc<EligibilityGate>>,
 }
 
 impl Default for HostState {
@@ -44,9 +45,8 @@ impl Default for HostState {
             startup_error: Mutex::new(None),
             catalog: Mutex::new(None),
             skills: Mutex::new(None),
+            divine_pride: Mutex::new(crate::divine_pride::DivinePride::default()),
             persistence: Mutex::new(Persistence::new(None)),
-            replay: Mutex::new(ReplayService::default()),
-            batch: Mutex::new(ro_host_core::batch_migration::BatchService::default()),
             eligibility: None,
         }
     }
@@ -106,13 +106,22 @@ fn selected(path: Option<FilePath>) -> Result<Option<PathBuf>, String> {
         .transpose()
 }
 
-fn load_data(app: &AppHandle, state: &HostState, path: &std::path::Path) -> Result<(), String> {
+fn load_data(
+    app: &AppHandle,
+    state: &HostState,
+    path: &std::path::Path,
+    portable: bool,
+) -> Result<(), String> {
     let overlay = app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("skill-rules.json");
-    let mut data = LoadedData::load(path, overlay)?;
+    let mut data = if portable {
+        LoadedData::load_portable(path, overlay)?
+    } else {
+        LoadedData::load(path, overlay)?
+    };
     if let Err(error) = data
         .catalog
         .load_probability_overlay(&probability_path(app)?)
@@ -138,11 +147,12 @@ pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
         let mut attempted = lock(&state.startup_attempted)?;
         if !*attempted {
             *attempted = true;
+            lock(&state.divine_pride)?.restore_remembered();
             let result = std::env::current_exe()
                 .map_err(|e| e.to_string())
                 .and_then(|exe| portable_data_dir(&exe))
                 .and_then(|path| match path {
-                    Some(path) => load_data(&app, &state, &path),
+                    Some(path) => load_data(&app, &state, &path, true),
                     None => Ok(()),
                 });
             if let Err(e) = result {
@@ -170,19 +180,32 @@ pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<Se
 pub async fn character_stats(
     app: AppHandle,
     draft: Draft,
+    id: Option<String>,
 ) -> Result<ro_host_core::status_projection::CharacterProjection, String> {
     worker(move || {
         let state = app.state::<HostState>();
         let persistence = lock(&state.persistence)?;
-        let mut projection = ro_host_core::status_projection::project(
-            persistence
-                .runtime()
-                .ok_or("Select runtime catalog first")?,
+        let skills = lock(&state.skills)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        let rules = skills
+            .as_ref()
+            .map(|s| s.rules())
+            .unwrap_or(&runtime.skill_rules);
+        let mut projection = ro_host_core::status_projection::project_live(
+            &persistence,
+            id.as_deref(),
             &draft,
+            rules,
         )?;
-        drop(persistence);
-        if let Some(skills) = lock(&state.skills)?.as_ref() {
+        if let Some(skills) = skills.as_ref() {
             skills.annotate_damage_choices(&mut projection.damage_skills);
+            if let Some(damage) = projection.calculation.damage.as_mut() {
+                if let Some(name) = skills.calculation_name(&damage.skill_id) {
+                    damage.skill_name = Some(name.to_owned());
+                }
+            }
         }
         Ok(projection)
     })
@@ -223,7 +246,7 @@ pub async fn catalog_select(app: AppHandle) -> Result<Option<HostStatus>, String
         };
         let state = app.state::<HostState>();
         let mut attempted = lock(&state.startup_attempted)?;
-        load_data(&app, &state, &path)?;
+        load_data(&app, &state, &path, false)?;
         *attempted = true;
         status(&state).map(Some)
     })
@@ -325,6 +348,140 @@ pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<De
     .await
 }
 
+fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("workspace-session.json"))
+}
+
+// A WebView2 script confirm/alert can be suppressed by the host. These
+// fixed-purpose, parented native dialogs do not depend on renderer dialogs.
+#[tauri::command]
+pub async fn workspace_prompt(
+    app: AppHandle,
+    window: WebviewWindow,
+    kind: String,
+    locale: String,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("main editor only".into());
+    }
+    let english = match locale.as_str() {
+        "en-US" => true,
+        "zh-TW" => false,
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    let (title, message, inform) = match (kind.as_str(), english) {
+        ("workspace_close_dirty", false) => ("關閉應用程式", "仍有未儲存的專案。確定要關閉嗎？目前工作空間及未儲存修改會暫存，下次啟動時還原，不會覆寫原始專案。", false),
+        ("workspace_close_dirty", true) => ("Close application", "There are unsaved projects. Close now? Workspace and unsaved edits will be recovered next time; original files will not be overwritten.", false),
+        ("workspace_close", false) => ("關閉應用程式", "確定要關閉應用程式嗎？工作空間將暫存，下次啟動還原。", false),
+        ("workspace_close", true) => ("Close application", "Close now? The workspace will be recovered next time.", false),
+        ("workspace_close_unrecovered", false) => ("關閉應用程式", "工作空間尚未完成還原。確定要關閉且保留原有暫存紀錄嗎？本次未儲存修改不會寫入。", false),
+        ("workspace_close_unrecovered", true) => ("Close application", "Recovery is unavailable. Close without overwriting the prior recovery record? Unsaved changes in this session will not be retained.", false),
+        ("close_tab", false) => ("關閉專案", "關閉此工作空間分頁？此分頁的未儲存修改將不再保留於下次啟動的工作階段。", false),
+        ("close_tab", true) => ("Close project", "Close this workspace tab? Unsaved changes in this tab will not be recovered next time.", false),
+        ("save_baseline", false) => ("儲存比對基準", "儲存比對基準將啟用魔法省悟及武器值最大化，並重新計算。確定繼續？", false),
+        ("save_baseline", true) => ("Save comparison baseline", "Saving the comparison baseline will enable Magic Comprehension and Weapon Perfection and recalculate. Continue?", false),
+        ("baseline_saved", false) => ("儲存成功", "已儲存目前數據作為比對基準，並自動啟用魔法省悟、武器值最大化。", true),
+        ("baseline_saved", true) => ("Saved", "Comparison baseline saved; Magic Comprehension and Weapon Perfection enabled.", true),
+        _ => return Err("unsupported workspace prompt".into()),
+    };
+    worker(move || {
+        Ok(app
+            .dialog()
+            .message(message)
+            .title(title)
+            .parent(&window)
+            .kind(if inform {
+                MessageDialogKind::Info
+            } else {
+                MessageDialogKind::Warning
+            })
+            .buttons(if inform {
+                MessageDialogButtons::Ok
+            } else {
+                MessageDialogButtons::OkCancel
+            })
+            .blocking_show())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_restore(
+    app: AppHandle,
+) -> Result<Option<ro_host_core::persistence::WorkspaceRestored>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let path = workspace_path(&app)?;
+        let mut persistence = lock(&state.persistence)?;
+        persistence.restore_workspace(&path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_close(
+    app: AppHandle,
+    request: Option<ro_host_core::persistence::WorkspaceRequest>,
+) -> Result<(), String> {
+    // When recovery failed, the main renderer may explicitly choose to close
+    // without overwriting the previous session. Ordinary closes always save.
+    if let Some(request) = request {
+        let handle = app.clone();
+        worker(move || {
+            let state = handle.state::<HostState>();
+            let path = workspace_path(&handle)?;
+            let persistence = lock(&state.persistence)?;
+            persistence.save_workspace(&path, request)
+        })
+        .await?;
+    }
+    app.get_webview_window("main")
+        .ok_or("main window unavailable")?
+        .destroy()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn project_review_rrf(
+    state: State<'_, HostState>,
+    window: WebviewWindow,
+    id: String,
+    draft: Draft,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("RRF review is only available in the main project window".into());
+    }
+    lock(&state.persistence)?.acknowledge_rrf_review(&id, &draft)
+}
+#[tauri::command]
+pub async fn project_import_rrf(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<ro_host_core::persistence::ReplayImport>, String> {
+    if window.label() != "main" {
+        return Err("RRF import is only available in the main project window".into());
+    }
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .add_filter("RO replay", &["rrf"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.import_replay(&path).map(Some);
+        result
+    })
+    .await
+}
 #[tauri::command]
 pub fn project_new(state: State<'_, HostState>) -> Result<ProjectSession, String> {
     lock(&state.persistence)?.new_project()
@@ -396,6 +553,47 @@ pub async fn available_attack_triggers(
     })
     .await
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RocExportResult {
+    has_unexportable_formula: bool,
+}
+
+#[tauri::command]
+pub async fn project_export_roc(
+    app: AppHandle,
+    id: Option<String>,
+    draft: Draft,
+) -> Result<Option<RocExportResult>, String> {
+    worker(move || {
+        let prepared = {
+            let state = app.state::<HostState>();
+            let persistence = lock(&state.persistence)?;
+            let skills = lock(&state.skills)?;
+            let rules = skills
+                .as_ref()
+                .ok_or("Select runtime catalog first")?
+                .rules();
+            ro_host_core::roc_export::prepare(&persistence, id.as_deref(), &draft, rules)?
+        };
+        let Some(output) = selected(
+            app.dialog()
+                .file()
+                .add_filter("ROCalculator ROC", &["roc"])
+                .set_file_name("character.roc")
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        prepared.write(&output)?;
+        Ok(Some(RocExportResult {
+            has_unexportable_formula: prepared.has_unexportable_formula,
+        }))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>, String> {
     worker(move || {
@@ -426,19 +624,31 @@ pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>
 }
 
 #[tauri::command]
-pub async fn project_open(app: AppHandle) -> Result<Option<ProjectSession>, String> {
+pub async fn project_open(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<ProjectSession>, String> {
+    let context = standalone_windows::project_context(&window)?;
     worker(move || {
         let Some(path) = selected(
             app.dialog()
                 .file()
+                .set_parent(&window)
                 .add_filter("RO project", &["json", "png"])
                 .blocking_pick_file(),
         )?
         else {
             return Ok(None);
         };
+        let mut child = context.as_ref().map(|c| lock(c)).transpose()?;
+        if let Some(c) = child.as_ref() {
+            c.check()?;
+        }
         let state = app.state::<HostState>();
         let result = lock(&state.persistence)?.open_project(&path, state.eligibility())?;
+        if let Some(c) = child.as_mut() {
+            c.remember(result.id.clone());
+        }
         Ok(Some(result))
     })
     .await
@@ -448,13 +658,15 @@ pub async fn project_save(
     app: AppHandle,
     id: Option<String>,
     draft: Draft,
+    preferred_name: Option<String>,
 ) -> Result<Option<ProjectSession>, String> {
     worker(move || {
+        let filename = ro_host_core::persistence::project_save_filename(preferred_name.as_deref());
         let Some(path) = selected(
             app.dialog()
                 .file()
                 .add_filter("RO project JSON", &["json"])
-                .set_file_name("character.json")
+                .set_file_name(&filename)
                 .blocking_save_file(),
         )?
         else {
@@ -474,13 +686,35 @@ pub async fn project_save(
 #[tauri::command]
 pub fn project_duplicate(
     state: State<'_, HostState>,
+    window: WebviewWindow,
     id: String,
 ) -> Result<ProjectSession, String> {
-    lock(&state.persistence)?.duplicate(&id)
+    let ctx = standalone_windows::project_context(&window)?;
+    let mut child = ctx.as_ref().map(|c| lock(c)).transpose()?;
+    if let Some(c) = child.as_ref() {
+        c.require_project(Some(&id))?;
+    }
+    let duplicate = lock(&state.persistence)?.duplicate(&id)?;
+    if let Some(c) = child.as_mut() {
+        c.remember(duplicate.id.clone());
+    }
+    Ok(duplicate)
 }
 #[tauri::command]
-pub fn project_close(state: State<'_, HostState>, id: String) -> Result<(), String> {
+pub fn project_close(
+    state: State<'_, HostState>,
+    window: WebviewWindow,
+    id: String,
+) -> Result<(), String> {
+    let ctx = standalone_windows::project_context(&window)?;
+    let mut child = ctx.as_ref().map(|c| lock(c)).transpose()?;
+    if let Some(c) = child.as_ref() {
+        c.require_project(Some(&id))?;
+    }
     lock(&state.persistence)?.release(&id);
+    if let Some(c) = child.as_mut() {
+        c.forget(&id);
+    }
     Ok(())
 }
 
@@ -629,6 +863,134 @@ pub async fn equipment_save(
     .await
 }
 #[tauri::command]
+pub fn divine_pride_open(kind: String, id: String) -> Result<(), String> {
+    crate::divine_pride::open_entry(&kind, &id)
+}
+#[tauri::command]
+pub fn divine_pride_preferences(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+    action: String,
+    key: Option<String>,
+    remember: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    crate::standalone_windows::context(
+        &window,
+        Some(crate::standalone_windows::Kind::Preferences),
+    )?;
+    let mut dp = lock(&state.divine_pride)?;
+    match action.as_str() {
+        "status" => {}
+        "save" => dp.save_preference(key, remember.unwrap_or(false))?,
+        "clear" => dp.clear_preference()?,
+        _ => return Err("invalid preferences action".into()),
+    }
+    Ok(dp.preference_status())
+}
+#[tauri::command]
+pub async fn divine_pride_config(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    crate::standalone_windows::context(
+        &window,
+        Some(crate::standalone_windows::Kind::Preferences),
+    )?;
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .add_filter("JSON", &["json"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(false);
+        };
+        let key = ro_host_core::divine_pride::key_from_config(&path)?;
+        lock(&app.state::<HostState>().divine_pride)?.set_key(Some(key))?;
+        Ok(true)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn divine_pride_monster(
+    app: AppHandle,
+    id: String,
+    fresh: bool,
+) -> Result<ro_host_core::divine_pride::MonsterLookup, String> {
+    worker(move || {
+        let id = ro_host_core::divine_pride::canonical_id(&id)?;
+        let state = app.state::<HostState>();
+        // Cache is separate from committed / chooser-controlled data files.
+        let dir = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| "Local cache directory unavailable")?
+            .join("monster-cache");
+        let result = if !fresh {
+            if let Ok(cached) = ro_host_core::divine_pride::read_cache(&dir, id) {
+                cached
+            } else {
+                let local = lock(&state.persistence)?
+                    .runtime()
+                    .ok_or("Select runtime catalog first")?
+                    .monster_snapshot(id)
+                    .ok()
+                    .cloned();
+                if let Some(monster) = local {
+                    return Ok(ro_host_core::divine_pride::MonsterLookup {
+                        monster,
+                        source: "local",
+                        fetched_at: None,
+                    });
+                }
+                lock(&state.divine_pride)?.lookup(&dir, id, false)?
+            }
+        } else {
+            lock(&state.divine_pride)?.lookup(&dir, id, true)?
+        };
+        lock(&state.persistence)?.register_verified_monster(result.monster.clone())?;
+        Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn monster_snapshot(
+    state: State<'_, HostState>,
+    id: String,
+) -> Result<ro_core::monster::Monster, String> {
+    let persistence = lock(&state.persistence)?;
+    let runtime = persistence
+        .runtime()
+        .ok_or("Select runtime catalog first")?;
+    let id: u32 = id.parse().map_err(|_| "Invalid monster ID")?;
+    runtime.monster_snapshot(id).cloned().map_err(str::to_owned)
+}
+
+#[tauri::command]
+pub fn skill_allocation_view(
+    state: State<'_, HostState>,
+    job_id: u32,
+    levels: Vec<ro_host_core::persistence::LearnedSkillDraft>,
+    id: Option<u32>,
+    desired: Option<u16>,
+) -> Result<ro_host_core::skill_allocation_view::AllocationView, String> {
+    let persistence = lock(&state.persistence)?;
+    let edit = match (id, desired) {
+        (Some(id), Some(level)) => Some((id, level)),
+        (None, None) => None,
+        _ => return Err("Incomplete skill edit".into()),
+    };
+    ro_host_core::skill_allocation_view::apply(
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?,
+        job_id,
+        levels,
+        edit,
+    )
+}
+
+#[tauri::command]
 pub fn job_tree(state: State<'_, HostState>, job_id: u32) -> Result<JobTreeView, String> {
     let persistence = lock(&state.persistence)?;
     let runtime = persistence
@@ -638,29 +1000,54 @@ pub fn job_tree(state: State<'_, HostState>, job_id: u32) -> Result<JobTreeView,
 }
 
 #[tauri::command]
-pub async fn replay_open(app: AppHandle) -> Result<Option<Metadata>, String> {
+pub async fn replay_open(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<Metadata>, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
     worker(move || {
         let Some(path) = selected(
             app.dialog()
                 .file()
+                .set_parent(&window)
                 .add_filter("RO replay", &["rrf"])
                 .blocking_pick_file(),
         )?
         else {
             return Ok(None);
         };
-        let state = app.state::<HostState>();
-        let result = lock(&state.replay)?.open(&path)?;
-        Ok(Some(result))
+        let mut context = lock(&ctx)?;
+        context.check()?;
+        context.replay.open(&path).map(Some)
+    })
+    .await
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayRefreshRequest {
+    file: String,
+    latest: bool,
+}
+#[tauri::command]
+pub async fn replay_refresh(
+    window: WebviewWindow,
+    request: ReplayRefreshRequest,
+) -> Result<Metadata, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    worker(move || {
+        let mut c = lock(&ctx)?;
+        c.check()?;
+        c.replay.refresh(&request.file, request.latest)
     })
     .await
 }
 #[tauri::command]
-pub async fn replay_query(app: AppHandle, request: Query) -> Result<View, String> {
+pub async fn replay_query(window: WebviewWindow, request: Query) -> Result<View, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let result = lock(&state.replay)?.query(&request)?;
-        Ok(result)
+        let c = lock(&ctx)?;
+        c.check()?;
+        c.replay.query(&request)
     })
     .await
 }
@@ -671,12 +1058,18 @@ pub struct PacketRequest {
     id: String,
 }
 #[tauri::command]
-pub fn replay_packet(state: State<'_, HostState>, request: PacketRequest) -> Result<View, String> {
-    lock(&state.replay)?.packet_detail(&request.file, &request.id)
+pub fn replay_packet(window: WebviewWindow, request: PacketRequest) -> Result<View, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    let c = lock(&ctx)?;
+    c.check()?;
+    c.replay.packet_detail(&request.file, &request.id)
 }
 #[tauri::command]
-pub fn replay_close(state: State<'_, HostState>, id: String) -> Result<(), String> {
-    lock(&state.replay)?.close(&id)
+pub fn replay_close(window: WebviewWindow, id: String) -> Result<(), String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    let mut c = lock(&ctx)?;
+    c.check()?;
+    c.replay.close(&id)
 }
 
 #[tauri::command]
@@ -695,6 +1088,7 @@ pub fn skill_official(state: State<'_, HostState>, id: String) -> Result<SkillRu
 }
 #[tauri::command]
 pub fn skill_set(
+    app: AppHandle,
     state: State<'_, HostState>,
     id: String,
     name: String,
@@ -703,21 +1097,31 @@ pub fn skill_set(
     lock(&state.skills)?
         .as_mut()
         .ok_or("Select skill data directory first")?
-        .set(id, name, spec)
+        .set(id, name, spec)?;
+    let _ = app.emit_to("main", "ro-skills-changed", ());
+    Ok(())
 }
 #[tauri::command]
-pub fn skill_remove(state: State<'_, HostState>, id: String) -> Result<(), String> {
+pub fn skill_remove(app: AppHandle, state: State<'_, HostState>, id: String) -> Result<(), String> {
     lock(&state.skills)?
         .as_mut()
         .ok_or("Select skill data directory first")?
-        .remove(&id)
+        .remove(&id)?;
+    let _ = app.emit_to("main", "ro-skills-changed", ());
+    Ok(())
 }
 #[tauri::command]
-pub fn skill_restore(state: State<'_, HostState>, id: String) -> Result<(), String> {
+pub fn skill_restore(
+    app: AppHandle,
+    state: State<'_, HostState>,
+    id: String,
+) -> Result<(), String> {
     lock(&state.skills)?
         .as_mut()
         .ok_or("Select skill data directory first")?
-        .restore(&id)
+        .restore(&id)?;
+    let _ = app.emit_to("main", "ro-skills-changed", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -897,17 +1301,26 @@ pub async fn lapine_profile_preview(
 #[tauri::command]
 pub async fn batch_scan(
     app: AppHandle,
+    window: WebviewWindow,
     mode: ro_host_core::batch_migration::BatchMode,
     player: PlayerRequest,
 ) -> Result<Option<ro_host_core::batch_migration::BatchReport>, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Batch))?;
     worker(move || {
-        let Some(path) = selected(app.dialog().file().blocking_pick_folder())? else {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .blocking_pick_folder(),
+        )?
+        else {
             return Ok(None);
         };
+        let mut c = lock(&ctx)?;
+        c.check()?;
         let state = app.state::<HostState>();
-        let mut batch = lock(&state.batch)?;
         let mut persistence = lock(&state.persistence)?;
-        batch
+        c.batch
             .scan(
                 &mut persistence,
                 &path,
@@ -922,18 +1335,145 @@ pub async fn batch_scan(
 #[tauri::command]
 pub async fn batch_execute(
     app: AppHandle,
+    window: WebviewWindow,
     id: u32,
 ) -> Result<ro_host_core::batch_migration::BatchReport, String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Batch))?;
     worker(move || {
+        let mut c = lock(&ctx)?;
+        c.check()?;
         let state = app.state::<HostState>();
-        let mut batch = lock(&state.batch)?;
         let mut persistence = lock(&state.persistence)?;
-        batch.execute(&mut persistence, id, state.eligibility())
+        c.batch.execute(&mut persistence, id, state.eligibility())
     })
     .await
 }
 #[tauri::command]
-pub fn batch_cancel(state: State<'_, HostState>, id: u32) -> Result<(), String> {
-    lock(&state.batch)?.cancel(id);
+pub fn batch_cancel(window: WebviewWindow, id: u32) -> Result<(), String> {
+    let ctx = standalone_windows::context(&window, Some(Kind::Batch))?;
+    let mut c = lock(&ctx)?;
+    c.check()?;
+    c.batch.cancel(id);
     Ok(())
+}
+
+fn damage_baseline_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("damage-comparison.json"))
+}
+#[tauri::command]
+pub async fn damage_baseline_restore(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    worker(move || ro_host_core::damage_baseline::restore(&damage_baseline_path(&app)?)).await
+}
+#[tauri::command]
+pub async fn damage_baseline_save(
+    app: AppHandle,
+    source: ro_host_core::analysis::Source,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::damage_baseline::save(
+            &persistence,
+            rules,
+            &damage_baseline_path(&app)?,
+            source,
+        )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn damage_baseline_sync(
+    app: AppHandle,
+    source: ro_host_core::analysis::Source,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::damage_baseline::compare_synced(
+            &persistence,
+            rules,
+            &damage_baseline_path(&app)?,
+            source,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn project_compare(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: ro_host_core::analysis::CompareRequest,
+) -> Result<serde_json::Value, String> {
+    let context = standalone_windows::project_context(&window)?;
+    worker(move || {
+        let child = context.as_ref().map(|c| lock(c)).transpose()?;
+        if let Some(c) = child.as_ref() {
+            for entry in &request.entries {
+                c.require_project(entry.source.native_id.as_deref())?;
+            }
+        }
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::analysis::compare(&persistence, rules, request)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rotation_catalog(
+    app: AppHandle,
+    window: WebviewWindow,
+    job_id: u32,
+) -> Result<serde_json::Value, String> {
+    standalone_windows::context(&window, Some(Kind::Rotation))?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        let skills = lock(&state.skills)?;
+        Ok(ro_host_core::analysis::rotation_catalog(
+            runtime,
+            skills.as_ref().ok_or("Skill rules unavailable")?,
+            job_id,
+        ))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn project_rotation(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: ro_host_core::analysis::RotationRequest,
+) -> Result<serde_json::Value, String> {
+    let context = standalone_windows::project_context(&window)?;
+    worker(move || {
+        let child = context.as_ref().map(|c| lock(c)).transpose()?;
+        if let Some(c) = child.as_ref() {
+            c.require_project(request.source.native_id.as_deref())?;
+        }
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let skills = lock(&state.skills)?;
+        let rules = skills.as_ref().ok_or("Skill rules unavailable")?.rules();
+        ro_host_core::analysis::rotation(&persistence, rules, request)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn betelgeuse_reduction(stars: u8, souls: u8) -> Result<u8, String> {
+    ro_core::damage::betelgeuse_reduction(stars, souls).map_err(str::to_owned)
 }

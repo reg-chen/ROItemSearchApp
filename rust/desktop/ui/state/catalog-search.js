@@ -1,6 +1,7 @@
 // User-facing catalog search is a projection over the native typed catalog.
 // This module owns request/selection state; it never decides game eligibility.
 import {applyEdit,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment} from './workspace.js';
+import {applyMonsterSnapshot} from './damage-inputs.js';
 export const SEARCH_KINDS=Object.freeze(['equipment','card','enchant','attachment','skill','monster','rune','pet']);
 export const SEARCH_PAGE_SIZE=80;
 export function searchSession(map,project){
@@ -78,10 +79,11 @@ export function canApplySearchRow(project,request,row,level){
    project.draft.equipment[request.slot]?.itemId===request.hostId;
  return false; // Typed rune/pet editor has not been connected.
 }
-export function applyCatalogSelection(project,slot,session,row,level=row.level){
+export function applyCatalogSelection(project,slot,session,row,level=row.level,monster=null){
  if(!session.request||!matchingContext(project,slot,session,session.request)||!session.page?.rows.includes(row)||
     !canApplySearchRow(project,session.request,row,level))return false;
  const request=session.request;
+ if(request.kind==='monster'&&!monster)return false;
  return applyEdit(project,draft=>{
   if(request.kind==='equipment'){
     const shared=session.sharedHost;
@@ -107,7 +109,7 @@ export function applyCatalogSelection(project,slot,session,row,level=row.level){
     replaceEquipmentAttachment(draft,request.slot,socket,selectedKind==='card'?'cards':'enchants',row.id);
    }
   }else if(request.kind==='skill'){draft.attackSkill=row.id;draft.attackLevel=level;}
-  else if(request.kind==='monster')draft.targetId=row.id;
+  else if(request.kind==='monster')applyMonsterSnapshot(draft,row.id,monster);
   else if(request.kind==='rune')draft.rune={itemId:row.id,groups:draft.rune?.groups??0,refine:draft.rune?.refine??0};
   else if(request.kind==='pet')draft.pet={itemId:row.id,intimacy:draft.pet?.intimacy??0};
  });

@@ -149,6 +149,7 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "job_status",
         "skill_triggers",
         "buff_entries",
+        "npc_buffs",
         "attack_triggers",
         "equipment_overrides",
         "skill_tree_profile",
@@ -199,4 +200,67 @@ fn attack_records_have_stable_explicit_ids_and_ordered_effects() {
         }
     }
     assert_eq!((count, effects), (346, 765));
+}
+
+#[test]
+fn external_ruleset_replacement_uses_manifest_and_keeps_snapshot_immutable() {
+    use ro_core::core::io::rulesets::RulesetAssets;
+    use sha2::{Digest, Sha256};
+    use std::{
+        fs,
+        path::Path,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+    let dir = std::env::temp_dir().join(format!(
+        "ro-ruleset-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(dir.clone());
+    fs::create_dir_all(dir.join("json")).unwrap();
+    fs::create_dir_all(dir.join("lua/custom")).unwrap();
+    for entry in fs::read_dir(source.join("json")).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), dir.join("json").join(entry.file_name())).unwrap();
+    }
+    fs::copy(
+        source.join("lua/custom/equipment_overrides.lua"),
+        dir.join("lua/custom/equipment_overrides.lua"),
+    )
+    .unwrap();
+    let old = RulesetAssets::load(&dir).unwrap();
+    let path = dir.join("json/placement_profiles.json");
+    let mut next: Value =
+        serde_json::from_slice(old.catalog("placement_profiles.json").unwrap()).unwrap();
+    next["explicit_gradable_weapons"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|id| id.as_u64() != Some(510076));
+    let bytes = serde_json::to_vec(&next).unwrap();
+    fs::write(path, &bytes).unwrap();
+    assert!(RulesetAssets::load(&dir)
+        .err()
+        .unwrap()
+        .contains("SHA256 mismatch"));
+    let path = dir.join("json/rulesets.json");
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    manifest["profiles"][0]["catalogs"]["placement_profiles"]["sha256"] =
+        json!(Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>());
+    fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    let new = RulesetAssets::load(&dir).unwrap();
+    assert_eq!(new.catalog("placement_profiles.json").unwrap(), bytes);
+    assert_ne!(old.catalog("placement_profiles.json").unwrap(), bytes);
 }

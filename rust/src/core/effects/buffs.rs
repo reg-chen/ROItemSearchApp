@@ -54,12 +54,21 @@ struct Entry {
     #[serde(default)]
     buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
+    #[serde(default)]
+    target_monster_ids: Option<Vec<u32>>,
     effect_lines: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct Document {
     schema_version: u32,
+    entries: Vec<Entry>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NpcDocument {
+    schema_version: u32,
+    category_overrides: Vec<String>,
     entries: Vec<Entry>,
 }
 
@@ -72,6 +81,7 @@ struct SelectedProgram {
     buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
     instructions: Vec<EquipmentInstruction>,
+    target_monster_ids: Option<HashSet<u32>>,
     deferred: bool,
 }
 
@@ -112,6 +122,53 @@ impl BuffCatalog {
 
     pub fn read(selected: &[u8], passive: &str) -> Result<Self, String> {
         let doc: Document = serde_json::from_slice(selected).map_err(|e| e.to_string())?;
+        Self::read_document(doc, passive)
+    }
+
+    /// Versioned source-backed NPC supplement. Existing frozen buff entries
+    /// remain byte-identical; reclassification changes presentation only.
+    pub fn read_with_npc(selected: &[u8], npc: &[u8], passive: &str) -> Result<Self, String> {
+        let mut doc: Document = serde_json::from_slice(selected).map_err(|e| e.to_string())?;
+        let supplement: NpcDocument = serde_json::from_slice(npc).map_err(|e| e.to_string())?;
+        if supplement.schema_version != 1 {
+            return Err("unsupported NPC buff schema".into());
+        }
+        let mut overridden = HashSet::new();
+        for id in supplement.category_overrides {
+            if !overridden.insert(id.clone()) {
+                return Err("duplicate NPC buff reclassification".into());
+            }
+            let row = doc
+                .entries
+                .iter_mut()
+                .find(|row| row.id == id)
+                .ok_or("unknown NPC buff reclassification ID")?;
+            row.category = "npc".to_owned();
+        }
+        let mut status_ids: HashSet<_> = doc
+            .entries
+            .iter()
+            .flat_map(|row| row.buff_ids.iter().copied())
+            .collect();
+        for entry in supplement.entries {
+            if entry.category != "npc"
+                || !entry.skill_ids.is_empty()
+                || !entry.job_ids.is_empty()
+                || entry.buff_ids.is_empty()
+                || entry.effect_lines.is_empty()
+                || entry
+                    .buff_ids
+                    .iter()
+                    .any(|id| *id == 0 || !status_ids.insert(*id))
+            {
+                return Err("invalid or duplicate NPC buff status source".into());
+            }
+            doc.entries.push(entry);
+        }
+        Self::read_document(doc, passive)
+    }
+
+    fn read_document(doc: Document, passive: &str) -> Result<Self, String> {
         if doc.schema_version != 1 {
             return Err("unsupported buff catalog schema".into());
         }
@@ -124,6 +181,21 @@ impl BuffCatalog {
             if !seen.insert(id) {
                 return Err(format!("duplicate buff {:?}", id));
             }
+            let target_monster_ids = entry
+                .target_monster_ids
+                .map(|ids| {
+                    let count = ids.len();
+                    let set: HashSet<_> = ids.into_iter().collect();
+                    if entry.category != "npc"
+                        || count == 0
+                        || set.len() != count
+                        || set.contains(&0)
+                    {
+                        return Err("invalid NPC monster ID scope".to_owned());
+                    }
+                    Ok(set)
+                })
+                .transpose()?;
             let script = entry.effect_lines.join("\n");
             rows.push(SelectedProgram {
                 id,
@@ -134,6 +206,7 @@ impl BuffCatalog {
                 buff_ids: entry.buff_ids,
                 exclusive_groups: entry.exclusive_groups,
                 instructions: lower_program(EffectOrigin::Buff(id.0), parse_lines(&script, 1)),
+                target_monster_ids,
                 deferred: total_stat.is_match(&script),
             });
         }
@@ -212,6 +285,28 @@ impl BuffCatalog {
         })
     }
 
+    /// The compiled source for a catalog entry, without selecting or applying it.
+    pub fn display_program(&self, id: BuffId) -> Option<&[EquipmentInstruction]> {
+        self.selected
+            .iter()
+            .find(|row| row.id == id)
+            .map(|row| row.instructions.as_slice())
+    }
+
+    pub fn display_monster_scope(&self, id: BuffId) -> Vec<u32> {
+        let mut ids: Vec<_> = self
+            .selected
+            .iter()
+            .find(|row| row.id == id)
+            .and_then(|row| row.target_monster_ids.as_ref())
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
     pub fn selected_ids(&self) -> impl Iterator<Item = BuffId> + '_ {
         self.selected.iter().map(|row| row.id)
     }
@@ -275,10 +370,16 @@ impl BuffCatalog {
     ) -> Vec<Report> {
         context.grade = GradeInput::Scalar(0);
         let selected: HashSet<_> = selected.iter().copied().collect();
+        let target = context.target_monster_id;
         self.selected
             .iter()
             .filter(|row| {
-                selected.contains(&row.id) && deferred.is_none_or(|phase| phase == row.deferred)
+                selected.contains(&row.id)
+                    && deferred.is_none_or(|phase| phase == row.deferred)
+                    && row
+                        .target_monster_ids
+                        .as_ref()
+                        .is_none_or(|ids| target.is_some_and(|id| ids.contains(&id)))
             })
             .map(|row| Self::run(&row.instructions, context, traced))
             .collect()

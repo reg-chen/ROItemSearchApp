@@ -1,9 +1,11 @@
+import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {createQueryAdapter} from './adapters/query-tools.js';
 import {openQueryTool} from './views/query-tools.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import './views/appearance.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
+installScopedSelection();
 const root=document.getElementById('native-query-root');
 const tauri=globalThis.__TAURI__;
 let context=null,pending=null,refreshSequence=0;
@@ -46,8 +48,8 @@ if(typeof tauri?.core?.invoke==='function'){
    }:context.scoped?linked:undefined;
    const adapter=createQueryAdapter({...native.query,...(action?{action}:{}),...(context.kind==='lapine'?{lapine:native.lapine}:{})});
    await new Promise(resolve=>openQueryTool(context.kind,{element:el,t,button,adapter,hostContainer:root,context,onClose:()=>native.queryWindow.close(),onReady:resolve}));
-  }catch(error){if(sequence!==refreshSequence)return;root.replaceChildren(el('p',{text:String(error.message??error)}),button(t('tool.close'),()=>native.queryWindow.close()));}
-  finally{if(sequence===refreshSequence){await afterFirstPaint();if(sequence===refreshSequence)await native.queryWindow.ready(windowBackground()).catch(()=>{});}}
+  }catch(error){if(sequence!==refreshSequence)return;root.replaceChildren(el('p',{text:String(error.message??error)}));}
+  finally{if(sequence===refreshSequence){await afterFirstPaint();if(sequence===refreshSequence)await native.queryWindow.ready(windowBackground(),locale).catch(()=>{});}}
  }
  // Rust emits targeted events only. The child cannot emit to or edit a main project.
  await tauri.event.listen('ro-query-context',refresh);

@@ -41,7 +41,30 @@ fn packaged_portable_data_drives_real_native_services() {
     {
         fs::copy(root.join("data").join(name), data.join(name)).unwrap();
     }
-    let loaded = LoadedData::load(
+    assert!(LoadedData::load_portable(&data, temp.0.join("skill-rules.json")).is_err());
+    let profiles = data.join("ruleset");
+    fs::create_dir_all(profiles.join("json")).unwrap();
+    fs::create_dir_all(profiles.join("lua/custom")).unwrap();
+    for entry in fs::read_dir(root.join("rust/data/json")).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), profiles.join("json").join(entry.file_name())).unwrap();
+    }
+    fs::copy(
+        root.join("rust/data/lua/custom/equipment_overrides.lua"),
+        profiles.join("lua/custom/equipment_overrides.lua"),
+    )
+    .unwrap();
+    let placement = profiles.join("json/placement_profiles.json");
+    let original = fs::read(&placement).unwrap();
+    fs::write(&placement, b"{}").unwrap();
+    assert!(
+        LoadedData::load_portable(&data, temp.0.join("skill-rules.json"))
+            .err()
+            .unwrap()
+            .contains("SHA256 mismatch")
+    );
+    fs::write(&placement, original).unwrap();
+    let loaded = LoadedData::load_portable(
         &portable_data_dir(&exe).unwrap().unwrap(),
         temp.0.join("skill-rules.json"),
     )

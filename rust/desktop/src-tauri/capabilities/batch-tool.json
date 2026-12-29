@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "batch-tool",
+  "description": "Scoped native tool-batch window. No generic filesystem, process, shell or arbitrary window management.",
+  "windows": [
+    "tool-batch"
+  ],
+  "permissions": [
+    "allow-tool-window-context",
+    "allow-tool-window-ready",
+    "allow-tool-window-close",
+    "allow-batch-scan",
+    "allow-batch-execute",
+    "allow-batch-cancel"
+  ]
+}

@@ -12,6 +12,10 @@ struct Profile {
     pending: Vec<Pending>,
     #[serde(default)]
     visual_only_item_ids: Vec<u64>,
+    /// Official ItemInfo description identifies a visual effect only;
+    /// Core independently confirms absence of numerical effect/trigger sources.
+    #[serde(default)]
+    source_visual_only_item_ids: Vec<u64>,
     #[serde(default)]
     inactive_projectile_presets: Vec<InactiveProjectilePreset>,
 }
@@ -101,8 +105,12 @@ impl LegacyAttachmentEvidence {
             }
             // Pending names/IDs never enter the positive evidence set.
         }
-        let count = profile.visual_only_item_ids.len();
-        let visual_only: BTreeSet<_> = profile.visual_only_item_ids.into_iter().collect();
+        let count = profile.visual_only_item_ids.len() + profile.source_visual_only_item_ids.len();
+        let visual_only: BTreeSet<_> = profile
+            .visual_only_item_ids
+            .into_iter()
+            .chain(profile.source_visual_only_item_ids)
+            .collect();
         if visual_only.len() != count
             || visual_only.contains(&0)
             || executable

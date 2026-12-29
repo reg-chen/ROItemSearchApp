@@ -14,7 +14,7 @@ test('comparison captures independent copies and stable baseline selection',()=>
   assert.deepEqual(rows.map(x=>x.id),[10]);assert.deepEqual(rows[0].differs,[false,true]);
   s.baseline=b;s.showCurrent=false;
   normalizeBaseline(s,comparisonEntries(s,q.id));assert.equal(s.baseline,a);
-  s.entries[0].selected=false;removeComparison(s);assert.equal(s.entries.length,1);
+  removeComparison(s,s.entries[1].id);assert.equal(s.entries.length,1);
   assert.equal(captureComparison(s,p,{replace:true}),a);
   assert.equal(analysisSession(sessions,q).comparison.entries.length,0);
 });

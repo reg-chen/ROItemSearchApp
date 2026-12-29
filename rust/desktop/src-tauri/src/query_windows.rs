@@ -108,7 +108,15 @@ fn label(kind: QueryKind) -> &'static str {
         QueryKind::Rune => "query-rune",
     }
 }
-fn title(kind: QueryKind) -> &'static str {
+fn title(kind: QueryKind, english: bool) -> &'static str {
+    if english {
+        return match kind {
+            QueryKind::Enchant => "Enchantment lookup",
+            QueryKind::Lapine => "Random option enchantment",
+            QueryKind::Reform => "Reform lookup",
+            QueryKind::Rune => "Runestone / rune materials",
+        };
+    }
     match kind {
         QueryKind::Enchant => "附魔查詢工具",
         QueryKind::Lapine => "附加能力附魔工具",
@@ -210,7 +218,7 @@ pub async fn query_window_open(
     // Creating from an async command avoids Windows sync-command deadlocks.
     // Show after the child finishes its first render, not during DOM resizing.
     let result = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("query-window.html".into()))
-        .title(title(kind))
+        .title(title(kind, false))
         .inner_size(1040., 760.)
         .min_inner_size(760., 480.)
         .resizable(true)
@@ -234,7 +242,7 @@ pub fn query_window_context(
         .map(ToolContext::public)
         .ok_or("query context closed".into())
 }
-fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), String> {
+pub(crate) fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), String> {
     if !window.is_visible().map_err(|e| e.to_string())? {
         let [r, g, b] = background;
         // Set the native window and WebView2 backing color before revealing
@@ -243,19 +251,99 @@ fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), Stri
             // A platform backing-color failure must not strand a hidden window.
             eprintln!("Unable to set initial window background: {error}");
         }
+        crate::window_geometry::restore(window);
         window.show().map_err(|e| e.to_string())?;
+        crate::window_geometry::remember_normal(window);
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
+#[tauri::command]
+pub fn main_window_title(window: WebviewWindow, locale: &str) -> Result<(), String> {
+    require_main(&window)?;
+    let title = match locale {
+        "zh-TW" => "RO物品查詢計算工具",
+        "en-US" => "RO Item Search & Calculation Tool",
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    window.set_title(title).map_err(|e| e.to_string())
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopAbout {
+    version: String,
+    project_license: &'static str,
+    third_party_licenses: Option<String>,
+    third_party_error: Option<String>,
+}
+#[tauri::command]
+pub fn desktop_about(window: WebviewWindow) -> Result<DesktopAbout, String> {
+    require_main(&window)?;
+    use std::io::Read;
+    // This path is application-owned and cannot be chosen by the renderer.
+    let path = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .parent()
+        .ok_or("executable parent unavailable")?
+        .join("THIRD_PARTY_LICENSES.txt");
+    let result: Result<Option<String>, String> = (|| {
+        Ok(match std::fs::symlink_metadata(&path) {
+            Ok(metadata)
+                if metadata.is_file()
+                    && !metadata.file_type().is_symlink()
+                    && metadata.len() <= 8 * 1024 * 1024 =>
+            {
+                let mut text = String::new();
+                std::fs::File::open(&path)
+                    .map_err(|e| e.to_string())?
+                    .take(8 * 1024 * 1024 + 1)
+                    .read_to_string(&mut text)
+                    .map_err(|e| e.to_string())?;
+                if text.len() > 8 * 1024 * 1024 {
+                    return Err("third-party notices exceed size limit".into());
+                }
+                Some(text)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            _ => return Err("invalid packaged third-party notices".into()),
+        })
+    })();
+    Ok(DesktopAbout {
+        version: window.app_handle().package_info().version.to_string(),
+        project_license: include_str!("../../../../LICENSE"),
+        third_party_error: result.as_ref().err().cloned(),
+        third_party_licenses: result.ok().flatten(),
+    })
+}
+
 #[tauri::command]
 pub fn main_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
     require_main(&window)?;
     reveal_window(&window, background)
 }
 #[tauri::command]
-pub fn query_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
+pub fn query_window_ready(
+    window: WebviewWindow,
+    background: [u8; 3],
+    locale: Option<String>,
+) -> Result<(), String> {
     require_child(&window)?;
+    let kind = match window.label() {
+        "query-enchant" => QueryKind::Enchant,
+        "query-lapine" => QueryKind::Lapine,
+        "query-reform" => QueryKind::Reform,
+        "query-rune" => QueryKind::Rune,
+        _ => return Err("invalid query window".into()),
+    };
+    let english = match locale.as_deref() {
+        Some("en-US") => true,
+        None | Some("zh-TW") => false,
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    window
+        .set_title(title(kind, english))
+        .map_err(|e| e.to_string())?;
     reveal_window(&window, background)
 }
 #[tauri::command]

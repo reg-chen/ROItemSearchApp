@@ -37,11 +37,11 @@
         },
         "skill_tree_profile": {
           "path": "skill_tree_profile.json",
-          "sha256": "4681dd12bd2af4f11cc1720e93453f0684f115119a543670d9e0b29cd8ed8139"
+          "sha256": "15418419ec047014c685ddef2d1ff810f155db4122789fb83d419633061e753c"
         },
         "placement_profiles": {
           "path": "placement_profiles.json",
-          "sha256": "58b78731cf52ed4f4b4b6d42887b3b6f8a7104e5ec2859298dda20f17db11521"
+          "sha256": "bf0a05dffd06af767a29560c4e9f62b782ae9766be8de79486201a0a477321ab"
         },
         "legacy_job_names": {
           "path": "legacy_job_names.json",
@@ -49,7 +49,7 @@
         },
         "legacy_confirmed_attachments": {
           "path": "legacy_confirmed_attachments.json",
-          "sha256": "532be492530803960c925e69ce8a3dc0817ba6b27262bd3677acf1a145813269"
+          "sha256": "d41ae3c4daeb3e092e8bac4e907e2f981208aaff1e6a8bf0ed03aac2b4196d59"
         },
         "roc_job_codes": {
           "path": "roc_job_codes.json",
@@ -58,6 +58,10 @@
         "damage_job_prefixes": {
           "path": "damage_job_prefixes.json",
           "sha256": "8d26222eb98432946970e0f45c3efe7f1105cd730075885c8b3852c785cf5f8b"
+        },
+        "npc_buffs": {
+          "path": "npc_buffs.json",
+          "sha256": "6035fe4bea05405578e6367f1474716e3a99b780c41990740b9261bf17d82d0c"
         }
       },
       "migration_sources": [

@@ -26,7 +26,7 @@ fn main() {
         "data dir, opened project fixture, save-as path, preset path"
     );
     let data = LoadedData::load(&args[0], args[2].with_extension("skills.json")).unwrap();
-    let skills = data.skills;
+    let mut skills = data.skills;
     let mut catalog = data.catalog;
     // Simulate only the platform window lifecycle/events; all query/application
     // and persistence operations below use real portable Rust services.
@@ -50,6 +50,10 @@ fn main() {
             match message["command"].as_str().unwrap_or("") {
                 "host_status" => Ok(
                     json!({"catalogReady":true,"skillsReady":true,"legacyCatalogReady":true,"equipmentReady":true,"replayReady":true}),
+                ),
+                "workspace_restore" | "main_window_title" => Ok(Value::Null),
+                "desktop_about" => Ok(
+                    json!({"version":"0.1.0","projectLicense":"GPL v3","thirdPartyLicenses":null}),
                 ),
                 "project_new" => value(p.new_project()?),
                 "project_open" => value(p.open_project(&args[1], None)?),
@@ -80,10 +84,37 @@ fn main() {
                     let r: SearchRequest = arg(a, "request")?;
                     value(p.runtime().unwrap().search_choices(&r)?)
                 }
+                "betelgeuse_reduction" => value(ro_core::damage::betelgeuse_reduction(
+                    arg(a, "stars")?,
+                    arg(a, "souls")?,
+                )?),
+                "project_compare" => {
+                    ro_host_core::analysis::compare(&p, skills.rules(), arg(a, "request")?)
+                }
+                "rotation_catalog" => value(ro_host_core::analysis::rotation_catalog(
+                    p.runtime().unwrap(),
+                    &skills,
+                    arg(a, "jobId")?,
+                )),
+                "project_rotation" => {
+                    ro_host_core::analysis::rotation(&p, skills.rules(), arg(a, "request")?)
+                }
+                "project_export_roc" => {
+                    let id: Option<String> = arg(a, "id")?;
+                    let d: Draft = arg(a, "draft")?;
+                    let prepared =
+                        ro_host_core::roc_export::prepare(&p, id.as_deref(), &d, skills.rules())?;
+                    prepared.write(&args[2].with_extension("roc"))?;
+                    Ok(json!({"hasUnexportableFormula":prepared.has_unexportable_formula}))
+                }
                 "character_stats" => {
                     let d: Draft = arg(a, "draft")?;
-                    let mut projection =
-                        ro_host_core::status_projection::project(p.runtime().unwrap(), &d)?;
+                    let mut projection = ro_host_core::status_projection::project_live(
+                        &p,
+                        arg::<Option<String>>(a, "id")?.as_deref(),
+                        &d,
+                        skills.rules(),
+                    )?;
                     skills.annotate_damage_choices(&mut projection.damage_skills);
                     value(projection)
                 }
@@ -292,6 +323,23 @@ fn main() {
                     let rt = p.runtime().unwrap();
                     value(rt.trees.for_job(id, &rt.skills)?)
                 }
+                "monster_snapshot" => {
+                    let id: String = arg(a, "id")?;
+                    let id: u32 = id.parse().map_err(|_| "Invalid monster ID")?;
+                    value(p.runtime().unwrap().monster_snapshot(id)?)
+                }
+                "skill_allocation_view" => {
+                    let job: u32 = arg(a, "jobId")?;
+                    let levels = arg(a, "levels")?;
+                    let id: Option<u32> = arg(a, "id")?;
+                    let desired: Option<u16> = arg(a, "desired")?;
+                    value(ro_host_core::skill_allocation_view::apply(
+                        p.runtime().unwrap(),
+                        job,
+                        levels,
+                        id.zip(desired),
+                    )?)
+                }
                 "monster_names" => {
                     let ids: Vec<String> = arg(a, "ids")?;
                     value(p.monster_names(&ids)?)
@@ -303,6 +351,12 @@ fn main() {
                     value(p.available_attack_triggers(&d)?)
                 }
                 "skill_rows" => value(skills.rows()),
+                "skill_official" => value(skills.official(&arg::<String>(a, "id")?)?),
+                "skill_set" => {
+                    value(skills.set(arg::<String>(a, "id")?, arg(a, "name")?, arg(a, "spec")?)?)
+                }
+                "skill_remove" => value(skills.remove(&arg::<String>(a, "id")?)?),
+                "skill_restore" => value(skills.restore(&arg::<String>(a, "id")?)?),
                 "equipment_enhancement_preview" => {
                     let r = &a["request"];
                     let player = player(&r["player"])?;

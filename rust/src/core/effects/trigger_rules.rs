@@ -346,6 +346,12 @@ impl SkillTriggerCatalog {
             .map(|r| r.condition.item.get())
     }
 
+    /// Descriptive metadata from the exact compiled rule; read-only and not
+    /// an alternate eligibility test or calculation path.
+    pub fn display_rule(&self, id: TriggerId) -> Option<&Rule> {
+        self.rules.iter().find(|r| r.id == id).map(|r| &r.condition)
+    }
+
     /// First occurrence order of dynamic skill IDs in the source rules.
     pub fn dynamic_display_order(&self) -> Vec<u32> {
         let mut seen = HashSet::new();

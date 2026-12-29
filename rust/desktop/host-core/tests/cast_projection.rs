@@ -122,6 +122,23 @@ fn actual_core_timing_and_aspd_projection() {
         direct.timing.as_ref().unwrap().global_post_ms,
         actual_timing.delays.global_post_ms
     );
+    let projected = direct.timing.as_ref().unwrap();
+    assert_eq!(
+        projected.fixed_flat_delta_ms,
+        actual_timing.fixed.flat_delta_ms
+    );
+    assert_eq!(
+        projected.fixed_percent_delta,
+        actual_timing.fixed.percent_delta
+    );
+    assert_eq!(
+        projected.variable_equipment_percent_delta,
+        actual_timing.variable.equipment_percent_delta
+    );
+    assert_eq!(
+        projected.global_post_percent_delta,
+        actual_timing.delays.global_post_percent_delta
+    );
     assert_eq!(
         direct.timing.as_ref().unwrap().cooldown_ms,
         actual_timing.delays.cooldown_ms

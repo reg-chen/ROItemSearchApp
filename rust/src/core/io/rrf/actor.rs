@@ -42,6 +42,10 @@ fn legacy_decode(raw: &[u8], table: &[u8], replace: bool) -> Option<String> {
     Some(out)
 }
 
+pub(super) fn strict_cp950_name(raw: &[u8]) -> Option<String> {
+    let raw = raw.split(|b| *b == 0).next()?;
+    legacy_decode(raw, CP950, false).filter(|s| !s.is_empty())
+}
 fn actor_name(raw: &[u8]) -> String {
     let raw = raw.split(|&b| b == 0).next().unwrap_or_default();
     legacy_decode(raw, CP950, false)

@@ -405,3 +405,53 @@ fn independent_npc_training_is_not_automatically_granted_or_charged_to_occupatio
         assert!(tree.validate(&[level(681, 5), level(681, 5)]).is_err());
     }
 }
+
+#[test]
+fn planning_allows_point_overflow_and_region_gaps_but_calculation_remains_strict() {
+    let tree = tree();
+    let draft = tree.edit_draft(&[], 5, 1).unwrap();
+    assert_eq!(draft.status, SkillEditStatus::Applied);
+    assert_eq!(
+        positive(&draft.levels),
+        vec![(1, 2), (3, 2), (4, 1), (5, 1), (6, 1)]
+    );
+    assert!(draft
+        .report
+        .violations
+        .iter()
+        .any(|v| matches!(v, SkillAllocationViolation::RegionLocked { .. })));
+    assert!(tree.validate(&draft.levels).is_err());
+    let full = vec![
+        level(1, 4),
+        level(3, 2),
+        level(4, 1),
+        level(6, 1),
+        level(5, 2),
+    ];
+    let overflow = tree.edit_draft(&full, 2, 1).unwrap();
+    assert_eq!(overflow.status, SkillEditStatus::Applied);
+    assert!(overflow
+        .report
+        .violations
+        .iter()
+        .any(|v| matches!(v, SkillAllocationViolation::PointsExceeded { .. })));
+    assert!(tree.validate(&overflow.levels).is_err());
+    assert!(tree
+        .edit_draft(&overflow.levels, 2, 0)
+        .unwrap()
+        .report
+        .is_valid());
+    assert!(tree.edit_draft(&full, 1, 5).is_err());
+    let reduced = tree.edit_draft(&full, 3, 1).unwrap();
+    assert_eq!(positive(&reduced.levels), vec![(1, 4), (3, 1), (6, 1)]);
+}
+
+#[test]
+fn official_skill_descriptions_read_without_lua_execution() {
+    let data = include_str!("../../data/SkillDescript.lub");
+    let descriptions = ro_core::core::io::runtime_catalog::read_skill_descriptions(data).unwrap();
+    assert!(descriptions.len() > 1000);
+    assert!(descriptions["NV_BASIC"]
+        .iter()
+        .any(|s| s.contains("基本技能")));
+}
