@@ -41,6 +41,58 @@ fn native_comparison_rotation_use_preserved_sources_and_core() {
         "display filter changes calculation"
     );
     let a_result = &comparison["columns"][0];
+    assert_eq!(comparison["schemaVersion"], 2);
+    let pair = &a_result["delta"]["damage"][0];
+    assert_eq!(pair["selection_index"], 0);
+    assert_eq!(pair["current_skill"], a_result["skills"][0]["skillId"]);
+    assert_eq!(pair["current_level"], a_result["skills"][0]["level"]);
+    assert_eq!(
+        pair["totals"]["current"]["maximum"],
+        a_result["skills"][0]["maximum"]
+    );
+    assert_eq!(
+        pair["totals"]["baseline"]["maximum"],
+        comparison["columns"][1]["skills"][0]["maximum"]
+    );
+    let exact = |value: &Value| value.as_str().unwrap().parse::<i128>().unwrap();
+    assert_eq!(
+        exact(&pair["maximum"]["absolute"]),
+        exact(&pair["totals"]["current"]["maximum"])
+            - exact(&pair["totals"]["baseline"]["maximum"])
+    );
+    assert_eq!(pair["maximum"]["relative_status"], "available");
+    assert!(pair["attack"]["current"]["matkf"].is_string());
+    assert!(pair["segments"][0]["current"]["per_hit"]["maximum"].is_string());
+    assert!(pair["segments"][0]["current"]["input"]["skill_special_atk"].is_string());
+    assert!(!pair["segments"][0]["stages"].as_array().unwrap().is_empty());
+    assert_eq!(
+        comparison["columns"][2]["issues"][0]["code"],
+        "comparison_source_unavailable"
+    );
+    assert_eq!(
+        comparison["columns"][2]["blockingIssues"][0]["location"]["entry_id"],
+        3
+    );
+    let effect_rows = comparison["effects"].as_array().unwrap();
+    assert!(effect_rows
+        .iter()
+        .any(|row| row["exactDeltas"][0]["numerator"].is_string()));
+    for effect in effect_rows {
+        assert!(
+            effect.get("deltas").is_none(),
+            "lossy effect delta must not cross the host boundary"
+        );
+        assert!(
+            effect["exactDeltas"][1].is_null(),
+            "baseline must have no delta"
+        );
+        assert!(
+            effect["exactDeltas"][2].is_null(),
+            "rejected column has no delta"
+        );
+        assert!(effect["key"].is_object());
+    }
+
     assert_eq!(
         a_result["skills"][0]["maximum"],
         before.calculation.skills[0].damage.total_damage.to_string()
@@ -70,6 +122,13 @@ fn native_comparison_rotation_use_preserved_sources_and_core() {
     .unwrap();
     assert_eq!(comparison["columns"][1]["complete"], true);
     assert_eq!(comparison["columns"][1]["blockingDiagnostics"], json!([]));
+    assert_eq!(comparison["columns"][1]["blockingIssues"], json!([]));
+    assert!(comparison["columns"][1]["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "visual_only_attachment" && d["impact"] == "none"));
+
     let diagnostics = comparison["columns"][1]["diagnostics"].as_array().unwrap();
     for item in [29727, 29160, 313724, 314171] {
         assert!(diagnostics.iter().any(|d| d.as_str().is_some_and(|s| s

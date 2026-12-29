@@ -20,6 +20,7 @@ export function openLogTool({element:el,t,button,hostContainer,onClose}){
    nodes.push(el('h3',{text:t('tool.diagnostic')}));
    if(snapshot.warnings.length)nodes.push(el('ul',{class:'migration-list'},snapshot.warnings.map(text=>el('li',{text}))));
    else nodes.push(el('p',{class:'muted',text:t('log.noWarnings')}));
+   if(snapshot.issues?.length)nodes.push(el('details',{class:'notice'},[el('summary',{text:t('log.details')}),el('pre',{'data-selectable-output':'',text:JSON.stringify(snapshot.issues,null,2)})]));
   }else nodes.push(el('p',{text:t('log.waiting')}));
   nodes.push(el('h3',{text:t('log.history')}),el('ul',{class:'migration-list'},history.map(row=>el('li',{text:row.time+' · '+row.project+' · '+row.message}))));
   body.replaceChildren(...nodes);

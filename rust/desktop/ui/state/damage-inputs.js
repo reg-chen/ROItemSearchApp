@@ -22,7 +22,7 @@ export function applyMonsterSnapshot(draft,id,snapshot){
 export function targetValue(combat,key){
  const m=combat.monster??{};
  if(key==='monster_luk')return combat.monster_luk??m.luk??(m.monster_LUK==null?0:Number(m.monster_LUK)/10);
- return m[key]??combat[key]??m[sourceKeys[key]]??(key==='element_lv'?1:0);
+ return m[key]??combat[key]??m[sourceKeys[key]]??(key==='element_lv'||key==='size'?1:0);
 }
 export function setTargetValue(draft,key,value){
  const c=draft.combatSettings??={};

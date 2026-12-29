@@ -1,0 +1,38 @@
+export const comparisonZhTW={
+ 'compare.zeroBaseline':'相對差異不適用（基準為 0）','compare.deltaUnavailable':'差值不可用','compare.percentagePoints':'百分點',
+ 'compare.min':'最小','compare.max':'最大','compare.unpaired':'未配對技能','compare.branch':'分段／乘區明細',
+ 'compare.baseline':'基準','compare.current':'比較值','compare.delta':'差異','compare.field':'項目',
+ 'compare.segment':'{label} · 第 {round} 輪 · 第 {occurrence} 段','compare.steps':'乘區明細','compare.skillResult':'技能倍率／公式結果',
+ 'compare.perHit':'單次傷害','compare.hits':'打擊次數','compare.total':'總傷害','compare.element':'攻擊屬性','compare.formulaSource':'公式來源',
+ 'compare.segment.main':'主技能','compare.segment.combo':'COMBO','compare.segment.split_combo':'COMBO（均分）',
+ 'compare.stage.matk_percent':'MATK%','compare.stage.race':'種族','compare.stage.size':'體型','compare.stage.edp':'致命塗毒',
+ 'compare.stage.target_element':'對屬性','compare.stage.class':'階級','compare.stage.specific_monster':'指定魔物','compare.stage.atk_percent':'ATK%',
+ 'compare.stage.element_tolerance':'屬性耐性','compare.stage.magic_element':'魔法屬性','compare.stage.smatk':'S.MATK','compare.stage.skill_multiplier':'技能倍率',
+ 'compare.stage.element_multiplier':'屬性倍率','compare.stage.mres':'MRES','compare.stage.mdef':'MDEF','compare.stage.mdef_flat':'前 MDEF',
+ 'compare.stage.skill_equipment':'技能裝備增傷','compare.stage.skill_passive':'技能被動增傷','compare.stage.magic_special':'魔法特殊增傷',
+ 'compare.stage.attribute_seal':'屬性紋章','compare.stage.lex_aeterna':'天使之怒','compare.stage.front_atk':'前 ATK','compare.stage.kamui_atk':'神威 ATK',
+ 'compare.stage.patk':'P.ATK','compare.stage.cannonball':'砲彈','compare.stage.mastery_atk':'精熟 ATK','compare.stage.tk_power':'跆拳增傷',
+ 'compare.stage.sg_hate':'憎恨','compare.stage.hit_damage':'必中傷害','compare.stage.critical_damage':'暴擊傷害','compare.stage.near_far':'近遠距離',
+ 'compare.stage.res':'RES','compare.stage.def':'DEF','compare.stage.def_flat':'前 DEF','compare.stage.aura_blade':'靈氣劍',
+ 'compare.stage.delayed_ranged':'延後遠距離','compare.stage.critical_rate':'暴擊率','compare.stage.physical_special':'物理特殊增傷',
+ 'compare.stage.skill_special_atk':'技能特殊 ATK','compare.stage.target_multiplier':'目標倍率','compare.stage.betelgeuse':'參宿四減傷','compare.stage.split_hits':'傷害均分'
+};
+export const comparisonEnUS={
+ 'compare.zeroBaseline':'Relative comparison unavailable (zero baseline)','compare.deltaUnavailable':'Delta unavailable','compare.percentagePoints':'pp',
+ 'compare.min':'Minimum','compare.max':'Maximum','compare.unpaired':'Unpaired skill','compare.branch':'Segment / stage detail',
+ 'compare.baseline':'Baseline','compare.current':'Current','compare.delta':'Difference','compare.field':'Field',
+ 'compare.segment':'{label} · round {round} · occurrence {occurrence}','compare.steps':'Stage detail','compare.skillResult':'Skill multiplier / formula result',
+ 'compare.perHit':'Damage per hit','compare.hits':'Hit count','compare.total':'Total damage','compare.element':'Attack element','compare.formulaSource':'Formula source',
+ 'compare.segment.main':'Main skill','compare.segment.combo':'COMBO','compare.segment.split_combo':'COMBO (split)',
+ 'compare.stage.matk_percent':'MATK%','compare.stage.race':'Race','compare.stage.size':'Size','compare.stage.edp':'EDP',
+ 'compare.stage.target_element':'Target element','compare.stage.class':'Class','compare.stage.specific_monster':'Specific monster','compare.stage.atk_percent':'ATK%',
+ 'compare.stage.element_tolerance':'Element tolerance','compare.stage.magic_element':'Magic element','compare.stage.smatk':'S.MATK','compare.stage.skill_multiplier':'Skill multiplier',
+ 'compare.stage.element_multiplier':'Element multiplier','compare.stage.mres':'MRES','compare.stage.mdef':'MDEF','compare.stage.mdef_flat':'Soft MDEF',
+ 'compare.stage.skill_equipment':'Equipment skill bonus','compare.stage.skill_passive':'Passive skill bonus','compare.stage.magic_special':'Magic special',
+ 'compare.stage.attribute_seal':'Attribute seal','compare.stage.lex_aeterna':'Lex Aeterna','compare.stage.front_atk':'Front ATK','compare.stage.kamui_atk':'Kamui ATK',
+ 'compare.stage.patk':'P.ATK','compare.stage.cannonball':'Cannonball','compare.stage.mastery_atk':'Mastery ATK','compare.stage.tk_power':'Taekwon power',
+ 'compare.stage.sg_hate':'Hate','compare.stage.hit_damage':'Hit damage','compare.stage.critical_damage':'Critical damage','compare.stage.near_far':'Melee/Ranged',
+ 'compare.stage.res':'RES','compare.stage.def':'DEF','compare.stage.def_flat':'Soft DEF','compare.stage.aura_blade':'Aura Blade',
+ 'compare.stage.delayed_ranged':'Delayed ranged','compare.stage.critical_rate':'Critical rate','compare.stage.physical_special':'Physical special',
+ 'compare.stage.skill_special_atk':'Skill special ATK','compare.stage.target_multiplier':'Target multiplier','compare.stage.betelgeuse':'Betelgeuse','compare.stage.split_hits':'Split hits'
+};

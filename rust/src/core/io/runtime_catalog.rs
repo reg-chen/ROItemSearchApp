@@ -487,6 +487,7 @@ impl SkillTreeCatalog {
 }
 
 pub struct RuntimeCatalog {
+    source_fingerprint: String,
     pub items: ItemInfoCatalog,
     pub programs: LoadoutCatalog,
     pub placements: OfficialPlacements,
@@ -500,6 +501,8 @@ pub struct RuntimeCatalog {
     pub skill_rules: SkillRuleCatalog,
     /// ROC external-code mapping for the same selected skill source.
     pub roc_codes: Result<crate::io::roc::RocCodes, String>,
+    /// Source-derived RRF option templates; missing optional source stays explicit.
+    pub rrf_random_options: Result<crate::io::rrf::random_options::RandomOptionTemplates, String>,
     pub(crate) legacy_attachments:
         crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,
     pub combat_tables: CombatTables,
@@ -514,33 +517,6 @@ pub struct RuntimeCatalog {
     pub gaps: Vec<Gap>,
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
     pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
-}
-fn read(path: &Path) -> Result<Vec<u8>, String> {
-    use std::io::Read;
-    const LIMIT: u64 = 64 * 1024 * 1024;
-    let meta = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !meta.file_type().is_file() || meta.len() > LIMIT {
-        return Err(format!(
-            "{}: regular file within 64 MiB required",
-            path.display()
-        ));
-    }
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let meta = file.metadata().map_err(|e| e.to_string())?;
-    if !meta.is_file() || meta.len() > LIMIT {
-        return Err("opened data file exceeds bounds".into());
-    }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > LIMIT {
-        return Err("data file exceeds bounds".into());
-    }
-    Ok(bytes)
-}
-fn text(path: &Path) -> Result<String, String> {
-    String::from_utf8(read(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 /// Resolve only symbolic SKID references, never execute the original Lua.
 pub fn read_skill_descriptions(source: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
@@ -571,6 +547,11 @@ pub fn read_skill_descriptions(source: &str) -> Result<BTreeMap<String, Vec<Stri
     Ok(descriptions)
 }
 impl RuntimeCatalog {
+    /// Fingerprint of the immutable raw official source bundle.
+    pub fn source_fingerprint(&self) -> &str {
+        &self.source_fingerprint
+    }
+
     /// Explicit offline source snapshot; never represents a live API query.
     pub fn monster_snapshot(&self, id: u32) -> Result<&crate::monster::Monster, &str> {
         self.monster_snapshots
@@ -598,8 +579,17 @@ impl RuntimeCatalog {
         raw_dir: &Path,
         assets: &super::rulesets::RulesetAssets,
     ) -> Result<Self, String> {
+        Self::load_from_snapshot(
+            &super::source_snapshot::SourceSnapshot::capture(raw_dir)?,
+            assets,
+        )
+    }
+    pub fn load_from_snapshot(
+        source: &super::source_snapshot::SourceSnapshot,
+        assets: &super::rulesets::RulesetAssets,
+    ) -> Result<Self, String> {
         Self::load_with(
-            raw_dir,
+            source,
             |name| assets.catalog(name).map(<[u8]>::to_vec),
             assets.custom_lua(),
         )
@@ -607,8 +597,15 @@ impl RuntimeCatalog {
     /// Packaged default TWRO profile; the native host supplies only the
     /// explicitly selected official source directory. No parent probing.
     pub fn load_with_embedded_profiles(raw_dir: &Path) -> Result<Self, String> {
+        Self::load_snapshot_with_embedded_profiles(
+            &super::source_snapshot::SourceSnapshot::capture(raw_dir)?,
+        )
+    }
+    pub fn load_snapshot_with_embedded_profiles(
+        source: &super::source_snapshot::SourceSnapshot,
+    ) -> Result<Self, String> {
         Self::load_with(
-            raw_dir,
+            source,
             |name| {
                 let bytes: &[u8] = match name {
                     "attack_triggers.json" => {
@@ -646,23 +643,20 @@ impl RuntimeCatalog {
         )
     }
     fn load_with(
-        raw_dir: &Path,
+        source: &super::source_snapshot::SourceSnapshot,
         json: impl Fn(&str) -> Result<Vec<u8>, String>,
         custom_lua: &str,
     ) -> Result<Self, String> {
-        if !std::fs::symlink_metadata(raw_dir)
-            .map_err(|e| e.to_string())?
-            .file_type()
-            .is_dir()
-        {
-            return Err("selected regular data directory required".into());
-        }
-        let raw = |name: &str| text(&raw_dir.join(name));
-        let items =
-            ItemInfoCatalog::read(&raw("iteminfo_new.lua")?, &raw("USER_iteminfo_new.lua")?)?;
+        let raw = |name: &str| source.text(name);
+        let rrf_random_options = raw("enumvar.lua").and_then(|enums| {
+            raw("EnchantName.lua").and_then(|names| {
+                crate::io::rrf::random_options::RandomOptionTemplates::read(enums, names)
+            })
+        });
+        let items = ItemInfoCatalog::read(raw("iteminfo_new.lua")?, raw("USER_iteminfo_new.lua")?)?;
         let attacks = AttackTriggerCatalog::read(&json("attack_triggers.json")?)?;
         let programs = LoadoutCatalog::read_with_overrides(
-            &raw("EquipmentProperties.lua")?,
+            raw("EquipmentProperties.lua")?,
             &json("equipment_overrides.json")?,
             custom_lua,
         )?
@@ -678,39 +672,27 @@ impl RuntimeCatalog {
             &json("legacy_job_names.json")?,
             &jobs,
         )?;
-        let codes = item_db(&raw("ItemDBNameTbl.lua")?)?;
-        let tables = parse_occurrences(&raw("EnchantList.lua")?)?;
+        let codes = item_db(raw("ItemDBNameTbl.lua")?)?;
+        let tables = parse_occurrences(raw("EnchantList.lua")?)?;
         let placements = OfficialPlacements::register(&items, &programs, &rules, &codes, &tables)?;
         let rune_ids = raw("runesystemid.lua")?;
-        let rune_info_path = raw_dir.join("runeset_info.lua");
-        let rune_info = match std::fs::symlink_metadata(&rune_info_path) {
-            Ok(_) => Some(text(&rune_info_path)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.to_string()),
-        };
-        let rune_desc_path = raw_dir.join("runeset_desc.lua");
-        let rune_desc = match std::fs::symlink_metadata(&rune_desc_path) {
-            Ok(_) => Some(text(&rune_desc_path)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.to_string()),
-        };
-        let runes = RuneCatalog::read(&rune_ids, rune_info.as_deref())?
-            .with_display_names(&rune_ids, rune_desc.as_deref());
+        let rune_info = source.optional_text("runeset_info.lua")?;
+        let rune_desc = source.optional_text("runeset_desc.lua")?;
+        let runes = RuneCatalog::read(rune_ids, rune_info)?.with_display_names(rune_ids, rune_desc);
         let buffs = BuffCatalog::read_with_npc(
             &json("buff_entries.json")?,
             &json("npc_buffs.json")?,
-            &raw("skillbuff.lua")?,
+            raw("skillbuff.lua")?,
         )?;
         let skill_triggers = SkillTriggerCatalog::read(&json("skill_triggers.json")?)?;
         skill_triggers.validate_bindings(buffs.selected_ids())?;
-        let skill_csv = read(&raw_dir.join("skillneme.csv"))?;
-        let skills = SkillIndex::read(&skill_csv)?;
-        let skill_descriptions =
-            raw("SkillDescript.lub").and_then(|source| read_skill_descriptions(&source));
-        let skill_rules = SkillRuleCatalog::read_csv(&skill_csv)?;
+        let skill_csv = source.bytes("skillneme.csv")?;
+        let skills = SkillIndex::read(skill_csv)?;
+        let skill_descriptions = raw("SkillDescript.lub").and_then(read_skill_descriptions);
+        let skill_rules = SkillRuleCatalog::read_csv(skill_csv)?;
         let roc_codes = json("roc_job_codes.json").and_then(|bytes| {
             let source = String::from_utf8(bytes).map_err(|e| e.to_string())?;
-            crate::io::roc::RocCodes::read(&source, &skill_csv)
+            crate::io::roc::RocCodes::read(&source, skill_csv)
         });
         let combat_tables = CombatTables::read(
             &String::from_utf8(json("combat_tables.json")?).map_err(|e| e.to_string())?,
@@ -719,85 +701,48 @@ impl RuntimeCatalog {
             skills.labels().iter().any(|skill| skill.id.get() == id)
         })?;
         let skill_timing =
-            raw("skilldelaylist.lua").and_then(|source| SkillTimingCatalog::read(&source, &skills));
-        let monsters_path = raw_dir.join("monsters.json");
-        let mut monsters = match std::fs::symlink_metadata(&monsters_path) {
-            Ok(_) => crate::monster::presets(&read(&monsters_path)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(e.to_string()),
-        };
-        let monster_dir = raw_dir.join("monster");
+            raw("skilldelaylist.lua").and_then(|source| SkillTimingCatalog::read(source, &skills));
+        let mut monsters = source
+            .optional_bytes("monsters.json")?
+            .map(crate::monster::presets)
+            .unwrap_or_default();
         let mut monster_snapshots = BTreeMap::new();
-        if std::fs::symlink_metadata(&monster_dir).is_ok_and(|m| m.file_type().is_dir()) {
-            // Include other committed snapshots as searchable local identities.
-            // Read only bounded canonical numeric filenames in this directory.
-            let mut paths = BTreeSet::new();
-            for entry in std::fs::read_dir(&monster_dir)
-                .map_err(|e| e.to_string())?
-                .take(1025)
+        for (id, bytes) in source.monster_files() {
+            let id = std::num::NonZeroU32::new(id).expect("snapshot stores positive IDs");
+            let value: serde_json::Value = match bytes
+                .and_then(|bytes| serde_json::from_slice(bytes).map_err(|e| e.to_string()))
             {
-                let entry = entry.map_err(|e| e.to_string())?;
-                if paths.len() >= 1024 {
-                    return Err("monster snapshot directory exceeds bounds".into());
-                }
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                Ok(value) => value,
+                Err(error) => {
+                    monster_snapshots.insert(id.get(), Err(error));
                     continue;
                 }
-                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                let Ok(id) = stem.parse::<std::num::NonZeroU32>() else {
-                    continue;
-                };
-                if id.to_string() == stem {
-                    paths.insert(id);
+            };
+            if value["id"].as_u64() == Some(u64::from(id.get()))
+                && value["region"].as_str() == Some("twRO")
+                && !monsters.iter().any(|preset| preset.id == id)
+            {
+                if let Some(name) = value["name"]
+                    .as_str()
+                    .filter(|name| !name.trim().is_empty())
+                {
+                    monsters.push(crate::monster::Preset {
+                        source_index: monsters.len(),
+                        name: name.to_owned(),
+                        id,
+                    });
                 }
             }
-            for id in paths {
-                let path = monster_dir.join(format!("{id}.json"));
-                let Ok(meta) = std::fs::symlink_metadata(&path) else {
-                    continue;
-                };
-                if !meta.file_type().is_file() || meta.len() > 1024 * 1024 {
-                    monster_snapshots.insert(id.get(), Err("invalid monster snapshot file".into()));
-                    continue;
-                }
-                let value: serde_json::Value = match read(&path)
-                    .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
-                {
-                    Ok(value) => value,
-                    Err(error) => {
-                        monster_snapshots.insert(id.get(), Err(error));
-                        continue;
-                    }
-                };
-                if value["id"].as_u64() == Some(u64::from(id.get()))
-                    && value["region"].as_str() == Some("twRO")
-                    && !monsters.iter().any(|preset| preset.id == id)
-                {
-                    if let Some(name) = value["name"]
-                        .as_str()
-                        .filter(|name| !name.trim().is_empty())
-                    {
-                        monsters.push(crate::monster::Preset {
-                            source_index: monsters.len(),
-                            name: name.to_owned(),
-                            id,
-                        });
-                    }
-                }
-                monster_snapshots.insert(
-                    id.get(),
-                    crate::monster::Monster::parse_complete_snapshot(&value, id.get())
-                        .map_err(str::to_owned),
-                );
-            }
+            monster_snapshots.insert(
+                id.get(),
+                crate::monster::Monster::parse_complete_snapshot(&value, id.get())
+                    .map_err(str::to_owned),
+            );
         }
         // Navigation names identify candidates; they provide NO combat stats.
         // The actual snapshot must be parsed locally or fetched explicitly.
-        if let Ok(source) = read(&raw_dir.join("navi_mob_tw.lub")) {
-            if let Ok(text) = std::str::from_utf8(&source) {
+        if let Ok(source) = source.bytes("navi_mob_tw.lub") {
+            if let Ok(text) = std::str::from_utf8(source) {
                 if let Ok(rows) = crate::monster::navigation_presets(text) {
                     let mut seen = monsters.iter().map(|m| m.id).collect::<BTreeSet<_>>();
                     for mut m in rows {
@@ -811,9 +756,9 @@ impl RuntimeCatalog {
         }
         let monster_navigation = raw("navi_map_tw.lub").and_then(|maps| {
             raw("navi_mob_tw.lub")
-                .and_then(|mobs| super::monster_navigation::Navigation::read(&maps, &mobs))
+                .and_then(|mobs| super::monster_navigation::Navigation::read(maps, mobs))
         });
-        let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
+        let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, skill_csv)?;
         let legacy_attachments =
             crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence::read(
                 &json("legacy_confirmed_attachments.json")?,
@@ -942,6 +887,7 @@ impl RuntimeCatalog {
             skill_allocations.insert(id, allocation);
         }
         Ok(Self {
+            source_fingerprint: source.fingerprint().to_owned(),
             items,
             programs,
             placements,
@@ -954,6 +900,7 @@ impl RuntimeCatalog {
             skills,
             skill_rules,
             roc_codes,
+            rrf_random_options,
             legacy_attachments,
             combat_tables,
             skill_timing,

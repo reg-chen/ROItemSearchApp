@@ -3,8 +3,9 @@
 use crate::{
     attack::{calculate_attack_base, AttackBase, AttackInputs, BattleTarget},
     character::{CharacterCalculation, CharacterError, CharacterRequest},
+    core::calculation::catalog::CalculationCatalog,
+    core::calculation::diagnostics::InputFault,
     damage::{SpecialDamage, TargetDamage},
-    io::runtime_catalog::RuntimeCatalog,
     item_metadata::{ItemField, ItemKind, ItemMetadata},
     skill_rules::{
         compile_skill_formula, FormulaValues, Projectile, SkillDamage, SkillDamageEnvironment,
@@ -63,24 +64,68 @@ pub struct CombatRequest<'a> {
     pub modifiers: DamageModifiers,
 }
 
+/// A typed, explicitly resolved scenario for server/desktop callers. The
+/// adapter owns provenance; Core verifies the identity and numeric bounds.
+/// Unlike CombatRequest, an empty selection is a valid status-only request.
+pub struct ResolvedCombatRequest<'a> {
+    pub character: CharacterRequest<'a>,
+    pub target: ResolvedBattleTarget,
+    pub skills: &'a [SkillUse<'a>],
+    pub modifiers: DamageModifiers,
+}
+#[derive(Clone, Debug)]
+pub struct ResolvedBattleTarget {
+    pub id: Option<crate::MonsterId>,
+    pub battle: BattleTarget,
+    pub mdefc: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkillFailure {
+    UnknownRule,
+    InvalidLevel,
+    InvalidElement,
+    AttackBase,
+    Formula,
+    Plan,
+    Damage,
+}
+impl SkillFailure {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::UnknownRule => "unknown_damage_rule",
+            Self::InvalidLevel => "invalid_selected_skill_level",
+            Self::InvalidElement => "invalid_skill_attack_element",
+            Self::AttackBase => "attack_base_failed",
+            Self::Formula => "skill_formula_invalid",
+            Self::Plan => "skill_plan_failed",
+            Self::Damage => "skill_damage_failed",
+        }
+    }
+}
 #[derive(Debug)]
 pub enum CombatError {
     Character(CharacterError),
-    Input(&'static str),
-    Skill { id: SkillId, reason: String },
+    Input(InputFault),
+    Skill {
+        id: SkillId,
+        kind: SkillFailure,
+        reason: String,
+    },
 }
 impl std::fmt::Display for CombatError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Character(error) => error.fmt(f),
-            Self::Input(reason) => f.write_str(reason),
-            Self::Skill { id, reason } => write!(f, "skill {id:?}: {reason}"),
+            Self::Input(reason) => reason.fmt(f),
+            Self::Skill { id, reason, .. } => write!(f, "skill {id:?}: {reason}"),
         }
     }
 }
 impl std::error::Error for CombatError {}
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
 pub enum TimingUnavailable {
     CustomSkill,
     MissingSkill,
@@ -105,12 +150,30 @@ pub struct CombatCalculation {
     pub skills: Vec<SkillCalculation>,
 }
 
-impl RuntimeCatalog {
+impl CombatCalculation {
+    /// Missing optional timing is not incomplete damage/character coverage.
+    pub fn complete(&self) -> bool {
+        self.character.complete()
+    }
+    pub fn issues(&self) -> Vec<crate::core::calculation::diagnostics::Issue> {
+        let mut issues = self.character.issues();
+        issues.extend(self.skills.iter().filter_map(|skill| {
+            skill
+                .timing
+                .as_ref()
+                .err()
+                .map(|reason| reason.issue(&skill.id))
+        }));
+        issues
+    }
+}
+
+impl CalculationCatalog<'_> {
     pub fn calculate_combat(
         &self,
         request: CombatRequest<'_>,
     ) -> Result<CombatCalculation, CombatError> {
-        self.calculate_combat_with_rules(request, &self.skill_rules)
+        self.calculate_combat_with_rules(request, self.skill_rules)
     }
 
     /// A caller-owned immutable overlay supports adding, replacing and
@@ -139,18 +202,59 @@ impl RuntimeCatalog {
             request.custom_target,
         ) {
             (Some(id), Some(monster), None) if monster.id().as_ref() == Some(id) => (
-                BattleTarget::try_from(monster).map_err(E::Input)?,
+                BattleTarget::try_from(monster)
+                    .map_err(|msg| E::Input(InputFault::new("invalid_target", "target", msg)))?,
                 monster.mdef_before as f64,
             ),
             (Some(id), None, Some(custom)) if id.0 == Id::Custom(custom.id) => {
                 (custom.battle, custom.mdefc)
             }
-            _ => return Err(E::Input("unresolved or mismatched combat target ID")),
+            _ => {
+                return Err(E::Input(InputFault::new(
+                    "target_identity_mismatch",
+                    "target",
+                    "unresolved or mismatched combat target ID",
+                )))
+            }
         };
         if request.skills.is_empty() {
-            return Err(E::Input("select at least one damage skill"));
+            return Err(E::Input(InputFault::new(
+                "missing_selected_skill",
+                "selected_skills",
+                "select at least one damage skill",
+            )));
         }
         self.calculate_combat_resolved(request, extras, rules, target, mdefc)
+    }
+
+    /// Typed request for a manual or already-resolved target. No project
+    /// serialization is required. The caller cannot mix target identities.
+    pub fn calculate_resolved_combat(
+        &self,
+        request: ResolvedCombatRequest<'_>,
+        extras: &CharacterExtras,
+        rules: &SkillRuleCatalog,
+    ) -> Result<CombatCalculation, CombatError> {
+        if request.character.target.is_some() || request.character.build.target != request.target.id
+        {
+            return Err(CombatError::Input(InputFault::new(
+                "target_identity_mismatch",
+                "target",
+                "unresolved or mismatched combat target ID",
+            )));
+        }
+        self.calculate_combat_resolved(
+            CombatRequest {
+                character: request.character,
+                custom_target: None,
+                skills: request.skills,
+                modifiers: request.modifiers,
+            },
+            extras,
+            rules,
+            request.target.battle,
+            request.target.mdefc,
+        )
     }
 
     /// The project adapter resolves the persisted target's provenance before
@@ -185,7 +289,11 @@ impl RuntimeCatalog {
             .iter()
             .any(|v| !v.is_finite())
         {
-            return Err(E::Input("invalid combat target or modifier"));
+            return Err(E::Input(InputFault::new(
+                "invalid_target_or_modifier",
+                "target",
+                "invalid combat target or modifier",
+            )));
         }
         let base_level = request.character.base_level;
         let job_level = request.character.job_level;
@@ -204,8 +312,18 @@ impl RuntimeCatalog {
                     .programs
                     .item_metadata(id.get())
                     .map(Some)
-                    .map_err(|_| E::Input("unresolved equipment metadata")),
-                Id::Custom(_) => Err(E::Input("unresolved custom equipment metadata")),
+                    .map_err(|_| {
+                        E::Input(InputFault::new(
+                            "unresolved_equipment_metadata",
+                            "equipment",
+                            "unresolved equipment metadata",
+                        ))
+                    }),
+                Id::Custom(_) => Err(E::Input(InputFault::new(
+                    "unresolved_custom_equipment_metadata",
+                    "equipment",
+                    "unresolved custom equipment metadata",
+                ))),
             }
         };
         // Categorical item fields, not aggregated numeric effects.
@@ -228,23 +346,30 @@ impl RuntimeCatalog {
 
         let mut skills = Vec::with_capacity(request.skills.len());
         for skill in request.skills {
-            let error = |reason: String| E::Skill {
+            let error = |kind, reason: String| E::Skill {
+                kind,
                 id: skill.id.clone(),
                 reason,
             };
             let rule = rules
                 .get(&skill.id)
-                .ok_or_else(|| error("unknown damage rule".into()))?;
+                .ok_or_else(|| error(SkillFailure::UnknownRule, "unknown damage rule".into()))?;
             // A damage selection is not a learned occupation skill. The
             // original also permits max-level simulation independently.
             if skill.level == 0 || skill.level > rule.spec().max_level {
-                return Err(error("invalid selected skill level".into()));
+                return Err(error(
+                    SkillFailure::InvalidLevel,
+                    "invalid selected skill level".into(),
+                ));
             }
             let attack_element =
                 rule.spec()
                     .resolve_attack_element(weapon, projectile, skill.element_override);
             if attack_element >= 10 {
-                return Err(error("invalid attack element".into()));
+                return Err(error(
+                    SkillFailure::InvalidElement,
+                    "invalid attack element".into(),
+                ));
             }
             let inputs = AttackInputs {
                 base_level,
@@ -256,8 +381,8 @@ impl RuntimeCatalog {
                 bypass: rule.spec().bypass(),
             };
             let attack =
-                calculate_attack_base(&self.combat_tables, inputs, effects, &character.used_skills)
-                    .map_err(|e| error(e.into()))?;
+                calculate_attack_base(self.combat_tables, inputs, effects, &character.used_skills)
+                    .map_err(|e| error(SkillFailure::AttackBase, e.into()))?;
             let ctx = FormulaValues {
                 stats,
                 base_level,
@@ -284,7 +409,7 @@ impl RuntimeCatalog {
                 .formula_override
                 .map(compile_skill_formula)
                 .transpose()
-                .map_err(error)?;
+                .map_err(|e| error(SkillFailure::Formula, e))?;
             let plan = rule
                 .plan(
                     &skill.id,
@@ -293,10 +418,10 @@ impl RuntimeCatalog {
                     attack_element,
                     formula.as_ref(),
                 )
-                .map_err(error)?;
+                .map_err(|e| error(SkillFailure::Plan, e))?;
             let damage = plan
                 .calculate(&SkillDamageEnvironment {
-                    tables: &self.combat_tables,
+                    tables: self.combat_tables,
                     inputs,
                     base: &attack,
                     effects,
@@ -309,16 +434,14 @@ impl RuntimeCatalog {
                     learned: &character.enabled_skills,
                     used: &character.used_skills,
                 })
-                .map_err(error)?;
+                .map_err(|e| error(SkillFailure::Damage, e))?;
             let timing = match skill.id.0 {
                 Id::Custom(_) => Err(TimingUnavailable::CustomSkill),
                 Id::Official(id) => self
-                    .skill_timing
-                    .as_ref()
-                    .map_err(|e| TimingUnavailable::Source(e.clone()))
-                    .and_then(|catalog| {
-                        catalog.get(id.get()).ok_or(TimingUnavailable::MissingSkill)
-                    })
+                    .source
+                    .skill_timing(id.get())
+                    .map_err(|e| TimingUnavailable::Source(e.to_owned()))
+                    .and_then(|base| base.ok_or(TimingUnavailable::MissingSkill))
                     .and_then(|base| {
                         calculate_skill_timing(
                             effects,

@@ -184,7 +184,20 @@ mod tests {
     #[test]
     fn exact_scope_only_and_pending_is_not_positive() {
         let e = LegacyAttachmentEvidence::embedded().unwrap();
-        assert_eq!(e.counts(), (49, 23));
+        assert_eq!(e.counts(), (52, 23));
+        for (socket, item, ledger) in [
+            (1, 300066, "RRF001"),
+            (2, 4751, "RRF002"),
+            (3, 4710, "RRF003"),
+        ] {
+            assert_eq!(
+                e.confirmed_record(10, socket, 400039, item),
+                Some((ledger, true))
+            );
+            assert!(!e.confirmed_executable(10, 0, 400039, item));
+            assert!(!e.confirmed_executable(10, socket, 400040, item));
+            assert!(!e.confirmed_executable(11, socket, 400039, item));
+        }
         assert!(e.visual_only(314172));
         assert!(e.visual_only(300385));
         assert!(!e.visual_only(4700));

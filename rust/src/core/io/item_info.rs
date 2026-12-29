@@ -1,7 +1,8 @@
 //! Shared, read-only official iteminfo ingress. The names/resources are for
 //! lookup/display and source classification only; Core calculations use IDs.
+use crate::core::io::adapters::names::NameIndex;
 use regex::Regex;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d+)\]\s*=\s*\{").unwrap());
@@ -40,20 +41,27 @@ pub struct ItemInfoCatalog {
     /// Incomplete source rows are not eligible for any placement just because
     /// their ID occurs in the file. Keep diagnostics without dumping descriptions.
     incomplete: Vec<u64>,
+    legacy_names: NameIndex,
 }
 
 impl ItemInfoCatalog {
     pub fn read(base: &str, overrides: &str) -> Result<Self, String> {
         let mut result = Self::default();
-        result.merge(base)?;
-        result.merge(overrides)?;
+        let mut lookup = BTreeMap::new();
+        result.merge(base, &mut lookup)?;
+        result.merge(overrides, &mut lookup)?;
+        result.legacy_names = NameIndex::from_lookup_records(lookup)?;
         if result.items.is_empty() {
             return Err("no complete iteminfo entries".into());
         }
         Ok(result)
     }
 
-    fn merge(&mut self, source: &str) -> Result<(), String> {
+    fn merge(
+        &mut self,
+        source: &str,
+        lookup: &mut BTreeMap<u64, (String, u32, String)>,
+    ) -> Result<(), String> {
         let source = source.trim_start_matches('\u{feff}');
         let mut entries = ENTRY.captures_iter(source).peekable();
         while let Some(entry) = entries.next() {
@@ -66,11 +74,47 @@ impl ItemInfoCatalog {
                 .peek()
                 .map_or(source.len(), |e| e.get(0).unwrap().start());
             let body = &source[start..end];
-            let (Some(name), Some(resource), Some(slots)) = (
+            let (name, resource, slots) = (
                 NAME.captures(body),
                 RESOURCE.captures(body),
                 SLOTS.captures(body),
-            ) else {
+            );
+            // Preserve legacy visibility for a named source row with no
+            // resource. It remains absent from the complete domain catalog.
+            let header_start = entry.get(0).unwrap().start();
+            let at_line_start = source[..header_start]
+                .rsplit('\n')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .is_empty();
+            if at_line_start {
+                if let (Some(name), Some(slots)) = (&name, &slots) {
+                    let name = name[1].trim();
+                    if !name.is_empty() {
+                        let count = slots[1]
+                            .parse::<u32>()
+                            .map_err(|e| format!("item {id}: {e}"))?;
+                        let display = if count > 0 {
+                            format!("{name} [{count}]")
+                        } else {
+                            name.to_owned()
+                        };
+                        lookup.insert(
+                            id,
+                            (
+                                display,
+                                count,
+                                resource
+                                    .as_ref()
+                                    .map(|r| r[1].trim().to_owned())
+                                    .unwrap_or_default(),
+                            ),
+                        );
+                    }
+                }
+            }
+            let (Some(name), Some(resource), Some(slots)) = (name, resource, slots) else {
                 self.incomplete.push(id);
                 continue;
             };
@@ -98,6 +142,12 @@ impl ItemInfoCatalog {
             );
         }
         Ok(())
+    }
+
+    /// Shared legacy/search index projected from the same source parse.
+    /// An incomplete look-up record still does not prove equipment eligibility.
+    pub fn legacy_name_index(&self) -> &NameIndex {
+        &self.legacy_names
     }
 
     pub fn get(&self, id: u64) -> Option<&ItemInfo> {

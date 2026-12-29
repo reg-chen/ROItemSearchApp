@@ -35,7 +35,7 @@ fn packaged_portable_data_drives_real_native_services() {
     fs::remove_file(temp.0.join("data")).unwrap();
     let data = temp.0.join("data");
     fs::create_dir(&data).unwrap();
-    for name in include_str!("../../portable-data.txt")
+    for name in include_str!("../../../data/official-inputs.txt")
         .lines()
         .filter(|s| !s.is_empty())
     {

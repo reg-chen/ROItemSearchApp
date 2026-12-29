@@ -37,7 +37,8 @@
         "monster-tool",
         "about-tool",
         "diagnostic-tool",
-        "preferences-tool"
+        "preferences-tool",
+        "prompt-window"
       ]
     }
   },

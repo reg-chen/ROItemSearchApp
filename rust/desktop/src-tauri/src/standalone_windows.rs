@@ -100,6 +100,8 @@ pub struct LogSnapshot {
     metadata: serde_json::Value,
     calculation_complete: Option<bool>,
     warnings: Vec<String>,
+    #[serde(default)]
+    issues: Vec<serde_json::Value>,
     status: String,
     history: Vec<LogHistory>,
 }
@@ -390,6 +392,7 @@ pub fn tool_window_log_update(
         || log.project_name.len() > 1024
         || log.status.len() > 4096
         || log.warnings.len() > 1024
+        || log.issues.len() > 1024
         || log.history.len() > 64
         || log.history.iter().any(|entry| {
             entry.time.len() > 128 || entry.project.len() > 1024 || entry.message.len() > 4096

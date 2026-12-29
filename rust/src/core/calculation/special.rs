@@ -2,10 +2,9 @@
 //! Ordinary equipment legality remains unchanged. A compatibility tuple
 //! never changes the catalog's positive placement rules.
 use crate::{
-    io::runtime_catalog::RuntimeCatalog,
+    core::calculation::catalog::CalculationCatalog,
     legality::{Attachment, LegalityError, Player, Violation},
     loadout::ExtraAttachment,
-    official_placement::SourceKind,
     Equipment, Id, ItemId,
 };
 use std::{collections::HashSet, num::NonZeroU64};
@@ -88,15 +87,15 @@ pub(crate) struct PreparedSpecial {
     pub report: SpecialEffects,
 }
 
-impl RuntimeCatalog {
+impl CalculationCatalog<'_> {
     /// Only a specifically confirmed visual ID, in a costume effect socket,
     /// and without a current program/set/trigger dependency is non-numerical.
     /// This does not establish that the item can be attached to a host.
     pub(crate) fn is_visual_only_attachment(&self, slot: u16, socket: u8, item: u64) -> bool {
         matches!(slot, 41..=44)
             && socket == 3
-            && self.legacy_attachments.visual_only(item)
-            && self.items.get(item).is_some()
+            && self.source.visual_only(item)
+            && self.source.item_exists(item)
             && !self.programs.has_item_effect_source(item)
             && !self.attacks.references_item(item)
             && !self.skill_triggers.references_item(item)
@@ -113,8 +112,7 @@ impl RuntimeCatalog {
             return Err(Pet(Violation::InvalidBaseLevel));
         }
         let requirement = self
-            .placements
-            .pets
+            .pet_requirements
             .get(&pet.item.get())
             .ok_or(Pet(Violation::UnknownEquipment))?;
         requirement.check(player).map_err(Pet)?;
@@ -140,8 +138,7 @@ impl RuntimeCatalog {
         extras: &CharacterExtras,
     ) -> Result<SpecialEffects, SpecialInputError> {
         self.placements
-            .catalog
-            .validate_loadout(&self.programs, player, gear)
+            .validate_loadout(self.programs, player, gear)
             .map_err(SpecialInputError::Placement)?;
         Ok(self.prepare_special(player, gear, extras)?.report)
     }
@@ -181,7 +178,7 @@ impl RuntimeCatalog {
                 || !gear
                     .iter()
                     .any(|p| p.slot == shared.anchor && p.item == item)
-                || !self.placements.catalog.shared_costume_occupancy(
+                || !self.placements.shared_costume_occupancy(
                     player,
                     shared.anchor,
                     shared.occupied,
@@ -213,14 +210,7 @@ impl RuntimeCatalog {
         for selected in &extras.slot_enchants {
             let item = ItemId(Id::Official(selected.item));
             self.placements
-                .catalog
-                .validate_slot_enchant(
-                    &self.programs,
-                    player,
-                    selected.slot,
-                    selected.socket,
-                    &item,
-                )
+                .validate_slot_enchant(self.programs, player, selected.slot, selected.socket, &item)
                 .map_err(E::Placement)?;
             if !occupied.insert((selected.slot, selected.socket)) {
                 return Err(E::SocketConflict {
@@ -242,7 +232,7 @@ impl RuntimeCatalog {
         let mut legacy_positions = HashSet::new();
         for selected in &extras.confirmed_legacy_attachments {
             let (ledger, source_has_program) = self
-                .legacy_attachments
+                .source
                 .confirmed_record(
                     selected.slot,
                     selected.socket,
@@ -290,11 +280,7 @@ impl RuntimeCatalog {
             } else {
                 // Use the registered source category, never the localized old
                 // name. Exact confirmed route authorizes only this occurrence.
-                let card = self
-                    .placements
-                    .search_kinds
-                    .get(&selected.item.get())
-                    .is_some_and(|kinds| kinds.contains(&SourceKind::Card));
+                let card = self.source.is_card(selected.item.get());
                 attachments.push(ExtraAttachment {
                     slot: selected.slot,
                     socket: selected.socket,

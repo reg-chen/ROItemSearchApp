@@ -414,6 +414,8 @@ fn classify(e: &ProjectCalculationError) -> String {
             format!("unverified_equipment:{slots:?}")
         }
         ProjectCalculationError::Invalid(s) => format!("input:{s}"),
+        e @ (ProjectCalculationError::InvalidField(_)
+        | ProjectCalculationError::InvalidScenario(_)) => format!("input:{e}"),
         ProjectCalculationError::UnverifiedLegacySkills(skills) => {
             format!("unverified_legacy_skills:{skills:?}")
         }
@@ -779,6 +781,11 @@ fn main() {
                             "case-{n:03} roundtrip diagnostics"
                         );
                         assert_eq!(a.target_source, b.target_source);
+                        assert_eq!(a.issues(), b.issues());
+                        assert_eq!(
+                            a.complete(),
+                            !a.issues().iter().any(|issue| issue.blocks_completion())
+                        );
                         assert_eq!(a.defense, b.defense, "case-{n:03} roundtrip defense");
 
                         verified_grants.extend(a.diagnostics.iter().filter_map(|diagnostic| {
@@ -1028,13 +1035,53 @@ fn main() {
     assert!(comparison.columns[1].delta.is_none());
     assert!(comparison.columns[2].result.is_err() && comparison.columns[2].delta.is_none());
     let delta = comparison.columns[0].delta.as_ref().unwrap();
-    let a = cases[0]["damage"]["total_damage"].as_f64().unwrap();
-    let b = cases[2]["damage"]["total_damage"].as_f64().unwrap();
-    assert_eq!(delta.damage[0].maximum.absolute, a - b);
+    let a = cases[0]["damage"]["total_damage"].as_i64().unwrap();
+    let b = cases[2]["damage"]["total_damage"].as_i64().unwrap();
+    assert_eq!(
+        delta.damage[0].maximum.absolute.integer(),
+        Some(i128::from(a) - i128::from(b))
+    );
     assert_eq!(
         delta.damage[0].maximum.relative_percent,
-        Some((a - b) / b * 100.0)
+        Some((i128::from(a) - i128::from(b)) as f64 / b as f64 * 100.0)
     );
+    let left = &comparison.columns[1]
+        .result
+        .as_ref()
+        .unwrap()
+        .calculation
+        .skills[0];
+    let right = &comparison.columns[0]
+        .result
+        .as_ref()
+        .unwrap()
+        .calculation
+        .skills[0];
+    let damage = &delta.damage[0];
+    assert_eq!(damage.baseline_skill, left.id);
+    assert_eq!(damage.current_skill, right.id);
+    assert_eq!(
+        damage.minimum.absolute.integer(),
+        Some(i128::from(right.damage.total_damage_min) - i128::from(left.damage.total_damage_min))
+    );
+    assert_eq!(damage.totals.baseline.minimum, left.damage.total_damage_min);
+    assert_eq!(damage.totals.current.maximum, right.damage.total_damage);
+    for row in &damage.segments {
+        match (row.baseline, row.current, row.per_hit) {
+            (Some(a), Some(b), Some(d)) => assert_eq!(
+                d.maximum.absolute.integer(),
+                Some(i128::from(b.per_hit.maximum) - i128::from(a.per_hit.maximum))
+            ),
+            (None, Some(_), None) | (Some(_), None, None) => {}
+            _ => panic!("invalid segment alignment"),
+        }
+        for step in &row.stages {
+            assert_eq!(
+                step.maximum.is_some(),
+                step.baseline.is_some() && step.current.is_some()
+            );
+        }
+    }
     for (column, index) in comparison.columns.iter().zip([0, 2]) {
         let actual = projection(column.result.as_ref().unwrap());
         assert_eq!(
@@ -1056,9 +1103,18 @@ fn main() {
         if let Some(delta) = row.deltas[0] {
             assert_eq!(
                 delta.absolute,
-                row.values[0].unwrap().as_f64() - row.values[1].unwrap().as_f64()
+                ro_core::core::calculation::comparison::DeltaAmount::Decimal(
+                    row.exact_deltas[0].unwrap().as_f64()
+                )
             );
             assert_eq!(delta.relative_percent, None);
+            assert_eq!(
+                row.exact_deltas[0],
+                row.values[0]
+                    .unwrap()
+                    .checked_sub(row.values[1].unwrap())
+                    .ok()
+            );
         }
     }
     assert_eq!(
@@ -1067,6 +1123,39 @@ fn main() {
             .unwrap_err(),
         ComparisonError::MissingBaseline(999)
     );
+    let sync = [ProjectSkillSelection {
+        id: rotation_fixture::id(&json!(19)),
+        level: 1,
+        element_override: Some(7),
+    }];
+    let synchronized = runtime
+        .compare_projects(
+            &candidates[..2],
+            3,
+            &runtime.skill_rules,
+            Some(&sync),
+            false,
+        )
+        .unwrap();
+    let one = synchronized.columns[0].result.as_ref().unwrap();
+    let two = synchronized.columns[1].result.as_ref().unwrap();
+    assert_ne!(
+        one.job_id, two.job_id,
+        "cross-occupation comparison fixture"
+    );
+    let sync_delta = &synchronized.columns[0].delta.as_ref().unwrap().damage[0];
+    assert_eq!(sync_delta.current_skill, sync[0].id);
+    assert_eq!(sync_delta.baseline_skill, sync[0].id);
+    assert_eq!(
+        sync_delta.maximum.absolute.integer(),
+        Some(
+            i128::from(one.calculation.skills[0].damage.total_damage)
+                - i128::from(two.calculation.skills[0].damage.total_damage)
+        )
+    );
+    let dto = serde_json::to_value(synchronized.columns[0].delta.as_ref().unwrap()).unwrap();
+    assert_eq!(dto["damage"][0]["baseline_skill"], "19");
+    assert!(dto["damage"][0]["maximum"]["absolute"].is_string());
     assert_eq!(roc_count, roc_expected.len());
     println!("ROC: {roc_count} real exports checked; {roc_difference_count} first differences");
     println!("rotation real fixtures={rotation_count}; comparison fixtures=2 + rejected column");

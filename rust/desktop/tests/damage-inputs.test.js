@@ -35,3 +35,9 @@ test('original conditional target preset and all ten unique modifier keys',()=>{
  const draft={combatSettings:c};setBetelgeuse(draft,'betelgeuse_def',5,50);setBetelgeuse(draft,'betelgeuse_soul',10,99);
  assert.equal(c.betelgeuse_reduction_percent,99);assert.equal(new Set(SPECIAL_DAMAGE_KEYS).size,10);
 });
+
+test('an absent manual size shows the Core fallback while explicit small remains small',()=>{
+ assert.equal(targetValue({},'size'),1);
+ assert.equal(targetValue({size:0},'size'),0);
+ assert.equal(targetValue({},'element_lv'),1);
+});

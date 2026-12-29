@@ -103,9 +103,12 @@ fn main() {
                     let id: Option<String> = arg(a, "id")?;
                     let d: Draft = arg(a, "draft")?;
                     let prepared =
-                        ro_host_core::roc_export::prepare(&p, id.as_deref(), &d, skills.rules())?;
+                        ro_host_core::roc_export::prepare(&p, id.as_deref(), &d, skills.rules())
+                            .map_err(|e| e.to_string())?;
                     prepared.write(&args[2].with_extension("roc"))?;
-                    Ok(json!({"hasUnexportableFormula":prepared.has_unexportable_formula}))
+                    Ok(
+                        json!({"hasUnexportableFormula":prepared.has_unexportable_formula,"issues":prepared.issues}),
+                    )
                 }
                 "character_stats" => {
                     let d: Draft = arg(a, "draft")?;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newDamageComparison,readComparison,saveComparison,maximizeComparison,compareDamageReport,compareVisible,MAXIMUM_BUFFS} from '../ui/state/damage-comparison.js';
+import {newDamageComparison,readComparison,saveComparison,maximizeComparison,worksheetLine,compareVisible,MAXIMUM_BUFFS} from '../ui/state/damage-comparison.js';
 
 test('save enables exact maximum buffs, stores an immutable evaluated report globally',()=>{
  const draft={selectedBuffs:['other',MAXIMUM_BUFFS[0]]};maximizeComparison(draft);
@@ -12,48 +12,48 @@ test('save enables exact maximum buffs, stores an immutable evaluated report glo
  assert.deepEqual(readComparison(store),baseline);
  assert.throws(()=>saveComparison(store,{},false));assert.deepEqual(readComparison(store),baseline);
 });
-test('continuous follows evaluated reports, manual remains annotated until next calculation',()=>{
- const baseline={calculation:{damage:{segments:[{}]}}};
- const c=newDamageComparison(baseline),data={calculation:{damage:{}}},entry={data};
- assert.equal(compareVisible(c,entry),null);
- assert.equal(compareVisible(c,entry,true),baseline);
- assert.equal(compareVisible(c,entry),baseline);
+
+test('manual and continuous projections cannot display an unevaluated baseline',()=>{
+ const c=newDamageComparison({calculation:{damage:{segments:[{}]}}});
+ const data={calculation:{damage:{}}},entry={data};
+ assert.equal(compareVisible(c,entry,true),null);
+ c.continuous=true;assert.equal(compareVisible(c,entry),null);
+ const pair={current:{},worksheet:{totalMax:{}}};c.shown.set(data,pair);
+ assert.equal(compareVisible(c,entry),pair);
  assert.equal(compareVisible(c,{data:{calculation:{damage:{}}}}),null);
- c.continuous=true;
- assert.equal(compareVisible(c,{data,pending:true}),baseline);
- const fresh={data:{calculation:{damage:{}}}};
- assert.equal(compareVisible(c,fresh),baseline);
- c.continuous=false;assert.equal(compareVisible(c,fresh),baseline);
- assert.equal(compareVisible(c,{data:{calculation:{damage:{}}}}),null);
+ c.continuous=false;assert.equal(compareVisible(c,entry),pair);
 });
-test('actual report rows get signed deltas, preserve range and skip formulas',()=>{
- const base='使用技能: 技能 #5460\n單次傷害: 100 ~ 200\n總傷害: 1,000\nMATK%: 20%\n技能倍率: 100%\n技能公式: 100*2\n前MATK: 90071992547409935';
- const current='使用技能: 技能 #9999\n單次傷害: 120 ~ 180\n總傷害: 900\nMATK%: 25%\n技能倍率: 150%\n技能公式: 300*2\n前MATK: 90071992547409936';
- const result=compareDamageReport(base,current);
- assert.match(result,/100 ~ 200 → 120 ~ 180\n          \(\+20 \/ \+20\.00% ~\n           -20 \/ -10\.00%\)/);
- assert.match(result,/1,000 → 900  \(-100 \/ -10\.00%\)/);
- assert.match(result,/20% → 25%  \(\+5%\)/);
- assert.match(result,/100% → 150%  \(\+50% \/ \+50\.00%\)/);
- assert.match(result,/技能公式: 300\*2/);
- assert.match(result,/90071992547409935 → 90071992547409936  \(\+1\)/);
- assert.match(result,/使用技能: 技能 #9999/);
+const row=(baseline,current,absolute,relative_percent=null,relative_status=relative_percent===null?'not_applicable':'available')=>({baseline,current,delta:{absolute,relative_percent,relative_status}});
+test('worksheet uses exact native deltas and stable row IDs, not translated labels',()=>{
+ const w={ min:row('100','120','20',20),max:row('200','180','-20',-10),
+ total:row('1000','900','-100',-10),matk:row(20,25,5),multiplier:row('100','150','50',50),
+ front:row('90071992547409935','90071992547409936','1'),zero:row('0','100','100',null,'zero_baseline')};
+ assert.match(worksheetLine('單次傷害: ','120 ~ 180',w,['min','max'],{relative:true,range:true}),/100 ~ 200 → 120 ~ 180\n          \(\+20 \/ \+20\.00% ~\n           -20 \/ -10\.00%\)/);
+ assert.equal(worksheetLine('總傷害: ','900',w,['total'],{relative:true}),'總傷害: 1,000 → 900  (-100 / -10.00%)');
+ assert.equal(worksheetLine('前MATK: ','90,071,992,547,409,936',w,['front']),'前MATK: 90,071,992,547,409,935 → 90,071,992,547,409,936  (+1)');
+ assert.match(worksheetLine('MATK%: ','25%',w,['matk'],{format:v=>v+'%',suffix:'%'}),/20% → 25%  \(\+5%\)/);
+ assert.match(worksheetLine('技能倍率: ','150%',w,['multiplier'],{format:v=>v+'%',suffix:'%',relative:true}),/100% → 150%  \(\+50% \/ \+50\.00%\)/);
+ assert.match(worksheetLine('總傷害: ','100',w,['zero'],{relative:true,zeroBaseline:'基準為零'}),/\+100 \/ 基準為零/);
+ assert.equal(worksheetLine('技能公式: ','300*2',w,null),'技能公式: 300*2');
+});
+test('native ranges collapse equal endpoints and retain floating ranges',()=>{
+ const a=row('11503354562','1157596454','-10345758108',-89.94);
+ assert.equal(worksheetLine('總傷害: ','1,157,596,454',{min:a,max:a},['min','max'],{relative:true,range:true}),'總傷害: 11,503,354,562 → 1,157,596,454\n        (-10,345,758,108 / -89.94%)');
+ assert.match(worksheetLine('總傷害: ','90 ~ 110',{min:row('100','90','-10',-10),max:row('100','110','10',10)},['min','max'],{relative:true,range:true}),/100 → 90 ~ 110\n        \(-10 \/ -10\.00% ~\n         \+10 \/ \+10\.00%\)/);
 });
 
-test('sync is opt-in and does not replace frozen report or auto-annotate without an actual synchronized result',()=>{
- const baseline={calculation:{damage:{segments:[{}]}},syncAvailable:true};
- const c=newDamageComparison(baseline);assert.equal(c.sync,false);
- c.continuous=true;c.sync=true;
- const entry={data:{calculation:{damage:{}}}};assert.equal(compareVisible(c,entry),null);
- const sameSkill={calculation:{damage:{segments:[{skillId:'5460'}]}},current:{}};
- c.shown.set(entry.data,sameSkill);assert.equal(compareVisible(c,entry),sameSkill);
- c.sync=false;c.shown.delete(entry.data);
- assert.equal(compareVisible(c,entry,true),baseline);assert.equal(c.baseline,baseline);
-});
-
-test('comparison collapses identical endpoints and retains mixed floating ranges',()=>{
- const base='總傷害: 11,503,354,562 ~ 11,503,354,562';
- const current='總傷害: 1,157,596,454 ~ 1,157,596,454';
- const output=compareDamageReport(base,current);
- assert.equal(output,'總傷害: 11,503,354,562 → 1,157,596,454\n        (-10,345,758,108 / -89.94%)');
- assert.match(compareDamageReport('總傷害: 100','總傷害: 90 ~ 110'),/100 → 90 ~ 110\n        \(-10 \/ -10.00% ~\n         \+10 \/ \+10.00%\)/);
+test('worksheet renderer binds actual display rows to native typed keys',async()=>{
+ const {damageText}=await import('../ui/views/calculation.js');
+ const report={damage:{skillId:'5460',skillName:'技能',level:10,totalMin:'90071992547409936',totalMax:'90071992547409936',segments:[{label:'main',input:{kind:'magic',attack_element:0},hitMin:'2',hitMax:'2',hits:1,totalMin:'90071992547409936',totalMax:'90071992547409936',skillResult:'100',formula:'raw*2',steps:[{stage:'size',operation:'add_percent',max:{bonus:25}}]}],attack:{matkf:'90071992547409936'}}};
+ const worksheet={
+  totalMin:row('90071992547409935','90071992547409936','1',0.01),
+  totalMax:row('90071992547409935','90071992547409936','1',0.01),
+  'segment.main.0.step.magic.size.add_percent.0':row(20,25,5),
+  'attack.matkf':row('90071992547409935','90071992547409936','1')
+ };
+ const text=damageText(report,k=>k,false,worksheet);
+ assert.match(text,/總傷害: +90,071,992,547,409,935 → 90,071,992,547,409,936/);
+ assert.match(text,/魔法體型: +20% → 25% +\(\+5%\)/);
+ assert.match(text,/前MATK: +90,071,992,547,409,935 → 90,071,992,547,409,936 +\(\+1\)/);
+ assert.match(text,/技能公式: +raw\*2/);
 });

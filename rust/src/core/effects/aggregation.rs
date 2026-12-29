@@ -4,14 +4,15 @@ use crate::effects::{Direction, Flag, Metric, Unit};
 use crate::execute::{EvaluatedAction, Event, Report, ResolvedModifier, ResolvedTarget};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AggregateUnit {
     Flat,
     Percent,
     Milliseconds,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct EffectKey {
     pub metric: Metric,
     pub target: ResolvedTarget,
@@ -20,12 +21,19 @@ pub struct EffectKey {
 }
 
 /// Values are exact integers or tenths in the canonical unit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Exact {
+    #[serde(serialize_with = "serialize_numerator")]
     numerator: i128,
     divisor: u32,
 }
 
+fn serialize_numerator<S: serde::Serializer>(
+    value: &i128,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(value)
+}
 impl Exact {
     fn new(numerator: i128, divisor: u32) -> Self {
         if numerator % i128::from(divisor) == 0 {
@@ -65,6 +73,17 @@ impl Exact {
         let (left, right, divisor) = self.align(other)?;
         Ok(Self::new(
             left.checked_add(right).ok_or("effect sum overflow")?,
+            divisor,
+        ))
+    }
+
+    /// Exact canonical-unit difference. A representability failure is
+    /// explicit; never convert to f64 to perform the subtraction.
+    pub fn checked_sub(self, other: Self) -> Result<Self, &'static str> {
+        let (left, right, divisor) = self.align(other)?;
+        Ok(Self::new(
+            left.checked_sub(right)
+                .ok_or("effect difference overflow")?,
             divisor,
         ))
     }

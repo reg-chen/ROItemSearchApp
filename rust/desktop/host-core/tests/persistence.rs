@@ -1892,16 +1892,59 @@ fn rrf_import_creates_separate_unsaved_native_project() {
         tlv(0x122, &[0; 16], &mut equipment);
         tlv(0x127, &[if i == 8 { 13 } else { 0 }], &mut equipment);
         tlv(0x12b, &[if i == 8 { 4 } else { 0 }], &mut equipment);
-        tlv(0x12d, &[0; 20], &mut equipment);
+        let mut options = [0; 20];
+        if i == 8 {
+            options[0] = 3;
+            options[2] = 7;
+        }
+        tlv(0x12d, &options, &mut equipment);
         tlv(0x11a, &[], &mut equipment);
     }
     let mut chunks = vec![];
     tlv(4601, &equipment, &mut chunks);
     container(1, 8, &chunks, &mut bytes, date);
+    // Synthetic shared-head record: two observed rows are one physical item
+    // with identical attachment vector, as allowed by the official slot policy.
+    let mut shadow = vec![];
+    for i in 0..10 {
+        tlv(0x119, &[], &mut shadow);
+        let shared = i == 8 || i == 9;
+        tlv(
+            0x123,
+            &(if shared { 430001u32 } else { 0 }).to_le_bytes(),
+            &mut shadow,
+        );
+        let mut sockets = [0; 16];
+        if shared {
+            sockets[..4].copy_from_slice(&29517u32.to_le_bytes());
+            sockets[4..8].copy_from_slice(&310665u32.to_le_bytes());
+        }
+        tlv(0x122, &sockets, &mut shadow);
+        tlv(0x127, &[0], &mut shadow);
+        tlv(0x12b, &[0], &mut shadow);
+        tlv(0x12d, &[0; 20], &mut shadow);
+        tlv(0x11a, &[], &mut shadow);
+    }
+    let mut shadow_chunks = vec![];
+    tlv(4603, &shadow, &mut shadow_chunks);
+    container(2, 8, &shadow_chunks, &mut bytes, date);
     fs::write(&input, &bytes).unwrap();
     let previous = service.new_project().unwrap();
     let imported = service.import_replay(&input).unwrap();
     assert_ne!(imported.session.id, previous.id);
+    assert_eq!(previous.draft.combat_settings["size"], 0);
+    assert_eq!(imported.session.draft.combat_settings["size"], 0);
+    let choices =
+        ro_host_core::damage_choices::choices(service.runtime().unwrap(), &imported.session.draft);
+    let first = choices
+        .iter()
+        .find(|c| c.formula_available && c.maximum > 0)
+        .unwrap();
+    assert_eq!(
+        imported.session.draft.attack_skill.as_deref(),
+        Some(first.id.as_str())
+    );
+    assert_eq!(imported.session.draft.attack_level, Some(first.maximum));
     assert!(!imported.session.can_save);
     assert!(imported.session.requires_review);
     assert_eq!(imported.session.draft.job_id, 4255);
@@ -1912,10 +1955,40 @@ fn rrf_import_creates_separate_unsaved_native_project() {
         (hat.item_id.as_deref(), hat.refine, hat.grade),
         (Some("400958"), 13, 4)
     );
+    assert_eq!(hat.note, "AddExtParam(1, 103, 7)");
+    assert_eq!(imported.session.occupied_slots.len(), 1);
+    assert_eq!(
+        imported
+            .session
+            .draft
+            .equipment
+            .values()
+            .filter(|p| p.item_id.as_deref() == Some("430001"))
+            .count(),
+        1
+    );
+    let all_active = imported
+        .session
+        .draft
+        .equipment
+        .values()
+        .flat_map(|p| p.cards.iter().chain(&p.enchants))
+        .filter_map(|p| p.as_deref())
+        .chain(
+            imported
+                .session
+                .draft
+                .slot_enchants
+                .iter()
+                .map(|e| e.item_id.as_str()),
+        )
+        .collect::<Vec<_>>();
+    assert_eq!(all_active.iter().filter(|id| **id == "29517").count(), 1);
+    assert_eq!(all_active.iter().filter(|id| **id == "310665").count(), 1);
     assert!(imported
         .warnings
         .iter()
-        .any(|w| w.contains("Missing equipment chunk 4603")));
+        .any(|w| w.contains("Missing skill list")));
     let saved = service
         .save_project(
             &temp.path("import.json"),
@@ -1935,8 +2008,9 @@ fn rrf_import_creates_separate_unsaved_native_project() {
         .open_project(&temp.path("import.json"), None)
         .unwrap();
     assert!(reopened.requires_review);
+    assert_eq!(reopened.draft.combat_settings["size"], 0);
     let runtime = service.runtime().unwrap();
-    let error = service
+    let partial = service
         .calculate_draft(
             Some(&reopened.id),
             &reopened.draft,
@@ -1944,10 +2018,15 @@ fn rrf_import_creates_separate_unsaved_native_project() {
             &runtime.skill_rules,
             false,
         )
-        .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("RRF import has unresolved observations"));
+        .unwrap();
+    assert!(!partial.complete());
+    assert!(partial.diagnostics.iter().any(|d| matches!(
+        d,
+        ro_core::core::io::adapters::project_calculation::ProjectDiagnostic::RrfImportOmissions {
+            reviewed: false,
+            ..
+        }
+    )));
     let mut reviewed = reopened.draft.clone();
     reviewed.stats.insert("POW".into(), 7);
     service

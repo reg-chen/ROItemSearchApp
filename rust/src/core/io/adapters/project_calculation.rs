@@ -4,7 +4,8 @@ use crate::{
     attack::BattleTarget,
     character::CharacterRequest,
     combat::{
-        CombatCalculation, CombatError, CombatRequest, DamageModifiers, SkillUse, SkillWeights,
+        CombatCalculation, CombatError, DamageModifiers, ResolvedBattleTarget,
+        ResolvedCombatRequest, SkillFailure, SkillUse, SkillWeights,
     },
     damage::SpecialDamage,
     defense::{DefenseProfile, DefenseTarget},
@@ -96,6 +97,12 @@ pub enum ProjectTargetSource {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectDiagnostic {
+    /// RRF observations omitted from the current editable Build. The user may
+    /// explicitly accept the omissions, but evidence is never an effect input.
+    RrfImportOmissions {
+        count: usize,
+        reviewed: bool,
+    },
     DormantAttachment {
         slot: u16,
         socket: u8,
@@ -173,6 +180,8 @@ pub struct UnverifiedLegacySkill {
 #[derive(Debug)]
 pub enum ProjectCalculationError {
     Invalid(String),
+    InvalidField(String),
+    InvalidScenario(crate::core::calculation::diagnostics::InputFault),
     UnverifiedEquipment { slots: Vec<u16> },
     UnverifiedLegacySkills(Vec<UnverifiedLegacySkill>),
     Combat(CombatError),
@@ -181,6 +190,12 @@ impl std::fmt::Display for ProjectCalculationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Invalid(reason) => f.write_str(reason),
+            Self::InvalidField(field) => write!(f, "invalid or unsupported project field: {field}"),
+            Self::InvalidScenario(reason) => write!(
+                f,
+                "invalid or unsupported project field: {}",
+                reason.message
+            ),
             Self::UnverifiedEquipment { slots } => {
                 write!(f, "unverified equipment in slots {slots:?}")
             }
@@ -242,15 +257,7 @@ impl std::error::Error for ProjectRotationError {}
 
 impl ProjectDiagnostic {
     pub fn blocks_completion(&self) -> bool {
-        matches!(
-            self,
-            Self::MissingLegacyProgram { .. }
-                | Self::DormantAttachment {
-                    requires_review: true,
-                    ..
-                }
-                | Self::EffectDiagnostics { .. }
-        )
+        self.impact().blocks_completion()
     }
 }
 
@@ -258,16 +265,26 @@ impl ProjectCalculation {
     /// Completeness refers to the outgoing/status calculation, not incoming
     /// damage or whether a historical migration required review.
     pub fn complete(&self) -> bool {
-        !self
-            .diagnostics
-            .iter()
-            .any(ProjectDiagnostic::blocks_completion)
+        self.calculation.complete()
+            && !self
+                .diagnostics
+                .iter()
+                .any(ProjectDiagnostic::blocks_completion)
     }
 }
 
 type Result<T> = std::result::Result<T, ProjectCalculationError>;
 fn invalid(field: &str) -> ProjectCalculationError {
-    ProjectCalculationError::Invalid(format!("invalid or unsupported project field: {field}"))
+    ProjectCalculationError::InvalidField(field.to_owned())
+}
+fn invalid_scenario(
+    code: &'static str,
+    field: &'static str,
+    message: &'static str,
+) -> ProjectCalculationError {
+    ProjectCalculationError::InvalidScenario(
+        crate::core::calculation::diagnostics::InputFault::new(code, field, message),
+    )
 }
 fn stable_id(id: &StoredId, field: &str) -> Result<Id> {
     match id {
@@ -360,25 +377,50 @@ fn target(
         }
         Some(Id::Official(id)) => {
             if snapshot_id != 0 && snapshot_id != i64::from(id.get()) {
-                return Err(invalid("target/saved monster ID mismatch"));
+                return Err(invalid_scenario(
+                    "saved_target_identity_mismatch",
+                    "target",
+                    "target/saved monster ID mismatch",
+                ));
             }
             if resolved.is_some_and(|m| m.id() != build.target) {
-                return Err(invalid("target/resolved monster ID mismatch"));
+                return Err(invalid_scenario(
+                    "resolved_target_identity_mismatch",
+                    "target",
+                    "target/resolved monster ID mismatch",
+                ));
             }
             if manual && (snapshot_id == i64::from(id.get()) || resolved.is_some()) {
                 ProjectTargetSource::SavedOfficial(id.get())
             } else if !manual {
-                let m = resolved.ok_or_else(|| invalid("target requires resolved monster data"))?;
+                let m = resolved.ok_or_else(|| {
+                    invalid_scenario(
+                        "target_source_unavailable",
+                        "target",
+                        "target requires resolved monster data",
+                    )
+                })?;
                 return Ok((
-                    BattleTarget::try_from(m).map_err(invalid)?,
+                    BattleTarget::try_from(m)
+                        .map_err(|message| invalid_scenario("invalid_target", "target", message))?,
                     m.mdef_before as f64,
                     ProjectTargetSource::ResolvedOfficial(id.get()),
                 ));
             } else {
-                return Err(invalid("target requires matching source identity"));
+                return Err(invalid_scenario(
+                    "target_source_identity_required",
+                    "target",
+                    "target requires matching source identity",
+                ));
             }
         }
-        _ => return Err(invalid("target identity")),
+        _ => {
+            return Err(invalid_scenario(
+                "invalid_target_identity",
+                "target",
+                "target identity",
+            ))
+        }
     };
     // Frozen CharacterBuild uses the explicit scenario fields, not the
     // historical monster snapshot (including its scaled LUK).
@@ -496,21 +538,29 @@ impl RuntimeCatalog {
                 return Err(invalid(&format!("stats.{key}")));
             }
         }
-        // Replay evidence is never an evaluated input. A partial import may
-        // be saved as V3, but must not be reported as a verified calculation.
-        if let Some(evidence) = project.combat.get("rrf_import_evidence") {
-            if evidence.get("schema_version").and_then(Value::as_u64) != Some(1)
-                || (evidence.get("reviewed").and_then(Value::as_bool) != Some(true)
-                    && !evidence
-                        .get("warnings")
-                        .and_then(Value::as_array)
-                        .is_some_and(Vec::is_empty))
-            {
-                return Err(invalid(
-                    "RRF import has unresolved observations; review before calculation/export",
-                ));
-            }
-        }
+        // Replay evidence is never an evaluated input. Return supported
+        // partial effects before review, but do not mark the result complete
+        // or allow downstream export/rotation to treat omissions as verified.
+        let rrf_omissions = project
+            .combat
+            .get("rrf_import_evidence")
+            .map(|evidence| {
+                if evidence.get("schema_version").and_then(Value::as_u64) != Some(1) {
+                    return Err(invalid("rrf_import_evidence.schema_version"));
+                }
+                let warnings = evidence
+                    .get("warnings")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| invalid("rrf_import_evidence.warnings"))?;
+                if warnings.iter().any(|w| !w.is_string()) {
+                    return Err(invalid("rrf_import_evidence.warnings"));
+                }
+                Ok(ProjectDiagnostic::RrfImportOmissions {
+                    count: warnings.len(),
+                    reviewed: evidence.get("reviewed").and_then(Value::as_bool) == Some(true),
+                })
+            })
+            .transpose()?;
         fields(&project.combat, COMBAT_KEYS, "combat")?;
         let d = &project.details;
         let mut inactive_equipment = Vec::new();
@@ -696,7 +746,11 @@ impl RuntimeCatalog {
             .as_deref()
             .filter(|s| !s.trim().is_empty());
         if current_id.is_none() && (d.attack_level.is_some() || current_formula.is_some()) {
-            return Err(invalid("attack selection"));
+            return Err(invalid_scenario(
+                "invalid_attack_selection",
+                "selected_skills",
+                "attack selection",
+            ));
         }
         let skill_weights = if selections.map_or(current_id.is_some(), |rows| !rows.is_empty()) {
             SkillWeights {
@@ -730,6 +784,7 @@ impl RuntimeCatalog {
             let rule = rules.get(&id).ok_or_else(|| {
                 ProjectCalculationError::Combat(CombatError::Skill {
                     id: id.clone(),
+                    kind: SkillFailure::UnknownRule,
                     reason: "unknown damage rule".into(),
                 })
             })?;
@@ -756,8 +811,9 @@ impl RuntimeCatalog {
         int("betelgeuse_soul", 0)?;
         let incoming_element = u32::try_from(int("monster_attack_element", 0)?).ok();
         let calculation = self
-            .calculate_combat_resolved(
-                CombatRequest {
+            .calculation_catalog()
+            .calculate_resolved_combat(
+                ResolvedCombatRequest {
                     character: CharacterRequest {
                         build: &build,
                         base_level: level("base_level")?,
@@ -775,14 +831,16 @@ impl RuntimeCatalog {
                         target: None,
                         traced,
                     },
-                    custom_target: None,
+                    target: ResolvedBattleTarget {
+                        id: build.target.clone(),
+                        battle,
+                        mdefc,
+                    },
                     skills: &skills,
                     modifiers,
                 },
                 &extras,
                 rules,
-                battle,
-                mdefc,
             )
             .map_err(ProjectCalculationError::Combat)?;
         // The remaining learned input has passed normal skill validation.
@@ -870,6 +928,11 @@ impl RuntimeCatalog {
                 },
             })
             .collect::<Vec<_>>();
+        diagnostics.extend(
+            rrf_omissions.filter(
+                |d| matches!(d,ProjectDiagnostic::RrfImportOmissions{count,..} if *count>0),
+            ),
+        );
         diagnostics.extend(observed_diagnostics);
         diagnostics.extend(inactive_equipment);
         diagnostics.extend(zero_observations);
@@ -911,20 +974,7 @@ impl RuntimeCatalog {
         if defense.is_err() {
             diagnostics.push(ProjectDiagnostic::IncomingDamageNotCalculated);
         }
-        let e = &calculation.character.effects;
-        let count = e
-            .character
-            .loadout
-            .effects
-            .reports
-            .iter()
-            .chain(&e.auxiliary.slot_reports)
-            .chain(&e.auxiliary.skill_reports)
-            .chain(&e.buffs.selected)
-            .chain(&e.buffs.passive)
-            .chain(&e.buffs.deferred)
-            .map(|r| r.diagnostics.len())
-            .sum::<usize>();
+        let count = calculation.character.effect_diagnostic_count();
         if count != 0 {
             diagnostics.push(ProjectDiagnostic::EffectDiagnostics { count });
         }

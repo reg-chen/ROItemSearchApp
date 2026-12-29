@@ -145,6 +145,23 @@ impl std::fmt::Display for RocProjectionError {
 }
 impl std::error::Error for RocProjectionError {}
 
+impl RocProjectionError {
+    pub fn issue(&self) -> crate::core::calculation::diagnostics::Issue {
+        use crate::core::calculation::diagnostics::Issue;
+        let (code, field) = match self {
+            Self::IncompleteProject => ("incomplete_roc_project", "project"),
+            Self::MissingSkill(_) => ("missing_roc_skill", "selected_skills"),
+            Self::CustomSkill => ("custom_skill_roc_unavailable", "selected_skills"),
+            Self::Numeric(field) => ("invalid_roc_numeric", *field),
+        };
+        let mut issue = Issue::rejected(code, field);
+        if let Self::MissingSkill(index) = self {
+            issue.location.field = Some(format!("selected_skills[{index}]"));
+        }
+        issue
+    }
+}
+
 impl crate::io::runtime_catalog::RuntimeCatalog {
     /// Project the chosen official skill from an already-calculated complete
     /// project. The index is explicit even for a multi-skill calculation.

@@ -3,9 +3,25 @@ use std::path::Path;
 #[test]
 fn actual_shared_catalog_loads_and_selects_skill_tree() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let catalog = RuntimeCatalog::load_with_embedded_profiles(&root.join("../data")).unwrap();
-    let query =
-        ro_core::core::tools::Catalog::load_with_runtime(&root.join("../data"), &catalog).unwrap();
+    let source =
+        ro_core::io::source_snapshot::SourceSnapshot::capture(&root.join("../data")).unwrap();
+    let catalog = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let query = ro_core::core::tools::Catalog::load_with_snapshot(&source, &catalog).unwrap();
+    // Different semantics for incomplete legacy source rows are preserved but
+    // names/resources/slot counts come from one source parse during startup.
+    let legacy = ro_core::io::adapters::names::NameIndex::from_iteminfo(
+        source.text("iteminfo_new.lua").unwrap(),
+        source.text("USER_iteminfo_new.lua").unwrap(),
+    )
+    .unwrap();
+    assert!(
+        catalog.items.legacy_name_index() == &legacy,
+        "shared name index diverged from frozen ingress"
+    );
+    assert_eq!(catalog.source_fingerprint(), source.fingerprint());
+    assert!(legacy.display_name(1000682).is_some());
+    assert!(catalog.items.get(1000682).is_none());
+
     assert_eq!(query.enchant.len(), 199);
     assert_eq!(
         query

@@ -1,6 +1,8 @@
 //! Read-only character stat projection, using the existing typed Core stages.
 //! Never changes a project, bypasses placement, or invents a damage result.
 use crate::persistence::{equipment_core, Draft};
+use ro_core::core::calculation::diagnostics::{Impact, Issue, Severity};
+use ro_core::core::io::adapters::project_calculation::ProjectCalculationError;
 use ro_core::{
     buffs::BuffId,
     core::io::runtime_catalog::RuntimeCatalog,
@@ -66,6 +68,8 @@ pub struct CharacterProjection {
     pub stage: &'static str,
     pub complete: bool,
     pub warnings: Vec<String>,
+    /// Authoritative Core diagnostic codes, impacts, typed locations and facts.
+    pub issues: Vec<Issue>,
     pub skills: Vec<SkillProjection>,
     pub damage_skills: Vec<crate::damage_choices::DamageSkillChoice>,
     pub effects: Option<crate::effect_projection::EffectViews>,
@@ -230,6 +234,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             stage: "base_job_only",
             complete: false,
             warnings,
+            issues: Vec::new(),
             skills,
             damage_skills,
             buff_order,
@@ -330,6 +335,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             stage: "base_job_only",
             complete: false,
             warnings,
+            issues: Vec::new(),
             skills,
             damage_skills,
             buff_order,
@@ -411,7 +417,10 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             ) {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    warn(format!("Rune excluded: {e:?}"));
+                    warn(format!(
+                        "Rune excluded: {}",
+                        ro_core::character::CharacterError::Rune(e).issue().code
+                    ));
                     None
                 }
             },
@@ -479,6 +488,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                 ),
                 complete,
                 warnings,
+                issues: Vec::new(),
                 skills,
                 damage_skills,
                 effects,
@@ -514,6 +524,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         buff_order,
                         complete: false,
                         warnings,
+                        issues: Vec::new(),
                         skills,
                         damage_skills,
                         effects,
@@ -545,6 +556,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         stage: "static_only",
                         complete: false,
                         warnings,
+                        issues: Vec::new(),
                         skills,
                         damage_skills,
                         buff_order,
@@ -557,6 +569,29 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             }
         }
     }
+}
+
+fn issue_summary(issue: &Issue) -> String {
+    let location = &issue.location;
+    let mut text = issue.code.to_owned();
+    for (label, value) in [
+        ("field", location.field.clone()),
+        ("slot", location.slot.map(|v| v.to_string())),
+        ("socket", location.socket.map(|v| v.to_string())),
+        ("item", location.item_id.clone()),
+        ("skill", location.skill_id.clone()),
+        ("job", location.job_id.map(|v| v.to_string())),
+        ("entry", location.entry_id.map(|v| v.to_string())),
+    ] {
+        if let Some(value) = value {
+            text.push_str(&format!(" [{label}: {value}]"));
+        }
+    }
+    if let Some(message) = &issue.message {
+        text.push_str(": ");
+        text.push_str(message);
+    }
+    text
 }
 
 /// Canonical production workspace projection, from the same normalized native
@@ -596,6 +631,7 @@ pub fn project_live(
         stage: "unavailable",
         complete: false,
         warnings: Vec::new(),
+        issues: Vec::new(),
         skills: skill_rows(runtime, draft),
         damage_skills: crate::damage_choices::choices(runtime, draft),
         effects: None,
@@ -615,6 +651,8 @@ pub fn project_live(
         Err(e) => {
             view.calculation.damage_error = Some(e.clone());
             view.calculation.defense_error = Some(e.clone());
+            view.issues
+                .extend(ProjectCalculationError::Invalid(e.clone()).issues());
             view.warnings.push(e);
             return Ok(view);
         }
@@ -623,21 +661,29 @@ pub fn project_live(
     // character/defense result. Only run the status-only facade on rejection.
     let (result, damage_error) = match runtime.calculate_project(&native, None, rules, false) {
         Ok(result) => {
-            let error = result
-                .calculation
-                .skills
-                .is_empty()
-                .then(|| "no_skill_selected".into());
+            let error = result.calculation.skills.is_empty().then(|| {
+                // A valid status-only result is not a rejected calculation.
+                view.issues.push(Issue::new(
+                    "no_skill_selected",
+                    Severity::Info,
+                    Impact::Unavailable,
+                    "selected_skills",
+                ));
+                "no_skill_selected".into()
+            });
             (Ok(result), error)
         }
         Err(
             e @ ro_core::core::io::adapters::project_calculation::ProjectCalculationError::Combat(
                 ro_core::combat::CombatError::Skill { .. },
             ),
-        ) => (
-            runtime.calculate_project_with_skills(&native, None, rules, &[], false),
-            Some(e.to_string()),
-        ),
+        ) => {
+            view.issues.extend(e.issues());
+            (
+                runtime.calculate_project_with_skills(&native, None, rules, &[], false),
+                Some(e.to_string()),
+            )
+        }
         Err(e) => (Err(e), None),
     };
     let result = match result {
@@ -646,6 +692,7 @@ pub fn project_live(
             let message = e.to_string();
             view.calculation.defense_error = Some(message.clone());
             view.calculation.damage_error = damage_error.or_else(|| Some(message.clone()));
+            view.issues.extend(e.issues());
             view.warnings.push(message);
             return Ok(view);
         }
@@ -658,10 +705,15 @@ pub fn project_live(
         Some(effects.after_equipment.equip),
         Some(stats),
     );
-    view.complete = result.complete();
+    view.issues.extend(result.issues());
+    view.complete = result.complete() && !view.issues.iter().any(Issue::blocks_completion);
     view.stage = "evaluated";
-    view.warnings
-        .extend(result.diagnostics.iter().map(|d| format!("{d:?}")));
+    view.warnings.extend(
+        view.issues
+            .iter()
+            .filter(|issue| issue.code != "no_skill_selected")
+            .map(issue_summary),
+    );
     view.buff_order = crate::buff_order::project(
         runtime,
         draft.job_id,
@@ -673,6 +725,15 @@ pub fn project_live(
         Ok(v) => view.effects = Some(v),
         Err(e) => {
             view.complete = false;
+            view.issues.push(
+                Issue::new(
+                    "effect_presentation_unavailable",
+                    Severity::Warning,
+                    Impact::Incomplete,
+                    "effects",
+                )
+                .message(e.clone()),
+            );
             view.warnings.push(e);
         }
     }

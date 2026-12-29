@@ -31,14 +31,16 @@ pub enum Unit {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Direction {
     Neutral,
     Outgoing,
     Incoming,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SelectorKind {
     Skill,
     Race,
@@ -59,7 +61,8 @@ pub enum Target {
     Selected(SelectorKind, SelectorValue),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DamageKind {
     Physical,
     Magical,
@@ -78,7 +81,8 @@ pub enum DamageKind {
     SpecificMonsterMagical,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DefenseKind {
     PhysicalDefense,
     MagicDefense,
@@ -86,7 +90,8 @@ pub enum DefenseKind {
     MagicResistance,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Metric {
     Parameter(u32),
     Damage(DamageKind),

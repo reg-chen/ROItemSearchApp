@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[3]
-manifest = root / 'rust/desktop/portable-data.txt'
+manifest = root / 'rust/data/official-inputs.txt'
 parser = argparse.ArgumentParser()
 parser.add_argument('destination', type=Path)
 args = parser.parse_args()

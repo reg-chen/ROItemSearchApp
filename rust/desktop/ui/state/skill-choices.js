@@ -33,3 +33,10 @@ export function filterSkillChoices(blocks,id,level,preferredGroup,query=''){
  const filtered=blocks.map(block=>({...block,rows:block.rows.filter(row=>row===selected||!needle||(row.name+' '+row.id).toLocaleLowerCase().includes(needle))}));
  return {blocks:filtered,selected,available:!!selected,maximum:matches.length?Math.max(...matches.map(row=>row.level)):65535};
 }
+
+// Native ordering is the original CSV profession order. Do not overwrite a
+// saved/explicit selection or select a skill without a supported formula.
+export function firstDefaultSkill(damageRows,currentSkill){
+ if(currentSkill)return null;
+ return (damageRows??[]).find(row=>row.id&&row.formulaAvailable&&Number.isInteger(row.maximum)&&row.maximum>0)??null;
+}

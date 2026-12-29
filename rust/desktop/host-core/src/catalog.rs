@@ -4,13 +4,7 @@ use crate::files::read_regular_bounded;
 use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_core::core::tools::{rune, Catalog, Detail, QueryKind, Route, Target};
 use serde::Serialize;
-use std::{
-    fs::{self, DirBuilder, OpenOptions},
-    io::Write,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{fs, path::Path};
 
 const FILES: [&str; 9] = [
     "iteminfo_new.lua",
@@ -23,53 +17,12 @@ const FILES: [&str; 9] = [
     "AddRandomOptionNameTable.lua",
     "EnchantName.lua",
 ];
+#[cfg(test)]
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_CATALOG_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_QUERY_BYTES: usize = 512;
 const MAX_ID_BYTES: usize = 512;
 const MAX_ROWS: usize = 50_000;
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-/// Bounded, private staging snapshot for the path-only Core::Catalog::load API.
-/// File changes in the selected source directory after capture cannot cause
-/// unbounded subsequent reads by Core. No input text is evaluated as code.
-struct SnapshotDir(PathBuf);
-impl SnapshotDir {
-    fn create() -> Result<Self, String> {
-        let root = std::env::temp_dir();
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|e| e.to_string())?
-            .as_nanos();
-        for _ in 0..32 {
-            let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = root.join(format!(
-                "ro-catalog-{}-{stamp}-{sequence}",
-                std::process::id()
-            ));
-            let builder = DirBuilder::new();
-            #[cfg(unix)]
-            let builder = {
-                use std::os::unix::fs::DirBuilderExt;
-                let mut builder = builder;
-                builder.mode(0o700);
-                builder
-            };
-            match builder.create(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(format!("catalog staging: {e}")),
-            }
-        }
-        Err("cannot create catalog staging directory".into())
-    }
-}
-impl Drop for SnapshotDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RandomEnchantOutcome {
@@ -158,37 +111,25 @@ impl CatalogService {
         Self::load_inner(selected_dir, Some(runtime))
     }
     fn load_inner(selected_dir: &Path, runtime: Option<&RuntimeCatalog>) -> Result<Self, String> {
-        let dir = fs::canonicalize(selected_dir).map_err(|e| format!("catalog directory: {e}"))?;
-        if !dir.is_dir() {
-            return Err("catalog directory required".into());
-        }
-        let staged = SnapshotDir::create()?;
+        let source = ro_core::io::source_snapshot::SourceSnapshot::capture(selected_dir)?;
+        Self::from_snapshot(&source, runtime)
+    }
+    pub(crate) fn from_snapshot(
+        source: &ro_core::io::source_snapshot::SourceSnapshot,
+        runtime: Option<&RuntimeCatalog>,
+    ) -> Result<Self, String> {
         let mut total = 0u64;
         for name in FILES.into_iter().chain(rune::FILES) {
-            let source = dir.join(name);
-            let meta = fs::symlink_metadata(&source).map_err(|e| format!("{name}: {e}"))?;
-            if !meta.file_type().is_file() {
-                return Err(format!("{name}: expected regular file"));
+            total = total
+                .checked_add(source.bytes(name)?.len() as u64)
+                .ok_or("catalog size overflow")?;
+            if total > MAX_CATALOG_BYTES {
+                return Err("catalog exceeds total source bound".into());
             }
-            let resolved = fs::canonicalize(&source).map_err(|e| format!("{name}: {e}"))?;
-            if resolved.parent() != Some(dir.as_path()) {
-                return Err(format!("{name}: outside selected directory"));
-            }
-            let budget = MAX_FILE_BYTES.min(MAX_CATALOG_BYTES - total);
-            let bytes =
-                read_regular_bounded(&resolved, budget).map_err(|e| format!("{name}: {e}"))?;
-            total += bytes.len() as u64;
-            let dest = staged.0.join(name);
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(dest)
-                .map_err(|e| e.to_string())?;
-            file.write_all(&bytes).map_err(|e| e.to_string())?;
         }
         let catalog = match runtime {
-            Some(runtime) => Catalog::load_with_runtime(&staged.0, runtime)?,
-            None => Catalog::load(&staged.0)?,
+            Some(runtime) => Catalog::load_with_snapshot(source, runtime)?,
+            None => Catalog::load_from_snapshot(source)?,
         };
         Ok(Self { catalog })
     }

@@ -4,7 +4,7 @@ use crate::aggregation::{sum_python, AggregateUnit, AggregatedEffects, EffectTot
 use crate::effects::{Direction, Metric, SelectorKind};
 use crate::execute::ResolvedTarget;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct FixedCast {
     pub base_ms: f64,
     /// Signed delta: a negative amount reduces cast time.
@@ -73,7 +73,7 @@ pub fn fixed_cast(
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct VariableCast {
     pub base_ms: f64,
     pub base_stat: f64,
@@ -159,7 +159,7 @@ pub fn variable_cast(
 /// The global post-delay multiplier and selected skill cooldown belong to
 /// distinct stages. Preserve raw inputs and unclamped values for differential
 /// comparison rather than using rounded UI labels.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct SkillDelays {
     pub global_post_base_ms: f64,
     pub global_post_percent_delta: f64,
@@ -247,7 +247,7 @@ pub struct SkillTimingBase<'a> {
     pub cooldown_ms: &'a [u32],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct SkillTiming {
     pub level: u16,
     pub fixed: FixedCast,

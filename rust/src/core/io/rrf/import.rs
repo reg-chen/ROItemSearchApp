@@ -26,6 +26,7 @@ pub struct ObservedGear {
     pub refine: u8,
     pub grade: u8,
     pub random_options: Vec<(u8, u8)>,
+    pub unparsed_options: Vec<u8>,
 }
 #[derive(Debug, serde::Serialize)]
 pub struct ObservedPet {
@@ -87,36 +88,44 @@ fn gear(bytes: &[u8], shadow: bool) -> Result<Vec<ObservedGear>, &'static str> {
     }
     let mut out = vec![];
     for (slot, fields) in (if shadow { SHADOW } else { NORMAL }).into_iter().zip(rows) {
-        let item = le(fields
+        let item = fields
             .get(&0x123)
-            .and_then(|b| b.get(..3))
-            .ok_or("missing item ID")?)
-        .ok_or("invalid item ID")?;
-        let cards_raw = fields.get(&0x122).ok_or("missing attachment record")?;
+            .and_then(|b| exact_u32(b))
+            .ok_or("missing/invalid item ID")?;
+        let cards_raw = fields
+            .get(&0x122)
+            .filter(|b| b.len() == 16)
+            .ok_or("missing/invalid attachment record")?;
         let mut cards = [0; 4];
         for (i, id) in cards.iter_mut().enumerate() {
-            *id = le(cards_raw
-                .get(i * 4..i * 4 + 3)
-                .ok_or("truncated attachment record")?)
-            .unwrap();
+            *id = exact_u32(&cards_raw[i * 4..i * 4 + 4]).unwrap();
         }
-        let refine = *fields
+        let refine = fields
             .get(&0x127)
-            .and_then(|b| b.first())
-            .ok_or("missing refinement")?;
-        let grade = *fields
+            .and_then(|b| le(b))
+            .and_then(|v| u8::try_from(v).ok())
+            .ok_or("missing/invalid refinement")?;
+        let grade = fields
             .get(&0x12b)
-            .and_then(|b| b.first())
-            .ok_or("missing grade")?;
+            .and_then(|b| le(b))
+            .and_then(|v| u8::try_from(v).ok())
+            .ok_or("missing/invalid grade")?;
         if refine > 20 || grade > 4 {
             return Err("invalid refinement/grade");
         }
         let options = fields.get(&0x12d).ok_or("missing random option record")?;
         let mut random_options = vec![];
-        for i in 0..4 {
-            if let (Some(&id), Some(&value)) = (options.get(i * 5), options.get(i * 5 + 2)) {
-                if id != 0 || value != 0 {
-                    random_options.push((id, value));
+        let mut unparsed_options = vec![];
+        if !matches!(options.len(), 20 | 25) {
+            unparsed_options.extend_from_slice(options);
+        } else {
+            for (i, row) in options.as_chunks::<5>().0.iter().enumerate() {
+                if i >= 4 || row[1] != 0 || row[3] != 0 || row[4] != 0 {
+                    if row.iter().any(|b| *b != 0) {
+                        unparsed_options.extend_from_slice(row);
+                    }
+                } else if row[0] != 0 || row[2] != 0 {
+                    random_options.push((row[0], row[2]));
                 }
             }
         }
@@ -128,6 +137,7 @@ fn gear(bytes: &[u8], shadow: bool) -> Result<Vec<ObservedGear>, &'static str> {
                 refine,
                 grade,
                 random_options,
+                unparsed_options,
             });
         }
     }
@@ -248,6 +258,7 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
                 refine: 0,
                 grade: 0,
                 random_options: vec![],
+                unparsed_options: vec![],
             });
         } else {
             out.warnings

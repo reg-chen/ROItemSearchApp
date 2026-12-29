@@ -5,8 +5,9 @@ use crate::{
     persistence::{Draft, Persistence},
 };
 use ro_core::{
+    core::calculation::diagnostics::Issue,
     core::calculation::rotation::{RotationCard, RotationMode, RotationOptions, MAX_EVENTS},
-    core::io::adapters::project_comparison::{ComparisonCandidate, NumericDelta},
+    core::io::adapters::project_comparison::{ColumnDelta, ComparisonCandidate},
     skill_rules::SkillRuleCatalog,
     stats::Stat,
     Id, SkillId,
@@ -62,8 +63,67 @@ fn parse_skill(raw: &str) -> Result<SkillId, String> {
     }
     Ok(SkillId(Id::Official(id)))
 }
-fn delta(value: NumericDelta) -> Value {
-    json!({"absolute":value.absolute,"relativePercent":value.relative_percent})
+// The Core comparison DTO already serializes integral deltas and ranges as
+// exact decimal strings. Its underlying AttackBase and SkillSegmentInput
+// are shared calculation types; adapt their remaining i64 display fields
+// at the host wire boundary without modifying their calculation semantics.
+fn attack_wire(attack: &ro_core::attack::AttackBase) -> Value {
+    let mut wire = json!(attack);
+    macro_rules! exact {
+        ($($field:ident),* $(,)?) => {$(
+            wire[stringify!($field)] = json!(attack.$field.to_string());
+        )*};
+    }
+    exact!(
+        refine_weapon_min,
+        refine_weapon_max,
+        special_atk_min,
+        special_atk_max,
+        investigate,
+        natk,
+        fatk,
+        front_atk,
+        effective_cri,
+        matkf,
+        magic_min,
+        magic_max
+    );
+    for (field, refinement) in [
+        ("right_refine", attack.right_refine),
+        ("left_refine", attack.left_refine),
+    ] {
+        wire[field]["trait_attack"] = json!(refinement.trait_attack.to_string());
+        wire[field]["variance"] = json!(refinement.variance.to_string());
+        wire[field]["variance_min"] = json!(refinement.variance_min.to_string());
+    }
+    wire
+}
+
+fn comparison_wire(delta: &ColumnDelta) -> Value {
+    let mut wire = json!(delta);
+    if let Some(rows) = wire["damage"].as_array_mut() {
+        for (row, damage) in rows.iter_mut().zip(&delta.damage) {
+            row["attack"]["baseline"] = attack_wire(&damage.attack.baseline);
+            row["attack"]["current"] = attack_wire(&damage.attack.current);
+            if let Some(segments) = row["segments"].as_array_mut() {
+                for (segment, data) in segments.iter_mut().zip(&damage.segments) {
+                    for (side, value) in [("baseline", data.baseline), ("current", data.current)] {
+                        if let Some(value) = value {
+                            segment[side]["input"]["skill_special_atk"] =
+                                json!(value.input.skill_special_atk.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    wire
+}
+fn column_issues(entry_id: u64, mut issues: Vec<Issue>) -> Vec<Issue> {
+    for issue in &mut issues {
+        issue.location.entry_id.get_or_insert(entry_id);
+    }
+    issues
 }
 pub fn compare(
     host: &Persistence,
@@ -113,21 +173,24 @@ pub fn compare(
         .compare_projects(&candidates, request.baseline, rules, None, false)
         .map_err(|e| e.to_string())?;
     let columns=request.entries.iter().zip(projects.iter()).map(|(e,p)|{
-        if let Err(reason)=p{return json!({"entryId":e.entry_id,"error":reason})}
+        if let Err(reason)=p{
+            let issues=column_issues(e.entry_id,vec![Issue::rejected("comparison_source_unavailable","project").message(reason)]);
+            return json!({"entryId":e.entry_id,"complete":false,"error":reason,"issues":issues,"blockingIssues":issues});
+        }
         let c=result.columns.iter().find(|c|c.entry_id==e.entry_id).expect("validated candidate");
         match &c.result {
-            Err(err)=>json!({"entryId":e.entry_id,"error":err.to_string()}),
+            Err(err)=>{
+                let issues=column_issues(e.entry_id,err.issues());
+                let blocking=issues.iter().filter(|x|x.blocks_completion()).collect::<Vec<_>>();
+                json!({"entryId":e.entry_id,"complete":false,"error":err.to_string(),"issues":issues,"blockingIssues":blocking})
+            },
             Ok(p)=>{
                 let a=&p.calculation.character;
                 let stats= Stat::ALL.map(|s| a.effects.character.final_stats.total.get(s).to_string());
                 let skills=p.calculation.skills.iter().map(|s|json!({"skillId":sid(&s.id),"level":s.level,"minimum":s.damage.total_damage_min.to_string(),"maximum":s.damage.total_damage.to_string()})).collect::<Vec<_>>();
-                let d=c.delta.as_ref().map(|d|json!({
-                    "stats": d.stats.map(|x|x.map(|v|v.to_string())),
-                    "hp":d.hp.map(|v|v.to_string()),"sp":d.sp.map(|v|v.to_string()),
-                    "aspd":d.aspd.map(delta),
-                    "damage":d.damage.iter().map(|v|json!({"baselineSkill":sid(&v.baseline_skill),"baselineLevel":v.baseline_level,"currentSkill":sid(&v.current_skill),"currentLevel":v.current_level,"minimum":delta(v.minimum),"maximum":delta(v.maximum)})).collect::<Vec<_>>()
-                }));
-                json!({"entryId":e.entry_id,"complete":p.complete(),"diagnostics":p.diagnostics.iter().map(|x|format!("{x:?}")).collect::<Vec<_>>(),"blockingDiagnostics":p.diagnostics.iter().filter(|x|x.blocks_completion()).map(|x|format!("{x:?}")).collect::<Vec<_>>(),"stats":stats,"hp":a.status.hp.maximum.to_string(),"sp":a.status.sp.maximum.to_string(),"aspd":a.status.aspd.as_ref().ok().map(|v|v.rounded),"skills":skills,"delta":d})
+                let issues=column_issues(e.entry_id,p.issues());
+                let blocking=issues.iter().filter(|x|x.blocks_completion()).collect::<Vec<_>>();
+                json!({"entryId":e.entry_id,"complete":p.complete(),"diagnostics":p.diagnostics.iter().map(|x|format!("{x:?}")).collect::<Vec<_>>(),"blockingDiagnostics":p.diagnostics.iter().filter(|x|x.blocks_completion()).map(|x|format!("{x:?}")).collect::<Vec<_>>(),"issues":issues,"blockingIssues":blocking,"stats":stats,"hp":a.status.hp.maximum.to_string(),"sp":a.status.sp.maximum.to_string(),"aspd":a.status.aspd.as_ref().ok().map(|v|v.rounded),"skills":skills,"delta":c.delta.as_ref().map(comparison_wire)})
             }
         }
     }).collect::<Vec<_>>();
@@ -145,14 +208,14 @@ pub fn compare(
     }).map(|effect|{
         let (id,label,label_en)=labels(runtime,&effect.key);
         let values=request.entries.iter().map(|entry|{
-            result.columns.iter().position(|c|c.entry_id==entry.entry_id).and_then(|i|effect.values[i]).map(|v|json!({"numerator":v.numerator().to_string(),"divisor":v.divisor()}))
+            result.columns.iter().position(|c|c.entry_id==entry.entry_id).and_then(|i|effect.values[i])
         }).collect::<Vec<_>>();
-        let deltas=request.entries.iter().map(|entry|{
-            result.columns.iter().position(|c|c.entry_id==entry.entry_id).and_then(|i|effect.deltas[i]).map(delta)
+        let exact_deltas=request.entries.iter().map(|entry|{
+            result.columns.iter().position(|c|c.entry_id==entry.entry_id).and_then(|i|effect.exact_deltas[i])
         }).collect::<Vec<_>>();
-        json!({"id":id,"label":label,"labelEn":label_en,"unit":format!("{:?}",effect.key.unit),"values":values,"deltas":deltas})
+        json!({"id":id,"key":effect.key,"label":label,"labelEn":label_en,"unit":format!("{:?}",effect.key.unit),"values":values,"exactDeltas":exact_deltas})
     }).collect::<Vec<_>>();
-    Ok(json!({"baseline":request.baseline,"columns":columns,"effects":effects}))
+    Ok(json!({"schemaVersion":2,"baseline":request.baseline,"columns":columns,"effects":effects}))
 }
 /// Exact original rotation picker: profession source max-level entries by
 /// default, every named source skill searchable, including non-damage skills.

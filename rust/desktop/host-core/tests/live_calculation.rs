@@ -65,6 +65,7 @@ fn live_draft_projects_same_core_result_with_native_preservation() {
         core.calculation.character.status.hp.maximum.to_string()
     );
     assert_eq!(view.complete, core.complete());
+    assert_eq!(view.issues, core.issues());
     assert!(view.effects.is_some());
     // A valid character status/defense is still shown when skill is unavailable.
     let mut draft = session.draft.clone();
@@ -74,6 +75,12 @@ fn live_draft_projects_same_core_result_with_native_preservation() {
     let unavailable = project_live(&p, Some(&session.id), &draft, rules).unwrap();
     assert!(unavailable.calculation.damage.is_none());
     assert!(unavailable.calculation.damage_error.is_some());
+    assert!(!unavailable.complete);
+    assert!(unavailable
+        .issues
+        .iter()
+        .any(|issue| issue.blocks_completion()
+            && issue.location.skill_id.as_deref() == draft.attack_skill.as_deref()));
     assert!(
         unavailable.calculation.defense.is_some(),
         "{:?}",
@@ -116,6 +123,7 @@ fn rejected_draft_never_presents_partial_calculation_as_complete() {
     p.replace_runtime(Some(loaded.runtime));
     let view = project_live(&p, None, &Default::default(), loaded.skills.rules()).unwrap();
     assert!(!view.complete);
+    assert!(view.issues.iter().any(|issue| issue.blocks_completion()));
     assert!(
         view.calculation.damage.is_none()
             && view.calculation.defense.is_none()

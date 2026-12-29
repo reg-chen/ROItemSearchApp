@@ -49,6 +49,30 @@ fn immutable_frozen_and_synchronized_benchmark_use_actual_core() {
     let mut current = baseline_draft.clone();
     current.attack_skill = Some("19".into());
     current.attack_level = Some(5);
+    let fixed = damage_baseline::compare_frozen(
+        &host,
+        &runtime.skill_rules,
+        &path,
+        source(current.clone()),
+    )
+    .unwrap();
+    assert_eq!(fixed["baseline"]["damage"]["skillId"], "14");
+    assert_eq!(fixed["current"]["damage"]["skillId"], "19");
+    let old: i128 = frozen["calculation"]["damage"]["totalMax"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let new: i128 = fixed["current"]["damage"]["totalMax"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        fixed["worksheet"]["totalMax"]["delta"]["absolute"],
+        (new - old).to_string()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
     let pair = damage_baseline::compare_synced(
         &host,
         &runtime.skill_rules,
@@ -60,6 +84,8 @@ fn immutable_frozen_and_synchronized_benchmark_use_actual_core() {
     assert_eq!(pair["current"]["damage"]["skillId"], "19");
     assert_eq!(pair["baseline"]["damage"]["level"], 5);
     assert_eq!(pair["current"]["damage"]["level"], 5);
+    assert_eq!(pair["worksheet"]["totalMax"]["delta"]["absolute"], "0");
+    assert!(pair["typedComparison"]["damage"].is_array());
     assert_eq!(
         pair["baseline"]["damage"]["totalMax"],
         pair["current"]["damage"]["totalMax"]

@@ -79,21 +79,22 @@ impl LoadedData {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && !require_external => None,
             Err(e) => return Err(format!("portable ruleset unavailable: {e}")),
         };
+        let source = ro_core::io::source_snapshot::SourceSnapshot::capture(path)?;
         let runtime = Arc::new(match &assets {
-            Some(assets) => RuntimeCatalog::load_from_assets(path, assets)?,
-            None => RuntimeCatalog::load_with_embedded_profiles(path)?,
+            Some(assets) => RuntimeCatalog::load_from_snapshot(&source, assets)?,
+            None => RuntimeCatalog::load_snapshot_with_embedded_profiles(&source)?,
         });
-        let catalog = CatalogService::load_with_runtime(path, &runtime)?;
-        let skills = SkillStore::load(path, overlay)?;
-        let (persistence_catalogs, legacy_error) = match match &assets {
-            Some(assets) => {
-                PersistenceCatalogs::with_jobs(path, assets.catalog("legacy_job_names.json")?)
-            }
-            None => PersistenceCatalogs::load_embedded_jobs(path),
-        } {
-            Ok(c) => (Some(c), None),
-            Err(e) => (None, Some(e)),
+        let catalog = CatalogService::from_snapshot(&source, Some(&runtime))?;
+        let skills = SkillStore::from_runtime(&runtime, overlay)?;
+        let jobs = match &assets {
+            Some(assets) => assets.catalog("legacy_job_names.json")?,
+            None => include_bytes!("../../../data/json/legacy_job_names.json").as_slice(),
         };
+        let (persistence_catalogs, legacy_error) =
+            match PersistenceCatalogs::from_runtime(&source, &runtime, jobs) {
+                Ok(c) => (Some(c), None),
+                Err(e) => (None, Some(e)),
+            };
         Ok(Self {
             runtime,
             catalog,

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source": "user_confirmed_legacy",
-  "purpose": "Exact legacy attachment preservation only; not official gameplay eligibility or proof of calculation effects. M026–109 user confirmation of ledger values. Program status is frozen source observation, must be revalidated at use. Missing executable programs remain inactive/pending. Ambiguous IDs are not positive evidence.",
+  "purpose": "Exact legacy attachment preservation only; not official gameplay eligibility or proof of calculation effects. M026–109 user confirmation of ledger values. Program status is frozen source observation, must be revalidated at use. Missing executable programs remain inactive/pending. Ambiguous IDs are not positive evidence. RRF001–003 owner confirmation of exact observed battle-enchant tuples.",
   "records": [
     {
       "ledger_id": "M026",
@@ -577,6 +577,30 @@
       "socket": 0,
       "host_id": 490307,
       "item_id": 311928,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "RRF001",
+      "slot": 10,
+      "socket": 1,
+      "host_id": 400039,
+      "item_id": 300066,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "RRF002",
+      "slot": 10,
+      "socket": 2,
+      "host_id": 400039,
+      "item_id": 4751,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "RRF003",
+      "slot": 10,
+      "socket": 3,
+      "host_id": 400039,
+      "item_id": 4710,
       "program_status": "present"
     }
   ],

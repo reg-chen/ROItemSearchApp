@@ -326,7 +326,6 @@ export default {
   "skills.pending": "Select skill rule data first",
   "skills.search": "Search skill name or ID",
   "skills.name": "Custom skill name",
-  "skills.spec": "Skill rule JSON",
   "skills.official": "Official",
   "skills.override": "Override",
   "skills.custom": "Custom skill",

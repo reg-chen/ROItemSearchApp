@@ -3,6 +3,7 @@
 //! replacement for Core's equipment legality checks.
 use super::names::{NameIndex, NameResult};
 use crate::core::tools::{enchant, item_db};
+use crate::enchant_source::EnchantTable;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Debug)]
@@ -14,8 +15,16 @@ pub struct EnchantRoutes {
 impl EnchantRoutes {
     pub fn read(item_db_source: &str, enchant_list: &str) -> Result<Self, String> {
         let codes = item_db(item_db_source)?;
+        Ok(Self::from_parsed(
+            &codes,
+            &enchant::parse_occurrences(enchant_list)?,
+        ))
+    }
+
+    /// Reuse official occurrences and exact item codes already parsed by the runtime.
+    pub fn from_parsed(codes: &BTreeMap<String, BTreeSet<u64>>, tables: &[EnchantTable]) -> Self {
         let mut result = Self::default();
-        for table in enchant::parse_occurrences(enchant_list)? {
+        for table in tables {
             let hosts: BTreeSet<u64> = table
                 .targets
                 .iter()
@@ -23,7 +32,7 @@ impl EnchantRoutes {
                 .flatten()
                 .copied()
                 .collect();
-            for (socket, slot) in table.slots {
+            for (&socket, slot) in &table.slots {
                 let enchant_ids: BTreeSet<_> = slot
                     .rows
                     .iter()
@@ -41,7 +50,7 @@ impl EnchantRoutes {
                 }
             }
         }
-        Ok(result)
+        result
     }
 
     /// Narrow only ambiguity in a known non-card socket. If the official data

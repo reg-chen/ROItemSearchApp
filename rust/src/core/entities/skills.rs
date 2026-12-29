@@ -19,7 +19,19 @@ struct Row {
     formula: String,
 }
 
-pub struct SkillIndex(HashMap<String, SkillId>, Vec<SkillLabel>);
+pub struct SkillIndex(
+    HashMap<String, SkillId>,
+    Vec<SkillLabel>,
+    Vec<SkillSourceName>,
+);
+
+/// Source name record retained even when a client code is absent.
+#[derive(Debug, Clone)]
+pub struct SkillSourceName {
+    pub id: NonZeroU32,
+    pub canonical_id: bool,
+    pub name: String,
+}
 
 #[derive(Debug, Clone)]
 pub struct SkillLabel {
@@ -36,11 +48,17 @@ impl SkillIndex {
         let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(data);
         let mut ids = HashMap::new();
         let mut labels = Vec::new();
+        let mut source_names = Vec::new();
         for row in reader.deserialize::<Row>() {
             let row = row.map_err(|error| error.to_string())?;
             let Ok(id) = row.id.trim().parse::<NonZeroU32>() else {
                 continue;
             };
+            source_names.push(SkillSourceName {
+                id,
+                canonical_id: row.id.trim() == id.to_string(),
+                name: row.name.clone(),
+            });
             let code = row.code.trim();
             if !code.is_empty() {
                 ids.insert(code.to_owned(), SkillId(Id::Official(id)));
@@ -58,7 +76,11 @@ impl SkillIndex {
                 });
             }
         }
-        Ok(Self(ids, labels))
+        Ok(Self(ids, labels, source_names))
+    }
+
+    pub fn source_names(&self) -> &[SkillSourceName] {
+        &self.2
     }
 
     pub fn labels(&self) -> &[SkillLabel] {

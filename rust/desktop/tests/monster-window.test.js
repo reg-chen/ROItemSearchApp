@@ -19,9 +19,9 @@ test('independent monster window binds to exact project/session and original tar
  applyMonsterWindowPatch(draft,{monster:null});assert.equal(draft.targetId,null);assert.deepEqual(draft.stats,p.draft.stats);
 });
 test('damage/defense entrypoint opens native monster window and cannot redirect middle search',async()=>{
- const app=await readFile(new URL('../ui/app.js',import.meta.url),'utf8');
- assert.match(app,/monsterWindow\?\.open\(monsterScope\(project,key==='defense'\?'defense':'damage'\)\)/);
- assert.doesNotMatch(app,/focusSearch\(selectedSlot\?\?10,'monster'\)/);
+ const damageController=await readFile(new URL('../ui/controllers/damage-controller.js',import.meta.url),'utf8');
+ assert.match(damageController,/monsterWindow\?\.open\(monsterScope\(project,key==='defense'\?'defense':'damage'\)\)/);
+ assert.doesNotMatch(damageController,/focusSearch\(selectedSlot\?\?10,'monster'\)/);
  const calls=[];const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
  await host.monsterWindow.lookup(1,'1234',false);
  await host.monsterWindow.submit(1,'1234');

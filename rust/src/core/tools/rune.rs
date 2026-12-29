@@ -42,11 +42,15 @@ fn positive(v: &Lua) -> Result<u64, String> {
         .map_err(|_| "negative rune id or quantity".into())
 }
 pub fn load(dir: &Path) -> Result<Vec<Stone>, String> {
+    load_from_snapshot(&crate::io::source_snapshot::SourceSnapshot::capture(dir)?)
+}
+
+pub fn load_from_snapshot(
+    source: &crate::io::source_snapshot::SourceSnapshot,
+) -> Result<Vec<Stone>, String> {
     let mut ns = Lua::Table(vec![]);
     for name in FILES {
-        let source =
-            std::fs::read_to_string(dir.join(name)).map_err(|err| format!("{name}: {err}"))?;
-        read_assignments(&source, &mut ns).map_err(|err| format!("{name}: {err}"))?;
+        read_assignments(source.text(name)?, &mut ns).map_err(|err| format!("{name}: {err}"))?;
     }
     parse(&ns)
 }

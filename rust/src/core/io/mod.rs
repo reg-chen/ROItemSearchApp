@@ -81,6 +81,7 @@ pub mod skill_timing_source;
 
 pub mod monster_navigation;
 pub mod runtime_catalog;
+pub mod source_snapshot;
 
 pub mod catalog_search;
 pub mod category_preset;

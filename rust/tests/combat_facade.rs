@@ -510,9 +510,82 @@ fn immutable_rule_overlay_and_multi_skill_request() {
             .damage,
         baseline.damage
     );
+    use ro_core::combat::{ResolvedBattleTarget, ResolvedCombatRequest};
+    use ro_core::core::calculation::comparison::{CombatComparison, DeltaAmount};
+    let snapshot = RUNTIME.calculation_catalog();
+    let direct = |skills, rules| {
+        let input = case.request(&build, skills);
+        let custom = input.custom_target.unwrap();
+        snapshot.calculate_resolved_combat(
+            ResolvedCombatRequest {
+                character: input.character,
+                target: ResolvedBattleTarget {
+                    id: build.target.clone(),
+                    battle: custom.battle,
+                    mdefc: custom.mdefc,
+                },
+                skills,
+                modifiers: input.modifiers,
+            },
+            &Default::default(),
+            rules,
+        )
+    };
+    // Two immutable rule snapshots share catalog data, not mutable request state.
+    // Do not generate new Python samples for this identity/Context contract.
+    let native = std::thread::scope(|scope| {
+        let first = scope.spawn(|| direct(&a, &RUNTIME.skill_rules).unwrap());
+        let second = scope.spawn(|| direct(&skills, &overlay).unwrap());
+        let (one, two) = (first.join().unwrap(), second.join().unwrap());
+        assert_eq!(one.skills[0].damage, two.skills[0].damage);
+        assert_eq!(one.character.enabled_skills, two.character.enabled_skills);
+        assert_eq!(one.character.used_skills, two.character.used_skills);
+        let comparison = CombatComparison::between(&one, &two).unwrap();
+        assert_eq!(
+            comparison.damage[0].maximum.absolute,
+            DeltaAmount::Integer(0)
+        );
+        assert_eq!(comparison.unpaired_damage.len(), 1);
+        assert_eq!(
+            comparison.unpaired_damage[0].current.as_ref().unwrap().0,
+            custom
+        );
+        assert!(comparison.damage[0]
+            .segments
+            .iter()
+            .all(|row| row.baseline.is_some() && row.current.is_some()));
+        one
+    });
+    assert_eq!(native.skills[0].damage, baseline.damage);
+    let status = direct(&[], &RUNTIME.skill_rules).unwrap();
+    assert!(status.skills.is_empty());
+    assert_eq!(status.character.status, native.character.status);
     let mut request = case.request(&build, &a);
     request.custom_target.as_mut().unwrap().id = 43;
-    assert!(RUNTIME.calculate_combat(request).is_err());
+    let issue = RUNTIME.calculate_combat(request).unwrap_err().issue();
+    assert_eq!(issue.code, "target_identity_mismatch");
+    assert_eq!(issue.location.field.as_deref(), Some("target"));
+    assert!(issue.blocks_completion());
+    let input = case.request(&build, &a);
+    let custom = input.custom_target.unwrap();
+    let mismatched = snapshot
+        .calculate_resolved_combat(
+            ResolvedCombatRequest {
+                character: input.character,
+                target: ResolvedBattleTarget {
+                    id: None,
+                    battle: custom.battle,
+                    mdefc: custom.mdefc,
+                },
+                skills: &a,
+                modifiers: input.modifiers,
+            },
+            &Default::default(),
+            &RUNTIME.skill_rules,
+        )
+        .unwrap_err()
+        .issue();
+    assert_eq!(mismatched.code, "target_identity_mismatch");
 }
 
 #[test]
@@ -1082,10 +1155,18 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             assert_eq!(preset.calculation.skills[0].damage, k.damage);
             let mut bad = project.clone();
             bad.combat.insert("unknown_modifier".into(), json!(19));
-            assert!(matches!(
-                RUNTIME.calculate_project(&bad, None, &RUNTIME.skill_rules, false),
-                Err(ProjectCalculationError::Invalid(_))
-            ));
+            let err = RUNTIME
+                .calculate_project(&bad, None, &RUNTIME.skill_rules, false)
+                .unwrap_err();
+            assert!(matches!(err, ProjectCalculationError::InvalidField(_)));
+            let issues = err.issues();
+            assert_eq!(issues[0].code, "invalid_project_field");
+            assert!(issues[0]
+                .location
+                .field
+                .as_ref()
+                .unwrap()
+                .contains("unknown_modifier"));
             let mut official = project.clone();
             official.target = Some(StoredId::Official(123));
             assert!(RUNTIME

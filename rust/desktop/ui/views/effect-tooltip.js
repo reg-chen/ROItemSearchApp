@@ -1,3 +1,4 @@
+import {tooltipPosition} from '../presentation/tooltip-position.js';
 // Source-backed detail presentation; no effect evaluation or eligibility.
 const join=values=>values.filter(v=>v!==null&&v!==undefined&&v!=='').join(' · ');
 export function buffTooltipLines(info,{t,english=false,category=''}){
@@ -49,24 +50,20 @@ let instance=null;
 function sharedTooltip(doc){
  if(instance?.doc===doc)return instance;
  const tip=doc.createElement('aside');tip.className='effect-tooltip';tip.id='effect-detail-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;doc.body.append(tip);
- let anchor=null,focusTarget=null,hideTimer=null,showTimer=null;
- const hide=()=>{clearTimeout(hideTimer);clearTimeout(showTimer);if(focusTarget?.getAttribute('aria-describedby')===tip.id)focusTarget.removeAttribute('aria-describedby');anchor=null;focusTarget=null;tip.hidden=true;};
+ let anchor=null,focusTarget=null,hideTimer=null,showTimer=null,point=null;
+ const hide=()=>{clearTimeout(hideTimer);clearTimeout(showTimer);if(focusTarget?.getAttribute('aria-describedby')===tip.id)focusTarget.removeAttribute('aria-describedby');anchor=null;focusTarget=null;point=null;tip.hidden=true;};
  const leave=()=>{clearTimeout(showTimer);clearTimeout(hideTimer);hideTimer=setTimeout(hide,150);};
  const position=()=>{
    if(!anchor?.isConnected){hide();return;}
-   const rect=anchor.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
-   const vw=doc.defaultView.innerWidth,vh=doc.defaultView.innerHeight;
-   let left=rect.right+8;if(left+w>vw-8)left=rect.left-w-8;
-   left=Math.max(8,Math.min(vw-w-8,left));
-   let top=Math.max(8,Math.min(vh-h-8,rect.top));
+   const {left,top}=tooltipPosition({point,rect:anchor.getBoundingClientRect(),width:tip.offsetWidth,height:tip.offsetHeight,viewportWidth:doc.defaultView.innerWidth,viewportHeight:doc.defaultView.innerHeight});
    tip.style.left=left+'px';tip.style.top=top+'px';
  };
- const show=(node,label,lines,focused=false,passive=false)=>{
+ const show=(node,label,lines,focused=false,passive=false,cursor=null)=>{
    clearTimeout(hideTimer);clearTimeout(showTimer);
    if(!lines.length)return;
    const open=()=>{
     if(!node.isConnected)return;
-    hide();tip.classList.toggle('is-passive',passive);anchor=node;focusTarget=node.querySelector('input')??node;
+    hide();tip.classList.toggle('is-passive',passive);point=cursor;anchor=node;focusTarget=node.querySelector('input')??node;
     const heading=doc.createElement('strong');heading.textContent=label;
     tip.replaceChildren(heading,...lines.map(line=>{const p=doc.createElement('div');p.className='effect-tip-'+line.kind;p.textContent=line.text;return p;}));
     tip.hidden=false;focusTarget.setAttribute('aria-describedby',tip.id);position();
@@ -80,14 +77,17 @@ function sharedTooltip(doc){
  doc.defaultView.addEventListener('resize',()=>{if(anchor)position();});
  // A workspace rerender can remove the owner without a mouseleave.
  new MutationObserver(()=>{if(anchor&&!anchor.isConnected)hide();}).observe(doc.body,{childList:true,subtree:true});
- instance={doc,show,hide,leave};
+ const move=(node,cursor)=>{if(anchor===node&&point){point=cursor;position();}};
+ instance={doc,show,hide,leave,move};
  return instance;
 }
 export function attachEffectTooltip(control,label,lines,{passive=false}={}){
  if(!lines.length)return control;
  const shared=sharedTooltip(control.ownerDocument);
  control.removeAttribute('title');
- control.addEventListener('pointerenter',()=>shared.show(control,label,lines,false,passive));
+ let cursor=null;
+ control.addEventListener('pointerenter',event=>{cursor={x:event.clientX,y:event.clientY};shared.show(control,label,lines,false,passive,cursor);});
+ control.addEventListener('pointermove',event=>{if(cursor){cursor.x=event.clientX;cursor.y=event.clientY;shared.move(control,cursor);}});
  control.addEventListener('pointerleave',shared.leave);
  control.addEventListener('focusin',()=>shared.show(control,label,lines,true,passive));
  control.addEventListener('focusout',shared.leave);
