@@ -17,4 +17,5 @@ pub mod special;
 pub mod stat_points;
 pub mod stats;
 pub mod status;
+pub mod survival;
 pub mod timing;

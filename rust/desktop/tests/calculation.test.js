@@ -114,3 +114,17 @@ test('UI rendering is stable and toggling restores the exact plain text',async()
  const value=comparisonCard.children[1].children[0].children[1];
  assert.deepEqual(value.children.map(c=>c.textContent),['100 ~ 150',' → ','200 ~ 300','(+100 / +100.00% ~\n+150 / +100.00%)']);
 });
+
+test('survival summary uses Core fields, distinguishes missing values and formats mitigation',async()=>{
+ const {survivalRows}=await import('../ui/views/calculation.js');
+ const data={survival:{hpFlat:1000,hpPercent:20,spFlat:15,spPercent:5,flee:367,perfectDodge:12,hpRecoveryPercent:25,spRecoveryPercent:0,spConsumptionPercent:-10,hpTick:30,spTick:null,hpPerSecond:6.25,spPerSecond:null,hpPotionPercent:366,spPotionPercent:220},defense:{front_def:216,after_def:1688,def_multiplier:.2724,front_mdef:282,body_mdef:135,mdef_multiplier:.483,full_melee_multiplier:.1658,full_range_multiplier:.167,full_magic_multiplier:.2904}};
+ const rows=Object.fromEntries(survivalRows(data));
+ assert.equal(rows['HP 加成'],'+20% / 1,000');
+ assert.equal(rows['DEF 減傷'],'72.76%');
+ assert.equal(rows['近距離承傷'],'16.58%');
+ assert.equal(rows['魔法承傷'],'29.04%');
+ assert.equal(rows['SP 消耗量變動'],'-10%');
+ assert.equal(rows['SP 恢復 / 8秒'],'—');
+ assert.equal(rows['HP 平均 / 秒'],'6.25');
+ assert.deepEqual(survivalRows({}),[]);
+});

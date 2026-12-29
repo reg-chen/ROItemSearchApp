@@ -81,7 +81,7 @@ fn frozen_buff_stages() {
         root.join("../data/skillbuff.lua"),
     )
     .unwrap();
-    assert_eq!(data.selected_ids().count(), 225);
+    assert_eq!(data.selected_ids().count(), 226);
     assert_eq!(data.passive_ids().count(), 42);
     let expected: Oracle =
         serde_json::from_slice(&std::fs::read(root.join("target/reference/buffs.json")).unwrap())
@@ -472,7 +472,7 @@ fn source_backed_npc_buffs_are_additive_only_for_matching_target() {
     use ro_core::effects::{DamageKind, SelectorKind};
     use ro_core::execute::ResolvedTarget;
     let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
-    assert_eq!(data.selected_ids().count(), 225);
+    assert_eq!(data.selected_ids().count(), 226);
     assert_eq!(data.displays().filter(|b| b.category == "npc").count(), 12);
     // All seven statuses may be selected together. Both former DAIDAI
     // categories are migrated without changing their existing IDs/effects.

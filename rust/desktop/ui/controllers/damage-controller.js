@@ -179,11 +179,20 @@ export function createDamageController({state,ui,controllers}){
      monsterButton.classList.add('damage-monster-button');if(d.targetId)monsterButton.dataset.monsterId=String(d.targetId);
      if(key==='defense'){
        const c=state.defenseComparison,available=!!state.host.client?.defenseBaseline;
-       return [ui.element('div',{class:'native-inline defense-header'},[monsterButton,calculationDisplaySelect('defense')]),...targetControls(true),calculationOutput('defense'),ui.element('div',{class:'damage-tools damage-separator'},[
-         ui.button(ui.t('workspace.saveCompare'),()=>saveDefenseComparison(project),!available||c.busy),
-         ui.check(ui.t('workspace.continuousCompare'),c.continuous,v=>continuousDefenseComparison(project,v),!available||!c.baseline||c.busy),
-         ui.button(ui.t('workspace.runCompare'),()=>runDefenseComparison(project),!available||!c.baseline||c.busy)
-       ])];
+       const summary=ui.element('aside',{id:'survival-summary',class:'survival-summary native-textbox','data-selectable-output':'true'});
+       const details=ui.element('details',{class:'survival-details',open:state.defenseDetailsOpen!==false,ontoggle:e=>{if(e.currentTarget.isConnected)state.defenseDetailsOpen=e.currentTarget.open;}},[
+         ui.element('summary',{text:ui.t('workspace.defenseDetails')}),
+         ui.element('div',{class:'survival-detail-content'},[
+           ui.element('div',{class:'native-inline defense-detail-mode'},[calculationDisplaySelect('defense')]),
+           ...targetControls(true),calculationOutput('defense'),
+           ui.element('div',{class:'damage-tools damage-separator'},[
+             ui.button(ui.t('workspace.saveCompare'),()=>saveDefenseComparison(project),!available||c.busy),
+             ui.check(ui.t('workspace.continuousCompare'),c.continuous,v=>continuousDefenseComparison(project,v),!available||!c.baseline||c.busy),
+             ui.button(ui.t('workspace.runCompare'),()=>runDefenseComparison(project),!available||!c.baseline||c.busy)
+           ])
+         ])
+       ]);
+       return [ui.element('div',{class:'native-inline defense-header'},[monsterButton]),summary,details];
      }
      const spec=skillMetadata(state.catalog.customSkillRows,d.attackSkill),formulaText=d.formulaOverride??spec?.formula??'';
      const filter=ui.element('input',{type:'search','aria-label':ui.t('workspace.skillFilter'),value:state.projection.damageFilters.get(project.id)??'',oninput:e=>{state.projection.damageFilters.set(project.id,e.target.value);paintDamageChoices();}});

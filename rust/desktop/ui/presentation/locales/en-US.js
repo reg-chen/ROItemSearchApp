@@ -44,7 +44,7 @@ export default {
   "set_effect": "Overall Set Effects",
   "total_effect": "Overall Total Effects",
   "damage": "Damage Calculation",
-  "defense": "Damage Reduction",
+  "defense": "Survival",
   "equipment_group": "Equipment",
   "shadow_group": "Shadow Equipment",
   "costume_group": "Costume",

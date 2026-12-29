@@ -105,6 +105,7 @@ body {min-width:920px;background:var(--bg)}
 .native-character-row>label{font-size:12px}
 .native-character-row>input{width:50px}
 .native-character-row>output{margin-left:auto;font-size:12px}
+.native-character-row>output.allocation-points {font-size:11px;min-width:0;font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:normal}
 .native-character-row .check{margin:0;white-space:nowrap}
 .native-character-row>select{max-width:140px}
 .native-effects{padding:4px 8px 3px}
@@ -122,8 +123,8 @@ body {min-width:920px;background:var(--bg)}
 .native-character-row .stat-projection {font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
 .skill-tree-dialog {width:min(960px,95vw);height:min(650px,90vh)}
 .skill-tree-body {height:calc(100% - 54px);overflow:auto;box-sizing:border-box}
-.skill-tree-grid {display:grid;grid-template-columns:repeat(7,minmax(74px,1fr));grid-auto-rows:minmax(57px,auto);gap:7px;margin:7px 0 12px}
-.skill-tree-card {white-space:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:6px;min-height:58px;font-size:12px;text-align:center;border-width:1px;border-style:solid;border-radius:6px}
+.skill-tree-grid {display:grid;grid-template-columns:repeat(7,minmax(54px,1fr));grid-auto-rows:minmax(56px,auto);gap:4px;margin:5px 0 8px}
+.skill-tree-card {white-space:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:3px;min-height:56px;font-size:12px;line-height:1.2;gap:2px;text-align:center;border-width:1px;border-style:solid;border-radius:6px}
 button.skill-tree-card {--control-bg:var(--surface)}
 div.skill-tree-card {background:var(--surface);border-color:var(--border)}
 button.skill-tree-card.learned {--control-border:var(--accent);--control-bg:var(--accent-soft)}
@@ -131,6 +132,7 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .skill-tree-card .skill-prereq {position:absolute;right:4px;bottom:4px;color:#ff3333;font-weight:bold}
 .skill-tree-card output {font-variant-numeric:tabular-nums}
 .skill-tree-card small {font-size:10px;color:var(--muted)}
+
 /* Shared component columns: every stat value is in its own aligned cell.
    Prevent narrow panes from silently concatenating or clipping values. */
 .native-character-row .stat-projection,.stat-component-legend .stat-projection {
@@ -356,3 +358,38 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 /* Read-only movement status; activation controls belong in the Buff list. */
 .native-movement {border-top:1px solid var(--border);margin-top:5px;padding-top:5px;justify-content:space-between;min-height:24px}
 .movement-speed-value {font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+
+/* Survival overview is immediately visible; the original report and controls
+   remain available in a collapsible panel, with no duplicated calculation. */
+.panel-body[data-tab=defense] {overflow:auto}
+/* Match the common report selector's specificity so its flex layout cannot
+   override this responsive grid. Keep the short mitigation metrics on one row,
+   unlike full-width damage totals, and let the two detail cards share the pane. */
+.panel-body[data-tab=defense] .survival-summary.calculation-visual {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:4px;min-width:0;user-select:text;flex:none;align-items:start}
+.survival-summary .calculation-visual-card.is-summary {grid-column:1/-1}
+.survival-summary .calculation-visual-card {min-width:0;padding:5px 7px}
+.survival-summary .calculation-visual-card.is-summary .calculation-visual-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis {grid-column:auto;margin:0;padding:5px 7px;gap:2px}
+.survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis .calculation-visual-value {font-size:clamp(16px,3cqi,21px)}
+.survival-summary .calculation-visual-card:not(.is-summary) .calculation-visual-grid {grid-template-columns:minmax(0,1fr)}
+.survival-summary .calculation-visual-card:not(.is-summary) .calculation-visual-row {padding:2px}
+@container (max-width:520px){.panel-body[data-tab=defense] .survival-summary.calculation-visual{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:340px){
+ .survival-summary .calculation-visual-card.is-summary .calculation-visual-grid{grid-template-columns:minmax(0,1fr)}
+ .survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis{flex-direction:row;align-items:baseline;justify-content:space-between}
+ .survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis .calculation-visual-value{width:auto;text-align:right}
+}
+.survival-details {flex:none;min-width:0;border:1px solid var(--border);border-radius:7px;background:var(--surface)}
+.survival-details > summary {cursor:pointer;padding:7px 9px;font-weight:600;user-select:none}
+.survival-detail-content {display:flex;flex-direction:column;gap:6px;padding:0 7px 7px;min-width:0}
+/* The survival pane owns scrolling. Do not inherit the damage report's
+   fixed flex basis or put a second scroll box around the detail worksheet. */
+.panel-body[data-tab=defense] .survival-detail-content .results-text {flex:0 0 auto;min-height:0;max-height:none;overflow:visible}
+.defense-detail-mode {justify-content:flex-end}
+
+
+.character-cover-heading {align-items:center;gap:5px}
+.character-cover-heading h2 {margin-right:auto}
+.character-cover-heading button {font-size:12px;min-height:24px;padding:2px 6px}
+.character-cover-image {display:block;max-width:100%;max-height:180px;width:auto;height:auto;margin:0 auto;object-fit:contain;object-position:center;border-radius:6px}
+.character-cover-image[hidden],.character-cover-heading [hidden] {display:none!important}

@@ -243,6 +243,50 @@ export function paintCalculationReport(node,rows,mode,doc=node.ownerDocument){
  node.classList.add('calculation-visual');node.dataset.reportKey=key;
  node.replaceChildren(frag);node.scrollTop=scroll;
 }
+// Survival projection uses only the evaluated Core snapshot. Percent display
+// conversion of DEF/MDEF multipliers is presentation, not another calculation.
+export function survivalRows(calculation,english=false){
+ const s=calculation?.survival,d=calculation?.defense,L=(z,e)=>labels(english,z,e);
+ if(!s)return [];
+ const n=decimal,pct=v=>fmtPercent(v,2),signedPct=v=>Number.isFinite(v)?(v>0?'+':'')+fmtPercent(v):'—';
+ return [
+  [L('近距離承傷','Melee damage received'),d?pct(d.full_melee_multiplier*100):'—'],
+  [L('遠距離承傷','Ranged damage received'),d?pct(d.full_range_multiplier*100):'—'],
+  [L('魔法承傷','Magic damage received'),d?pct(d.full_magic_multiplier*100):'—'],
+  [L('HP 加成','HP bonus'),signedPct(s.hpPercent)+' / '+n(s.hpFlat)],
+  [L('SP 加成','SP bonus'),signedPct(s.spPercent)+' / '+n(s.spFlat)],
+  [L('DEF','DEF'),d?n(d.front_def)+' + '+n(d.after_def):'—'],
+  [L('DEF 減傷','DEF reduction'),d?pct((1-d.def_multiplier)*100):'—'],
+  [L('MDEF','MDEF'),d?n(d.front_mdef)+' + '+n(d.body_mdef):'—'],
+  [L('MDEF 減傷','MDEF reduction'),d?pct((1-d.mdef_multiplier)*100):'—'],
+  ['FLEE',n(s.flee)],[L('完全迴避','Perfect dodge'),n(s.perfectDodge)],
+  [L('HP 自然恢復','Natural HP recovery'),signedPct(s.hpRecoveryPercent)],
+  [L('SP 自然恢復','Natural SP recovery'),signedPct(s.spRecoveryPercent)],
+  [L('SP 消耗量變動','SP consumption change'),signedPct(s.spConsumptionPercent)],
+  [L('HP 恢復 / 6秒','HP recovery / 6s'),n(s.hpTick)],
+  [L('HP 平均 / 秒','Average HP / s'),n(s.hpPerSecond)],
+  [L('SP 恢復 / 8秒','SP recovery / 8s'),n(s.spTick)],
+  [L('SP 平均 / 秒','Average SP / s'),n(s.spPerSecond)],
+  [L('HP 藥水恢復率','HP potion recovery'),pct(s.hpPotionPercent)],
+  [L('SP 藥水恢復率','SP potion recovery'),pct(s.spPotionPercent)]
+ ];
+}
+function paintSurvival(node,calculation,english,doc){
+ const rows=survivalRows(calculation,english),L=(z,e)=>labels(english,z,e);
+ const report=[];
+ for(const [label,items,primary] of [
+  [L('生存摘要','Survival summary'),rows.slice(0,3),true],
+  [L('角色防禦','Character defense'),rows.slice(3,11),false],
+  [L('恢復與消耗','Recovery and consumption'),rows.slice(11),false]
+ ]){
+  report.push(heading(label,label,primary?'summary':'detail'));
+  report.push(...items.map(([label,value])=>({kind:'row',label,value,text:label+': '+value,emphasis:primary})));
+ }
+ paintCalculationReport(node,rows.length?report:[message('—')],'ui',doc);
+ const recovery=[...node.querySelectorAll('.calculation-visual-heading')].find(h=>h.textContent===L('恢復與消耗','Recovery and consumption'));
+ if(recovery&&!recovery.dataset.survivalTooltip){recovery.dataset.survivalTooltip='1';recovery.title=L('一般站立、未負重；不含恢復阻斷及特定藥品。','Standing, unencumbered; excludes blocked recovery and specific items.');}
+}
+
 export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null,compareDefense=null,modes={}}){
  const data=entry?.data,c=data?.calculation;
  const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage||!!entry?.pending;
@@ -257,6 +301,7 @@ export function paintCalculation(entry,{t,english=false,document:doc=globalThis.
   const rows=data&&!data.complete?[...report,message(t('log.incomplete'))]:report;
   paintCalculationReport(node,rows,modes[id],doc);
  }
+ const survival=doc.getElementById('survival-summary');if(survival)paintSurvival(survival,entry?.error?null:c,english,doc);
  const first=c?.damage?.segments?.[0];
  for(const [id,value] of [['calculation-hits',first?.hits],['calculation-percent',first?.skillResult]]){
   const node=doc.getElementById(id);if(node)node.value=value==null?'—':String(value);

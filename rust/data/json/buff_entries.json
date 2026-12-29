@@ -4552,6 +4552,21 @@
         "verified_delay_ms": [],
         "source": "Official SA_FREECAST client description; TWRO Elemental measured 202ms but skill level not stated; Paradise Lv8 165ms is a different server: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
       }
+    },
+    {
+      "id": "custom:87aaadd110bd5aabbc75e383de320ffc",
+      "legacy_label": "聖母之頌歌",
+      "label_en": "Magnificat",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        74
+      ],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(74)"
+      ]
     }
   ],
   "job_movement": [

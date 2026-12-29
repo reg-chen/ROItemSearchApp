@@ -8,11 +8,11 @@ export function createNativeHost(invoke,renderPng=renderProjectImage){
     try{return await invoke(command,args);}
     catch(error){const failure=new Error(typeof error==='string'?error:error?.message??'Native host operation failed');if(Array.isArray(error?.issues))failure.issues=error.issues;throw failure;}
   };
-  async function finishSave(result,locale){
-    if(!result?.token||!result?.report)return result;
+  async function finishSave(result,locale,cover){
+    if(!result?.token||(!result.report&&!result.custom_cover))return result;
     let image;
     const finish=image=>call('project_finish_png',{token:result.token,image});
-    try{image=await renderPng(result.report,locale);}
+    try{if(result.custom_cover){if(!cover)throw new Error("Missing selected custom cover");image=typeof cover==='function'?await cover():cover;}else image=await renderPng(result.report,locale);}
     catch(error){await finish(null);throw error;}
     return finish(image);
   }
@@ -21,7 +21,7 @@ export function createNativeHost(invoke,renderPng=renderProjectImage){
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request}),rotationCatalog:jobId=>call('rotation_catalog',{jobId})}),
     damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>compareBaseline(source,true),compare:source=>compareBaseline(source,false)}),
     defenseBaseline:Object.freeze({restore:()=>call('defense_baseline_restore'),save:source=>call('defense_baseline_save',{source}),compare:source=>call('defense_baseline_compare',{source})}),
-    toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false)=>call('tool_window_open',{kind,workspace,player,refreshOnly}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
+    toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false,coverPreview=null)=>call('tool_window_open',{kind,workspace,player,refreshOnly,...(coverPreview?{coverPreview}:{})}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
     monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),link:(token,id,provider=null)=>call('monster_window_link',{token,id,provider}),submit:(token,id)=>call('monster_window_submit',{token,id}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
     skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),exportAllocation:token=>call('skill_tree_window_export',{token}),importAllocation:token=>call('skill_tree_window_import',{token}),applyImport:(token,accepted)=>call('skill_tree_window_apply_import',{token,accepted}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
     workspacePrompt,
@@ -37,7 +37,8 @@ export function createNativeHost(invoke,renderPng=renderProjectImage){
     newProject:()=>call('project_new'),
     importRrf:()=>call('project_import_rrf'),
     reviewRrf:(id,draft)=>call('project_review_rrf',{id,draft}),
-    saveCurrent:async(id,draft,locale)=>finishSave(await call('project_save_current',{id,draft}),locale),
+    customCover:id=>call('project_custom_cover',{id}),
+    saveCurrent:async(id,draft,locale,cover=null)=>finishSave(await call('project_save_current',{id,draft,...(cover?{customCover:true}:{})}),locale,cover),
     exportRoc:(id,draft)=>call('project_export_roc',{id,draft}),
     names:ids=>call('catalog_names',{ids}),
     monsterNames:ids=>call('monster_names',{ids}),
@@ -45,7 +46,7 @@ export function createNativeHost(invoke,renderPng=renderProjectImage){
     buffs:()=>call('buff_choices'),
     triggers:draft=>call('available_attack_triggers',{draft}),
     diagnoseProject:()=>call('project_diagnose'),
-    saveProject:async(id,draft,preferredName=null,locale)=>finishSave(await call('project_save',{id,draft,preferredName}),locale),
+    saveProject:async(id,draft,preferredName=null,locale,cover=null)=>finishSave(await call('project_save',{id,draft,preferredName,...(cover?{customCover:true}:{})}),locale,cover),
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),

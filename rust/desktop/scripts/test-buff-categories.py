@@ -77,7 +77,8 @@ with tempfile.TemporaryDirectory(prefix='ro-buff-ui-') as tmp:
    mode.select_option('text')
    assert mode.input_value()=='text'
    page.locator('#tab-defense').click()
-   assert page.locator('#panel-defense .defense-header .calculation-display-select').count()==1
+   assert page.locator('#panel-defense .survival-details').evaluate('e=>e.open')
+   assert page.locator('#panel-defense .defense-detail-mode .calculation-display-select').count()==1
    print('NPC 12 rows, category icons, Buff/auxiliary DOM and scroll stability, sticky search, compact shared report selector and rounded picker PASS',flush=True)
    assert not errors,errors
    browser.close()

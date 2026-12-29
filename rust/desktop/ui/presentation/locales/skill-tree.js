@@ -90,6 +90,9 @@ export const skillTreeZhTW={
   "skills.importOutside": "目前 {count} 筆非技能樹內的觀測資料將保留。",
   "skills.stage": "第 {stage} 階職業技能",
   "skills.stageTab": "{stage} 轉",
+  "skills.commonNovice": "共通起始技能",
+  "skills.commonInherited": "起始職業共通技能，不占本職技能點數",
+  "skills.noviceOnly": "初學者專用任務技能，轉職後僅供查看",
   "skills.noExtra": "目前沒有其他已學技能或未排版技能。",
   "skills.stageBalance": "{used}/{total} 點（{balance}）",
   "skills.fundedBalance": "跨轉職分配後 {balance}"
@@ -185,6 +188,9 @@ export const skillTreeEnUS={
   "skills.importOutside": "The current {count} observations outside the skill tree will be retained.",
   "skills.stage": "Stage {stage} skills",
   "skills.stageTab": "Stage {stage}",
+  "skills.commonNovice": "Common novice skills",
+  "skills.commonInherited": "Common starting skill; not charged to this job",
+  "skills.noviceOnly": "Novice-only quest skill; read-only after advancement",
   "skills.noExtra": "No other learned or unpositioned skills.",
   "skills.stageBalance": "{used}/{total} points ({balance})",
   "skills.fundedBalance": "After cross-stage funding {balance}"

@@ -83,6 +83,7 @@ impl std::error::Error for CharacterError {}
 pub struct CharacterCalculation {
     pub effects: CharacterEffectResult,
     pub status: CharacterStatus,
+    pub survival: Option<crate::core::calculation::survival::SurvivalProfile>,
     pub hands: Hands,
     pub right_weapon: Weapon,
     pub left_weapon: Weapon,
@@ -329,6 +330,14 @@ impl CalculationCatalog<'_> {
             &effects.effects,
         )
         .map_err(E::Status)?;
+        let survival = crate::core::calculation::survival::calculate(
+            request.base_level,
+            effects.character.final_stats.total,
+            status,
+            &effects.effects,
+            &context.enabled_skills,
+            &context.used_skills,
+        );
         let mut special_effects = special.report;
         for outcome in &mut special_effects.legacy_attachments {
             if outcome.state == LegacyAttachmentState::Eligible {
@@ -338,6 +347,7 @@ impl CalculationCatalog<'_> {
         Ok(CharacterCalculation {
             effects,
             status,
+            survival,
             hands,
             right_weapon: Weapon::from_context(&context, 4).map_err(E::Status)?,
             left_weapon: Weapon::from_context(&context, 3).map_err(E::Status)?,

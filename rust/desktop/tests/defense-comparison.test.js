@@ -72,7 +72,10 @@ test('defense save button confirms and captures only the explicit project draft 
  const controllers={project:{promptWorkspace:async kind=>{promptKind=kind;return true;}},workspace:{renderPanel:()=>{},renderStatus:()=>{}},projection:{activeProjection:()=>null}};
  const controller=createDamageController({state,ui,controllers});
  const controls=controller.results('defense');
- await controls.at(-1).children[0].onclick();
+ const details=controls.find(n=>n.tag==='details');
+ assert.equal(details.props.open,true);
+ const comparison=details.children[1].children.find(n=>n.props?.class==='damage-tools damage-separator');
+ await comparison.children[0].onclick();
  assert.equal(promptKind,'save_defense_baseline');
  assert.deepEqual(captured,{nativeId:project.nativeId??null,draft:before});
  assert.deepEqual(project.draft,before);

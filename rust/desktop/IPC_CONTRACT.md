@@ -108,3 +108,10 @@ proof of native Windows file chooser, focus, WebView2 or lifecycle behavior.
 Use the [desktop checklist](PARITY_CHECKLIST.md) and the release artifact to
 verify on Windows. Tauri installer bundling is disabled; no HTTP API or native
 data updater is implemented yet.
+
+
+### Optional project image cover
+
+- Main-window `project_custom_cover(id)` returns the bounded raster from the exact open PNG session only when the version-1 envelope has `cover: "custom"`. The v3 object is unchanged.
+- `project_save` / `project_save_current` accept an optional `customCover` flag. Only a native-selected PNG destination returns a custom-cover token; JSON saving does not request raster conversion. `project_finish_png` commits the normalized PNG against the same canonical snapshot and source guard. Report mode continues to require successful calculation.
+- The original local PNG/JPEG/GIF/BMP/WebP stays in renderer presentation state; the original is neither written into the draft nor sent to Core. Modeless project preview may receive a bounded `coverPreview` MIME/base64 object; the host verifies the image signature and size. PNG conversion takes place only for a selected PNG save.

@@ -90,6 +90,7 @@ fn main() {
             "available_attack_triggers",
             "project_export_roc",
             "project_finish_png",
+            "project_custom_cover",
             "monster_names",
             "rune_choices",
             "project_open",

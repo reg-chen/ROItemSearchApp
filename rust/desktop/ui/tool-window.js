@@ -1,3 +1,4 @@
+import {coverDataUrl} from './presentation/project-cover.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {renderProjectImage} from './presentation/project-image.js';
 import {openPreferences} from './views/preferences.js';
@@ -100,9 +101,9 @@ if(typeof tauri?.core?.invoke==='function'){
       try{
         const report=(await host.toolWindow.context()).projectImage;
         if(!report)throw Error(t('native.diagnosticUnavailable'));
-        const image=await renderProjectImage(report,locale);
+        const url=report.customCover?coverDataUrl(report.customCover.base64,report.customCover.mime):coverDataUrl(await renderProjectImage(report,locale));if(!url)throw Error(t("workspace.coverInvalid"));
         if(serial!==generation)return;
-        const preview=element('img',{class:'project-image-preview',src:'data:image/png;base64,'+image,alt:report.title});
+        const preview=element('img',{class:'project-image-preview',src:url,alt:String(report.title??'')});
         root.replaceChildren(preview);
       }catch(error){if(serial===generation)root.replaceChildren(element('p',{text:error.message??String(error)}));}
     };

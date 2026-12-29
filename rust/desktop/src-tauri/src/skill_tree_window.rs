@@ -29,6 +29,7 @@ pub struct View {
     tree: JobTreeView,
     names: BTreeMap<String, String>,
     descriptions: BTreeMap<String, Vec<String>>,
+    extra_descriptions: BTreeMap<String, Vec<String>>,
     result: serde_json::Value,
     message: Option<String>,
 }
@@ -85,6 +86,13 @@ pub async fn skill_tree_window_open(
     let tree = runtime.trees.for_job(scope.job_id, &runtime.skills)?;
     let result = skill_allocation_view::apply(runtime, scope.job_id, scope.levels.clone(), None)?;
     let names = skill_allocation_view::scope_skill_names(&runtime.skills, &scope.levels);
+    let bounded = |lines: &[String]| {
+        lines
+            .iter()
+            .take(128)
+            .map(|line| line.chars().take(1024).collect::<String>())
+            .collect::<Vec<_>>()
+    };
     let descriptions = runtime
         .skill_descriptions
         .as_ref()
@@ -92,17 +100,38 @@ pub async fn skill_tree_window_open(
         .map(|catalog| {
             tree.nodes
                 .iter()
+                .chain(&tree.common_nodes)
                 .filter_map(|row| {
-                    catalog.get(&row.code).map(|lines| {
-                        (
-                            row.code.clone(),
-                            lines
-                                .iter()
-                                .take(128)
-                                .map(|line| line.chars().take(1024).collect())
-                                .collect(),
-                        )
-                    })
+                    catalog
+                        .get(&row.code)
+                        .map(|lines| (row.code.clone(), bounded(lines)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let extra_descriptions = runtime
+        .skill_descriptions
+        .as_ref()
+        .ok()
+        .map(|catalog| {
+            scope
+                .levels
+                .iter()
+                .filter_map(|row| {
+                    let id = row.id.parse::<u32>().ok()?;
+                    let mut codes = runtime
+                        .skills
+                        .labels()
+                        .iter()
+                        .filter(|label| label.id.get() == id)
+                        .map(|label| label.code.as_str());
+                    let code = codes.next()?;
+                    if !codes.all(|other| other == code) {
+                        return None;
+                    }
+                    catalog
+                        .get(code)
+                        .map(|lines| (row.id.clone(), bounded(lines)))
                 })
                 .collect()
         })
@@ -118,6 +147,7 @@ pub async fn skill_tree_window_open(
             tree,
             names,
             descriptions,
+            extra_descriptions,
             result,
             message: None,
         },
@@ -406,6 +436,7 @@ pub async fn skill_tree_window_icons(
                     .tree
                     .nodes
                     .iter()
+                    .chain(&session.view.tree.common_nodes)
                     .any(|row| row.id.as_deref() == Some(key.as_str()))
                     && !session.view.names.contains_key(&key))
         }) {

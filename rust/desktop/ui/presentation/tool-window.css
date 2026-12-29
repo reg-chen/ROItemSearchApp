@@ -9,9 +9,8 @@ body {display:block}
 .skill-stage-head h3 {margin:7px 0 0}
 .skill-stage-head output {font-variant-numeric:tabular-nums;font-weight:600}
 .skill-stage-head output.negative {color:#e14b4b}
-.skill-tree-icon {width:28px;height:28px;object-fit:contain}
+.skill-tree-icon {width:24px;height:24px;object-fit:contain}
 .skill-tree-icon[hidden]{display:none}
-.native-tool-surface .skill-tree-card {min-height:84px}
 .skill-description{line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .skill-stage-tabs {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;border-bottom:1px solid var(--border);padding-bottom:6px}
 .skill-stage-tabs button {display:flex;align-items:center;gap:8px;--control-bg:var(--surface);padding:6px 10px}

@@ -1,3 +1,4 @@
+import {projectCoverForPreview} from '../presentation/project-cover.js';
 import {openContextMenu} from '../presentation/context-menu.js';
 // Top-level workspace layout, menus, rendering, input dispatch and lifecycle.
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
@@ -70,11 +71,11 @@ export function createWorkspaceController({state,ui,controllers}){
   }
   function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}
   function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;renderAll();}
-  function previewProject(p){
+  async function previewProject(p){
     if(state.host.busy||!state.host.client?.toolWindow||!state.workspace.projects.includes(p))return;
     selectProject(p);
     const workspace={active:p.id,projects:[{id:p.id,name:p.name,nativeId:p.nativeId??null,draft:structuredClone(p.draft)}]};
-    void state.host.client.toolWindow.open('project_image',workspace).catch(error=>{state.host.message=error.message??String(error);renderStatus();});
+    try{const cover=await projectCoverForPreview(p,state.host.client);if(!state.workspace.projects.includes(p)||state.workspace.active!==p.id)return;await state.host.client.toolWindow.open('project_image',workspace,null,false,cover);}catch(error){state.host.message=error.message??String(error);renderStatus();}
   }
   function renderProjects(){
     ui.$('projects').replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':''),oncontextmenu:e=>openContextMenu(e,[{label:ui.t('context.previewProject'),disabled:state.host.busy||!state.host.client?.toolWindow,action:()=>previewProject(p)}])},[

@@ -34,7 +34,9 @@ use std::{
 };
 use std::{num::NonZeroU64, sync::Arc};
 mod png_report;
-pub use png_report::{PngReport, PreparedPngSave, StagedImagePreview, StagedPngSave};
+pub use png_report::{
+    validate_cover_preview, PngReport, PreparedPngSave, StagedImagePreview, StagedPngSave,
+};
 mod workspace_session;
 pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;

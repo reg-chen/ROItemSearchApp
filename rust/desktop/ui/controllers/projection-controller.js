@@ -1,3 +1,4 @@
+import {coverDataUrl,readCoverSource,ensureProjectCover} from '../presentation/project-cover.js';
 import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
 import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
@@ -48,7 +49,7 @@ export function createProjectionController({state,ui,controllers}){
    const allocation=document.querySelector('[data-allocation-points]');
    if(allocation){
      const points=data?.allocationPoints;
-     allocation.textContent=points?ui.t('workspace.statPointsRemaining',{stat:points.statRemaining,trait:points.traitRemaining}):ui.t('workspace.statPoints');
+     allocation.textContent=points?ui.t('workspace.statPointsRemaining',{stat:points.statRemaining,statTotal:points.statTotal,trait:points.traitRemaining,traitTotal:points.traitTotal}):ui.t('workspace.statPoints');
    }
    const show=v=>v==null?'?':(String(v).startsWith('-')?String(v):'+'+v);
    for(const out of document.querySelectorAll('[data-stat-projection]')){
@@ -71,16 +72,36 @@ export function createProjectionController({state,ui,controllers}){
    const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?ui.t('log.incomplete'):'';note.hidden=!note.textContent;}
    restoreEquipmentScroll(equipmentPanel,equipmentAnchor);controllers.tools.publishLog();
   }
+  function characterCover(project){
+   const preview=ui.element('img',{class:'character-cover-image',alt:ui.t('workspace.coverPreview')});preview.hidden=true;
+   const remove=ui.button(ui.t('workspace.coverRemove'),()=>{project.coverLocal=null;project.coverPng=null;paint();});remove.hidden=true;
+   let request=0;
+   const file=ui.element('input',{type:'file',accept:'image/png,image/jpeg,image/webp,image/bmp,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.gif','aria-label':ui.t('workspace.coverLoad'),onchange:async e=>{
+    const chosen=e.target.files?.[0];e.target.value='';if(!chosen)return;
+    const token=++request;
+    try{const source=await readCoverSource(chosen);if(token!==request)return;project.coverLocal=source;project.coverPng=null;paint();}
+    catch(error){state.host.message=ui.t(error.message==='workspace.coverInvalid'?error.message:'workspace.coverInvalid');controllers.workspace.renderStatus();}
+   }});file.hidden=true;
+   const choose=ui.button(ui.t('workspace.coverLoad'),()=>file.click());
+   // Only the explicit user operation changes the project image, not a
+   // character-stat update or a pending native source read.
+   remove.addEventListener('click',()=>{request++;});
+   function paint(){const url=project.coverLocal?.previewUrl??coverDataUrl(project.coverPng);preview.hidden=remove.hidden=!url;if(url)preview.src=url;else preview.removeAttribute('src');}
+   paint();
+   if(project.coverPng===undefined)void ensureProjectCover(project,state.host.client).then(paint).catch(error=>{state.host.message=ui.t(error.message==='workspace.coverInvalid'?error.message:'workspace.coverInvalid');controllers.workspace.renderStatus();});
+   const header=ui.element('div',{class:'native-inline character-cover-heading'},[ui.title('character'),choose,remove,file]);
+   return [header,preview];
+  }
   function character(){
-   const d=current(state.workspace).draft;
+   const project=current(state.workspace),d=project.draft;
    const row=(label,input,tail=[])=>ui.element('div',{class:'native-character-row'},[ui.element('label',{text:label}),input,...tail]);
    const numeric=(value,change,min=0,max=999)=>ui.element('input',{type:'number',min,max,step:1,value:value??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}});
    const jobs=ui.element('select',{'aria-label':ui.t('job'),onchange:e=>{const id=Number(e.target.value);controllers.workspace.commit(x=>{if(x.jobId!==id){x.jobId=id;selectDamageSkill(x,null,null,null);}if(id&&x.baseLevel===0){x.baseLevel=275;x.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))if(x.stats[stat]===0)x.stats[stat]=1;}},true);}},catalog.jobs.map(id=>ui.element('option',{value:id,text:id?ui.t('job.'+id):ui.t('selectJob')})));
    jobs.value=String(d.jobId);
    const hpVisible=!!d.combatSettings?.hpsp_input_widget;
    const combatFlag=(k,v)=>controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings[k]=v;},true);
-   return [ui.title('character'),ui.element('output',{id:'calculation-pools',class:'muted',text:'HP —　SP —'}),
-      row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>controllers.workspace.commit(x=>x.baseLevel=v),0),[ui.element('output',{'data-allocation-points':'',class:'allocation-points','aria-live':'polite',text:ui.t('workspace.statPoints')})]),
+   return [...characterCover(project),ui.element('output',{id:'calculation-pools',class:'muted',text:'HP —　SP —'}),
+      row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>controllers.workspace.commit(x=>x.baseLevel=v),0),[ui.element('output',{'data-allocation-points':'',class:'allocation-points','aria-live':'polite',title:ui.t('workspace.statPointsLegend'),text:ui.t('workspace.statPoints')})]),
       row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>controllers.workspace.commit(x=>x.jobLevel=v),0),[ui.element('output',{text:ui.t('workspace.jobLevelInput')})]),
       row('JOB',jobs,[ui.button(ui.t('workspace.skillTable'),controllers.tools.skillTreeDialog,!d.jobId||!state.host.status?.catalogReady),ui.check('HPSP',hpVisible,v=>combatFlag('hpsp_input_widget',v))]),
       ui.element('div',{class:'stat-component-legend'},[ui.element('span'),ui.element('span',{class:'stat-projection'},['statJobShort','statGearShort','statOtherShort','statTotalShort'].map(key=>ui.element('span',{text:ui.t('workspace.'+key)})))]),

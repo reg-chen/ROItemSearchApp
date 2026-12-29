@@ -59,16 +59,24 @@ fn main() {
                 ),
                 "project_new" => value(p.new_project()?),
                 "project_open" => value(p.open_project(&args[1], None)?),
+                "project_custom_cover" => value(p.custom_cover_base64(&arg::<String>(a, "id")?)?),
                 "project_save" => {
                     let id: Option<String> = arg(a, "id")?;
                     let d: Draft = arg(a, "draft")?;
                     if args[2].extension().is_some_and(|ext| ext == "png") {
-                        let (prepared, report) =
-                            p.prepare_png_save(&args[2], id.as_deref(), &d, false, skills.rules())?;
+                        let custom = a["customCover"].as_bool().unwrap_or(false);
+                        let staged = p.stage_png_save(&args[2], id.as_deref(), &d, false)?;
+                        let (prepared, report) = if custom {
+                            (staged.use_custom_cover(), None)
+                        } else {
+                            let (save, report) =
+                                staged.calculate(p.runtime().unwrap(), skills.rules())?;
+                            (save, Some(report))
+                        };
                         let token = next_png.to_string();
                         next_png += 1;
                         pending_png = Some((token.clone(), prepared));
-                        Ok(json!({"token":token,"report":report}))
+                        Ok(json!({"token":token,"report":report,"custom_cover":custom}))
                     } else {
                         value(p.save_project(&args[2], id.as_deref(), &d, None)?)
                     }
@@ -77,12 +85,19 @@ fn main() {
                     let id: String = arg(a, "id")?;
                     let d: Draft = arg(a, "draft")?;
                     if let Some(path) = p.current_png_path(&id)? {
-                        let (prepared, report) =
-                            p.prepare_png_save(&path, Some(&id), &d, true, skills.rules())?;
+                        let custom = a["customCover"].as_bool().unwrap_or(false);
+                        let staged = p.stage_png_save(&path, Some(&id), &d, true)?;
+                        let (prepared, report) = if custom {
+                            (staged.use_custom_cover(), None)
+                        } else {
+                            let (save, report) =
+                                staged.calculate(p.runtime().unwrap(), skills.rules())?;
+                            (save, Some(report))
+                        };
                         let token = next_png.to_string();
                         next_png += 1;
                         pending_png = Some((token.clone(), prepared));
-                        Ok(json!({"token":token,"report":report}))
+                        Ok(json!({"token":token,"report":report,"custom_cover":custom}))
                     } else {
                         value(p.save_current(&id, &d, None)?)
                     }

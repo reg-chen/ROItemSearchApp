@@ -1,3 +1,4 @@
+import {projectCoverForSave} from '../presentation/project-cover.js';
 import {workspacePrompt,confirmMessage} from '../presentation/confirmation.js';
 // Native lifecycle and project file operations.
 import {openAboutReport,openDiagnosticReport} from '../views/report-tools.js';
@@ -125,7 +126,12 @@ export function createProjectController({state,ui,controllers}){
   function saveNativeProject(as=false){return nativeOperation(async()=>{
     const project=current(state.workspace),draft=structuredClone(project.draft);
     if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
-    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft,state.settings.locale):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name),state.settings.locale);
+    const selectedCover=await projectCoverForSave(project,state.host.client);
+    const cover=typeof selectedCover==='function'?async()=>{
+      try{return await selectedCover();}
+      catch(error){if(error.message==='workspace.coverInvalid')throw new Error(ui.t(error.message));throw error;}
+    }:selectedCover;
+    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft,state.settings.locale,cover):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name),state.settings.locale,cover);
     if(!result)return;
     if(!state.workspace.projects.includes(project)){await state.host.client.closeProject(result.id);return;}
     const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
@@ -136,11 +142,11 @@ export function createProjectController({state,ui,controllers}){
   function newNativeProject(){if(!state.host.client?.newProject)return;return nativeOperation(async()=>{const result=await state.host.client.newProject();if(!result)return;const project=addOpenedProject(state.workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);if(result.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}});}
   function duplicateCurrent(){
     const source=current(state.workspace),name=duplicateProjectName(state.workspace,source.name,ui.t('workspace.copySuffix'));
-    if(!source.nativeId){addProject(state.workspace,true).name=name;controllers.workspace.renderAll();return;}
+    if(!source.nativeId){const project=addProject(state.workspace,true);project.name=name;project.coverPng=source.coverPng;project.coverLocal=source.coverLocal;controllers.workspace.renderAll();return;}
     return nativeOperation(async()=>{
       const draft=structuredClone(source.draft);
       const result=await state.host.client.duplicateProject(source.nativeId);
-      try{const project=addOpenedProject(state.workspace,draft,result.name,result.id);setNativeSnapshot(project,result,{draft});project.name=name;}
+      try{const project=addOpenedProject(state.workspace,draft,result.name,result.id);setNativeSnapshot(project,result,{draft});project.name=name;project.coverPng=source.coverPng;project.coverLocal=source.coverLocal;}
       catch(error){await state.host.client.closeProject(result.id);throw error;}
     });
   }

@@ -38,6 +38,10 @@ if(typeof tauri?.core?.invoke==='function'){
    card.classList.toggle('learned',level>0);card.querySelector('output').textContent='Lv '+level+'/'+row.maximum;
    card.disabled=!row.id||row.quest||!!message;
   }
+  for(const card of body.querySelectorAll('[data-common-skill-id]')){
+   const row=tree.common_nodes.find(r=>r.id===card.dataset.commonSkillId),level=learned.get(row.id)??0;
+   card.classList.toggle('learned',level>0);card.querySelector('output').textContent='Lv '+level+'/'+row.maximum;
+  }
   for(const [i,p] of (result.report.points??[]).entries()){
    const label=body.querySelector('[data-stage-balance="'+i+'"]');if(!label)continue;
    const balance=skillPointBalance(p);
@@ -88,6 +92,7 @@ if(typeof tauri?.core?.invoke==='function'){
  function build(){
   hideTip();
   const {tree,scope,names}=view;cards=new Map();
+  const common=tree.common_nodes??[],commonByCode=new Map(common.map(row=>[row.code,row]));
   const nodes=new Map(tree.nodes.map(row=>[row.code,row])),grouped=new Map();
   for(const entry of tree.layout??[]){if(!grouped.has(entry.group))grouped.set(entry.group,[]);grouped.get(entry.group).push(entry);}
   if(!grouped.size)grouped.set(0,tree.nodes.map((row,index)=>({code:row.code,index})));
@@ -128,6 +133,11 @@ if(typeof tauri?.core?.invoke==='function'){
   for(const [group,entries] of grouped){
    const grid=element('div',{class:'skill-tree-grid'});
    for(const entry of entries){
+    const shared=commonByCode.get(entry.code);
+    if(shared){
+     const card=readonlyCard(shared,shared.name??shared.code,view.descriptions?.[shared.code],true);
+     card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);continue;
+    }
     const row=nodes.get(entry.code);if(!row)continue;
     const requirements=(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv '+r.level).join(' · ');
     const content=[element('strong',{text:row.name??row.code}),element('p',{text:t('workspace.skillMax')+': '+row.maximum+(requirements?' · '+requirements:'')}),element('div',{class:'skill-description'},[roRichText(view.descriptions?.[row.code]??[t('workspace.sourceMissing')])])];
@@ -141,8 +151,13 @@ if(typeof tauri?.core?.invoke==='function'){
   }
   // A point group without skill positions still receives a signed balance.
   for(const [i,group] of tree.groups.entries())if(!body.querySelector('[data-stage-balance="'+i+'"]'))body.append(element('div',{class:'skill-stage-head'},[element('h3',{text:stageName(group,t,i)}),element('output',{'data-stage-balance':i})]));
-  const knownIds=new Set([...nodes.values()].map(x=>x.id).filter(Boolean));
-  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(element('div',{class:'skill-tree-card learned'},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:names[row.id]??'#'+row.id}),element('output',{text:'Lv '+row.level})]));
+  function readonlyCard(row,name,description,commonSkill=false){
+   const card=element('div',{class:'skill-tree-card'+(row.level>0?' learned':''),tabindex:'0',...(commonSkill?{'data-common-skill-id':row.id}:{}),'aria-label':name},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:name}),element('output',{text:'Lv '+(row.level??0)+(row.maximum?'/'+row.maximum:'')})]);
+   const content=[element('strong',{text:name}),element('p',{text:commonSkill?t(row.code==='NV_TRICKDEAD'?'skills.noviceOnly':'skills.commonInherited'):t('workspace.skillLearned')+': '+row.level}),element('div',{class:'skill-description'},[roRichText(description??[t('workspace.sourceMissing')])])];
+   attachPreparedTooltip(card,content);return card;
+  }
+  const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
+  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,names[row.id]??'#'+row.id,view.extraDescriptions?.[row.id]));
   extraPage.append(otherGrid.children.length?otherGrid:element('p',{text:t('skills.noExtra')}));
   selectStage(sections.has(activeStage)?activeStage:(tree.groups.length?0:'extra'));
   allocation=element('p',{class:'notice','aria-live':'polite'});
@@ -167,7 +182,7 @@ if(typeof tauri?.core?.invoke==='function'){
  }
  async function update(){
   try{
-   const next=await adapter.context(),extra=snapshot=>{const ids=new Set(snapshot.tree.nodes.map(x=>String(x.id)));return JSON.stringify(snapshot.scope.levels.filter(x=>!ids.has(String(x.id))));},rebuild=!view||next.token!==view.token||extra(next)!==extra(view);
+   const next=await adapter.context(),extra=snapshot=>{const ids=new Set([...snapshot.tree.nodes,...(snapshot.tree.common_nodes??[])].map(x=>String(x.id)));return JSON.stringify(snapshot.scope.levels.filter(x=>!ids.has(String(x.id))));},rebuild=!view||next.token!==view.token||extra(next)!==extra(view);
    view=next;if(rebuild){build();void loadIcons(next);}paint();
   }catch(error){if(allocation)allocation.textContent=error.message;else body.textContent=error.message;}
   finally{editing=false;}

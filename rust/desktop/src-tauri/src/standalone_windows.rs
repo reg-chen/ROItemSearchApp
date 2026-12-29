@@ -231,6 +231,13 @@ fn duplicate_sources(
     }
     Ok(owned)
 }
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverPreview {
+    mime: String,
+    base64: String,
+}
+
 #[tauri::command]
 pub async fn tool_window_open(
     app: AppHandle,
@@ -239,6 +246,7 @@ pub async fn tool_window_open(
     workspace: Option<WorkspaceInput>,
     player: Option<PlayerInput>,
     refresh_only: Option<bool>,
+    cover_preview: Option<CoverPreview>,
 ) -> Result<bool, String> {
     if window.label() != "main" {
         return Err("main editor only".into());
@@ -246,6 +254,9 @@ pub async fn tool_window_open(
     let refresh_only = refresh_only.unwrap_or(false);
     if refresh_only && kind != Kind::Rotation {
         return Err("rotation refresh only".into());
+    }
+    if cover_preview.is_some() && kind != Kind::ProjectImage {
+        return Err("custom cover is only available for project image preview".into());
     }
     let id = kind.label();
     if (kind.has_projects() || kind == Kind::ProjectImage) != workspace.is_some()
@@ -264,7 +275,12 @@ pub async fn tool_window_open(
             .into_iter()
             .next()
             .ok_or("missing preview project")?;
-        Some(crate::commands::projects::project_image_report(app.clone(), project).await?)
+        if let Some(cover) = cover_preview {
+            ro_host_core::persistence::validate_cover_preview(&cover.mime, &cover.base64)?;
+            Some(serde_json::json!({"customCover": cover, "title": project.name}))
+        } else {
+            Some(crate::commands::projects::project_image_report(app.clone(), project).await?)
+        }
     } else {
         None
     };

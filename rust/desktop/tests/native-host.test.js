@@ -184,3 +184,21 @@ test('skill allocation file bridge carries only a bound token and acceptance',as
     {name:'skill_tree_window_apply_import',args:{token:7,accepted:false}}
   ]);
 });
+
+test('custom cover uses the bound native save token and the selected raster, not the report renderer',async()=>{
+ const calls=[];
+ const host=createNativeHost(async(name,args)=>{
+  calls.push({name,args});
+  return name==='project_finish_png'?{id:'saved'}:{token:'77',report:null,custom_cover:true};
+ },async()=>{throw new Error('must not render report')});
+ let converted=0;
+ assert.equal((await host.saveProject('existing',{},'character','zh-TW',async()=>{converted++;return 'COVER';})).id,'saved');
+ assert.equal(converted,1);
+ assert.deepEqual(calls[0],{name:'project_save',args:{id:'existing',draft:{},preferredName:'character',customCover:true}});
+ assert.deepEqual(calls[1],{name:'project_finish_png',args:{token:'77',image:'COVER'}});
+});
+
+test('choosing JSON never converts a selected original image',async()=>{
+ const host=createNativeHost(async(name)=>name==='project_save'?{id:'saved-json'}:null);
+ assert.equal((await host.saveProject('existing',{},'character','zh-TW',()=>{throw new Error('unexpected raster conversion');})).id,'saved-json');
+});

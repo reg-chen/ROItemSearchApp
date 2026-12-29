@@ -90,6 +90,38 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
         .prepare_png_save(&path, Some(&saved.id), &invalid, true, rules)
         .is_err());
     assert_eq!(fs::read(&path).unwrap(), bytes);
+    // Custom cover saves the valid V3 draft even without a selected damage
+    // skill. The image marker lives in the original version-1 envelope.
+    assert_eq!(p.custom_cover_base64(&saved.id).unwrap(), None);
+    let custom_path = temp.join("custom.png");
+    let selected = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC";
+    let custom_image = STANDARD.decode(selected).unwrap();
+    let prepared = p
+        .stage_png_save(&custom_path, Some(&saved.id), &invalid, false)
+        .unwrap()
+        .use_custom_cover();
+    let custom_session = p.commit_png_save(prepared, &custom_image).unwrap();
+    assert_eq!(
+        p.custom_cover_base64(&custom_session.id)
+            .unwrap()
+            .as_deref(),
+        Some(selected)
+    );
+    let reopened = p.open_project(&custom_path, None).unwrap();
+    assert_eq!(
+        p.custom_cover_base64(&reopened.id).unwrap().as_deref(),
+        Some(selected)
+    );
+    assert_eq!(reopened.draft.attack_skill, invalid.attack_skill);
+    let prepared = p
+        .stage_png_save(&custom_path, Some(&reopened.id), &reopened.draft, true)
+        .unwrap()
+        .use_custom_cover();
+    let resaved = p.commit_png_save(prepared, &custom_image).unwrap();
+    assert_eq!(
+        p.custom_cover_base64(&resaved.id).unwrap().as_deref(),
+        Some(selected)
+    );
     // Saving JSON is independent of calculation completeness.
     p.save_project(
         &temp.join("without-skill.json"),

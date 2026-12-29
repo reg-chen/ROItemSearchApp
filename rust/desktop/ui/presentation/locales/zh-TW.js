@@ -44,7 +44,7 @@ export default {
   "set_effect": "套裝效果",
   "total_effect": "總效果",
   "damage": "傷害試算",
-  "defense": "減傷計算",
+  "defense": "生存",
   "equipment_group": "裝備",
   "shadow_group": "影子裝備",
   "costume_group": "服飾",

@@ -81,6 +81,8 @@ pub struct JobTreeView {
     pub points: Vec<u16>,
     pub groups: Vec<Vec<String>>,
     pub nodes: Vec<SkillNode>,
+    /// Display-only common novice skills outside the actual allocation graph.
+    pub common_nodes: Vec<SkillNode>,
     pub layout: Vec<SkillPosition>,
     pub gaps: Vec<Gap>,
 }
@@ -276,6 +278,53 @@ impl SkillTreeCatalog {
             .iter()
             .map(|node| node.code.as_str())
             .collect::<BTreeSet<_>>();
+        // Preserve the official occupation layout and allocation region budgets.
+        // Common novice skills are displayed on the first page, even when the
+        // selected advanced occupation cannot learn or allocate them.
+        let common_nodes = if j.groups.is_empty() {
+            Vec::new()
+        } else {
+            self.profile
+                .sources
+                .positions
+                .get("Novice")
+                .into_iter()
+                .flatten()
+                .filter(|code| matches!(code.as_str(), "NV_BASIC" | "NV_FIRSTAID" | "NV_TRICKDEAD"))
+                .filter(|code| !known.contains(code.as_str()))
+                .filter_map(|code| {
+                    let source = self.profile.sources.definitions.get(code)?;
+                    let mut ignored = Vec::new();
+                    let id = self.resolve(code, index, &mut ignored)?;
+                    let name = id
+                        .parse::<u32>()
+                        .ok()
+                        .and_then(|id| index.name_by_id(id))
+                        .map(str::to_owned);
+                    Some(SkillNode {
+                        code: code.clone(),
+                        name,
+                        id: Some(id),
+                        maximum: source.maximum,
+                        quest: source.quest,
+                        requires: Vec::new(),
+                    })
+                })
+                .collect()
+        };
+        let common_positions = common_nodes
+            .iter()
+            .map(|node| SkillPosition {
+                code: node.code.clone(),
+                group: 0,
+                index: match node.code.as_str() {
+                    "NV_BASIC" => 0,
+                    "NV_FIRSTAID" => 7,
+                    "NV_TRICKDEAD" => 14,
+                    _ => unreachable!("common novice source filtered above"),
+                },
+            })
+            .collect::<Vec<_>>();
         for (group, stages) in j.groups.iter().enumerate() {
             let mut positions = BTreeMap::new();
             for stage in stages {
@@ -296,7 +345,14 @@ impl SkillTreeCatalog {
             }
             let mut positions = positions.into_iter().collect::<Vec<_>>();
             positions.sort_by_key(|(_, index)| *index);
-            let mut used = BTreeSet::new();
+            let mut used = if group == 0 {
+                common_positions
+                    .iter()
+                    .map(|p| p.index)
+                    .collect::<BTreeSet<_>>()
+            } else {
+                BTreeSet::new()
+            };
             for (code, index) in positions {
                 if placed.insert(code.clone()) {
                     let mut actual = index;
@@ -324,12 +380,14 @@ impl SkillTreeCatalog {
                 extra += 1;
             }
         }
+        layout.extend(common_positions);
         Ok(JobTreeView {
             job_id,
             chain: j.chain.clone(),
             points: j.points.clone(),
             groups: j.groups.clone(),
             nodes,
+            common_nodes,
             layout,
             gaps,
         })
