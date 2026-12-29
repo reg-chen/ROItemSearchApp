@@ -10,6 +10,17 @@ struct Profile {
     purpose: String,
     records: Vec<Record>,
     pending: Vec<Pending>,
+    #[serde(default)]
+    visual_only_item_ids: Vec<u64>,
+    #[serde(default)]
+    inactive_projectile_presets: Vec<InactiveProjectilePreset>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InactiveProjectilePreset {
+    job_id: u32,
+    right_weapon_id: u64,
+    projectile_id: u64,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +51,8 @@ struct Pending {
 pub struct LegacyAttachmentEvidence {
     executable: BTreeMap<(u16, u8, u64, u64), String>,
     inactive: BTreeMap<(u16, u8, u64, u64), String>,
+    visual_only: BTreeSet<u64>,
+    inactive_projectiles: BTreeSet<(u32, u64, u64)>,
 }
 impl LegacyAttachmentEvidence {
     pub fn embedded() -> Result<Self, String> {
@@ -88,9 +101,34 @@ impl LegacyAttachmentEvidence {
             }
             // Pending names/IDs never enter the positive evidence set.
         }
+        let count = profile.visual_only_item_ids.len();
+        let visual_only: BTreeSet<_> = profile.visual_only_item_ids.into_iter().collect();
+        if visual_only.len() != count
+            || visual_only.contains(&0)
+            || executable
+                .keys()
+                .any(|(_, _, _, item)| visual_only.contains(item))
+        {
+            return Err("invalid or conflicting visual-only item evidence".into());
+        }
+        let count = profile.inactive_projectile_presets.len();
+        let inactive_projectiles: BTreeSet<_> = profile
+            .inactive_projectile_presets
+            .into_iter()
+            .map(|r| (r.job_id, r.right_weapon_id, r.projectile_id))
+            .collect();
+        if inactive_projectiles.len() != count
+            || inactive_projectiles
+                .iter()
+                .any(|(job, weapon, ammo)| *job == 0 || *weapon == 0 || *ammo == 0)
+        {
+            return Err("invalid inactive projectile preset evidence".into());
+        }
         Ok(Self {
             executable,
             inactive,
+            visual_only,
+            inactive_projectiles,
         })
     }
     /// A match is only legacy confirmation; callers must independently check
@@ -121,6 +159,13 @@ impl LegacyAttachmentEvidence {
                     .map(|ledger| (ledger.as_str(), false))
             })
     }
+    /// Visual identity only, never a positive placement or effect grant.
+    pub(crate) fn visual_only(&self, item: u64) -> bool {
+        self.visual_only.contains(&item)
+    }
+    pub(crate) fn inactive_projectile_preset(&self, job: u32, weapon: u64, ammo: u64) -> bool {
+        self.inactive_projectiles.contains(&(job, weapon, ammo))
+    }
     pub fn counts(&self) -> (usize, usize) {
         (self.executable.len(), self.inactive.len())
     }
@@ -131,7 +176,10 @@ mod tests {
     #[test]
     fn exact_scope_only_and_pending_is_not_positive() {
         let e = LegacyAttachmentEvidence::embedded().unwrap();
-        assert_eq!(e.counts(), (48, 23));
+        assert_eq!(e.counts(), (49, 23));
+        assert!(e.visual_only(314172));
+        assert!(e.visual_only(300385));
+        assert!(!e.visual_only(4700));
         assert_eq!(
             e.confirmed_record(10, 1, 19482, 29074),
             Some(("M027", true))
@@ -140,11 +188,15 @@ mod tests {
             e.confirmed_record(44, 3, 20517, 314172),
             Some(("M040", false))
         );
-        assert_eq!(e.confirmed_record(10, 3, 19482, 4700), None);
+        assert_eq!(e.confirmed_record(10, 3, 19482, 4700), Some(("M026", true)));
+        assert_eq!(e.confirmed_record(10, 3, 19482, 4768), None);
         assert!(e.confirmed_executable(10, 1, 19482, 29074));
         assert!(!e.confirmed_executable(10, 0, 19482, 29074));
         assert!(!e.confirmed_executable(10, 1, 19484, 29074));
-        assert!(!e.confirmed_executable(10, 3, 19482, 4700));
+        assert!(e.confirmed_executable(10, 3, 19482, 4700));
+        assert!(!e.confirmed_executable(10, 2, 19482, 4700));
+        assert!(!e.confirmed_executable(10, 3, 19484, 4700));
+        assert!(!e.confirmed_executable(10, 3, 19482, 4768));
         assert!(e.confirmed_inactive(44, 3, 20517, 314172));
         assert!(!e.confirmed_executable(44, 3, 20517, 314172));
     }

@@ -80,10 +80,40 @@ fn source(
     let (id, z, e) = match event.source.origin {
         EffectOrigin::Item(id) => {
             let id = id.get();
-            let name = runtime.items.get(id).map(|v| v.display_name());
-            let (z, e) = name.map(|n| (n.clone(), n)).unwrap_or_else(|| {
-                pair(&format!("套裝 / 物品#{id}"), &format!("Set / item #{id}"))
-            });
+            let (z, e) = if let Some(members) = runtime.programs.set_members(id) {
+                let names = members
+                    .iter()
+                    .copied()
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .map(|member| {
+                        runtime
+                            .items
+                            .get(member)
+                            .map(|v| v.display_name())
+                            .unwrap_or_else(|| format!("ID:{member}"))
+                    })
+                    .map(|name| format!("[{name}]"))
+                    .collect::<Vec<_>>();
+                if names.is_empty() {
+                    pair(&format!("套裝ID {id}"), &format!("Set ID {id}"))
+                } else {
+                    pair(
+                        &format!("套裝：{}", names.join("、")),
+                        &format!("Set: {}", names.join(", ")),
+                    )
+                }
+            } else {
+                let name = runtime.items.get(id).map(|v| v.display_name()).or_else(|| {
+                    runtime
+                        .runes
+                        .display_names()
+                        .get(&std::num::NonZeroU64::new(id).expect("official item id"))
+                        .cloned()
+                });
+                name.map(|n| (n.clone(), n))
+                    .unwrap_or_else(|| pair(&format!("物品#{id}"), &format!("Item #{id}")))
+            };
             (format!("item:{id}"), z, e)
         }
         EffectOrigin::Buff(id) => {
@@ -112,11 +142,15 @@ fn source(
         ),
         EffectOrigin::SkillTrigger(id) => {
             let id = format!("custom:{id:032x}");
-            (
-                id.clone(),
-                format!("技能觸發 {id}"),
-                format!("Skill trigger {id}"),
-            )
+            let name = ro_core::trigger_rules::TriggerId::parse(&id)
+                .ok()
+                .and_then(|rule| runtime.skill_triggers.source_item(rule))
+                .and_then(|item| runtime.items.get(item))
+                .map(|item| item.display_name());
+            let (z, e) = name
+                .map(|n| pair(&format!("技能觸發：{n}"), &format!("Skill trigger: {n}")))
+                .unwrap_or_else(|| pair(&format!("技能觸發 {id}"), &format!("Skill trigger {id}")));
+            (id, z, e)
         }
         EffectOrigin::AttackTrigger(id) => {
             let id = format!("custom:{id:032x}");

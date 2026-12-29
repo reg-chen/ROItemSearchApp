@@ -202,8 +202,9 @@ pub async fn query_window_open(
         child
             .emit("ro-query-context", ())
             .map_err(|e| e.to_string())?;
-        child.show().map_err(|e| e.to_string())?;
-        child.set_focus().map_err(|e| e.to_string())?;
+        if child.is_visible().map_err(|e| e.to_string())? {
+            child.set_focus().map_err(|e| e.to_string())?;
+        }
         return Ok(());
     }
     // Creating from an async command avoids Windows sync-command deadlocks.
@@ -233,14 +234,29 @@ pub fn query_window_context(
         .map(ToolContext::public)
         .ok_or("query context closed".into())
 }
-#[tauri::command]
-pub fn query_window_ready(window: WebviewWindow) -> Result<(), String> {
-    require_child(&window)?;
+fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), String> {
     if !window.is_visible().map_err(|e| e.to_string())? {
+        let [r, g, b] = background;
+        // Set the native window and WebView2 backing color before revealing
+        // the themed document, including custom and system-mode palettes.
+        if let Err(error) = window.set_background_color(Some(tauri::window::Color(r, g, b, 255))) {
+            // A platform backing-color failure must not strand a hidden window.
+            eprintln!("Unable to set initial window background: {error}");
+        }
         window.show().map_err(|e| e.to_string())?;
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+#[tauri::command]
+pub fn main_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
+    require_main(&window)?;
+    reveal_window(&window, background)
+}
+#[tauri::command]
+pub fn query_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
+    require_child(&window)?;
+    reveal_window(&window, background)
 }
 #[tauri::command]
 pub fn query_window_close(window: WebviewWindow) -> Result<(), String> {

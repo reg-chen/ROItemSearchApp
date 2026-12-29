@@ -1,0 +1,876 @@
+[
+  {
+    "case": "case-001.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-002.json",
+    "frozen": "calculated",
+    "report": {
+      "complete": true,
+      "first": "damage.segments[0].steps[14:skill_equipment].max.bonus: 125 != 250",
+      "legacy_name_collision": {
+        "frozen_percent": 250.0,
+        "other_id": 5236,
+        "other_percent": 125.0,
+        "selected_id": 5235,
+        "selected_percent": 125.0
+      },
+      "state": "difference"
+    }
+  },
+  {
+    "case": "case-003.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-004.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-005.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-006.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 1013,
+          "reported": 1
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 310322,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 300152,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-007.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-008.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": false,
+      "incomplete_reasons": [
+        {
+          "item_id": 29727,
+          "kind": "missing_legacy_program",
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 29160,
+          "kind": "missing_legacy_program",
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 313724,
+          "kind": "missing_legacy_program",
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314171,
+          "kind": "missing_legacy_program",
+          "slot": 44,
+          "socket": 3
+        }
+      ],
+      "state": "frozen_slot_rejected",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-009.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-010.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-011.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-012.json",
+    "frozen": "calculated",
+    "report": {
+      "external_skill_observations": [
+        {
+          "id": 5214,
+          "kind": "target_effect",
+          "reported": 5
+        }
+      ],
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-013.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-014.json",
+    "frozen": "no_damage",
+    "report": {
+      "state": "blank"
+    }
+  },
+  {
+    "case": "case-015.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-016.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-017.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-018.json",
+    "frozen": "calculated",
+    "report": {
+      "complete": true,
+      "external_skill_observations": [
+        {
+          "id": 148,
+          "kind": "external_action",
+          "reported": 1
+        },
+        {
+          "id": 5001,
+          "kind": "target_effect",
+          "reported": 5
+        }
+      ],
+      "first": "damage.attack.cannonball_atk: 0 != 100",
+      "inactive_legacy_projectiles": [
+        {
+          "item_id": 18000,
+          "right_weapon_id": 510139,
+          "slot": 110
+        }
+      ],
+      "legacy_zero_skill_observations": [
+        5382
+      ],
+      "roc_first": "roc.Equip[0].effectlist[21].EffectNumber: 40 != 41",
+      "state": "difference",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 261,
+          "reported": 5
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 29161,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 314212,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-019.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "visual_only_attachments": [
+        {
+          "item_id": 29161,
+          "legacy_confirmed": false,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 300566,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314212,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-020.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-021.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-022.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-023.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-024.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-025.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-026.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-027.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-028.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": false,
+      "incomplete_reasons": [
+        {
+          "item_id": 29144,
+          "kind": "missing_legacy_program",
+          "slot": 43,
+          "socket": 3
+        }
+      ],
+      "state": "frozen_slot_rejected",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 1013,
+          "reported": 1
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-029.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 261,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        },
+        {
+          "granted": 5,
+          "id": 5269,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5271,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5272,
+          "reported": 5
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 310322,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 314172,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-030.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-031.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "external_skill_observations": [
+        {
+          "id": 369,
+          "kind": "party_effect",
+          "reported": 1
+        }
+      ],
+      "state": "frozen_slot_rejected",
+      "visual_only_attachments": [
+        {
+          "item_id": 314172,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-032.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        },
+        {
+          "granted": 5,
+          "id": 5269,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5271,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5272,
+          "reported": 5
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 29226,
+          "legacy_confirmed": true,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 314813,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-033.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-034.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-035.json",
+    "frozen": "calculated",
+    "report": {
+      "complete": true,
+      "first": "damage.segments[0].steps[14:skill_equipment].max.bonus: 70 != 140",
+      "legacy_name_collision": {
+        "frozen_percent": 140.0,
+        "other_id": 5236,
+        "other_percent": 70.0,
+        "selected_id": 5235,
+        "selected_percent": 70.0
+      },
+      "state": "difference"
+    }
+  },
+  {
+    "case": "case-036.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-037.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 1013,
+          "reported": 1
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 300385,
+          "legacy_confirmed": false,
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 29225,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314213,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-038.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-039.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": false,
+      "incomplete_reasons": [
+        {
+          "candidates": [
+            4750,
+            4783
+          ],
+          "host": 19484,
+          "item": null,
+          "kind": "unverified_attachment",
+          "reason": "unverified_active_attachment",
+          "slot": 10,
+          "socket": 3
+        }
+      ],
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-040.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": false,
+      "incomplete_reasons": [
+        {
+          "item_id": 300419,
+          "kind": "missing_legacy_program",
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 300419,
+          "kind": "missing_legacy_program",
+          "slot": 42,
+          "socket": 3
+        },
+        {
+          "item_id": 300714,
+          "kind": "missing_legacy_program",
+          "slot": 43,
+          "socket": 3
+        },
+        {
+          "item_id": 314214,
+          "kind": "missing_legacy_program",
+          "slot": 44,
+          "socket": 3
+        }
+      ],
+      "state": "frozen_slot_rejected",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        },
+        {
+          "granted": 5,
+          "id": 2005,
+          "reported": 5
+        },
+        {
+          "granted": 10,
+          "id": 2038,
+          "reported": 10
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-041.json",
+    "frozen": "slot_rejected",
+    "report": {
+      "complete": true,
+      "external_skill_observations": [
+        {
+          "id": 5269,
+          "kind": "party_effect",
+          "reported": 5
+        },
+        {
+          "id": 5271,
+          "kind": "party_effect",
+          "reported": 5
+        },
+        {
+          "id": 5272,
+          "kind": "party_effect",
+          "reported": 5
+        }
+      ],
+      "state": "frozen_slot_rejected"
+    }
+  },
+  {
+    "case": "case-042.json",
+    "frozen": "calculated",
+    "report": {
+      "complete": true,
+      "first": "damage.inputs.right.grade: 0 != 4",
+      "roc_first": "roc.Weapon.grade.id: 0 != 4",
+      "state": "difference"
+    }
+  },
+  {
+    "case": "case-043.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 1,
+          "id": 369,
+          "reported": 1
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-044.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-045.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-046.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-047.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-048.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 5214,
+          "reported": 5
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-049.json",
+    "frozen": "calculated",
+    "report": {
+      "external_skill_observations": [
+        {
+          "id": 5214,
+          "kind": "target_effect",
+          "reported": 5
+        }
+      ],
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-050.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-051.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 261,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        },
+        {
+          "granted": 5,
+          "id": 5269,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5271,
+          "reported": 5
+        },
+        {
+          "granted": 5,
+          "id": 5272,
+          "reported": 5
+        }
+      ],
+      "visual_only_attachments": [
+        {
+          "item_id": 310322,
+          "legacy_confirmed": true,
+          "slot": 41,
+          "socket": 3
+        },
+        {
+          "item_id": 314172,
+          "legacy_confirmed": true,
+          "slot": 44,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-052.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match"
+    }
+  },
+  {
+    "case": "case-053.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "visual_only_attachments": [
+        {
+          "item_id": 29225,
+          "legacy_confirmed": true,
+          "slot": 43,
+          "socket": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "case-054.json",
+    "frozen": "calculated",
+    "report": {
+      "complete": true,
+      "first": "damage.inputs.left.refine: 0 != 10",
+      "roc_first": "roc.SubWeapon.refinelevel: 0 != 10",
+      "state": "difference"
+    }
+  },
+  {
+    "case": "case-055.json",
+    "frozen": "calculated",
+    "report": {
+      "state": "match",
+      "verified_legacy_grants": [
+        {
+          "granted": 5,
+          "id": 224,
+          "reported": 5
+        },
+        {
+          "granted": 2,
+          "id": 277,
+          "reported": 2
+        }
+      ]
+    }
+  }
+]

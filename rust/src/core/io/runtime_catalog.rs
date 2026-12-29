@@ -1,14 +1,19 @@
 //! Runtime data composition. Existing domain readers are the only rule interpreters.
 use crate::{
     buffs::BuffCatalog,
+    combat_tables::CombatTables,
     enchant_source::{item_db, parse_occurrences},
+    io::skill_timing_source::SkillTimingCatalog,
     item_info::ItemInfoCatalog,
     loadout::LoadoutCatalog,
     official_placement::{OfficialPlacements, SourceRules, UnresolvedReason},
     rune_rules::{RuneCatalog, RuneLimit},
+    skill_allocation::{SkillAllocationNode, SkillAllocationTree},
+    skill_rules::SkillRuleCatalog,
     skill_tree::Sources,
     skills::SkillIndex,
     stats::JobCatalog,
+    status::JobStatusCatalog,
     trigger_rules::{AttackTriggerCatalog, SkillTriggerCatalog},
     Id,
 };
@@ -37,6 +42,30 @@ struct JobTree {
     chain: Vec<String>,
     points: Vec<u16>,
     groups: Vec<Vec<String>>,
+    #[serde(default)]
+    inherited_hidden: Vec<String>,
+}
+#[derive(Deserialize)]
+struct IndependentSkill {
+    id: u32,
+    code: String,
+    maximum: u16,
+    source_item_id: u64,
+}
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalSkillKind {
+    ExternalAction,
+    PartyEffect,
+    TargetEffect,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExternalObservationSkill {
+    id: u32,
+    code: String,
+    maximum: u16,
+    kind: ExternalSkillKind,
 }
 #[derive(Deserialize)]
 struct TreeProfile {
@@ -44,6 +73,10 @@ struct TreeProfile {
     source_sha256: BTreeMap<String, String>,
     sources: Sources,
     jobs: BTreeMap<u32, JobTree>,
+    #[serde(default)]
+    independent_skills: Vec<IndependentSkill>,
+    #[serde(default)]
+    external_observation_skills: Vec<ExternalObservationSkill>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct SkillNeed {
@@ -107,11 +140,38 @@ impl SkillTreeCatalog {
                 }
             }
         }
+        let mut external_ids = BTreeSet::new();
+        for source in &profile.external_observation_skills {
+            if source.maximum == 0
+                || !external_ids.insert(source.id)
+                || !ids
+                    .get(&source.code)
+                    .is_some_and(|ids| ids.len() == 1 && ids.contains(&source.id))
+            {
+                return Err(format!(
+                    "invalid external skill observation source {}",
+                    source.id
+                ));
+            }
+        }
         ids.retain(|_, v| v.len() > 1);
         Ok(Self {
             profile,
             ambiguous: ids,
         })
+    }
+    /// Observations can be reported by a legacy project, but never count
+    /// as points, learned skill levels or the player's own granted skills.
+    pub(crate) fn external_observation_kind(
+        &self,
+        id: u32,
+        level: u16,
+    ) -> Option<ExternalSkillKind> {
+        self.profile
+            .external_observation_skills
+            .iter()
+            .find(|s| s.id == id && (1..=s.maximum).contains(&level))
+            .map(|s| s.kind)
     }
     pub fn job_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.profile.jobs.keys().copied()
@@ -267,18 +327,148 @@ impl SkillTreeCatalog {
         })
     }
 }
+impl SkillTreeCatalog {
+    /// Compile the existing resolved tree into the allocation domain. Use
+    /// the original source page membership, never the display layout. Skills
+    /// missing from all pages belong to the last occupation region.
+    pub fn allocation(
+        &self,
+        job_id: u32,
+        index: &SkillIndex,
+    ) -> Result<SkillAllocationTree, String> {
+        self.allocation_from_view(&self.for_job(job_id, index)?, index)
+    }
+
+    fn allocation_from_view(
+        &self,
+        view: &JobTreeView,
+        index: &SkillIndex,
+    ) -> Result<SkillAllocationTree, String> {
+        let job_id = view.job_id;
+        if !view.gaps.is_empty() {
+            return Err(format!("job {job_id}: skill tree source gaps"));
+        }
+        // A declared region must partition the actual occupation chain.
+        // Repeating or omitting a stage must not create/delete points.
+        if view.groups.iter().any(Vec::is_empty)
+            || !view.groups.iter().flatten().eq(view.chain.iter())
+            || view.chain.iter().collect::<BTreeSet<_>>().len() != view.chain.len()
+        {
+            return Err(format!("job {job_id}: invalid occupation group partition"));
+        }
+        let ceilings = view
+            .groups
+            .iter()
+            .map(|group| {
+                group
+                    .iter()
+                    .map(|stage| {
+                        view.chain
+                            .iter()
+                            .position(|s| s == stage)
+                            .and_then(|i| view.points.get(i))
+                            .copied()
+                            .map(u32::from)
+                            .ok_or_else(|| {
+                                format!("job {job_id}: missing point source for {stage}")
+                            })
+                    })
+                    .sum::<Result<u32, String>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut regions = BTreeMap::new();
+        for (region, group) in view.groups.iter().enumerate() {
+            for stage in group {
+                for code in self
+                    .profile
+                    .sources
+                    .positions
+                    .get(stage)
+                    .into_iter()
+                    .flatten()
+                {
+                    regions.entry(code.as_str()).or_insert(region);
+                }
+            }
+        }
+        let official_id = |id: Option<&str>| -> Result<u32, String> {
+            id.and_then(|s| s.parse::<u32>().ok())
+                .filter(|id| *id > 0)
+                .ok_or_else(|| format!("job {job_id}: missing or invalid official skill ID"))
+        };
+        let nodes = view
+            .nodes
+            .iter()
+            .map(|node| {
+                Ok(SkillAllocationNode {
+                    id: official_id(node.id.as_deref())?,
+                    region: regions
+                        .get(node.code.as_str())
+                        .copied()
+                        .unwrap_or_else(|| ceilings.len().saturating_sub(1)),
+                    maximum: node.maximum,
+                    quest: node.quest,
+                    requires: node
+                        .requires
+                        .iter()
+                        .map(|need| Ok((official_id(need.id.as_deref())?, need.level)))
+                        .collect::<Result<Vec<_>, String>>()?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut inherited = Vec::new();
+        for code in &self.profile.jobs[&job_id].inherited_hidden {
+            let source = self.profile.sources.definitions.get(code).ok_or_else(|| {
+                format!("job {job_id}: missing inherited skill definition {code}")
+            })?;
+            // A hidden prior skill must have a known, unconditional source
+            // definition; never use an unknown skill or a guessed maximum.
+            if !source.defaults.is_empty() || !source.overrides.is_empty() {
+                return Err(format!(
+                    "job {job_id}: unsupported inherited skill prerequisites {code}"
+                ));
+            }
+            let mut gaps = Vec::new();
+            let id = self.resolve(code, index, &mut gaps);
+            inherited.push((official_id(id.as_deref())?, source.maximum));
+        }
+        let mut independent = Vec::new();
+        for source in &self.profile.independent_skills {
+            let mut gaps = Vec::new();
+            let resolved = self.resolve(&source.code, index, &mut gaps);
+            let id = official_id(resolved.as_deref())?;
+            if id != source.id || source.source_item_id == 0 || source.maximum == 0 {
+                return Err(format!(
+                    "job {job_id}: invalid independent skill source {id}"
+                ));
+            }
+            independent.push((id, source.maximum));
+        }
+        SkillAllocationTree::new(job_id, ceilings, nodes)?
+            .with_inherited(inherited)?
+            .with_independent(independent)
+    }
+}
+
 pub struct RuntimeCatalog {
     pub items: ItemInfoCatalog,
     pub programs: LoadoutCatalog,
     pub placements: OfficialPlacements,
     pub jobs: JobCatalog,
+    pub job_status: JobStatusCatalog,
     pub runes: RuneCatalog,
     pub buffs: BuffCatalog,
     pub attacks: AttackTriggerCatalog,
     pub skill_triggers: SkillTriggerCatalog,
     pub skills: SkillIndex,
+    pub skill_rules: SkillRuleCatalog,
+    pub(crate) legacy_attachments:
+        crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,
+    pub combat_tables: CombatTables,
+    pub skill_timing: Result<SkillTimingCatalog, String>,
     pub monsters: Vec<crate::monster::Preset>,
     pub trees: SkillTreeCatalog,
+    skill_allocations: BTreeMap<u32, Result<SkillAllocationTree, String>>,
     pub gaps: Vec<Gap>,
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
     pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
@@ -311,6 +501,16 @@ fn text(path: &Path) -> Result<String, String> {
     String::from_utf8(read(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 impl RuntimeCatalog {
+    /// Shared immutable allocation graph. Unknown/incomplete job data is an
+    /// explicit failure, not a permissive empty tree.
+    pub fn skill_allocation(&self, job_id: u32) -> Result<&SkillAllocationTree, &str> {
+        self.skill_allocations
+            .get(&job_id)
+            .ok_or("unknown job tree ID")?
+            .as_ref()
+            .map_err(String::as_str)
+    }
+
     pub fn load(raw_dir: &Path, profile_dir: &Path) -> Result<Self, String> {
         Self::load_with(
             raw_dir,
@@ -331,7 +531,12 @@ impl RuntimeCatalog {
                     "equipment_overrides.json" => {
                         include_bytes!("../../../data/json/equipment_overrides.json")
                     }
+                    "legacy_confirmed_attachments.json" => {
+                        include_bytes!("../../../data/json/legacy_confirmed_attachments.json")
+                    }
+                    "combat_tables.json" => include_bytes!("../../../data/json/combat_tables.json"),
                     "jobs.json" => include_bytes!("../../../data/json/jobs.json"),
+                    "job_status.json" => include_bytes!("../../../data/json/job_status.json"),
                     "placement_profiles.json" => {
                         include_bytes!("../../../data/json/placement_profiles.json")
                     }
@@ -376,6 +581,9 @@ impl RuntimeCatalog {
         .with_trigger_attachments(&attacks, |id| items.get(id).is_some());
         let jobs =
             JobCatalog::read(&String::from_utf8(json("jobs.json")?).map_err(|e| e.to_string())?)?;
+        let job_status = JobStatusCatalog::read(
+            &String::from_utf8(json("job_status.json")?).map_err(|e| e.to_string())?,
+        )?;
         let rules = SourceRules::read(
             &json("placement_profiles.json")?,
             raw("equipment_slot_rules.json")?.as_bytes(),
@@ -405,6 +613,15 @@ impl RuntimeCatalog {
         skill_triggers.validate_bindings(buffs.selected_ids())?;
         let skill_csv = read(&raw_dir.join("skillneme.csv"))?;
         let skills = SkillIndex::read(&skill_csv)?;
+        let skill_rules = SkillRuleCatalog::read_csv(&skill_csv)?;
+        let combat_tables = CombatTables::read(
+            &String::from_utf8(json("combat_tables.json")?).map_err(|e| e.to_string())?,
+        )?;
+        combat_tables.validate_equipment_skill_damage_targets(|id| {
+            skills.labels().iter().any(|skill| skill.id.get() == id)
+        })?;
+        let skill_timing =
+            raw("skilldelaylist.lua").and_then(|source| SkillTimingCatalog::read(&source, &skills));
         let monsters_path = raw_dir.join("monsters.json");
         let monsters = match std::fs::symlink_metadata(&monsters_path) {
             Ok(_) => crate::monster::presets(&read(&monsters_path)?),
@@ -412,6 +629,10 @@ impl RuntimeCatalog {
             Err(e) => return Err(e.to_string()),
         };
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, &skill_csv)?;
+        let legacy_attachments =
+            crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence::read(
+                &json("legacy_confirmed_attachments.json")?,
+            )?;
         let mut gaps = vec![];
         let mut add = |domain: &str, reason: String, state: GapState, ids: Vec<String>| {
             if !ids.is_empty() {
@@ -491,29 +712,68 @@ impl RuntimeCatalog {
             GapState::Incomplete,
             unknown,
         );
+        match &skill_timing {
+            Ok(timing) => add(
+                "skill_timing",
+                "unresolved or ambiguous official skill code".into(),
+                GapState::Incomplete,
+                timing.unresolved_codes().to_vec(),
+            ),
+            Err(error) => add(
+                "skill_timing",
+                error.clone(),
+                GapState::Incomplete,
+                vec!["skilldelaylist.lua".into()],
+            ),
+        }
+        let mut skill_allocations = BTreeMap::new();
         for id in trees.job_ids() {
-            match trees.for_job(id, &skills) {
-                Ok(tree) => gaps.extend(tree.gaps),
-                Err(error) => gaps.push(Gap {
-                    domain: "skill_tree".into(),
-                    reason: error,
-                    state: GapState::Invalid,
-                    ids: vec![id.to_string()],
-                }),
-            }
+            let allocation = match trees.for_job(id, &skills) {
+                Ok(tree) => {
+                    let result = trees.allocation_from_view(&tree, &skills);
+                    if let Err(error) = &result {
+                        if tree.gaps.is_empty() && id != 0 {
+                            gaps.push(Gap {
+                                domain: "skill_allocation".into(),
+                                reason: error.clone(),
+                                state: GapState::Invalid,
+                                ids: vec![id.to_string()],
+                            });
+                        }
+                    }
+                    gaps.extend(tree.gaps);
+                    result
+                }
+                Err(error) => {
+                    gaps.push(Gap {
+                        domain: "skill_tree".into(),
+                        reason: error.clone(),
+                        state: GapState::Invalid,
+                        ids: vec![id.to_string()],
+                    });
+                    Err(error)
+                }
+            };
+            skill_allocations.insert(id, allocation);
         }
         Ok(Self {
             items,
             programs,
             placements,
             jobs,
+            job_status,
             runes,
             buffs,
             attacks,
             skill_triggers,
             skills,
+            skill_rules,
+            legacy_attachments,
+            combat_tables,
+            skill_timing,
             monsters,
             trees,
+            skill_allocations,
             gaps,
             item_codes: codes,
             enchant_occurrences: tables,

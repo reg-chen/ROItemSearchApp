@@ -2,6 +2,7 @@
   color-scheme: light dark;
   font-family: "Segoe UI", "Microsoft JhengHei UI", "Noto Sans CJK TC", sans-serif;
   --bg:#f3f3f3; --surface:#fff; --subtle:#f7f7f8; --border:#dedfe2; --text:#202124; --muted:#61656d; --accent:#0067c0; --accent-soft:#e6f1fa; --focus:#0067c0; --warning:#925500; --button:#fff; --selected:#fff; --tooltip:#fff; --edge:#fff; --shadow:#e5e5e5;
+  background:var(--bg);
   font-size:13px;
 }
 @media(prefers-color-scheme:dark) {

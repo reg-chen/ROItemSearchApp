@@ -2,20 +2,32 @@
    Generate, syntax editor, real parser output. Let narrow panes wrap controls. */
 .panel-body[data-tab=function] {display:flex;flex-direction:column;gap:6px;min-height:0;overflow:auto}
 .function-editor {display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
-.function-editor .function-top,.function-editor .function-controls {display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-.function-editor .function-target {flex:1;min-width:130px;overflow-wrap:anywhere}
-.function-editor .function-actions {display:flex;align-items:center;gap:5px;flex:none}
+.function-editor .function-top,.function-editor .function-controls {display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0}
+.function-editor .function-top {justify-content:space-between}
+.function-editor .function-skill-filter {flex:1 1 100px;min-width:80px}
+.function-editor .function-controls:has(.function-args:empty) .function-choice {flex:1 1 100%}
+.function-editor .function-args:empty {display:none}
+.function-editor .function-target {flex:1 1 100px;min-width:0;overflow-wrap:anywhere}
+.function-editor .function-actions {display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
 .function-editor button {white-space:nowrap;background:var(--surface);color:var(--text)}
-.function-editor .function-choice {width:auto;min-width:145px;max-width:100%;flex:1}
-.function-editor .function-args {display:flex;flex-wrap:wrap;align-items:center;gap:5px;flex:2;min-width:0}
-.function-editor .function-arg {display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.function-editor .function-choice {width:0;min-width:min(145px,100%);max-width:100%;flex:1 1 145px}
+.function-editor .function-args {display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:2 1 170px;min-width:0;justify-content:flex-end}
+.function-editor .function-arg {display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;flex:1 1 auto}
 .function-editor .function-arg>span {font-size:12px;white-space:nowrap;color:var(--muted)}
+.function-editor .function-arg:has(input[type=number]) {flex:0 0 auto}
 .function-editor .function-arg input[type=number] {width:65px;flex:none}
-.function-editor .function-arg select,.function-editor .function-skill-filter {width:150px;max-width:100%}
-.function-editor .function-var {width:100px}
+.function-editor .function-arg select {flex:1 1 100px;min-width:0;width:0}
+.function-editor .function-arg:has(.function-var) {flex-wrap:wrap}
+.function-editor .function-skill-filter {width:0;max-width:100%}
+.function-editor .function-var {width:100px;max-width:100%;flex:1 1 80px;min-width:0}
 .function-editor .function-editor-label {font-size:12px;font-weight:600}
 .function-editor .function-source {min-height:130px;flex:1;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);color:var(--text);font:inherit;font-family:Consolas,"Microsoft JhengHei UI",monospace;font-size:13px;border:1px solid var(--border);border-radius:5px;padding:7px}
 .function-editor .function-preview {min-height:100px;flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:7px;margin:0}
 .function-editor .function-editor-status {font-size:12px;color:var(--muted);min-height:1em;margin:0;overflow-wrap:anywhere}
 .function-editor button:hover:not(:disabled) {background:var(--subtle)}
 .function-editor .function-editor-status.invalid {color:var(--warning)}
+.function-editor .function-source-wrap {position:relative;display:flex;flex:1;min-width:0}
+.function-completion {position:fixed;box-sizing:border-box;max-height:200px;overflow:auto;overscroll-behavior:contain;z-index:1000;background:var(--surface);border:1px solid var(--border);border-radius:4px;color:var(--text);box-shadow:0 4px 10px #0003}
+.function-completion[hidden] {display:none}
+.function-completion [role=option] {padding:5px 8px;font-size:12px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.function-completion [aria-selected=true],.function-completion [role=option]:hover {background:var(--subtle)}

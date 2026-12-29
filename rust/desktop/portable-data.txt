@@ -17,4 +17,5 @@ runeset_desc.lua
 runeset_info.lua
 runesystemid.lua
 skillbuff.lua
+skilldelaylist.lua
 skillneme.csv

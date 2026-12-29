@@ -47,3 +47,15 @@ test('handles empty strings and arrays without creating phantom text',()=>{
   assert.deepEqual(parseRoRichText([]),[]);
   assert.equal(flatten(roRichText(['a','','b'],fakeDOM())),'a\n\nb');
 });
+
+test('game navigation records retain styled display labels, not client-only coordinates or links',()=>{
+  const doc=fakeDOM();
+  const source='^ffffff<NAVI>^4D4DFF[可至綿綿島附魔]^000000<INFO>mal_in01,19,110,0,100,0,0</INFO></NAVI>^000000';
+  const result=roRichText(source,doc);
+  assert.equal(flatten(result),'[可至綿綿島附魔]');
+  assert.equal(result.children[0].style.color,'#4d4dff');
+  assert.deepEqual(tags(result),['#fragment','span','#text']);
+  assert.equal(flatten(roRichText('<TIPBOX>[Chapter 1]<INFO>4415</INFO></TIPBOX> <URL>[強化箱]<INFO>https://example.invalid,1024,768</INFO></URL>',doc)),'[Chapter 1] [強化箱]');
+  assert.equal(flatten(roRichText('<NAVI>broken<INFO>data',doc)),'<NAVI>broken<INFO>data');
+  assert.equal(flatten(roRichText('<NAVI onclick="evil">label<INFO>data</INFO></NAVI>',doc)),'<NAVI onclick="evil">label<INFO>data</INFO></NAVI>');
+});

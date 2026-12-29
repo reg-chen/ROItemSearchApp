@@ -715,6 +715,8 @@ impl PlacementAudit {
 pub struct OfficialPlacements {
     pub catalog: PlacementCatalog,
     pub audit: PlacementAudit,
+    /// Pet eggs are a separate source category, not ordinary equipment.
+    pub(crate) pets: BTreeMap<u64, Requirements>,
     /// Source categories captured during the same item classification pass.
     pub search_kinds: BTreeMap<u64, BTreeSet<SourceKind>>,
 }
@@ -733,6 +735,7 @@ impl OfficialPlacements {
         let mut cards = Vec::new();
         let mut slot_enchants = Vec::new();
         let mut audit = PlacementAudit::default();
+        let mut pets = BTreeMap::new();
         let mut hosts = HashMap::new();
         let mut attachments = HashMap::new();
         let mut search_kinds: BTreeMap<u64, BTreeSet<SourceKind>> = BTreeMap::new();
@@ -762,6 +765,11 @@ impl OfficialPlacements {
                 }
             };
             if facts.pet {
+                // Preserve the ordinary-placement exclusion for existing
+                // clients; separately register executable, typed pet inputs.
+                if let Ok(requirements) = rules.requirements(&facts, false) {
+                    pets.insert(item.id, requirements);
+                }
                 audit.record(UnresolvedReason::SpecialPet, item.id);
                 continue;
             }
@@ -899,6 +907,7 @@ impl OfficialPlacements {
         Ok(Self {
             catalog,
             audit,
+            pets,
             search_kinds,
         })
     }

@@ -36,6 +36,32 @@ pub struct Invocation {
     pub position: InvocationPosition,
 }
 
+/// A validated attachment at its real slot/socket. No invented equipment ID.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ExtraAttachment {
+    pub slot: u16,
+    pub socket: u8,
+    pub item: NonZeroU64,
+    pub position: crate::legality::Attachment,
+}
+
+/// Common owner order for sets and triggers. A duplicate source ID uses
+/// the right weapon first and then the lowest stable slot number.
+pub(crate) fn occurrence_owners(plan: &[Invocation]) -> HashMap<u64, u16> {
+    let mut owners = HashMap::new();
+    for occurrence in plan {
+        owners
+            .entry(occurrence.item)
+            .and_modify(|slot: &mut u16| {
+                if (occurrence.slot != 4, occurrence.slot) < (*slot != 4, *slot) {
+                    *slot = occurrence.slot;
+                }
+            })
+            .or_insert(occurrence.slot);
+    }
+    owners
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Pass {
     pub invocations: Vec<Invocation>,
@@ -105,6 +131,10 @@ pub struct AuxiliaryResult {
     pub slot_report_slots: Vec<u16>,
     pub equipment_order: Vec<EquipmentStageEntry>,
     pub active_skill_triggers: Vec<SkillActivation>,
+    /// Presentation-only availability, independent of checked trigger choices.
+    pub available_skill_triggers: Vec<SkillActivation>,
+    /// Positive skill levels after the equipment pass, before trigger/passive effects.
+    pub equipment_enabled_skills: Vec<u32>,
     pub skill_reports: Vec<Report>,
 }
 
@@ -134,8 +164,14 @@ impl<'a> PreparedAux<'a> {
         aux: &'a AuxiliaryInputs<'a>,
         context: &mut Context,
         rune: Option<RuneSelection>,
+        plan: &[Invocation],
     ) -> Result<Self, String> {
         let mut slots: Vec<_> = gear.iter().map(|p| p.slot).collect();
+        for occurrence in plan {
+            if !slots.contains(&occurrence.slot) {
+                slots.push(occurrence.slot);
+            }
+        }
         let mut notes = HashMap::new();
         for note in aux.notes {
             let rune_note =
@@ -177,7 +213,7 @@ impl<'a> PreparedAux<'a> {
             slots = order.to_vec();
         }
         if let Some(catalog) = aux.attack_catalog {
-            catalog.validate(gear, aux.attack_selections)?;
+            catalog.validate_occurrences(plan, aux.attack_selections)?;
         } else if !aux.attack_selections.is_empty() {
             return Err("attack trigger catalog required".into());
         }
@@ -229,6 +265,7 @@ impl<'a> PreparedAux<'a> {
 }
 
 /// The original equipment result is retained unchanged for existing callers.
+#[derive(Debug)]
 pub struct CharacterEffectResult {
     pub character: CharacterStatResult,
     pub buffs: BuffResult,
@@ -423,6 +460,12 @@ impl LoadoutCatalog {
             .ok_or_else(|| format!("missing item {id}"))
     }
 
+    /// A known program (even malformed or empty) or set dependency needs
+    /// review before a historical visual-only classification can be reused.
+    pub(crate) fn has_item_effect_source(&self, id: u64) -> bool {
+        self.programs.contains_key(&id) || self.sets.references_item(id)
+    }
+
     /// Readonly metadata for all calculation stages; malformed item data is
     /// reported when the item is referenced, never silently replaced by zero.
     pub fn item_metadata(&self, id: u64) -> Result<&ItemMetadata, String> {
@@ -442,6 +485,12 @@ impl LoadoutCatalog {
         id: u64,
     ) -> impl Iterator<Item = (u64, Option<&HashSet<u64>>)> + '_ {
         self.sets.referenced(id)
+    }
+
+    /// Read-only set member identity for presentation; no activation or
+    /// calculation is performed here.
+    pub fn set_members(&self, id: u64) -> Option<&HashSet<u64>> {
+        self.sets.required_members(id)
     }
 
     fn run(
@@ -605,7 +654,7 @@ impl LoadoutCatalog {
         aux: &AuxiliaryInputs<'_>,
         context: &mut Context,
     ) -> Result<CharacterEffectResult, String> {
-        self.evaluate_character_effects_inner(request, catalog, aux, None, context)
+        self.evaluate_character_effects_inner(request, catalog, aux, None, &[], context)
     }
 
     /// A monument has its own selected group count and refine state, not an
@@ -619,6 +668,35 @@ impl LoadoutCatalog {
         rune: ValidatedRune<'_>,
         context: &mut Context,
     ) -> Result<CharacterEffectResult, String> {
+        self.evaluate_character_effects_with_attachments(
+            request,
+            catalog,
+            aux,
+            Some(rune),
+            &[],
+            context,
+        )
+    }
+
+    pub(crate) fn evaluate_character_effects_with_attachments(
+        &self,
+        request: CharacterEvaluation<'_>,
+        catalog: &BuffCatalog,
+        aux: &AuxiliaryInputs<'_>,
+        rune: Option<ValidatedRune<'_>>,
+        attachments: &[ExtraAttachment],
+        context: &mut Context,
+    ) -> Result<CharacterEffectResult, String> {
+        let Some(rune) = rune else {
+            return self.evaluate_character_effects_inner(
+                request,
+                catalog,
+                aux,
+                None,
+                attachments,
+                context,
+            );
+        };
         if !std::ptr::eq(self, rune.programs()) {
             return Err("rune validation belongs to another program catalog".into());
         }
@@ -662,6 +740,7 @@ impl LoadoutCatalog {
             catalog,
             aux,
             Some(selection),
+            attachments,
             context,
         )
     }
@@ -672,6 +751,7 @@ impl LoadoutCatalog {
         catalog: &BuffCatalog,
         aux: &AuxiliaryInputs<'_>,
         rune: Option<RuneSelection>,
+        attachments: &[ExtraAttachment],
         context: &mut Context,
     ) -> Result<CharacterEffectResult, String> {
         catalog.validate_selection(request.selected_buffs)?;
@@ -686,7 +766,29 @@ impl LoadoutCatalog {
             context.set_skill_order(order)?;
         }
         let mut plan = self.prepare_plan(request.gear, context, rune)?;
-        let prepared = PreparedAux::prepare(request.gear, aux, context, rune)?;
+        for attachment in attachments {
+            let slot = u32::from(attachment.slot);
+            // A hostless costume stone has no primary equipment Stat or ID.
+            // A separate slot note must agree with the effective zero grade.
+            context.refine.entry(slot).or_insert(0);
+            context.slot_grades.entry(slot).or_insert(0);
+            context.slot_items.entry(slot).or_insert(0);
+            self.item_metadata(attachment.item.get())?;
+            plan.push(Invocation {
+                slot: attachment.slot,
+                item: attachment.item.get(),
+                combo: false,
+                position: match attachment.position {
+                    crate::legality::Attachment::Card => {
+                        InvocationPosition::Card(usize::from(attachment.socket))
+                    }
+                    crate::legality::Attachment::Enchant => {
+                        InvocationPosition::Enchant(usize::from(attachment.socket))
+                    }
+                },
+            });
+        }
+        let prepared = PreparedAux::prepare(request.gear, aux, context, rune, &plan)?;
         if aux.slot_order.is_some() {
             let indices: HashMap<_, _> = prepared
                 .slots
@@ -694,7 +796,18 @@ impl LoadoutCatalog {
                 .enumerate()
                 .map(|(i, &s)| (s, i))
                 .collect();
-            plan.sort_by_key(|invocation| indices[&invocation.slot]);
+            // Frozen slots visit equipment, then card1..card4 regardless of
+            // whether each physical position stores a card or an enchant.
+            plan.sort_by_key(|invocation| {
+                (
+                    indices[&invocation.slot],
+                    match invocation.position {
+                        InvocationPosition::Equipment => 0,
+                        InvocationPosition::Card(i) | InvocationPosition::Enchant(i) => i + 1,
+                        InvocationPosition::Combo => usize::MAX,
+                    },
+                )
+            });
         }
         // The skill-tree note is interpreted once before selected skills,
         // then again in its formal slot; only the latter contributes bonuses.
@@ -704,8 +817,8 @@ impl LoadoutCatalog {
             .skill_catalog
             .map(|skills| {
                 skills.validate_bindings(catalog.selected_ids())?;
-                SkillTriggerCatalog::loadout(
-                    request.gear,
+                SkillTriggerCatalog::loadout_occurrences(
+                    &plan,
                     &context.enabled_skills,
                     context,
                     request.stats.job_id,
@@ -719,11 +832,18 @@ impl LoadoutCatalog {
         // Prepass is state-only, but evaluation failures must not disappear.
         aggregate(&buffs.prepass)?;
         let (mut loadout, mut auxiliary) =
-            self.execute_plan_with_aux(request.gear, plan, context, request.traced, &prepared)?;
+            self.execute_plan_with_aux(plan, context, request.traced, &prepared)?;
         auxiliary.skill_note_prepass = skill_note_prepass;
         self.add_static_effects(&mut loadout)?;
         let equipment = aggregate_reports(auxiliary.equipment_reports(&loadout))?;
+        auxiliary.equipment_enabled_skills = context
+            .enabled_skills
+            .iter()
+            .filter_map(|(&id, &level)| (level > 0).then_some(id))
+            .collect();
+        auxiliary.equipment_enabled_skills.sort_unstable();
         if let (Some(skills), Some(state)) = (aux.skill_catalog, learned.as_ref()) {
+            auxiliary.available_skill_triggers = skills.available_rules(state);
             auxiliary.active_skill_triggers =
                 skills.active(state, request.selected_buffs, aux.dynamic_skills)?;
             auxiliary.skill_reports = skills.execute(
@@ -887,18 +1007,18 @@ impl LoadoutCatalog {
             attack_catalog: None,
             attack_selections: &[],
         };
-        self.execute_plan_with_aux(gear, plan, context, traced, &aux)
+        self.execute_plan_with_aux(plan, context, traced, &aux)
             .map(|(result, _)| result)
     }
 
     fn execute_plan_with_aux(
         &self,
-        gear: &[Equipment],
         plan: Vec<Invocation>,
         context: &mut Context,
         traced: bool,
         prepared: &PreparedAux<'_>,
     ) -> Result<(LoadoutResult, AuxiliaryResult), String> {
+        let owners = occurrence_owners(&plan);
         let mut prepass = Pass::default();
         let mut seen = HashSet::new();
         for &invocation in &plan {
@@ -927,15 +1047,15 @@ impl LoadoutCatalog {
             return Err("unexecuted equipment slot".into());
         }
         context.grade = GradeInput::Slots(context.slot_grades.clone());
-        for activation in self.sets.active(gear) {
+        for (combo, _, slot) in self.sets.active_slots(&owners) {
             auxiliary
                 .equipment_order
                 .push(EquipmentStageEntry::Item(effects.reports.len()));
             self.run(
                 &mut effects,
                 Invocation {
-                    slot: activation.owner.slot,
-                    item: activation.combo,
+                    slot,
+                    item: combo,
                     combo: true,
                     position: InvocationPosition::Combo,
                 },

@@ -52,7 +52,7 @@ pub fn weapon_refinement(tables: &CombatTables, level: u32, refine: i32, grade: 
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Weapon {
     pub class: u32,
     pub level: u32,
@@ -90,7 +90,7 @@ impl Weapon {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct BattleTarget {
     pub race: u32,
     pub class: u32,
@@ -141,7 +141,7 @@ impl TryFrom<&Monster> for BattleTarget {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Bypass {
     pub half_def: bool,
     pub half_res: bool,
@@ -179,7 +179,7 @@ fn global(effects: &AggregatedEffects, metric: Metric, unit: AggregateUnit) -> f
     effects.formula_sum(metric, ResolvedTarget::Global, Direction::Neutral, unit)
 }
 
-fn defense_multiplier(defense: f64, reduction_percent: f64, magic: bool) -> f64 {
+pub(crate) fn defense_multiplier(defense: f64, reduction_percent: f64, magic: bool) -> f64 {
     let reduction = reduction_percent / 100.0;
     if reduction > 0.99 || defense == 0.0 {
         return 1.0;
@@ -193,7 +193,10 @@ fn defense_multiplier(defense: f64, reduction_percent: f64, magic: bool) -> f64 
     ((constant + adjusted) / (constant + adjusted * 10.0)).max(-0.99)
 }
 
-fn resistance_multiplier(resistance: f64, reduction_percent: f64) -> Result<f64, &'static str> {
+pub(crate) fn resistance_multiplier(
+    resistance: f64,
+    reduction_percent: f64,
+) -> Result<f64, &'static str> {
     let reduction = reduction_percent / 100.0;
     if reduction > 0.99 {
         return Ok(1.0);
@@ -280,7 +283,7 @@ pub fn defense_factors(
     })
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct AttackInputs {
     pub base_level: u16,
     pub stats: StatVector,

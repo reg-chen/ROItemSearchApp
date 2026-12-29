@@ -34,8 +34,13 @@ fn main() {
     let mut token = String::new();
     let mut selection: Option<Value> = None;
     let mut patch: Option<EnchantPatch> = None;
+    let store = ro_host_core::preset_store::PresetStore::new(
+        &args[3].parent().unwrap().join("equip_presets"),
+    )
+    .unwrap();
     let mut p = Persistence::new(data.persistence_catalogs);
     p.replace_runtime(Some(data.runtime));
+    let mut batch = ro_host_core::batch_migration::BatchService::default();
     let input = std::io::stdin();
     let mut out = std::io::stdout().lock();
     for line in input.lock().lines() {
@@ -82,21 +87,56 @@ fn main() {
                     skills.annotate_damage_choices(&mut projection.damage_skills);
                     value(projection)
                 }
+                "batch_scan" => {
+                    use ro_host_core::batch_migration::BatchMode;
+                    let mode: BatchMode = arg(a, "mode")?;
+                    let player = Player {
+                        job_id: arg(&a["player"], "jobId")?,
+                        base_level: arg(&a["player"], "baseLevel")?,
+                    };
+                    let parent = args[3].parent().unwrap();
+                    let folder = parent.join(match mode {
+                        BatchMode::Projects => "projects",
+                        BatchMode::Presets => "equip_presets",
+                    });
+                    value(batch.scan(&mut p, &folder, mode, player, None)?)
+                }
+                "batch_execute" => value(batch.execute(&mut p, arg(a, "id")?, None)?),
+                "batch_cancel" => {
+                    batch.cancel(arg(a, "id")?);
+                    Ok(Value::Null)
+                }
+                "preset_list" => value(store.list(arg(a, "slot")?)?),
+                "preset_delete" => {
+                    store.delete(arg(a, "slot")?, a["name"].as_str().ok_or("missing name")?)?;
+                    Ok(Value::Null)
+                }
                 "category_preset_open" => {
                     let kind = arg(a, "kind")?;
-                    let filename = format!(
-                        "category-{}.json",
-                        a["kind"].as_str().ok_or("missing kind")?
-                    );
-                    value(p.open_category_preset(&args[3].with_file_name(filename), kind)?)
+                    let slot = match a["kind"].as_str() {
+                        Some("rune") => 100,
+                        Some("pet") => 101,
+                        Some("skill") => 102,
+                        _ => return Err("unknown category".into()),
+                    };
+                    let name = a["name"].as_str().ok_or("missing name")?;
+                    value(store.open_category(&p, slot, name, kind)?)
                 }
                 "category_preset_save" => {
                     let preset: ro_host_core::persistence::CategoryPresetDraft = arg(a, "preset")?;
-                    let filename = format!(
-                        "category-{}.json",
-                        a["preset"]["kind"].as_str().ok_or("missing kind")?
-                    );
-                    p.save_category_preset(&args[3].with_file_name(filename), &preset)?;
+                    let slot = match a["preset"]["kind"].as_str() {
+                        Some("rune") => 100,
+                        Some("pet") => 101,
+                        Some("skill") => 102,
+                        _ => return Err("unknown category".into()),
+                    };
+                    store.save_migrating(
+                        slot,
+                        a["suggestedName"].as_str().ok_or("missing name")?,
+                        a["replace"].as_bool().unwrap_or(false),
+                        a["legacyName"].as_str(),
+                        |path| p.save_category_preset(path, &preset),
+                    )?;
                     Ok(json!(true))
                 }
                 "function_catalog" => value(ro_host_core::function_catalog::catalog(
@@ -275,18 +315,26 @@ fn main() {
                         player,
                     )?)
                 }
-                "equipment_open" => value(p.open_equipment_for_player(
-                    &args[3],
-                    arg(a, "slot")?,
-                    player(&a["player"])?,
-                )?),
+                "equipment_open" => {
+                    let slot = arg(a, "slot")?;
+                    value(store.open_equipment(
+                        &p,
+                        slot,
+                        a["name"].as_str().ok_or("missing name")?,
+                        player(&a["player"])?,
+                    )?)
+                }
                 "equipment_save" => {
                     let piece: EquipmentDraft = arg(a, "piece")?;
-                    p.save_equipment_for_player(
-                        &args[3],
-                        arg(a, "slot")?,
-                        &piece,
-                        player(&a["player"])?,
+                    let slot = arg(a, "slot")?;
+                    store.save_migrating(
+                        slot,
+                        a["suggestedName"].as_str().ok_or("missing name")?,
+                        a["replace"].as_bool().unwrap_or(false),
+                        a["legacyName"].as_str(),
+                        |path| {
+                            p.save_equipment_for_player(path, slot, &piece, player(&a["player"])?)
+                        },
                     )?;
                     Ok(json!(true))
                 }

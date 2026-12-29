@@ -5,12 +5,12 @@ import {roRichText,renderRoRichText} from '../presentation/ro-rich-text.js';
 import {clearSearch,matchingContext,runCatalogChoices,learnedLevel,canApplySearchRow,applyCatalogSelection} from '../state/catalog-search.js';
 
 export function workspaceSearchView({element,t,button,project,slot,session,ready,invoke,onChanged,isCurrent,onSelected,active=true,clearField,onForce=()=>{},loadSource}){
- const out=[],row=(label,control)=>element('div',{class:'native-form-row'},[element('label',{text:label}),control]);
+ const out=[],row=(label,control)=>element('div',{class:'native-form-row search-form-row'},[element('label',{text:label}),control]);
  const status=element('span',{class:'edit-target',text:active?t('workspace.currentPart',{part:t('slot.'+slot),kind:t('catalog.'+session.kind)+(['card','enchant','attachment'].includes(session.kind)?' '+(session.socket+1):'')}):t('workspace.unlocked')});
  const apply=button(t('workspace.apply'),()=>choose(),true);
  out.push(element('div',{class:'native-edit-row'},[status,...(active?[button(t('clear'),clearField),apply]:[])]));
  const searchInput=element('input',{type:'search','aria-label':t('searchHint'),placeholder:t('searchHint'),value:session.query,disabled:!ready});
- const searchControls=element('div',{class:'native-inline'},[searchInput]);
+ const searchControls=element('div',{class:'native-inline search-entry'},[searchInput]);
  if(['equipment','card','enchant','attachment'].includes(session.kind)){
    searchControls.append(element('label',{class:'check'},[element('input',{type:'checkbox',checked:session.includeOther,onchange:e=>{session.includeOther=e.target.checked;onForce(session.includeOther);reset();}}),document.createTextNode(t('workspace.searchAll'))]));
  }
@@ -22,7 +22,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const sets=element('div',{class:'native-textbox set-description',id:'selected-set-list',tabindex:0});
  const state=element('p',{class:'search-status','aria-live':'polite'});
  const specific=element('div',{class:'native-inline'});
- out.push(element('div',{class:'native-inline workspace-external'},[button(t('workspace.divinePride'),()=>{},true),button(t('workspace.translate'),()=>{},true)]),specific,desc,element('div',{class:'native-section-label',text:t('workspace.setList')}),sets,state);
+ out.push(element('div',{class:'native-form-row search-form-row search-external-row'},[element('span',{'aria-hidden':'true'}),element('div',{class:'native-inline workspace-external'},[button(t('workspace.divinePride'),()=>{},true),button(t('workspace.translate'),()=>{},true)])]),specific,desc,element('div',{class:'native-section-label',text:t('workspace.setList')}),sets,state);
  const keyOf=row=>row.id+'|'+(row.kind??session.kind);
  const currentRow=()=>session.page?.rows.find(r=>keyOf(r)===candidates.value);
  const eligibleRow=()=>{const r=currentRow();return r&&session.request&&canApplySearchRow(project,session.request,r,r.level);};

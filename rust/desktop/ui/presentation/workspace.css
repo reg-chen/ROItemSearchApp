@@ -61,7 +61,14 @@ body {min-width:920px;background:var(--bg)}
 .equipment-row textarea {height:24px;min-height:24px;resize:vertical;color:var(--text);border-radius:5px;border:1px solid var(--border);background:var(--surface);font:inherit;flex:1}
 .equipment-row-title {display:flex;justify-content:space-between;align-items:center;gap:4px}
 .equipment-row-title strong {font-weight:500}
-.equipment-row .native-inline.preset-strip input {max-width:160px}
+/* Equipment name and preset name share the same flexible column.
+   Save/Clear align; Load occupies only the refine/grade columns. */
+.equipment-row .native-inline.preset-strip:not(.category-preset),
+.equipment-row .native-inline:has(>button.name-field):has(>.short-grade):not(.category-field) {
+  display:grid;grid-template-columns:minmax(0,1fr) 40px 38px 38px;gap:3px;
+}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>input {width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>button:last-child {grid-column:3/5}
 .equipment-top {position:sticky;top:-7px;z-index:2;background:var(--surface);padding:2px 0 5px;border-bottom:1px solid var(--border)}
 .equipment-top select {max-width:130px}
 .equipment-group-title {margin:7px 0 2px;color:var(--muted);font-size:12px}
@@ -158,3 +165,85 @@ body {min-width:920px;background:var(--bg)}
 .native-character-row:has(>select)>select {width:100%}
 .native-character-row:has(>select)>.check {font-size:11px;white-space:nowrap;min-width:0}
 .native-character-row:has(>select)>label.check {width:auto;min-width:52px}
+
+/* Keep the original skill filter, selection and level aligned; the formula
+   uses the full remaining width instead of the input's intrinsic width. */
+.damage-skill-controls,.damage-formula-controls {display:grid;gap:6px;align-items:end;margin-bottom:4px;min-width:0}
+.damage-skill-controls {grid-template-columns:minmax(100px,26%) minmax(0,1fr) 58px}
+.damage-formula-controls {grid-template-columns:90px minmax(0,1fr)}
+.damage-skill-controls .field,.damage-formula-controls .field {min-width:0;gap:3px}
+.damage-skill-controls .field>span,.damage-formula-controls .field>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.damage-skill-controls .field input,.damage-skill-controls .field select,.damage-formula-controls .field input,.damage-formula-controls .field select {box-sizing:border-box;width:100%;max-width:none;height:26px;min-height:26px}
+.damage-filter .native-inline {gap:3px}
+.damage-filter .native-inline button {flex:none;white-space:nowrap;height:26px;min-height:26px}
+.damage-level #damage-skill-level {width:100%;max-width:none}
+.damage-tools {flex-wrap:wrap;margin:3px 0;gap:5px}
+.damage-skill-status:empty {display:none}
+.damage-skill-status {margin:3px 0}
+/* Search labels, selected result and external actions share one control edge. */
+.panel-body[data-tab=search] .search-form-row {grid-template-columns:80px minmax(0,1fr);gap:6px;margin:2px 0}
+.panel-body[data-tab=search] .search-form-row>label {text-align:left;overflow-wrap:anywhere}
+.panel-body[data-tab=search] .search-form-row>select {width:100%;min-width:0}
+.panel-body[data-tab=search] .search-entry {flex-wrap:wrap;gap:6px}
+.panel-body[data-tab=search] .search-entry input[type=search] {flex:1 1 100px;min-width:0;width:0}
+.panel-body[data-tab=search] .search-entry .check {flex:none;max-width:100%;white-space:normal}
+.panel-body[data-tab=search] .workspace-external {display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;gap:6px;min-width:0}
+.panel-body[data-tab=search] .workspace-external button:first-child {flex:1 1 145px;min-width:0;white-space:normal}
+.panel-body[data-tab=search] .workspace-external button:last-child {flex:0 0 auto;margin-left:auto}
+/* Original damage page: skill row, source formula, comparison row, special
+   modifiers, target, lookup and calculate/rotation. Wrap within pane, not body. */
+.panel-body[data-tab=damage],.panel-body[data-tab=defense] {display:flex;flex-direction:column;gap:4px;container-type:inline-size}
+.damage-skill-controls {grid-template-columns:minmax(112px,1fr) minmax(115px,1.7fr) minmax(46px,.55fr) minmax(79px,1fr) minmax(74px,.9fr);margin:0}
+.damage-skill-controls .field {min-width:0}
+.damage-formula-controls {grid-template-columns:minmax(0,1fr) minmax(90px,20%);margin:0}
+.damage-tools {display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:space-between;padding-top:6px}
+.damage-tools button {font-size:11px;flex:1 0 auto;white-space:nowrap}
+.damage-separator {border-top:1px solid var(--border);padding-top:5px;margin:3px 0 0}
+.damage-special {display:grid;grid-template-columns:repeat(auto-fit,minmax(117px,1fr));column-gap:6px;row-gap:3px}
+.damage-special .check,.damage-tools .check {font-size:11px;line-height:1.3;min-width:0;margin:0}
+.damage-special input[type=checkbox],.damage-tools input[type=checkbox] {flex:none;width:16px;height:16px}
+.damage-target-attributes {display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:5px;align-items:end;margin:4px 0 0}
+.damage-target-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:5px;align-items:end}
+.damage-target-attributes .field,.damage-target-stats .field {min-width:0;gap:3px}
+.damage-target-attributes .field input,.damage-target-attributes .field select,.damage-target-stats .field input {width:100%;max-width:none;min-width:0}
+.damage-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.damage-monster-button {width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px}
+.native-result-filters label.native-inline {margin-left:auto;gap:4px;font-size:11px;white-space:nowrap}
+@container (max-width:450px) {
+ .damage-skill-controls {grid-template-columns:minmax(105px,1fr) minmax(0,1.4fr) 48px}
+ .damage-special {grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+}
+.native-result-filters label.native-inline>span {flex:none;overflow:visible}
+.native-result-filters label.native-inline>select {width:auto;min-width:72px;flex:none}
+
+.equipment-preset-dialog {width:min(360px,calc(100vw - 20px));padding:10px;box-sizing:border-box}
+.equipment-preset-dialog h2 {margin:0 0 8px;font-size:14px}
+.equipment-preset-dialog>select[size] {height:min(310px,calc(100vh - 120px));min-height:120px;width:100%;overflow:auto}
+.equipment-preset-dialog>p {margin:6px 0;min-height:1em}
+
+.native-character-row>output.allocation-points {min-width:0;overflow-wrap:anywhere}
+/* Original left-bottom timing panel: actual source values, optional cycle bars. */
+.native-cast{min-height:0;flex:none}
+.native-cast button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.cast-no-cast,.cast-no-cast-detail{font-size:11px}
+.cast-tracks{display:grid;gap:4px}
+.cast-track{position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--border);border-radius:5px;min-height:24px;background:var(--surface);color:var(--text)}
+.cast-track-fill{position:absolute;inset:0 auto 0 0;width:0;opacity:.32;z-index:-1}
+.cast-track-cast .cast-track-fill{background:#22c55e}
+.cast-track-gcd .cast-track-fill{background:#22d3ee}
+.cast-track-cooldown .cast-track-fill{background:#94a3b8}
+.cast-track-aspd .cast-track-fill{background:#f59e0b}
+.cast-track-text{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:3px 5px;font-size:10px;min-height:24px}
+.cast-track-text span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.cast-track-text span:last-child{font-variant-numeric:tabular-nums}
+
+/* Native preview only; the service owns actual paths and conversion. */
+.batch-migration-dialog {width:min(700px,calc(100vw - 24px));box-sizing:border-box}
+.batch-migration-list {max-height:48vh;min-height:70px;overflow:auto;margin:8px 0;border:1px solid var(--border);border-radius:5px}
+.batch-migration-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:7px;border-bottom:1px solid var(--border)}
+.batch-migration-row strong,.batch-migration-row small {overflow-wrap:anywhere}
+.batch-migration-row small {grid-column:1/-1;color:var(--muted)}
+.batch-migration-row:last-child {border-bottom:none}
+.batch-status[data-batch-status=ready],.batch-status[data-batch-status=converted] {color:var(--accent)}
+.batch-status[data-batch-status=blocked],.batch-status[data-batch-status=failed] {color:var(--text);font-weight:600}

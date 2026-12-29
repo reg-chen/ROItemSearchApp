@@ -1,0 +1,88 @@
+// Render existing Core results as original text or four-track cycle visualization.
+// Unit conversion and animation only: no game-stat/timing formulas are executed here.
+const secs=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3).replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1')+'s':'—';
+const n=(value,places=3)=>Number.isFinite(value)?value.toFixed(places).replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1'):'—';
+const exact=(value)=>typeof value==='string'&&/^-?\d+$/.test(value)?value:'?';
+export function castTracks(info){
+ const t=info?.timing,a=info?.aspd;
+ return [
+  {id:'cast',ms:t?.castTotalMs,parts:t?[t.fixedMs,t.fixedBaseMs,t.variableMs,t.variableBaseMs]:[]},
+  {id:'gcd',ms:t?.globalPostMs,parts:t?[t.globalPostMs,t.globalPostBaseMs]:[]},
+  {id:'cooldown',ms:t?.cooldownMs,parts:t?[t.cooldownMs,t.cooldownBaseMs]:[]},
+  {id:'aspd',ms:Number.isFinite(a?.attacksPerSecond)&&a.attacksPerSecond>0?1000/a.attacksPerSecond:null,parts:a?[a.rounded,a.attacksPerSecond]:[]}
+ ].filter(row=>Number.isFinite(row.ms)&&row.ms>0);
+}
+export function castTrackOffsets(tracks){
+ const cast=tracks.find(row=>row.id==='cast')?.ms??0;
+ const post=Math.max(0,...tracks.filter(row=>row.id!=='cast').map(row=>row.ms));
+ const cycle=cast+post;
+ return tracks.map(row=>({id:row.id,start:row.id==='cast'?0:cast/cycle,end:(row.id==='cast'?cast:cast+row.ms)/cycle,cycle}));
+}
+function reason(t,code){
+ if(!code)return '';
+ const key='cast.error.'+code,result=t(key);
+ return result===key?code:result;
+}
+export function paintCastStatus(node,entry,mode,{element,t}){
+ const data=entry?.data,info=data?.castInfo;
+ const key=JSON.stringify([mode,entry?.error??'',data?.complete,info]);
+ if(node.dataset.value===key)return;
+ node.dataset.value=key;
+ for(const animation of node.getAnimations?.({subtree:true})??[])animation.cancel();
+ const content=[];
+ if(!info){
+  node.replaceChildren(element('p',{class:'muted',text:entry?.error??t('cast.waiting')}));
+  return;
+ }
+ const no=info.noCast,aspd=info.aspd,timing=info.timing;
+ if(no){
+  content.push(element('p',{class:'cast-no-cast',text:t('cast.noCast',{dex:exact(no.totalDex),int:exact(no.intPart),score:exact(no.score),target:exact(no.target),status:t(no.reached?'cast.reached':'cast.notReached')})}),
+   element('p',{class:'cast-no-cast-detail',text:no.reached?t('cast.excess',{value:exact(no.excess)}):t('cast.gap',{dex:exact(no.neededDex),int:exact(no.neededInt)})}));
+ }else content.push(element('p',{class:'muted',text:t('cast.noCastUnavailable')+': '+reason(t,info.statusError)}));
+ const pair=(label,final,base)=>t(label)+': '+secs(final)+' ('+secs(base)+')';
+ const aspdText=aspd?t('cast.aspdText',{aspd:n(aspd.rounded),hits:n(aspd.attacksPerSecond,2)}):t('cast.aspdUnavailable')+(info.aspdError?': '+reason(t,info.aspdError):'');
+ if(mode==='text'){
+  if(timing)content.push(
+   element('p',{text:pair('cast.fixed',timing.fixedMs,timing.fixedBaseMs)+'　'+pair('cast.variable',timing.variableMs,timing.variableBaseMs)}),
+   element('p',{text:pair('cast.gcd',timing.globalPostMs,timing.globalPostBaseMs)+'　'+pair('cast.cooldown',timing.cooldownMs,timing.cooldownBaseMs)}));
+  content.push(element('p',{text:aspdText}));
+ }else{
+  const rows=castTracks(info),offsets=castTrackOffsets(rows),tracks=element('div',{class:'cast-tracks','aria-label':t('cast.cycle')});
+  const animate=!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const animations=[];
+  for(const row of rows){
+   const label=t('cast.'+row.id);
+   const detail=row.id==='cast'?pair('cast.fixed',row.parts[0],row.parts[1])+' / '+pair('cast.variable',row.parts[2],row.parts[3]):row.id==='aspd'?aspdText:pair('cast.'+row.id,row.parts[0],row.parts[1]);
+   const fill=element('span',{class:'cast-track-fill','aria-hidden':'true'});
+   const track=element('div',{class:'cast-track cast-track-'+row.id,title:detail,'data-cast-track':row.id},[fill,element('span',{class:'cast-track-text'},[element('span',{text:label}),element('span',{text:row.id==='aspd'?n(aspd.rounded)+' ('+n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+')':row.id==='cast'?secs(row.parts[0])+' + '+secs(row.parts[2]):secs(row.parts[0])+' ('+secs(row.parts[1])+')'}),element('span',{text:secs(row.ms)})])]);
+   tracks.append(track);
+   if(animate&&typeof fill.animate==='function'){
+    const {start,end,cycle}=offsets.find(o=>o.id===row.id);
+    animations.push({fill,start,end,cycle});
+   }else fill.style.width='100%';
+  }
+  if(rows.length)content.push(tracks);
+  if(!aspd)content.push(element('p',{class:'muted',text:aspdText}));
+  // Insert before animation; detached animations do not survive rerender.
+  if(!timing)content.push(element('p',{class:'muted',text:t('cast.timingUnavailable')+': '+reason(t,info.timingError)}));
+  if(!data.complete)content.push(element('p',{class:'muted',text:t('cast.partial')}));
+  node.replaceChildren(...content);
+  for(const {fill,start,end,cycle} of animations){
+   if(!node.isConnected||cycle<=0)continue;
+   const frames=[{width:'0%',offset:0},...(start>0?[{width:'0%',offset:start}]:[]),{width:'100%',offset:end},...(end<1?[{width:'100%',offset:1}]:[])];
+   fill.animate(frames,{duration:cycle,iterations:Infinity});
+  }
+  return;
+ }
+ if(!timing)content.push(element('p',{class:'muted',text:t('cast.timingUnavailable')+': '+reason(t,info.timingError)}));
+ if(!data.complete)content.push(element('p',{class:'muted',text:t('cast.partial')}));
+ node.replaceChildren(...content);
+}
+export function castStatusView({element,t,button,mode,onMode}){
+ const bar=button(t('workspace.bar'),()=>onMode('bar')),text=button(t('workspace.text'),()=>onMode('text'));
+ bar.setAttribute('aria-pressed',String(mode==='bar'));text.setAttribute('aria-pressed',String(mode==='text'));
+ return element('div',{class:'native-cast'},[
+  element('div',{class:'native-inline'},[element('span',{text:t('workspace.information')}),bar,text]),
+  element('div',{id:'cast-status-content','aria-live':'polite'})
+ ]);
+}

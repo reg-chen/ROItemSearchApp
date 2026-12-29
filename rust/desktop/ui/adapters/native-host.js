@@ -8,6 +8,8 @@ export function createNativeHost(invoke){
   };
   return Object.freeze({
     status:()=>call('host_status'),
+    batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
+    mainWindowReady:background=>call('main_window_ready',{background}),
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
     newProject:()=>call('project_new'),
@@ -29,7 +31,7 @@ export function createNativeHost(invoke){
     enchantSlots:ids=>call('enchant_slots',{ids}),
     queryWindow:Object.freeze({
       open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
-      context:()=>call('query_window_context'),ready:()=>call('query_window_ready'),close:()=>call('query_window_close'),
+      context:()=>call('query_window_context'),ready:background=>call('query_window_ready',{background}),close:()=>call('query_window_close'),
       submit:(token,selection)=>call('query_window_submit',{token,selection}),
       apply:(token,draft)=>call('query_window_apply',{token,draft}),
       finish:(token,success,message='')=>call('query_window_finish',{token,success,message})
@@ -61,11 +63,12 @@ export function createNativeHost(invoke){
       close:id=>call('replay_close',{id})
     }),
     functions:Object.freeze({catalog:()=>call('function_catalog'),generate:(id,args)=>call('function_generate',{id,args}),preview:source=>call('function_preview',{source})}),
-    categoryPreset:Object.freeze({open:kind=>call('category_preset_open',{kind}),save:(preset,suggestedName)=>call('category_preset_save',{preset,suggestedName})}),
+    presets:Object.freeze({list:slot=>call('preset_list',{slot}),remove:(slot,name)=>call('preset_delete',{slot,name})}),
+    categoryPreset:Object.freeze({open:(kind,name)=>call('category_preset_open',{kind,name}),save:(preset,suggestedName,replace=false,legacyName=null)=>call('category_preset_save',{preset,suggestedName,replace,legacyName})}),
     equipment:Object.freeze({
       preview:request=>call('equipment_enhancement_preview',{request}),
-      open:(slot,player)=>call('equipment_open',{slot,player}),
-      save:(slot,piece,player,suggestedName)=>call('equipment_save',{slot,piece,player,...(suggestedName?{suggestedName}:{})})
+      open:(slot,player,name)=>call('equipment_open',{slot,player,name}),
+      save:(slot,piece,player,suggestedName,replace=false,legacyName=null)=>call('equipment_save',{slot,piece,player,suggestedName,replace,legacyName})
     })
   });
 }

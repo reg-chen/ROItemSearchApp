@@ -38,15 +38,40 @@ pub struct SkillProjection {
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AllocationPointView {
+    pub stat_total: String,
+    pub stat_used: String,
+    pub stat_remaining: String,
+    pub trait_total: String,
+    pub trait_used: String,
+    pub trait_remaining: String,
+}
+impl From<ro_core::stat_points::AllocationPoints> for AllocationPointView {
+    fn from(p: ro_core::stat_points::AllocationPoints) -> Self {
+        Self {
+            stat_total: p.stat_total.to_string(),
+            stat_used: p.stat_used.to_string(),
+            stat_remaining: p.stat_remaining.to_string(),
+            trait_total: p.trait_total.to_string(),
+            trait_used: p.trait_used.to_string(),
+            trait_remaining: p.trait_remaining.to_string(),
+        }
+    }
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CharacterProjection {
     pub rows: Vec<StatRow>,
+    pub allocation_points: Option<AllocationPointView>,
     pub stage: &'static str,
     pub complete: bool,
     pub warnings: Vec<String>,
     pub skills: Vec<SkillProjection>,
     pub damage_skills: Vec<crate::damage_choices::DamageSkillChoice>,
     pub effects: Option<crate::effect_projection::EffectViews>,
+    pub buff_order: crate::buff_order::BuffOrder,
     pub scope: &'static str,
+    pub cast_info: crate::cast_projection::CastProjection,
 }
 fn rows(
     base: StatVector,
@@ -129,8 +154,34 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
         return Err("character projection input exceeds bounds".into());
     }
     let base = StatVector(LABELS.map(|s| i128::from(*draft.stats.get(s).unwrap_or(&0))));
+    // Raw allocated stats only: never job, equipment or effect totals.
+    let allocation_points = u16::try_from(draft.base_level)
+        .ok()
+        .filter(|level| *level > 0 && draft.job_id != 0)
+        .and_then(|level| {
+            ro_core::stat_points::allocation_points(
+                level,
+                draft.job_id,
+                LABELS.map(|name| *draft.stats.get(name).unwrap_or(&0)),
+            )
+            .ok()
+            .map(AllocationPointView::from)
+        });
     let skills = skill_rows(runtime, draft);
     let damage_skills = crate::damage_choices::choices(runtime, draft);
+    let learned_buff_skills = draft
+        .skills
+        .iter()
+        .filter(|s| s.level > 0)
+        .filter_map(|s| s.id.parse::<u32>().ok())
+        .collect::<Vec<_>>();
+    let buff_order = crate::buff_order::project(
+        runtime,
+        draft.job_id,
+        learned_buff_skills.iter().copied(),
+        &draft.dynamic_skills,
+        None,
+    );
     let mut warnings = Vec::new();
     let mut complete = true;
     let mut warn = |message: String| {
@@ -168,6 +219,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
     {
         warn("Current region/job/level is unsupported or incomplete; equipment evaluation unavailable.".into());
         return Ok(CharacterProjection {
+            allocation_points,
             rows: rows(
                 base,
                 baseline.filter(|_| draft.region == "TWRO").map(|b| b.job),
@@ -179,8 +231,10 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
             warnings,
             skills,
             damage_skills,
+            buff_order,
             effects: None,
             scope: "active_draft",
+            cast_info: crate::cast_projection::CastProjection::unavailable(),
         });
     }
     if draft.pet.is_some() {
@@ -269,14 +323,17 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
     if let Err(e) = rules.validate_loadout(&runtime.programs, player, &gear) {
         warn(e.to_string());
         return Ok(CharacterProjection {
+            allocation_points,
             rows: rows(base, baseline.map(|b| b.job), None, None),
             stage: "base_job_only",
             complete: false,
             warnings,
             skills,
             damage_skills,
+            buff_order,
             effects: None,
             scope: "active_draft",
+            cast_info: crate::cast_projection::CastProjection::unavailable(),
         });
     }
     let mut inputs = ContextInputs {
@@ -402,6 +459,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                 }
             };
             Ok(CharacterProjection {
+                allocation_points,
                 rows: rows(
                     base,
                     Some(f.job),
@@ -409,12 +467,26 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                     Some(f),
                 ),
                 stage: "evaluated",
+                buff_order: crate::buff_order::project(
+                    runtime,
+                    draft.job_id,
+                    learned_buff_skills.iter().copied(),
+                    &draft.dynamic_skills,
+                    Some(&result.auxiliary),
+                ),
                 complete,
                 warnings,
                 skills,
                 damage_skills,
                 effects,
                 scope: "active_draft",
+                cast_info: crate::cast_projection::project(
+                    runtime,
+                    draft,
+                    &gear,
+                    &f,
+                    &result.effects,
+                ),
             })
         }
         Err(e) => {
@@ -432,14 +504,23 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                     let effects =
                         crate::effect_projection::equipment(runtime, &result.loadout).ok();
                     Ok(CharacterProjection {
+                        allocation_points,
                         rows: partial_rows(base, Some(f.job), Some(f.equip), Some(f)),
                         stage: "equipment_only",
+                        buff_order,
                         complete: false,
                         warnings,
                         skills,
                         damage_skills,
                         effects,
                         scope: "active_draft",
+                        cast_info: ro_core::aggregation::aggregate(&result.loadout.effects.reports)
+                            .map(|effects| {
+                                crate::cast_projection::project(runtime, draft, &gear, &f, &effects)
+                            })
+                            .unwrap_or_else(|_| {
+                                crate::cast_projection::CastProjection::unavailable()
+                            }),
                     })
                 }
                 Err(e) => {
@@ -449,6 +530,7 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         .initial_character_stats(&gear, initial_input, &runtime.jobs)
                         .ok();
                     Ok(CharacterProjection {
+                        allocation_points,
                         rows: partial_rows(
                             base,
                             baseline.map(|b| b.job),
@@ -460,8 +542,10 @@ pub fn project(runtime: &RuntimeCatalog, draft: &Draft) -> Result<CharacterProje
                         warnings,
                         skills,
                         damage_skills,
+                        buff_order,
                         effects: None,
                         scope: "active_draft",
+                        cast_info: crate::cast_projection::CastProjection::unavailable(),
                     })
                 }
             }

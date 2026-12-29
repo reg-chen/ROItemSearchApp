@@ -1,3 +1,5 @@
+import {completionPopupGeometry,textareaCaretRect} from './function-completion-popup.js';
+import {completionContext,applyCompletion,argumentAt,numericLineEnd} from '../state/function-completion.js';
 import {createFunctionEditorSession,syncFunctionEditorSession,selectedFunction,chooseFunction,updateFunctionArg,updateFunctionText,appendFunctionSource,functionRequest,matchingFunctionChoices} from '../state/function-editor.js';
 
 export {createFunctionEditorSession,syncFunctionEditorSession};
@@ -19,6 +21,90 @@ export function functionEditorView({
   const showStatus=(text,invalid=false)=>{status.textContent=text;status.classList.toggle('invalid',invalid);};
   const sourceBox=el('textarea',{class:'function-source',rows:9,spellcheck:'false','aria-label':t('functionEditor.source'),'aria-describedby':'function-editor-status'});
   sourceBox.value=session.source;
+  const popup=el('div',{class:'function-completion',role:'listbox',hidden:true,id:'function-completion'});
+  sourceBox.setAttribute('aria-autocomplete','list');
+  sourceBox.setAttribute('aria-controls',popup.id);
+  sourceBox.setAttribute('aria-expanded','false');
+  let completion=null,active=0,composing=false,mouseDown=false;
+  const cleanupObserver=new MutationObserver(()=>{if(!root.isConnected)hideCompletion();});
+  function positionCompletion(){
+    if(popup.hidden||!root.isConnected)return;
+    const editor=sourceBox.getBoundingClientRect(),anchor=textareaCaretRect(sourceBox);
+    const width=Math.min(window.innerWidth,Math.max(240,editor.width));
+    const geometry=completionPopupGeometry(anchor,editor,{width:window.innerWidth,height:window.innerHeight},Math.min(200,popup.scrollHeight+2),width);
+    if(!geometry.visible){hideCompletion();return;}
+    Object.assign(popup.style,{left:geometry.left+'px',top:geometry.top+'px',width:width+'px',maxHeight:geometry.maxHeight+'px'});
+  }
+  function hideCompletion(){
+    popup.hidden=true;completion=null;sourceBox.removeAttribute('aria-activedescendant');sourceBox.setAttribute('aria-expanded','false');
+    popup.remove();cleanupObserver.disconnect();
+    window.removeEventListener('resize',positionCompletion);window.removeEventListener('scroll',positionCompletion,true);
+  }
+  function selectCompletion(index){
+    active=index;Array.from(popup.children).forEach((node,i)=>node.setAttribute('aria-selected',String(i===active)));
+    const node=popup.children[active];
+    if(node){
+      sourceBox.setAttribute('aria-activedescendant',node.id);
+      // Scroll the suggestions only, never the workspace/panel beneath them.
+      const top=node.offsetTop,bottom=top+node.offsetHeight;
+      if(top<popup.scrollTop)popup.scrollTop=top;
+      else if(bottom>popup.scrollTop+popup.clientHeight)popup.scrollTop=bottom-popup.clientHeight;
+    }
+  }
+  function commitCompletion(index){
+    if(!completion?.rows[index])return;
+    const result=applyCompletion(sourceBox.value,completion,completion.rows[index]);
+    sourceBox.value=result.value;sourceBox.focus();sourceBox.setSelectionRange(result.start,result.end);
+    hideCompletion();editSource(sourceBox.value);refreshCompletion();
+  }
+  function refreshCompletion(){
+    if(composing||mouseDown||document.activeElement!==sourceBox)return;
+    completion=completionContext(sourceBox.value,sourceBox.selectionStart,sourceBox.selectionEnd,catalog);
+    if(!completion?.rows.length){hideCompletion();return;}
+    popup.replaceChildren(...completion.rows.map((row,index)=>{
+      const node=el('div',{role:'option',id:'function-completion-'+index,text:row.label,'aria-selected':'false'});
+      node.addEventListener('mousedown',event=>event.preventDefault());
+      node.addEventListener('click',()=>commitCompletion(index));return node;
+    }));
+    popup.hidden=false;
+    if(!popup.isConnected){
+      document.body.append(popup);
+      cleanupObserver.observe(document.body,{childList:true,subtree:true});
+      window.addEventListener('resize',positionCompletion);window.addEventListener('scroll',positionCompletion,true);
+    }
+    sourceBox.setAttribute('aria-expanded','true');
+    positionCompletion();if(!popup.hidden)selectCompletion(0);
+  }
+  sourceBox.addEventListener('compositionstart',()=>{composing=true;hideCompletion();});
+  sourceBox.addEventListener('compositionend',()=>{composing=false;refreshCompletion();});
+  sourceBox.addEventListener('focus',refreshCompletion);
+  sourceBox.addEventListener('blur',hideCompletion);
+  sourceBox.addEventListener('mousedown',()=>{mouseDown=true;hideCompletion();});
+  sourceBox.addEventListener('mouseup',()=>{
+    mouseDown=false;
+    if(sourceBox.selectionStart===sourceBox.selectionEnd){
+      const range=argumentAt(sourceBox.value,sourceBox.selectionStart,catalog??{});
+      if(range)sourceBox.setSelectionRange(range.start,range.end);
+    }
+    refreshCompletion();
+  });
+  sourceBox.addEventListener('keyup',event=>{
+    if(!['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(event.key))refreshCompletion();
+  });
+  sourceBox.addEventListener('keydown',event=>{
+    if(composing||event.isComposing)return;
+    if(!popup.hidden){
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();selectCompletion((active+(event.key==='ArrowDown'?1:-1)+completion.rows.length)%completion.rows.length);return;
+      }
+      if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitCompletion(active);return;}
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();hideCompletion();return;}
+    }
+    if(event.key==='Enter'&&sourceBox.selectionStart===sourceBox.selectionEnd){
+      const end=numericLineEnd(sourceBox.value,sourceBox.selectionStart,catalog??{});
+      if(end!==null)sourceBox.setSelectionRange(end,end);
+    }
+  });
   status.id='function-editor-status';
   const preview=el('pre',{class:'function-preview',role:'status','aria-label':t('functionEditor.result'),'aria-live':'polite'});
   const apply=button(t('functionEditor.apply'),()=>applyCurrent(),true);
@@ -44,7 +130,7 @@ export function functionEditorView({
     setButtons();
     schedulePreview();
   }
-  sourceBox.addEventListener('input',()=>editSource(sourceBox.value));
+  sourceBox.addEventListener('input',()=>{editSource(sourceBox.value);refreshCompletion();});
   choice.addEventListener('change',()=>{
     chooseFunction(session,catalog.functions.find(row=>row.id===choice.value));
     skillFilter.value=session.keyword;
@@ -143,6 +229,7 @@ export function functionEditorView({
       if(!Array.isArray(data?.functions))throw Error(t('functionEditor.unavailable'));
       session.catalog=catalog=data;
       renderCatalog();
+      refreshCompletion();
       await refreshPreview();
     }catch(error){if(current())showStatus(error.message??String(error),true);}
   }
@@ -216,7 +303,7 @@ export function functionEditorView({
     ]),
     el('div',{class:'function-controls'},[choice,params]),
     generate,
-    el('span',{class:'function-editor-label',text:t('functionEditor.source')}),sourceBox,
+    el('span',{class:'function-editor-label',text:t('functionEditor.source')}),el('div',{class:'function-source-wrap'},[sourceBox]),
     el('span',{class:'function-editor-label',text:t('functionEditor.result')}),preview,status
   );
   // Let the parent attach synchronous DOM before the native response is painted.

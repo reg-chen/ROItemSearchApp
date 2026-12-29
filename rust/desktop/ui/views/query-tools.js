@@ -8,7 +8,7 @@ const specs={
   reform:{headers:['q.condition','q.content'],materials:true},
   rune:{headers:['q.category','q.material','q.id','q.quantity']}
 };
-export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQueryAdapter,hostContainer=null,context=null,onClose=null}){
+export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQueryAdapter,hostContainer=null,context=null,onClose=null,onReady=null}){
   const state=newQueryState(kind),spec=specs[kind];
   const standalone=!!hostContainer;
   if(context?.initialTargetId)state.targetId=context.initialTargetId;
@@ -34,7 +34,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   }
   const text=value=>value==null?'—':String(value);
   const table=(headers,rows,selectable=false,material=false)=>{
-    const displayed=rows.map(row=>el('tr',{class:state.rowId===row.id?'query-selected':'',...(selectable?{onclick:()=>{if(selectRow(state,row.id))renderDetail();}}:{})},[...row.cells.map(value=>el('td',{},[roRichText(text(value))])),...(kind==='enchant'&&selectable?[el('td',{},[button(t('q.apply'),()=>{if(selectRow(state,row.id))runAction('apply');},!canApply(row))])]:[])]));
+    const displayed=rows.map(row=>el('tr',{class:state.rowId===row.id?'query-selected':'',...(selectable?{onclick:()=>{if(!state.busy&&selectRow(state,row.id))renderDetail();}}:{})},[...row.cells.map(value=>el('td',{},[roRichText(text(value))])),...(kind==='enchant'&&selectable?[el('td',{},[button(t('q.apply'),()=>{if(selectRow(state,row.id))runAction('apply');},!canApply(row))])]:[])]));
     return el('div',{class:'analysis-table-wrap '+(material?'query-material-table':'query-main-table')},[el('table',{class:'analysis-table'},[
       el('thead',{},[el('tr',{},[...headers.map(key=>el('th',{scope:'col',text:t(key)})),...(kind==='enchant'&&selectable?[el('th',{scope:'col',text:t('q.apply')})]:[])])]),el('tbody',{},displayed.length?displayed:[el('tr',{},[el('td',{colspan:String(headers.length+(kind==='enchant'&&selectable?1:0)),text:'—'})])])
     ])]);
@@ -50,10 +50,19 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     if(kind==='lapine')return [action('random','q.randomLapine',state.detail?.canRandom),...(state.showAll?[action('editProbability','q.editProbability',state.detail?.canEditProbability&&!!adapter.lapine),action('reload','q.reload',state.detail?.canReload)]:[])];
     return [];
   }
+  // Keep the last completed view mounted while IPC is in flight. Old rows
+  // must not be actionable against the new target/route; inert does not dim
+  // or change layout, unlike rebuilding the panel with empty tables.
+  function setDetailBusy(busy){
+    middle.inert=busy;
+    log.inert=busy;
+    middle.setAttribute?.('aria-busy',String(busy));
+  }
   function renderDetail(){
+    setDetailBusy(state.busy);
     const route=state.routes.find(x=>x.id===state.routeId);
     const groups=new Map(state.routes.filter(x=>x.groupId!=null).map(x=>[x.groupId,x.groupLabel??x.groupId]));
-    const choose=id=>{if(selectRoute(state,id))refreshDetail();};
+    const choose=id=>{if(!state.busy&&selectRoute(state,id))refreshDetail();};
     const groupSelect=el('select',{'aria-label':t('q.enchantRoute'),onchange:e=>choose(state.routes.find(x=>x.groupId===e.target.value&&x.id.endsWith(':'+ (context?.socket??route?.id.split(':').at(-1))))?.id??state.routes.find(x=>x.groupId===e.target.value)?.id)},[...groups].map(([id,name])=>el('option',{value:id,text:name})));
     groupSelect.value=route?.groupId??'';
     const routes=groups.size?state.routes.filter(x=>x.groupId===route?.groupId):state.routes;
@@ -79,7 +88,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   async function refreshTargets(){
     const ticket=++version;state.error=false;
     if(!enabled){renderTargets();renderDetail();return;}
-    state.busy=true;state.detail=null;renderTargets();renderDetail();
+    state.busy=true;state.detail=null;renderTargets();setDetailBusy(true);
     try{
       const data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
       replaceTargets(state,data);state.busy=false;renderTargets();await refreshRoutes();
@@ -87,8 +96,8 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   }
   async function refreshRoutes(){
     const ticket=++version;state.error=false;
-    if(!enabled||!state.targetId){renderDetail();return;}
-    state.busy=true;state.detail=null;renderDetail();
+    if(!enabled||!state.targetId){state.busy=false;renderDetail();return;}
+    state.busy=true;state.detail=null;setDetailBusy(true);
     try{
       const routes=await adapter.listRoutes(routesRequest(state));if(ticket!==version||modal.isConnected===false)return;
       replaceRoutes(state,routes);
@@ -98,13 +107,14 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   async function refreshDetail(){
     const ticket=++version;state.error=false;
     if(!enabled||!state.targetId||!state.routeId){state.busy=false;state.detail=null;state.rowId=null;renderDetail();return;}
-    state.busy=true;renderDetail();
+    state.busy=true;setDetailBusy(true);
     try{
       const detail=await adapter.loadDetail(detailRequest(state));if(ticket!==version||modal.isConnected===false)return;
       state.detail=detail;state.rowId=null;state.busy=false;renderDetail();
     }catch{if(ticket===version){state.detail=null;state.busy=false;state.error=true;renderDetail();}}
   }
   async function runAction(action){
+    if(state.busy)return;
     const row=state.detail?.rows?.find(x=>x.id===state.rowId);if(action==='apply'&&!canApply(row))return;
     if(action==='editProbability'&&adapter.lapine){
       if(await openLapineProbabilityEditor({element:el,t,button,adapter:adapter.lapine,targetId:state.targetId,routeId:state.routeId}))await refreshTargets();
@@ -116,5 +126,5 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
       if(result?.log)state.log.push(...result.log);state.busy=false;if(action==='apply'){renderDetail();}else await refreshDetail();
     }catch(error){if(ticket===version){state.busy=false;state.error=true;state.log.push(String(error?.message??error));renderDetail();}}
   }
-  if(!standalone)modal.showModal();refreshTargets();return modal;
+  if(!standalone)modal.showModal();refreshTargets().finally(()=>onReady?.());return modal;
 }

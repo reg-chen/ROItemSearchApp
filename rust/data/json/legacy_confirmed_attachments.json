@@ -4,6 +4,14 @@
   "purpose": "Exact legacy attachment preservation only; not official gameplay eligibility or proof of calculation effects. M026–109 user confirmation of ledger values. Program status is frozen source observation, must be revalidated at use. Missing executable programs remain inactive/pending. Ambiguous IDs are not positive evidence.",
   "records": [
     {
+      "ledger_id": "M026",
+      "slot": 10,
+      "socket": 3,
+      "host_id": 19482,
+      "item_id": 4700,
+      "program_status": "present"
+    },
+    {
       "ledger_id": "M027",
       "slot": 10,
       "socket": 1,
@@ -574,18 +582,6 @@
   ],
   "pending": [
     {
-      "ledger_id": "M026",
-      "slot": 10,
-      "socket": 3,
-      "host_ids": [
-        19482
-      ],
-      "candidate_item_ids": [
-        4700,
-        4768
-      ]
-    },
-    {
       "ledger_id": "M042",
       "slot": 10,
       "socket": 3,
@@ -706,6 +702,26 @@
         310886,
         1000615
       ]
+    }
+  ],
+  "visual_only_item_ids": [
+    29161,
+    29225,
+    29226,
+    300152,
+    300385,
+    300566,
+    310322,
+    314172,
+    314212,
+    314213,
+    314813
+  ],
+  "inactive_projectile_presets": [
+    {
+      "job_id": 4260,
+      "right_weapon_id": 510139,
+      "projectile_id": 18000
     }
   ]
 }

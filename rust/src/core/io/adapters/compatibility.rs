@@ -417,19 +417,29 @@ pub fn prepare_with_confirmations(
             .map(StoredId::Official)
             .or_else(|| rejected.cloned().flatten())
             .or_else(|| shared_hosts.get(&slot).cloned());
-        if let Some((ledger_id, present)) = confirmed_profile.and_then(|profile| {
-            let (StoredId::Official(host), StoredId::Official(item)) =
-                (intended_host.as_ref()?, item.as_ref()?)
-            else {
+        // When the legacy display name is ambiguous, only a unique exact
+        // user-confirmed host/socket/item tuple can resolve that ambiguity.
+        // Keep the original candidates if zero or multiple tuples match.
+        if let Some((confirmed_item, ledger_id, present)) = confirmed_profile.and_then(|profile| {
+            let StoredId::Official(host) = intended_host.as_ref()? else {
                 return None;
             };
-            profile.confirmed_record(slot, socket, *host, *item)
+            let mut matching = candidates.iter().filter_map(|candidate| {
+                let StoredId::Official(item) = candidate else {
+                    return None;
+                };
+                profile
+                    .confirmed_record(slot, socket, *host, *item)
+                    .map(|(ledger_id, present)| (candidate, ledger_id, present))
+            });
+            let chosen = matching.next()?;
+            matching.next().is_none().then_some(chosen)
         }) {
             result.confirmed.push(StoredConfirmedAttachment {
                 slot,
                 socket,
                 host: intended_host.clone().unwrap(),
-                item: item.clone().unwrap(),
+                item: confirmed_item.clone(),
                 ledger_id: ledger_id.into(),
                 program_status: if present { "present" } else { "missing" }.into(),
                 source: "user_confirmed_legacy".into(),
@@ -486,6 +496,64 @@ mod tests {
             skills,
             enchant_routes: None,
         }
+    }
+    #[test]
+    fn ambiguous_legacy_attachment_requires_unique_exact_confirmation() {
+        let mut items = NameIndex::default();
+        items.add_alias(19482, "host").unwrap();
+        items.add_alias(19484, "other host").unwrap();
+        items.add_alias(4700, "same name").unwrap();
+        items.add_alias(4768, "same name").unwrap();
+        let skills = NameIndex::default();
+        let jobs = NameIndex::default();
+        let profile = LegacyAttachmentEvidence::embedded().unwrap();
+        let conflict = LegacyAttachmentEvidence::read(
+            &serde_json::to_vec(&json!({
+                "schema_version":1,"source":"user_confirmed_legacy","purpose":"test",
+                "records":[
+                    {"ledger_id":"a","slot":10,"socket":3,"host_id":19482,"item_id":4700,"program_status":"present"},
+                    {"ledger_id":"b","slot":10,"socket":3,"host_id":19482,"item_id":4768,"program_status":"missing"}
+                ],"pending":[]
+            })).unwrap(),
+        ).unwrap();
+        let prepare_case = |host: &str,
+                            socket: u8,
+                            profile: &LegacyAttachmentEvidence,
+                            official: bool| {
+            let mut raw = serde_json::Map::new();
+            raw.insert("頭上_equip".into(), json!(host));
+            raw.insert(format!("頭上_card{}", socket + 1), json!("same name"));
+            let input = import_json(&serde_json::to_vec(&raw).unwrap()).unwrap();
+            prepare_with_confirmations(
+                &input, catalog(&items, &skills, &jobs),
+                |scope, id| matches!(scope, Scope::Equipment{slot:10} if id==19482 || id==19484)
+                    || (official && matches!(scope, Scope::Attachment{slot:10,socket:3,host:Some(19482)} if id==4768)),
+                &BTreeSet::new(), Some(profile), |_, _, _| false,
+            ).unwrap()
+        };
+        let selected = prepare_case("host", 3, &profile, false);
+        assert_eq!(selected.confirmed.len(), 1);
+        assert_eq!(selected.confirmed[0].item, StoredId::Official(4700));
+        assert_eq!(selected.confirmed[0].ledger_id, "M026");
+        assert!(!selected.input.fields.contains_key("頭上_card4"));
+        assert!(selected.dormant.is_empty());
+        for unresolved in [
+            prepare_case("other host", 3, &profile, false),
+            prepare_case("host", 2, &profile, false),
+            prepare_case("host", 3, &conflict, false),
+        ] {
+            assert!(unresolved.confirmed.is_empty());
+            assert_eq!(unresolved.dormant.len(), 1);
+            assert_eq!(
+                unresolved.dormant[0].candidates,
+                vec![StoredId::Official(4700), StoredId::Official(4768)]
+            );
+            assert!(unresolved.dormant[0].requires_review);
+        }
+        let official = prepare_case("host", 3, &profile, true);
+        assert!(official.confirmed.is_empty());
+        assert!(official.dormant.is_empty());
+        assert_eq!(official.input.fields["頭上_card4"], "same name");
     }
     #[test]
     fn correction_moves_complete_row_only_when_other_side_is_eligible_and_not_overwritten() {

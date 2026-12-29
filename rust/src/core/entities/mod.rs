@@ -5,6 +5,7 @@ pub mod item_metadata;
 pub mod legality;
 pub mod monster;
 pub mod rune_rules;
+pub mod skill_allocation;
 pub mod skill_tree;
 pub mod skills;
 pub use build::{

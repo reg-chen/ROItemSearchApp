@@ -566,6 +566,41 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
         get(&output)["details"]["shared_occupancy"][0]["occupied_slot"],
         42
     );
+    // Formal original legacy -> saved v3 -> Core typed special inputs.
+    let native =
+        ro_core::io::project_json::NativeProject::decode(&std::fs::read(&output).unwrap()).unwrap();
+    let extras = ro_core::special::CharacterExtras::try_from(&native.details).unwrap();
+    let gear = native
+        .equipment
+        .iter()
+        .map(Equipment::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let special = runtime
+        .inspect_special_inputs(
+            Player {
+                job_id: native.job_id,
+                base_level: u16::try_from(native.stats["base_level"]).unwrap(),
+            },
+            &gear,
+            &extras,
+        )
+        .unwrap();
+    assert!(special
+        .slot_enchants
+        .iter()
+        .any(|s| s.slot == 42 && s.socket == 1));
+    assert!(special
+        .legacy_attachments
+        .iter()
+        .any(|a| a.selection.ledger_id == "M070"
+            && a.state == ro_core::special::LegacyAttachmentState::SourceProgramMissing));
+    assert_eq!(
+        gear.iter()
+            .filter(|p| p.item == ItemId(Id::Official(NonZeroU64::new(430001).unwrap())))
+            .count(),
+        1
+    );
     let item = ItemId(Id::Official(NonZeroU64::new(430001).unwrap()));
     let piece = |slot| Equipment {
         slot,
@@ -897,6 +932,26 @@ fn real_catalog_auxiliary_editor_fields_and_png_roundtrip() {
     let from_png = host.open_project(&export, None).unwrap();
     assert_eq!(from_png.draft, d);
     assert!(!from_png.can_save);
+    let png_bytes = fs::read(&export).unwrap();
+    assert!(host
+        .save_current(&from_png.id, &from_png.draft, None)
+        .is_err());
+    let png_json = temp.path("png-content.json");
+    fs::write(&png_json, &png_bytes).unwrap();
+    let mislabeled = host.open_project(&png_json, None).unwrap();
+    assert!(!mislabeled.can_save);
+    assert!(host
+        .save_current(&mislabeled.id, &mislabeled.draft, None)
+        .is_err());
+    assert!(host
+        .save_project(&png_json, Some(&mislabeled.id), &mislabeled.draft, None)
+        .is_err());
+    let json_output = temp.path("from-png.json");
+    host.save_project(&json_output, Some(&from_png.id), &from_png.draft, None)
+        .unwrap();
+    assert_eq!(get(&json_output)["_roitemsearch_build"]["version"], 3);
+    assert_eq!(fs::read(&export).unwrap(), png_bytes);
+    assert_eq!(fs::read(&png_json).unwrap(), png_bytes);
 }
 
 #[test]
@@ -1435,4 +1490,212 @@ fn actual_random_enchant_upgrade_and_lapine_probability_store() {
     assert!(fresh
         .update_probability_profile(&overlay, target, route, "wrong", loaded.profile, true)
         .is_err());
+}
+
+#[test]
+fn legacy_json_save_current_migrates_only_at_explicit_save_and_save_as_is_independent() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let temp = Temp::new();
+    let source = temp.path("legacy.json");
+    let as_path = temp.path("copy.json");
+    let original = include_bytes!("../../../fixtures/real_builds/case-040.json");
+    fs::write(&source, original).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let opened = host.open_project(&source, None).unwrap();
+    assert!(opened.can_save);
+    assert_eq!(fs::read(&source).unwrap(), original);
+    host.release(&opened.id);
+    assert_eq!(fs::read(&source).unwrap(), original); // Open/close is read-only.
+    let opened = host.open_project(&source, None).unwrap();
+    assert!(!host.duplicate(&opened.id).unwrap().can_save);
+    assert!(host
+        .save_project(&source, Some(&opened.id), &opened.draft, None)
+        .is_err());
+    assert_eq!(fs::read(&source).unwrap(), original);
+    let saved_as = host
+        .save_project(&as_path, Some(&opened.id), &opened.draft, None)
+        .unwrap();
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(get(&as_path)["_roitemsearch_build"]["version"], 3);
+    let reopen_as = host.open_project(&as_path, None).unwrap();
+    assert_eq!(reopen_as.draft, opened.draft);
+    assert_eq!(reopen_as.dormant_attachments, opened.dormant_attachments);
+    assert_eq!(
+        reopen_as.confirmed_legacy_attachments,
+        opened.confirmed_legacy_attachments
+    );
+    assert_eq!(
+        reopen_as.migration_corrections,
+        opened.migration_corrections
+    );
+    assert_eq!(saved_as.draft, opened.draft);
+    // Rejected edits and external modification must leave original bytes intact.
+    let mut invalid = opened.draft.clone();
+    invalid.hp_percent = 101;
+    assert!(host.save_current(&opened.id, &invalid, None).is_err());
+    assert_eq!(fs::read(&source).unwrap(), original);
+    let mut changed_externally = original.to_vec();
+    changed_externally.push(b'\n');
+    fs::write(&source, &changed_externally).unwrap();
+    let error = host
+        .save_current(&opened.id, &opened.draft, None)
+        .unwrap_err();
+    assert!(error.contains("changed outside"), "{error}");
+    assert_eq!(fs::read(&source).unwrap(), changed_externally);
+    fs::write(&source, original).unwrap();
+    let mut edit = opened.draft.clone();
+    edit.hp_percent = 75;
+    let converted = host.save_current(&opened.id, &edit, None).unwrap();
+    assert!(converted.can_save);
+    let raw = get(&source);
+    assert_eq!(raw["_roitemsearch_build"]["version"], 3);
+    assert!(raw.get("右手(武器)_equip").is_none());
+    assert_eq!(raw["_roitemsearch_combat"]["hp_percent"], 75);
+    let reopened = host.open_project(&source, None).unwrap();
+    assert_eq!(reopened.draft, converted.draft);
+    assert_eq!(reopened.dormant_attachments, opened.dormant_attachments);
+    assert_eq!(
+        reopened.confirmed_legacy_attachments,
+        opened.confirmed_legacy_attachments
+    );
+    assert_eq!(reopened.migration_corrections, opened.migration_corrections);
+    edit.hp_percent = 76;
+    let again = host.save_current(&converted.id, &edit, None).unwrap();
+    assert!(again.can_save);
+    assert_eq!(get(&source)["_roitemsearch_combat"]["hp_percent"], 76);
+    // A stale previous session can no longer overwrite the newer native file.
+    assert!(host
+        .save_current(&converted.id, &converted.draft, None)
+        .is_err());
+    // The same fixed prior audit corpus must remain readable and eligible for
+    // the new explicit save-in-place workflow, including preserved review data.
+    for case in 1..=55 {
+        let path = root.join(format!("rust/fixtures/real_builds/case-{case:03}.json"));
+        let before = fs::read(&path).unwrap();
+        let opened = host
+            .open_project(&path, None)
+            .unwrap_or_else(|e| panic!("case {case:03}: {e}"));
+        assert!(
+            opened.can_save,
+            "case {case:03}: {:?}",
+            opened.save_block_reason
+        );
+        host.release(&opened.id);
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+    temp.no_temp_files();
+}
+
+#[test]
+fn legacy_project_lossy_fields_never_allow_source_replacement() {
+    let temp = Temp::new();
+    let mut service = Persistence::new(Some(catalog()));
+    let source = temp.path("legacy.json");
+    for (index, value) in [
+        json!({"JOB":"終極初學者","BaseLv":"200","頭上_note":{"unknown":"keep"}}),
+        json!({"JOB":"終極初學者","BaseLv":"200","buff":[123]}),
+        json!({"JOB":"終極初學者","BaseLv":"200","unexpected":42}),
+        json!({"JOB":"終極初學者","BaseLv":"200","寵物蛋_階級":"非常親密"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        put(&source, &value);
+        let before = fs::read(&source).unwrap();
+        // Known unsupported fields in previously-readable files prevent Save
+        // Current, while already-rejected unknown data remains rejected.
+        let result = service.open_project(&source, None);
+        if index == 2 {
+            assert!(result.is_err());
+        } else {
+            let opened = result.unwrap();
+            assert!(!opened.can_save);
+            assert!(opened.save_block_reason.is_some());
+            assert!(service
+                .save_current(&opened.id, &opened.draft, None)
+                .is_err());
+        }
+        assert_eq!(fs::read(&source).unwrap(), before);
+    }
+    temp.no_temp_files();
+}
+
+#[test]
+fn batch_legacy_project_preview_is_read_only_and_convert_checks_exact_source() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let temp = Temp::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(Arc::new(
+        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
+    )));
+    let a = temp.path("a.json");
+    let b = temp.path("b.json");
+    let a0 = include_bytes!("../../../fixtures/real_builds/case-040.json").as_slice();
+    let b0 = include_bytes!("../../../fixtures/real_builds/case-054.json").as_slice();
+    fs::write(&a, a0).unwrap();
+    fs::write(&b, b0).unwrap();
+    host.batch_check_legacy_project(&a, a0, None).unwrap();
+    host.batch_check_legacy_project(&b, b0, None).unwrap();
+    assert_eq!(fs::read(&a).unwrap(), a0);
+    assert_eq!(fs::read(&b).unwrap(), b0);
+    // Preview/cancel leaves both files and temporary editor sessions untouched.
+    assert!(!host.batch_source_is_open(&a).unwrap());
+    assert!(!host.batch_source_is_open(&b).unwrap());
+    let opened = host.open_project(&a, None).unwrap();
+    assert!(host.batch_source_is_open(&a).unwrap());
+    assert!(host.batch_check_legacy_project(&a, a0, None).is_err());
+    assert!(host.batch_convert_legacy_project(&a, a0, None).is_err());
+    assert_eq!(fs::read(&a).unwrap(), a0);
+    host.release(&opened.id);
+    let mut changed = b0.to_vec();
+    changed.push(b'\n');
+    fs::write(&b, &changed).unwrap();
+    assert!(host.batch_convert_legacy_project(&b, b0, None).is_err());
+    assert_eq!(fs::read(&b).unwrap(), changed);
+    assert!(!host.batch_source_is_open(&b).unwrap());
+    host.batch_convert_legacy_project(&a, a0, None).unwrap();
+    assert_eq!(get(&a)["_roitemsearch_build"]["version"], 3);
+    assert_eq!(fs::read(&b).unwrap(), changed);
+    host.batch_check_legacy_project(&b, &changed, None).unwrap();
+    host.batch_convert_legacy_project(&b, &changed, None)
+        .unwrap();
+    assert_eq!(get(&b)["_roitemsearch_build"]["version"], 3);
+    let native = fs::read(&a).unwrap();
+    assert!(host.batch_check_legacy_project(&a, &native, None).is_err());
+    assert!(host
+        .batch_convert_legacy_project(&a, &native, None)
+        .is_err());
+    assert_eq!(fs::read(&a).unwrap(), native);
+    // PNG magic is rejected even under a misleading JSON filename.
+    let png = temp.path("image.json");
+    let image = b"\x89PNG\r\n\x1a\n";
+    fs::write(&png, image).unwrap();
+    assert!(host
+        .batch_convert_legacy_project(&png, image, None)
+        .is_err());
+    assert_eq!(fs::read(&png).unwrap(), image);
+    let unsupported = temp.path("loss.json");
+    put(
+        &unsupported,
+        &json!({"JOB":"終極初學者","BaseLv":"200","頭上_note":{"unknown":"retain"}}),
+    );
+    let old = fs::read(&unsupported).unwrap();
+    assert!(host
+        .batch_check_legacy_project(&unsupported, &old, None)
+        .is_err());
+    assert!(host
+        .batch_convert_legacy_project(&unsupported, &old, None)
+        .is_err());
+    assert_eq!(fs::read(&unsupported).unwrap(), old);
+    assert!(!host.batch_source_is_open(&unsupported).unwrap());
+    assert!(!host.batch_source_is_open(&a).unwrap());
+    assert!(!host.batch_source_is_open(&b).unwrap());
+    temp.no_temp_files();
 }

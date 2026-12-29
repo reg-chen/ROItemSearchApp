@@ -28,7 +28,7 @@ export function catalogRequest(project,slot,session){
  return request;
 }
 export function matchingContext(project,slot,session,request){
- return JSON.stringify(catalogRequest(project,slot,session))===JSON.stringify(request);
+ return (!session.sharedHost||session.kind!=='equipment'||(!project.draft.equipment[slot]?.itemId&&project.draft.equipment[session.sharedHost.hostSlot]?.itemId===session.sharedHost.hostId))&&JSON.stringify(catalogRequest(project,slot,session))===JSON.stringify(request);
 }
 export async function runCatalogSearch(project,slot,session,invoke){
  const request=catalogRequest(project,slot,session),revision=++session.revision;
@@ -83,7 +83,16 @@ export function applyCatalogSelection(project,slot,session,row,level=row.level){
     !canApplySearchRow(project,session.request,row,level))return false;
  const request=session.request;
  return applyEdit(project,draft=>{
-  if(request.kind==='equipment')replaceEquipmentItem(draft,request.slot,row.id);
+  if(request.kind==='equipment'){
+    const shared=session.sharedHost;
+    if(shared){
+      const previous=draft.equipment[shared.hostSlot];
+      if(row.id===previous.itemId)return;
+      const local=draft.equipment[request.slot];
+      draft.equipment[request.slot]={...previous,slot:request.slot,itemId:row.id,note:local?.note??''};
+      draft.equipment[shared.hostSlot]={...previous,itemId:null,cards:[null,null,null,null],enchants:[null,null,null,null]};
+    }else replaceEquipmentItem(draft,request.slot,row.id);
+  }
   else if(['card','enchant','attachment'].includes(request.kind)){
    const selectedKind=request.kind==='attachment'?row.kind:request.kind;
    const socket=request.socket;

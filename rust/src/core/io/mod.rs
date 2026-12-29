@@ -77,6 +77,7 @@ mod tests {
     }
 }
 pub(crate) mod query_tables;
+pub mod skill_timing_source;
 
 pub mod runtime_catalog;
 

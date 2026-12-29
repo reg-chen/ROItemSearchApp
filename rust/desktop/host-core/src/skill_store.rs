@@ -119,6 +119,11 @@ impl SkillStore {
         }
         Ok(snapshot)
     }
+    /// Immutable compiled overlay for the shared calculation facade.
+    pub fn rules(&self) -> &SkillRuleCatalog {
+        &self.effective
+    }
+
     /// Source list membership is independent of current effective rule availability.
     pub fn annotate_damage_choices(
         &self,

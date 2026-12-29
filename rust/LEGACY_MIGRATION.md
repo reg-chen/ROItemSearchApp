@@ -16,7 +16,7 @@ Based on Core 09f016434d7b64492e887a570d131f28be1e4874. The current Phase 0 v3 e
 
 Directly inspected all 55 anonymous raw legacy files: 2,444 name fields, 217 ambiguous and 2 missing/explicit mismatches before host-route narrowing; 211 ambiguous and 2 missing/mismatches afterward. No fixture changed or preconverted. These are name-resolution counts, not 55 successful migrations. The final Core catalog and slot rules must be applied before saving; these may narrow additional candidates or reject illegal configurations.
 
-The documented v3 draft does not define the complete representation of selected damage skill and overrides, learned/enabled/passive skill separation, per-slot Lua effect notes versus human notes, buffs/trigger state, target overrides, special rune/pet/skill slots and other combat controls. It is unsafe to silently discard or reinterpret them. migrate_representable reports their field paths and refuses to save. Once Core provides the authoritative expanded v3 contract, extend this adapter and run all raw legacy projects through full ID conversion → actual Rust calculation → native v3 encode/reload → recalculation and compare to frozen oracle, including expected slot rejections. ROC template mapping and frozen projection are implemented below; full-character projection remains dependent on the Core facade.
+The documented v3 draft does not define the complete representation of selected damage skill and overrides, learned/enabled/passive skill separation, per-slot Lua effect notes versus human notes, buffs/trigger state, target overrides, special rune/pet/skill slots and other combat controls. It is unsafe to silently discard or reinterpret them. migrate_representable reports their field paths and refuses to save. Once Core provides the authoritative expanded v3 contract, extend this adapter and run all raw legacy projects through full ID conversion → actual Rust calculation → native v3 encode/reload → recalculation and compare to frozen oracle, including expected slot rejections. ROC template mapping and the calculated Core projection are implemented below.
 
 No game formula, existing oracle, baseline workflow, or application UI changed by this branch. No new Cargo dependency.
 
@@ -31,7 +31,7 @@ bucket, targeted enemy race/size/class/element effects (and any all-target
 bucket) must already be resolved by Core, and the weapon size factors are
 percentages before the target-specific formula. The projected numeric inputs
 are optional only to mirror omitted variables in the frozen desktop exporter;
-the future Core facade must populate the complete supported projection.
+the formal project facade now populates the complete supported projection.
 
 The adapter covers the original 41 ordered equipment effects, character
 status, skill option, selected skill code, main-hand and off-hand mappings.
@@ -51,9 +51,31 @@ original `add_effects_from_variables` method and dictionary assignments in
 isolation with synthetic inputs and a noninteractive file dialog. Four
 checked-in cases compare decoded exports to Rust, including negatives,
 fractions, zero omission, preserving unknown fields, omitted branches and
-asymmetric weapon nested-key behavior. This proves template mapping parity,
-not full character calculation/export parity: final v3/Core facade projection
-and real-project reference checks remain to be integrated.
+asymmetric weapon nested-key behavior. This proves template mapping parity.
+
+For calculated projects, `RuntimeCatalog::roc_projection(&ProjectCalculation,
+skill_index)` uses the existing effective character/status, selected skill,
+attack values, and shared target-specific effect selectors. It exports the raw
+weapon size factors and the exact official skill identity. The complete
+calculation must be supplied, with an explicit selected index. Incomplete
+projects, missing selections, fully custom skill IDs, invalid numeric values,
+and missing external codes fail explicitly; an official skill with a custom
+formula still uses its official code, because ROC does not carry that formula.
+The host is responsible for presenting that format limitation and saving the
+independent .roc file, never overwriting the original project.
+
+`roc_calculation_reference.py <frozen checkout> <cached real-builds.json>
+<fixture> --check` verifies the generated fixed 40-build ROC oracle (frozen
+global assignments and exporter AST, no repeated character/damage evaluation).
+The formal calculation audit compares every mapped field and checks actual
+V3 reload projection. 37/40 match; the three first differences are recorded
+separately from damage parity in the gap ledger. Case 018: 40 vs 41 small
+monster magical damage, because frozen skill 5312 executes at learned Lv.0
+when the right weapon class is 1 (Lua `or`/ `and` precedence); general positive
+learned-level validation prevents that phantom effect in Rust. This is not
+the stale cannonball ATK issue. Cases 042/054 preserve only effective weapon
+grade/refine, not empty-slot editor preferences. The frozen outputs remain
+unchanged. The desktop export command and native file workflow remain for Dot.
 
 ## Explicit absence and hostless slot attachments
 

@@ -1,0 +1,47 @@
+// Native owns the selected folder, exact preview plan and every file mutation.
+export function openBatchMigration({element,t,button,adapter,player}){
+  const dialog=element('dialog',{class:'skin-editor batch-migration-dialog','aria-label':t('batch.title')});
+  const status=element('p',{'aria-live':'polite',class:'muted'});
+  const rows=element('div',{class:'batch-migration-list'});
+  let report=null,busy=false,closed=false;
+  const projects=button(t('batch.projects'),()=>scan('projects'));
+  const presets=button(t('batch.presets'),()=>scan('presets'));
+  const execute=button(t('batch.execute'),run,true);
+  const close=button(t('tool.close'),()=>dialog.close());
+  function controls(){projects.disabled=busy;presets.disabled=busy||!player.jobId||!player.baseLevel;execute.disabled=busy||!report?.ready;close.disabled=busy;}
+  function render(){
+    rows.replaceChildren(...(report?.rows??[]).map(row=>element('div',{class:'batch-migration-row'},[
+      element('strong',{text:row.name}),
+      element('span',{class:'batch-status','data-batch-status':row.status,text:t('batch.status.'+row.status)}),
+      element('small',{text:row.detail||''})
+    ])));
+    if(report){
+      const counts=Object.fromEntries(['ready','skipped','blocked','converted','failed'].map(key=>[key,report.rows.filter(row=>row.status===key).length]));
+      status.textContent=t('batch.summary',{...counts,total:report.rows.length});
+    }
+    controls();
+  }
+  async function scan(mode){
+    if(busy||closed)return;
+    busy=true;controls();status.textContent=t('batch.scanning');
+    try{
+      const result=await adapter.scan(mode,player);
+      if(result){report=result;render();}
+      else status.textContent=report?t('batch.cancelled'):t('batch.idle');
+    }catch(error){report=null;rows.replaceChildren();status.textContent=error.message??String(error);}
+    finally{busy=false;controls();}
+  }
+  async function run(){
+    if(busy||!report?.ready||closed)return;
+    if(!globalThis.confirm(t('batch.confirm',{count:report.ready})))return;
+    busy=true;controls();status.textContent=t('batch.converting');
+    try{report=await adapter.execute(report.id);render();}
+    catch(error){status.textContent=error.message??String(error);report=null;}
+    finally{busy=false;controls();}
+  }
+  dialog.append(element('h2',{text:t('batch.title')}),element('p',{text:t('batch.explanation')}),element('div',{class:'native-inline'},[projects,presets]),element('p',{class:'muted',text:t('batch.player',{job:player.jobId?t('job.'+player.jobId):t('selectJob'),level:player.baseLevel})}),status,rows,element('div',{class:'skin-actions'},[execute,close]));
+  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  dialog.addEventListener('close',()=>{closed=true;if(report?.ready)adapter.cancel(report.id).catch(()=>{});dialog.remove();},{once:true});
+  document.body.append(dialog);dialog.showModal();
+  status.textContent=t('batch.idle');controls();
+}

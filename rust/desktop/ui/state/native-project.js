@@ -9,6 +9,7 @@ export function setNativeSnapshot(project,response,{draft= response.draft,keepDr
     throw new TypeError('Invalid native project session');
   project.nativeId=response.id;
   project.nativeCanSave=response.canSave===true;
+  project.nativeSaveBlockReason=typeof response.saveBlockReason==='string'?response.saveBlockReason:null;
   project.name=response.name;
   project.nativeMetadata=projectMetadata(response);
   project.nativeDraft=structuredClone(response.draft);
@@ -56,7 +57,7 @@ export function normalizeEnhancementPreview(request,row){
     !Number.isInteger(row.effectiveGrade)||row.effectiveGrade<0||row.effectiveGrade>request.grade)
     throw new TypeError('Mismatched native enhancement preview');
   const occupiedSlots=row.occupiedSlots??[];
-  if(!Array.isArray(occupiedSlots)||occupiedSlots.some(slot=>!Number.isInteger(slot)||slot<41||slot>43||slot===request.slot)||new Set(occupiedSlots).size!==occupiedSlots.length)
+  if(!Array.isArray(occupiedSlots)||occupiedSlots.some(slot=>!Number.isInteger(slot)||!((request.slot>=10&&request.slot<=12&&slot>=10&&slot<=12)||(request.slot>=41&&request.slot<=43&&slot>=41&&slot<=43))||slot===request.slot)||new Set(occupiedSlots).size!==occupiedSlots.length)
     throw new TypeError('Invalid native occupancy preview');
   return {pending:false,requestedRefine:row.requestedRefine,requestedGrade:row.requestedGrade,effectiveRefine:row.effectiveRefine,effectiveGrade:row.effectiveGrade,occupiedSlots};
 }

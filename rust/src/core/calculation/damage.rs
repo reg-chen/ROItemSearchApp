@@ -20,6 +20,7 @@ pub enum AttackKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 pub struct SpecialDamage {
     pub wanzih: bool,
     pub poison_weak: bool,
@@ -40,7 +41,7 @@ pub struct TargetDamage {
     pub betelgeuse_reduction_percent: f64,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct SkillSegmentInput {
     pub skill_id: Option<u32>,
     pub kind: AttackKind,
@@ -319,20 +320,104 @@ fn outgoing(effects: &AggregatedEffects, kind: DamageKind, target: ResolvedTarge
     )
 }
 
+/// Shared target selectors for damage stages and external calculator projection.
+pub(crate) struct OutgoingDamageEffects<'a> {
+    effects: &'a AggregatedEffects,
+    target: crate::attack::BattleTarget,
+}
+impl<'a> OutgoingDamageEffects<'a> {
+    pub(crate) fn new(effects: &'a AggregatedEffects, target: crate::attack::BattleTarget) -> Self {
+        Self { effects, target }
+    }
+    pub(crate) fn global(&self, kind: DamageKind) -> f64 {
+        outgoing(self.effects, kind, ResolvedTarget::Global)
+    }
+    fn selected(&self, kind: DamageKind, selector: SelectorKind, id: u32) -> f64 {
+        outgoing(self.effects, kind, ResolvedTarget::Selected(selector, id))
+    }
+    pub(crate) fn race(&self, kind: DamageKind) -> f64 {
+        (if self.target.race <= 11 || self.target.race == 9999 {
+            self.selected(kind, SelectorKind::Race, self.target.race)
+        } else {
+            0.0
+        }) + self.selected(kind, SelectorKind::Race, 9999)
+    }
+    pub(crate) fn size(&self, kind: DamageKind) -> f64 {
+        if self.target.size <= 2 {
+            self.selected(kind, SelectorKind::Size, self.target.size)
+        } else {
+            0.0
+        }
+    }
+    pub(crate) fn enemy_element(&self, kind: DamageKind) -> f64 {
+        (if self.target.element <= 10 {
+            self.selected(kind, SelectorKind::Element, self.target.element)
+        } else {
+            0.0
+        }) + self.selected(kind, SelectorKind::Element, 10)
+    }
+    pub(crate) fn enemy_class(&self, kind: DamageKind) -> f64 {
+        if self.target.class <= 1 {
+            self.selected(kind, SelectorKind::Class, self.target.class)
+        } else {
+            0.0
+        }
+    }
+    pub(crate) fn magic_attack_element(&self, attack_element: u32) -> f64 {
+        self.selected(
+            DamageKind::MagicAttackElement,
+            SelectorKind::Element,
+            attack_element,
+        ) + self.selected(DamageKind::MagicAttackElement, SelectorKind::Element, 10)
+    }
+}
+
 /// Skill effects use the frozen sequential float addition boundary rather than
 /// Python sum(). Matching is by ID, not a substring of the display name.
-fn skill_bonus(effects: &AggregatedEffects, kind: DamageKind, id: u32) -> f64 {
+fn skill_bonus_terms(
+    effects: &AggregatedEffects,
+    kind: DamageKind,
+    id: u32,
+    additional_id: Option<u32>,
+) -> impl Iterator<Item = f64> + '_ {
     effects
         .totals
         .iter()
-        .filter(|bucket| {
+        .filter(move |bucket| {
             bucket.key.metric == Metric::Damage(kind)
                 && bucket.key.direction == Direction::Outgoing
-                && bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, id)
+                && (bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, id)
+                    || additional_id.is_some_and(|other| {
+                        bucket.key.target == ResolvedTarget::Selected(SelectorKind::Skill, other)
+                    }))
                 && bucket.key.unit == AggregateUnit::Percent
         })
         .flat_map(|bucket| &bucket.contributions)
-        .fold(0.0, |sum, contribution| sum + contribution.value.as_f64())
+        .map(|contribution| contribution.value.as_f64())
+}
+
+fn skill_bonus(
+    effects: &AggregatedEffects,
+    kind: DamageKind,
+    id: u32,
+    additional_id: Option<u32>,
+) -> f64 {
+    skill_bonus_terms(effects, kind, id, additional_id).fold(0.0, |sum, value| sum + value)
+}
+
+/// The desktop ROC global used Python sum(), rather than the sequential
+/// skill damage stage. Use the same exact ID selection with that boundary.
+pub(crate) fn roc_skill_equipment_bonus(
+    tables: &CombatTables,
+    effects: &AggregatedEffects,
+    id: u32,
+) -> f64 {
+    crate::aggregation::sum_python(skill_bonus_terms(
+        effects,
+        DamageKind::SkillEquipment,
+        id,
+        tables.equipment_skill_damage_target(id),
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -349,7 +434,6 @@ pub fn calculate_damage_segment(
 ) -> Result<DamageSegment, &'static str> {
     use DamageKind as D;
     use Operation as O;
-    use SelectorKind as K;
     use Stage as S;
     let target = inputs.target;
     let class = inputs.right.class;
@@ -364,43 +448,23 @@ pub fn calculate_damage_segment(
     let skill_result = integer(skill.formula_result.floor() * (1.0 + katar / 100.0))?
         .checked_add(if used(380) { 20 } else { 0 })
         .ok_or("skill multiplier overflow")?;
-    let global = |kind| outgoing(effects, kind, ResolvedTarget::Global);
-    let selected =
-        |kind, selector, id| outgoing(effects, kind, ResolvedTarget::Selected(selector, id));
-    let race = |kind| {
-        (if target.race <= 11 || target.race == 9999 {
-            selected(kind, K::Race, target.race)
-        } else {
-            0.0
-        }) + selected(kind, K::Race, 9999)
-    };
-    let size = |kind| {
-        if target.size <= 2 {
-            selected(kind, K::Size, target.size)
-        } else {
-            0.0
-        }
-    };
-    let enemy_element = |kind| {
-        (if target.element <= 10 {
-            selected(kind, K::Element, target.element)
-        } else {
-            0.0
-        }) + selected(kind, K::Element, 10)
-    };
-    let enemy_class = |kind| {
-        if target.class <= 1 {
-            selected(kind, K::Class, target.class)
-        } else {
-            0.0
-        }
-    };
-    let skill_equip = skill
-        .skill_id
-        .map_or(0.0, |id| skill_bonus(effects, D::SkillEquipment, id));
+    let modifiers = OutgoingDamageEffects::new(effects, target);
+    let global = |kind| modifiers.global(kind);
+    let race = |kind| modifiers.race(kind);
+    let size = |kind| modifiers.size(kind);
+    let enemy_element = |kind| modifiers.enemy_element(kind);
+    let enemy_class = |kind| modifiers.enemy_class(kind);
+    let skill_equip = skill.skill_id.map_or(0.0, |id| {
+        skill_bonus(
+            effects,
+            D::SkillEquipment,
+            id,
+            tables.equipment_skill_damage_target(id),
+        )
+    });
     let skill_passive = skill
         .skill_id
-        .map_or(0.0, |id| skill_bonus(effects, D::SkillPassive, id));
+        .map_or(0.0, |id| skill_bonus(effects, D::SkillPassive, id, None));
     let flat = |metric| {
         effects.formula_sum(
             metric,
@@ -439,8 +503,7 @@ pub fn calculate_damage_segment(
                 (
                     S::MagicElement,
                     O::AddPercent,
-                    selected(D::MagicAttackElement, K::Element, skill.attack_element)
-                        + selected(D::MagicAttackElement, K::Element, 10),
+                    modifiers.magic_attack_element(skill.attack_element),
                 ),
                 (S::Race, O::AddPercent, race(D::Magical)),
                 (S::Class, O::AddPercent, enemy_class(D::Magical)),

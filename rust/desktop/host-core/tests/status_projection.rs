@@ -21,6 +21,9 @@ fn real_job_equipment_and_job_level_input_projection() {
     let actual_job = runtime.jobs.get(4255).unwrap().bonus.get(Stat::Str);
     let baseline = project(&runtime, &draft).unwrap();
     assert_eq!(baseline.stage, "evaluated", "{:?}", baseline.warnings);
+    let points = baseline.allocation_points.as_ref().unwrap();
+    assert_eq!(points.stat_remaining, "4133");
+    assert_eq!(points.trait_remaining, "235");
     assert_eq!(
         str_row(&baseline.rows).job.as_deref(),
         Some(actual_job.to_string().as_str())
@@ -40,6 +43,14 @@ fn real_job_equipment_and_job_level_input_projection() {
     );
     let gear = project(&runtime, &draft).unwrap();
     assert_eq!(gear.stage, "evaluated", "{:?}", gear.warnings);
+    assert_eq!(
+        gear.allocation_points.as_ref().unwrap().stat_remaining,
+        "4133"
+    );
+    assert_eq!(
+        gear.allocation_points.as_ref().unwrap().trait_remaining,
+        "235"
+    );
     assert_eq!(str_row(&gear.rows).equipment.as_deref(), Some("4"));
     assert_eq!(
         str_row(&gear.rows).total.as_deref(),
@@ -48,6 +59,7 @@ fn real_job_equipment_and_job_level_input_projection() {
     draft.include_job_bonus = false;
     let no_job = project(&runtime, &draft).unwrap();
     assert_eq!(str_row(&no_job.rows).job.as_deref(), Some("0"));
+    assert_eq!(no_job.allocation_points.unwrap().stat_remaining, "4133");
     assert_eq!(str_row(&no_job.rows).total.as_deref(), Some("14"));
     draft.equipment.get_mut(&7).unwrap().note = "AddExtParam(0, 103, get(12))".into();
     draft.job_level = 5;
