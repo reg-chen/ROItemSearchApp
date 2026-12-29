@@ -1,3 +1,4 @@
+import {openContextMenu} from '../presentation/context-menu.js';
 import {toolSurface} from './tool-surface.js';
 import {emptyReplayAdapter,newReplaySession,setReplayFile,updateReplayMetadata,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayValue,formatReplayTime,replayTabs,replayCharts} from '../state/replay-tool.js';
 
@@ -22,8 +23,26 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,h
   };
   const numeric=(key,value,min,max,step,change,disabled=false)=>label(key,el('input',{type:'number',value:value??'',min,max,step,disabled,onchange:e=>{if(e.target.validity.valid)change(e.target.value===''?null:Number(e.target.value));}}));
   const checkbox=(key,value,onChange,disabled=false)=>el('label',{class:'check'},[el('input',{type:'checkbox',checked:value,disabled,onchange:e=>onChange(e.target.checked)}),document.createTextNode(t(key))]);
-  const table=(keys,rows,onRow)=>{
-    const node=el('table',{class:'analysis-table'},[el('thead',{},[el('tr',{},keys.map(key=>el('th',{scope:'col',text:t(key)})))]),el('tbody',{},rows.map(r=>el('tr',{},r.cells.map((v,i)=>el('td',{},[i===0&&onRow?button(formatReplayValue(v),()=>onRow(r.id)):document.createTextNode(formatReplayValue(v))])))))]);
+  const table=(keys,rows,onRow,kind=null)=>{
+    const context=(event,r,i)=>{
+      const selection=document.getSelection(),table=event.currentTarget.closest('table');
+      const inTable=selection?.anchorNode&&selection?.focusNode&&table?.contains(selection.anchorNode)&&table.contains(selection.focusNode);
+      const copyText=(inTable&&selection.toString())||r.cells.map(formatReplayValue).join('\t');
+      const copy=async()=>{try{await navigator.clipboard.writeText(copyText);}catch{const field=el('textarea',{value:copyText});field.value=copyText;document.body.append(field);field.select();document.execCommand('copy');field.remove();}};
+      const entries=[];
+      if(kind==='packets'&&i===0&&Number.isSafeInteger(r.timeMs)){
+        const ms=r.timeMs,start=s.start??s.metadata?.startMs,end=s.end??s.metadata?.endMs;
+        if(ms>=start&&ms<=end){
+          entries.push({label:t('context.rangeStart'),disabled:ms>=end,action:()=>{stop();if(setReplayRange(s,ms,s.end))resetQuery();}});
+          entries.push({label:t('context.rangeEnd'),disabled:ms<=start,action:()=>{stop();if(setReplayRange(s,s.start,ms))resetQuery();}});
+          entries.push({label:t('context.seek'),action:()=>{stop();seekReplay(s,ms);void request();}});
+          entries.push({separator:true});
+        }
+      }
+      entries.push({label:t('context.copy'),action:copy});
+      openContextMenu(event,entries);
+    };
+    const node=el('table',{class:'analysis-table'},[el('thead',{},[el('tr',{},keys.map(key=>el('th',{scope:'col',text:t(key)})))]),el('tbody',{},rows.map(r=>el('tr',{},r.cells.map((v,i)=>el('td',kind==='packets'||kind==='drops'?{oncontextmenu:e=>context(e,r,i)}:{},[i===0&&onRow?button(formatReplayValue(v),()=>onRow(r.id)):document.createTextNode(formatReplayValue(v))])))))]);
     return el('div',{class:'analysis-table-wrap'},[node]);
   };
   const headers={
@@ -155,7 +174,7 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,h
     if(s.metadata?.partial)nodes.push(notice('replay.partial'));
     if(view?.unsupported||view?.packetDetail?.unsupported)nodes.push(notice('replay.unsupported'));
     const rows=Array.isArray(view?.rows)?view.rows:[];
-    nodes.push(table(headers[s.tab],rows,s.tab==='packets'&&can('packetDetail')?packet:null));
+    nodes.push(table(headers[s.tab],rows,s.tab==='packets'&&can('packetDetail')?packet:null,s.tab));
     if(view?.hasPrevious||view?.hasNext)nodes.push(row([b('replay.previous',()=>{s.page=Math.max(0,s.page-1);void request();},!view.hasPrevious),b('replay.next',()=>{s.page++;void request();},!view.hasNext)]));
     if(s.tab==='packets')nodes.push(el('h3',{text:t('replay.packetDetail')}),table(['replay.field','replay.value'],view?.packetDetail?.rows??[]));
     output.replaceChildren(...nodes);

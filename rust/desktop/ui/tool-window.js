@@ -1,3 +1,4 @@
+import {renderProjectImage} from './presentation/project-image.js';
 import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
@@ -88,6 +89,22 @@ if(typeof tauri?.core?.invoke==='function'){
     await tauri.event.listen('ro-tool-context',()=>update().catch(error=>root.replaceChildren(element('p',{text:error.message??String(error)}))));
     // Re-read after subscribing so replacing a report while this window is
     // loading cannot strand the old report in the renderer.
+    await update();break;
+   }
+   case 'project_image':{
+    let generation=0;
+    const update=async()=>{
+      const serial=++generation;
+      try{
+        const report=(await host.toolWindow.context()).projectImage;
+        if(!report)throw Error(t('native.diagnosticUnavailable'));
+        const image=await renderProjectImage(report,locale);
+        if(serial!==generation)return;
+        const preview=element('img',{class:'project-image-preview',src:'data:image/png;base64,'+image,alt:report.title});
+        root.replaceChildren(preview);
+      }catch(error){if(serial===generation)root.replaceChildren(element('p',{text:error.message??String(error)}));}
+    };
+    await tauri.event.listen('ro-tool-context',()=>void update());
     await update();break;
    }
    case 'batch':openBatchMigration({...common,adapter:host.batch,player:context.player});break;

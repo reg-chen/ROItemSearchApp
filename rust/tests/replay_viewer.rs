@@ -66,6 +66,10 @@ fn real_reader_to_viewer_observed_hits_and_pagination() {
     assert!(stat.chart_geometry.is_some());
     let packets = viewer.query(&query("packets")).unwrap();
     assert_eq!(packets.rows.len(), 3);
+    assert_eq!(
+        packets.rows.iter().map(|r| r.time_ms).collect::<Vec<_>>(),
+        vec![Some(100), Some(1500), Some(2500)]
+    );
     let detail = viewer.packet_detail(50).unwrap();
     assert!(!detail.unsupported);
     assert!(detail.rows.iter().any(|r| r.id == "damage"));

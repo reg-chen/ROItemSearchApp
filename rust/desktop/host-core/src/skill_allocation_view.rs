@@ -104,3 +104,71 @@ fn apply_policy(
         outside,
     })
 }
+
+/// Keep imported historical observations separate: the standalone file
+/// represents the actual allocation graph, not equipment or external grants.
+pub fn export_allocation(
+    runtime: &RuntimeCatalog,
+    job_id: u32,
+    levels: Vec<LearnedSkillDraft>,
+    path: &std::path::Path,
+) -> Result<usize, String> {
+    use ro_core::core::io::skill_allocation_json::{SkillAllocationFile, MAX_BYTES};
+    let tree = runtime.skill_allocation(job_id)?;
+    let current = apply(runtime, job_id, levels, None)?;
+    let outside = current.outside.len();
+    let skills = current
+        .levels
+        .iter()
+        .filter_map(|row| {
+            let id = row.id.parse::<u32>().ok()?;
+            (id.to_string() == row.id && tree.contains_skill(id)).then_some(LearnedSkill {
+                id,
+                level: row.level,
+            })
+        })
+        .collect();
+    let file = SkillAllocationFile::new(job_id, skills);
+    file.inspect(tree)?;
+    crate::persistence::write_selected(path, &["json"], &file.encode()?, MAX_BYTES)?;
+    Ok(outside)
+}
+
+#[derive(Serialize)]
+pub struct AllocationImport {
+    pub result: AllocationView,
+    pub can_apply: bool,
+}
+
+pub fn import_allocation(
+    runtime: &RuntimeCatalog,
+    job_id: u32,
+    current: Vec<LearnedSkillDraft>,
+    path: &std::path::Path,
+) -> Result<AllocationImport, String> {
+    use ro_core::core::io::skill_allocation_json::{SkillAllocationFile, MAX_BYTES};
+    let bytes = crate::persistence::read_selected(path, &["json"], MAX_BYTES)?;
+    let file = SkillAllocationFile::decode(&bytes)?;
+    let tree = runtime.skill_allocation(job_id)?;
+    let report = file.inspect(tree)?;
+    let can_apply = SkillAllocationFile::can_apply(&report);
+    let outside = apply(runtime, job_id, current, None)?.outside;
+    let mut levels = file
+        .skills
+        .into_iter()
+        .map(|row| LearnedSkillDraft {
+            id: row.id.to_string(),
+            level: row.level,
+        })
+        .collect::<Vec<_>>();
+    levels.extend(outside.clone());
+    Ok(AllocationImport {
+        result: AllocationView {
+            levels,
+            report,
+            status: None,
+            outside,
+        },
+        can_apply,
+    })
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "project-image-tool",
+  "description": "Read-only project image preview; no file writing, source project mutation or network.",
+  "windows": [
+    "tool-project-image"
+  ],
+  "permissions": [
+    "allow-tool-window-context",
+    "allow-tool-window-ready",
+    "allow-tool-window-close",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

@@ -412,7 +412,11 @@ fn combined_consumables_select_existing_statuses_once() {
             .sum::<f64>()
     };
     for (metric, value) in [(45, 500.0), (47, 200.0), (41, 30.0), (200, 30.0)] {
-        let actual = exact(&basic.effects, Metric::Parameter(metric), AggregateUnit::Flat);
+        let actual = exact(
+            &basic.effects,
+            Metric::Parameter(metric),
+            AggregateUnit::Flat,
+        );
         assert_eq!(actual, value);
     }
     for (metric, value) in [(41, 80.0), (200, 80.0), (49, 60.0), (50, 60.0)] {
@@ -431,7 +435,11 @@ fn combined_consumables_select_existing_statuses_once() {
             -30.0
         );
         assert_eq!(
-            exact(&result.effects, Metric::SpConsumption, AggregateUnit::Percent),
+            exact(
+                &result.effects,
+                Metric::SpConsumption,
+                AggregateUnit::Percent
+            ),
             -5.0
         );
         assert!(result

@@ -44,7 +44,7 @@ pub(super) fn check_selected(
         Err(e) => Err(format!("selected file: {e}")),
     }
 }
-pub(super) fn read_selected(
+pub(crate) fn read_selected(
     path: &Path,
     extensions: &[&str],
     limit: usize,

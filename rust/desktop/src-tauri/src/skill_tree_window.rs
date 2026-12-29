@@ -1,14 +1,16 @@
 //! Modeless skill-tree window. Child may request one stable skill ID +/- 1;
 //! only the main editor may commit the Core-produced patch to its bound draft.
-use crate::commands::{lock, HostState};
+use crate::commands::{lock, selected, worker, HostState};
 use ro_core::core::io::runtime_catalog::JobTreeView;
 use ro_host_core::{
     persistence::LearnedSkillDraft,
-    skill_allocation_view::{self, AllocationView},
+    skill_allocation_view::{self, AllocationImport, AllocationView},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use tauri_plugin_dialog::DialogExt;
 
 const LABEL: &str = "tool-skill-tree";
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -44,6 +46,7 @@ struct Pending {
 struct Session {
     view: View,
     pending: Option<Pending>,
+    imported: Option<AllocationImport>,
 }
 #[derive(Default)]
 pub struct SkillTreeWindow {
@@ -119,6 +122,7 @@ pub async fn skill_tree_window_open(
             message: None,
         },
         pending: None,
+        imported: None,
     });
     drop(guard);
     if let Some(child) = app.get_webview_window(LABEL) {
@@ -176,7 +180,7 @@ pub fn skill_tree_window_edit(
         .as_mut()
         .filter(|s| s.view.token == token)
         .ok_or("stale skill-tree scope")?;
-    if session.pending.is_some() {
+    if session.pending.is_some() || session.imported.is_some() {
         return Err("skill-tree edit pending".into());
     }
     if session.view.message.is_some() {
@@ -218,6 +222,147 @@ pub fn skill_tree_window_edit(
         claimed: false,
     });
     drop(persistence);
+    drop(guard);
+    if let Err(error) = window
+        .app_handle()
+        .emit_to("main", "ro-skill-tree-edit", token)
+    {
+        if let Ok(mut guard) = lock(&state.inner) {
+            if let Some(session) = guard.1.as_mut().filter(|s| s.view.token == token) {
+                session.pending = None;
+            }
+        }
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+/// Capture a bound scope without holding locks during a native file dialog.
+fn file_scope(window: &WebviewWindow, token: u32) -> Result<Scope, String> {
+    require(window, LABEL)?;
+    let state = window.app_handle().state::<SkillTreeWindow>();
+    let guard = lock(&state.inner)?;
+    let session = guard
+        .1
+        .as_ref()
+        .filter(|s| s.view.token == token && s.view.message.is_none())
+        .ok_or("stale skill-tree scope")?;
+    if session.pending.is_some() || session.imported.is_some() {
+        return Err("skill-tree edit pending".into());
+    }
+    Ok(session.view.scope.clone())
+}
+
+#[tauri::command]
+pub async fn skill_tree_window_export(
+    window: WebviewWindow,
+    token: u32,
+) -> Result<Option<usize>, String> {
+    let scope = file_scope(&window, token)?;
+    worker(move || {
+        let app = window.app_handle();
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .add_filter("Skill allocation JSON", &["json"])
+                .set_file_name("skills.json")
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        if file_scope(&window, token)? != scope {
+            return Err("stale skill-tree scope".into());
+        }
+        let host = app.state::<HostState>();
+        let runtime = lock(&host.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        skill_allocation_view::export_allocation(&runtime, scope.job_id, scope.levels, &path)
+            .map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn skill_tree_window_import(
+    window: WebviewWindow,
+    token: u32,
+) -> Result<Option<serde_json::Value>, String> {
+    let scope = file_scope(&window, token)?;
+    worker(move || {
+        let app = window.app_handle();
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .add_filter("Skill allocation JSON", &["json"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let host = app.state::<HostState>();
+        let runtime = lock(&host.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        let imported = skill_allocation_view::import_allocation(
+            &runtime,
+            scope.job_id,
+            scope.levels.clone(),
+            &path,
+        )?;
+        let preview = serde_json::to_value(&imported).map_err(|e| e.to_string())?;
+        let state = app.state::<SkillTreeWindow>();
+        let mut guard = lock(&state.inner)?;
+        let session = guard
+            .1
+            .as_mut()
+            .filter(|s| {
+                s.view.token == token
+                    && s.view.scope == scope
+                    && s.view.message.is_none()
+                    && s.pending.is_none()
+                    && s.imported.is_none()
+            })
+            .ok_or("stale skill-tree scope")?;
+        if imported.can_apply {
+            session.imported = Some(imported);
+        }
+        Ok(Some(preview))
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn skill_tree_window_apply_import(
+    window: WebviewWindow,
+    token: u32,
+    accepted: bool,
+) -> Result<(), String> {
+    require(&window, LABEL)?;
+    let state = window.app_handle().state::<SkillTreeWindow>();
+    let mut guard = lock(&state.inner)?;
+    let session = guard
+        .1
+        .as_mut()
+        .filter(|s| s.view.token == token && s.view.message.is_none())
+        .ok_or("stale skill-tree scope")?;
+    let imported = session
+        .imported
+        .take()
+        .ok_or("no reviewed skill allocation")?;
+    if !accepted {
+        return Ok(());
+    }
+    if session.pending.is_some() || !imported.can_apply {
+        return Err("skill-tree edit pending or invalid allocation".into());
+    }
+    session.pending = Some(Pending {
+        result: imported.result,
+        claimed: false,
+    });
     drop(guard);
     if let Err(error) = window
         .app_handle()
@@ -336,6 +481,12 @@ pub fn skill_tree_window_finish(
     }
     let pending = session.pending.take().ok_or("no pending skill edit")?;
     if accepted {
+        let host = window.app_handle().state::<HostState>();
+        let persistence = lock(&host.persistence)?;
+        if let Some(runtime) = persistence.runtime() {
+            session.view.names =
+                skill_allocation_view::scope_skill_names(&runtime.skills, &pending.result.levels);
+        }
         session.view.scope.levels = pending.result.levels.clone();
         session.view.result = serde_json::to_value(pending.result).map_err(|e| e.to_string())?;
         session.view.message = None;

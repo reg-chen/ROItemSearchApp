@@ -25,11 +25,17 @@ const fmtPercent=(v,digits=null)=>Number.isFinite(v)?(digits==null?decimal(v):v.
 const section=(label)=>'========================='+label+'===========================';
 const padLabel=(label,width=22)=>label+' '.repeat(Math.max(1,width-[...label].reduce((n,c)=>n+(c.codePointAt(0)>255?2:1),0)));
 const labels=(english,z,e)=>english?e:z;
-export function damageText(calculation,t,english=false,worksheet=null){
+// A single presentation model feeds both renderers. Preserve exact legacy
+// text (including comparison line breaks), and keep semantic labels for UI.
+const message=text=>({kind:'message',text});
+const heading=(label,text=section(label))=>({kind:'heading',label,text});
+const reportText=rows=>rows.map(row=>row.text).join('\n');
+export function damageText(calculation,t,english=false,worksheet=null){return reportText(damageReport(calculation,t,english,worksheet));}
+export function damageReport(calculation,t,english=false,worksheet=null){
  const d=calculation?.damage;
- if(!d)return calculation?.damageError==='no_skill_selected'?t('calc.noSkill'):calculation?.damageError??t('calc.waiting');
+ if(!d)return [message(calculation?.damageError==='no_skill_selected'?t('calc.noSkill'):calculation?.damageError??t('calc.waiting'))];
  const L=(z,e)=>labels(english,z,e), lines=[];
- const row=(label,value,keys=null,options={})=>{const prefix=padLabel(label+':',english?32:22);lines.push(worksheetLine(prefix,value,worksheet,keys,{...options,zeroBaseline:L('基準為零','zero baseline')}));};
+ const row=(label,value,keys=null,options={})=>{const prefix=padLabel(label+':',english?32:22);const text=worksheetLine(prefix,value,worksheet,keys,{...options,zeroBaseline:L('基準為零','zero baseline')});lines.push({kind:'row',label,value:text.slice(prefix.length).split('\n').map(v=>v.trimStart()).join('\n'),text,emphasis:keys?.includes('totalMin')||keys?.some(k=>k.endsWith('.totalMin'))||false});};
  const number=(label,value,key=null)=>row(label,decimal(value),key?[key]:null);
  const pct=(label,value,digits=null,key=null,scale=1,offset=0)=>row(label,fmtPercent(value,digits),key?[key]:null,{format:v=>fmtPercent(v*scale+offset,digits),scale,suffix:'%'});
  const element=s=>'【'+(ELEMENTS[s.input.attack_element]?t('target.'+ELEMENTS[s.input.attack_element]):'#'+s.input.attack_element)+'】';
@@ -43,18 +49,18 @@ export function damageText(calculation,t,english=false,worksheet=null){
  };
  row(L('使用技能','Skill used'),d.skillName??(d.skillId?'#'+d.skillId:'—'));
  const segments=d.segments??[], first=segments[0], a=d.attack??{}, target=a.target??{}, def=a.defense??{};
- if(!first)return lines.join('\n');
+ if(!first)return lines;
  if(first.input.kind==='shield'){
    number(L('護盾可抵擋傷害','Shield absorbs'),first.skillResult,segmentKey(first,'skillResult'));
  }else if(segments.length===2&&segments[1].label==='split_combo'){
    for(const [i,s] of segments.entries()){
-     lines.push(element(s)+' '+section(i?L('COMBO 技能（均分）','Split COMBO'):L('主技能總傷害','Main skill total')));
+     const label=i?L('COMBO 技能（均分）','Split COMBO'):L('主技能總傷害','Main skill total');lines.push(heading(element(s)+' '+label,element(s)+' '+section(label)));
      const suffix=i?'(COMBO)':'';hitRows(s,suffix);
      damageRange(L('總傷害','Total damage')+suffix,s.totalMin,s.totalMax,[segmentKey(s,'totalMin'),segmentKey(s,'totalMax')]);
    }
    damageRange(L('總傷害','Total damage'),d.totalMin,d.totalMax,['totalMin','totalMax']);
  }else{
-   lines.push(element(first)+'================='+L('以下總傷害數值','Total damage')+(segments.length>1?L('（共 '+segments.length+' 次）',' ('+segments.length+' segments)'):'')+'===========================');
+   const label=L('以下總傷害數值','Total damage')+(segments.length>1?L('（共 '+segments.length+' 次）',' ('+segments.length+' segments)'):'');lines.push(heading(element(first)+' '+label,element(first)+'================='+label+'==========================='));
    if(segments.length===1)hitRows(first);
    else segments.forEach((s,i)=>damageRange(L('第 '+(i+1)+'/'+segments.length+' 次傷害','Segment '+(i+1)+'/'+segments.length)+' '+element(s),s.totalMin,s.totalMax,[segmentKey(s,'totalMin'),segmentKey(s,'totalMax')]));
    damageRange(L('總傷害','Total damage'),d.totalMin,d.totalMax,['totalMin','totalMax']);
@@ -64,7 +70,7 @@ export function damageText(calculation,t,english=false,worksheet=null){
      row(L('遞增/減段數','Decay segments'),decimal(d.decayHits)+L(' 段',' segments'),['decayHits'],{format:v=>decimal(v)+L(' 段',' segments')});
      row(L('平均每段傷害','Average damage per segment'),decimal(d.averageDamagePerDecay),['averageDamagePerDecay'],{relative:true});
    }
-   lines.push(section(L('以下各增傷數值','Damage bonuses')));
+   lines.push(heading(L('以下各增傷數值','Damage bonuses')));
    const step=new Map(),stepKeys=new Map(),counts=new Map();
    for(const s of first.steps??[]){const key=s.stage+'.'+s.operation,n=counts.get(key)??0;counts.set(key,n+1);step.set(s.stage,s.max?.bonus);stepKeys.set(s.stage,segmentKey(first,'step.'+first.input.kind+'.'+key+'.'+n));}
    const bonus=(z,e,key,digits=null)=>pct(L(z,e),step.get(key),digits,stepKeys.get(key));
@@ -115,40 +121,41 @@ export function damageText(calculation,t,english=false,worksheet=null){
    bonus('技能增傷(裝備段)','Skill bonus (equipment)','skill_equipment');
    bonus('技能增傷(技能段)','Skill bonus (skill)','skill_passive');
  }
- lines.push('==================================================================');
+ lines.push(heading(L('技能資訊','Skill information'),'=================================================================='));
  number(L('技能等級','Skill level'),d.level,'level');
  if(first.formula)row(L('技能公式','Skill formula'),first.formula);
  if(calculation.targetSource)row(t('calc.targetSource'),calculation.targetSource);
- return lines.join('\n');
+ return lines;
 }
-export function defenseText(calculation,t,english=false){
+export function defenseText(calculation,t,english=false){return reportText(defenseReport(calculation,t,english));}
+export function defenseReport(calculation,t,english=false){
  const d=calculation?.defense;
- if(!d)return calculation?.defenseError??t('calc.waiting');
+ if(!d)return [message(calculation?.defenseError??t('calc.waiting'))];
  const L=(z,e)=>labels(english,z,e),lines=[];
- const row=(z,e,value)=>lines.push(L(z,e)+': '+value);
+ const row=(z,e,value,emphasis=false)=>{const label=L(z,e);lines.push({kind:'row',label:label.trim(),value,emphasis,text:label+': '+value});};
  const pct=(z,e,key,multiplier=false,digits=null)=>{
-   const v=d[key];row(z,e,fmtPercent(Number.isFinite(v)?(multiplier?v*100:v):undefined,digits));
+   const v=d[key];row(z,e,fmtPercent(Number.isFinite(v)?(multiplier?v*100:v):undefined,digits),digits===0&&multiplier);
  };
- lines.push(section(L('角色防禦','Character defense')));
+ lines.push(heading(L('角色防禦','Character defense')));
  row('DEF','DEF',decimal(d.front_def)+' + '+decimal(d.after_def));
  row('MDEF','MDEF',decimal(d.front_mdef)+' + '+decimal(d.body_mdef));
  row('RES','RES',decimal(d.total_res));row('MRES','MRES',decimal(d.total_mres));
- lines.push(section(L('後段物理減傷','Back physical reduction')));
+ lines.push(heading(L('後段物理減傷','Back physical reduction')));
  pct('受到體型物理傷害','Incoming physical size','body_size_phys');pct('受到屬性對象物理傷害','Incoming physical target element','body_element_phys');
  pct('受到階級物理傷害','Incoming physical class','body_class_phys');pct('屬性物理攻擊傷害抗性','Physical element resistance','body_attr_resist');
- lines.push(L('總計：','Total:'));pct('　後段物理減免後傷害','  Back physical damage remaining','back_physical_multiplier',true,0);
- lines.push(section(L('全段物理減傷','Full physical reduction')));
+ lines.push(heading(L('總計：','Total:'),L('總計：','Total:')));pct('　後段物理減免後傷害','  Back physical damage remaining','back_physical_multiplier',true,0);
+ lines.push(heading(L('全段物理減傷','Full physical reduction')));
  pct('受到種族物理傷害','Incoming physical race','body_race_phys');pct('受到近距離物理傷害','Incoming melee','body_melee_phys');
  pct('受到遠距離物理傷害','Incoming ranged','body_range_phys');pct('RES計算倍率','RES multiplier','res_multiplier',true,2);pct('DEF計算倍率','DEF multiplier','def_multiplier',true,2);
- lines.push(L('總計：','Total:'));pct('　全段(近)減免後傷害','  Melee damage remaining','full_melee_multiplier',true,0);pct('　全段(遠)減免後傷害','  Ranged damage remaining','full_range_multiplier',true,0);
- lines.push(section(L('全段魔法減傷','Full magic reduction')));
+ lines.push(heading(L('總計：','Total:'),L('總計：','Total:')));pct('　全段(近)減免後傷害','  Melee damage remaining','full_melee_multiplier',true,0);pct('　全段(遠)減免後傷害','  Ranged damage remaining','full_range_multiplier',true,0);
+ lines.push(heading(L('全段魔法減傷','Full magic reduction')));
  pct('受到種族魔法傷害','Incoming magic race','body_race_phys');pct('受到體型魔法傷害','Incoming magic size','body_size_magic');pct('受到屬性對象魔法傷害','Incoming magic target element','body_element_magic');
  pct('受到階級魔法傷害','Incoming magic class','body_class_magic');pct('屬性魔法攻擊傷害抗性','Magic element resistance','body_attr_resist');
  pct('MRES計算倍率','MRES multiplier','mres_multiplier',true,2);pct('MDEF計算倍率','MDEF multiplier','mdef_multiplier',true,2);
- lines.push(L('總計：','Total:'));pct('　魔法減免後傷害','  Magic damage remaining','full_magic_multiplier',true,0);
- lines.push(L('（減免後傷害百分比越低，承受傷害越少。）','(Lower remaining damage percentages mean less damage taken.)'));
+ lines.push(heading(L('總計：','Total:'),L('總計：','Total:')));pct('　魔法減免後傷害','  Magic damage remaining','full_magic_multiplier',true,0);
+ lines.push(message(L('（減免後傷害百分比越低，承受傷害越少。）','(Lower remaining damage percentages mean less damage taken.)')));
  if(calculation.targetSource)row(t('calc.targetSource'),t('calc.targetSource'),calculation.targetSource);
- return lines.join('\n');
+ return lines;
 }
 // Match the legacy worksheet's alternating foreground colors. Real text
 // nodes preserve exact line breaks and plain-text Ctrl+A / copy behavior.
@@ -166,17 +173,44 @@ export function paintCalculationText(node,text,doc=node.ownerDocument){
  node.replaceChildren(content);
  node.scrollTop=scroll;node.scrollLeft=left;
 }
-export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null}){
+export function paintCalculationReport(node,rows,mode,doc=node.ownerDocument){
+ if(mode!=='ui'){
+  node.classList.remove('calculation-visual');
+  paintCalculationText(node,reportText(rows),doc);
+  return;
+ }
+ const key=JSON.stringify(rows);
+ if(node.classList.contains('calculation-visual')&&node.dataset.reportKey===key)return;
+ const scroll=node.scrollTop;
+ const frag=doc.createDocumentFragment();
+ for(const row of rows){
+  const entry=doc.createElement('div');
+  if(row.kind==='heading'){
+   entry.className='calculation-visual-heading';entry.textContent=row.label;
+  }else if(row.kind==='row'){
+   entry.className='calculation-visual-row'+(row.emphasis?' is-emphasis':'');
+   const label=doc.createElement('span'),value=doc.createElement('span');
+   label.className='calculation-visual-label';label.textContent=row.label;
+   value.className='calculation-visual-value';value.textContent=row.value;
+   entry.append(label,value);
+  }else{entry.className='calculation-visual-message';entry.textContent=row.text;}
+  frag.append(entry);
+ }
+ node.classList.add('calculation-visual');node.dataset.reportKey=key;
+ node.replaceChildren(frag);node.scrollTop=scroll;
+}
+export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null,modes={}}){
  const data=entry?.data,c=data?.calculation;
  const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage||!!entry?.pending;
- for(const [id,formatter] of [['damage',damageText],['defense',defenseText]]){
+ for(const [id,formatter] of [['damage',damageReport],['defense',defenseReport]]){
   const node=doc.getElementById('calculation-'+id);
   if(!node)continue;
   node.setAttribute('aria-busy',String(!!entry?.pending));
   const noSkill=id==='damage'&&data?.issues?.some(i=>i.code==='no_skill_selected');
-  const raw=entry?.error?t('log.incomplete'):noSkill&&!c?.damage?t('calc.noSkill'):formatter(c,t,english);
-  const text=(id==='damage'&&compareDamage?compareDamage(raw,entry):raw)+(data&&!data.complete?'\n'+t('log.incomplete'):'');
-  paintCalculationText(node,text,doc);
+  const raw=entry?.error?[message(t('log.incomplete'))]:noSkill&&!c?.damage?[message(t('calc.noSkill'))]:formatter(c,t,english);
+  const report=id==='damage'&&compareDamage?compareDamage(raw,entry):raw;
+  const rows=data&&!data.complete?[...report,message(t('log.incomplete'))]:report;
+  paintCalculationReport(node,rows,modes[id],doc);
  }
  const first=c?.damage?.segments?.[0];
  for(const [id,value] of [['calculation-hits',first?.hits],['calculation-percent',first?.skillResult]]){

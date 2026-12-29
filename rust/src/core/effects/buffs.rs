@@ -1,6 +1,6 @@
 //! Selected food/skill buffs and learned passive skills. Compile the catalog
 //! once; each calculation retains its own ordered skill and stat state.
-use crate::effects::{lower_program, EffectOrigin, EquipmentInstruction, Flag};
+use crate::effects::{lower_program, EffectOrigin, EquipmentInstruction};
 use crate::eval::{Context, GradeInput};
 use crate::execute::{execute_equipment, execute_equipment_traced, EvaluatedAction, Report};
 use crate::script::parse_lines;
@@ -397,13 +397,13 @@ impl BuffCatalog {
         } else {
             execute_equipment(program, context)
         };
-        // Frozen selected/passive phases add numeric effects only, including
-        // the numeric 100% size-penalty bypass represented by a flag. The
-        // executor already applied grant/use state on the shared Context.
+        // Persistent modifiers and typed effect flags belong to the shared
+        // aggregation, regardless of their source. The executor has already
+        // applied grant/use state on the shared Context; do not aggregate it.
         report.events.retain(|event| {
             matches!(
                 event.action,
-                EvaluatedAction::Modify(_) | EvaluatedAction::Flag(Flag::PerfectSizeModifier)
+                EvaluatedAction::Modify(_) | EvaluatedAction::Flag(_)
             )
         });
         report

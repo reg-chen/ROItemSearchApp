@@ -126,7 +126,7 @@ pub(crate) async fn worker<T: Send + 'static>(
         .map_err(|_| "Desktop worker failed".to_string())?
 }
 
-fn selected(path: Option<FilePath>) -> Result<Option<PathBuf>, String> {
+pub(crate) fn selected(path: Option<FilePath>) -> Result<Option<PathBuf>, String> {
     path.map(|path| path.into_path().map_err(|error| error.to_string()))
         .transpose()
 }

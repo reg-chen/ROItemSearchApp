@@ -62,3 +62,40 @@ test('alternating report rows preserve exact plain text, scroll and unchanged DO
  assert.equal(node.scrollTop,123);assert.equal(node.scrollLeft,45);
  paintCalculationText(node,text);assert.equal(replacements,1);
 });
+
+test('semantic UI and legacy text share exact calculation and comparison values',async()=>{
+ const {damageReport,defenseReport}=await import('../ui/views/calculation.js');
+ const segment={label:'main',input:{kind:'magic',attack_element:0},hitMin:'9007199254740993',hitMax:'9007199254740994',hits:1,skillResult:'3000',formula:'300*Lv',steps:[]};
+ const report={damage:{skillName:'test',segments:[segment],totalMin:segment.hitMin,totalMax:segment.hitMax}};
+ const rows=damageReport(report,t);
+ assert.equal(rows.map(r=>r.text).join('\n'),damageText(report,t));
+ const total=rows.find(r=>r.label==='總傷害');
+ assert.equal(total.emphasis,true);
+ assert.equal(total.value,'9,007,199,254,740,993 ~ 9,007,199,254,740,994');
+ assert.ok(rows.some(r=>r.kind==='heading'&&r.label.includes('以下總傷害數值')));
+ const def={defense:{front_def:60,after_def:150,full_magic_multiplier:0}};
+ const defense=defenseReport(def,t);
+ assert.equal(defense.map(r=>r.text).join('\n'),defenseText(def,t));
+ assert.ok(defense.some(r=>r.label==='魔法減免後傷害'&&r.value==='0%'&&r.emphasis));
+ assert.ok(defense.some(r=>r.label==='MDEF'&&r.value==='— + —'));
+});
+
+test('UI rendering is stable and toggling restores the exact plain text',async()=>{
+ const {damageReport,paintCalculationReport,damageText}=await import('../ui/views/calculation.js');
+ const doc={
+   createDocumentFragment:()=>({children:[],append(...c){this.children.push(...c);}}),
+   createTextNode:textContent=>({textContent}),
+   createElement:()=>({textContent:'',className:'',children:[],append(...c){this.children.push(...c);},classList:{contains:k=>k==='calculation-report-line'}})
+ };
+ const classes=new Set(),replaced=[];
+ const node={classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)},dataset:{},ownerDocument:doc,scrollTop:40,scrollLeft:0,firstElementChild:null,textContent:'',
+   replaceChildren(f){replaced.push(f);this.firstElementChild=f.children[0];this.textContent=f.children.map(c=>c.textContent).join('');this.scrollTop=0;}};
+ const input={damage:{skillName:'<文字>',segments:[],totalMin:0,totalMax:0}};
+ const rows=damageReport(input,t);
+ paintCalculationReport(node,rows,'ui');
+ assert.equal(replaced[0].children[0].children[1].textContent,'<文字>');
+ assert.equal(node.scrollTop,40);
+ paintCalculationReport(node,rows,'ui');assert.equal(replaced.length,1);
+ paintCalculationReport(node,rows,'text');assert.equal(node.textContent,damageText(input,t));
+ assert.ok(!classes.has('calculation-visual'));
+});

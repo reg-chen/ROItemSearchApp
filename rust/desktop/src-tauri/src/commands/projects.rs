@@ -57,6 +57,30 @@ pub enum SaveResult {
     },
 }
 
+/// Build the same authoritative image report as PNG saving, with no file
+/// selection, write reservation, save token or mutation of the source session.
+pub(crate) async fn project_image_report(
+    app: AppHandle,
+    project: standalone_windows::ProjectInput,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let _permit = state.calculation_permit()?;
+        let title = match project.name {
+            serde_json::Value::String(s) => s,
+            serde_json::Value::Number(n) if n.is_u64() => n.to_string(),
+            _ => return Err("invalid project preview name".into()),
+        };
+        let (runtime, skills, staged) = state.calculation_input(|p| {
+            p.stage_image_preview(project.native_id.as_deref(), &project.draft, title)
+        })?;
+        let skills = skills.ok_or("Select runtime catalog first")?;
+        let report = staged?.calculate(&runtime, skills.rules())?;
+        serde_json::to_value(report).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 fn prepare_report(
     state: &HostState,
     path: &std::path::Path,

@@ -34,7 +34,7 @@ use std::{
 };
 use std::{num::NonZeroU64, sync::Arc};
 mod png_report;
-pub use png_report::{PngReport, PreparedPngSave, StagedPngSave};
+pub use png_report::{PngReport, PreparedPngSave, StagedImagePreview, StagedPngSave};
 mod workspace_session;
 pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
@@ -292,8 +292,8 @@ use equipment::{normalize_requested, player_from_project, stored_item, validate_
 use legacy::{placement_candidate, prepare_legacy, validate_legacy_source};
 pub use legacy::{LegacyDiagnostic, MigrationBlocker};
 use replay_import::{rrf_review_pending, rrf_warnings};
-pub(crate) use selected_file::write_selected;
-use selected_file::{check_selected, display_name, read_selected, write_selected_checked};
+use selected_file::{check_selected, display_name, write_selected_checked};
+pub(crate) use selected_file::{read_selected, write_selected};
 
 #[derive(Clone)]
 struct Snapshot {

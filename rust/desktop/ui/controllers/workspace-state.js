@@ -6,6 +6,7 @@ import {newWorkspace} from '../state/workspace.js';
 import {defaultLayout,restoreLayout} from '../state/layout.js';
 export const LOCALE_KEY='ro-desktop-locale-v1';
 export const LAYOUT_KEY='ro-desktop-layout-v1';
+export const REPORT_MODE_KEY='ro-desktop-report-mode-v1';
 export const CAST_MODE_KEY='ro-desktop-cast-mode-v1';
 export function createWorkspaceState(){
  const state={
@@ -13,6 +14,7 @@ export function createWorkspaceState(){
    locale:DEFAULT_LOCALE,
    layout:defaultLayout(),
    castMode:'bar',
+   reportModes:{damage:'text',defense:'text'},
   },
   workspace:newWorkspace(),
   comparison:newDamageComparison(readComparison(globalThis.localStorage)),
@@ -64,5 +66,6 @@ export function createWorkspaceState(){
  try{state.settings.locale=normalizeLocale(localStorage.getItem(LOCALE_KEY));}catch{/* Optional browser preferences. */}
  try{state.settings.layout=restoreLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY)));}catch{/* Preview also works if storage is unavailable. */}
  try{if(localStorage.getItem(CAST_MODE_KEY)==='text')state.settings.castMode='text';}catch{}
+ try{const modes=JSON.parse(localStorage.getItem(REPORT_MODE_KEY));for(const k of ['damage','defense'])if(modes?.[k]==='ui')state.settings.reportModes[k]='ui';}catch{}
  return state;
 }

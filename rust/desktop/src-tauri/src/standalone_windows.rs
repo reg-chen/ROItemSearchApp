@@ -22,6 +22,7 @@ pub enum Kind {
     About,
     Preferences,
     Diagnostic,
+    ProjectImage,
 }
 impl Kind {
     fn label(self) -> &'static str {
@@ -36,6 +37,7 @@ impl Kind {
             Self::About => "tool-about",
             Self::Preferences => "tool-preferences",
             Self::Diagnostic => "tool-diagnostic",
+            Self::ProjectImage => "tool-project-image",
         }
     }
     fn title(self, english: bool) -> &'static str {
@@ -51,6 +53,7 @@ impl Kind {
                 Self::About => "About",
                 Self::Preferences => "Preferences",
                 Self::Diagnostic => "Legacy project diagnostics",
+                Self::ProjectImage => "Project image preview",
             };
         }
         match self {
@@ -64,6 +67,7 @@ impl Kind {
             Self::About => "關於",
             Self::Preferences => "偏好設定",
             Self::Diagnostic => "舊版專案診斷",
+            Self::ProjectImage => "專案圖片預覽",
         }
     }
     fn has_projects(self) -> bool {
@@ -124,6 +128,7 @@ pub struct PublicContext {
     // Immutable read-only native report. The source session is released as
     // soon as this projection is produced; no raw legacy project is shared.
     pub diagnostic: Option<serde_json::Value>,
+    pub project_image: Option<serde_json::Value>,
 }
 pub struct Context {
     public: PublicContext,
@@ -243,9 +248,26 @@ pub async fn tool_window_open(
         return Err("rotation refresh only".into());
     }
     let id = kind.label();
-    if kind.has_projects() != workspace.is_some() || (kind == Kind::Batch) != player.is_some() {
+    if (kind.has_projects() || kind == Kind::ProjectImage) != workspace.is_some()
+        || (kind == Kind::Batch) != player.is_some()
+    {
         return Err("invalid tool context".into());
     }
+    let mut workspace = workspace;
+    let project_image = if kind == Kind::ProjectImage {
+        let ws = workspace.take().ok_or("missing preview input")?;
+        if ws.projects.len() != 1 || ws.projects[0].id != ws.active {
+            return Err("invalid project image preview input".into());
+        }
+        let project = ws
+            .projects
+            .into_iter()
+            .next()
+            .ok_or("missing preview project")?;
+        Some(crate::commands::projects::project_image_report(app.clone(), project).await?)
+    } else {
+        None
+    };
     // The diagnostic chooser is native and main-only, and cannot receive an
     // arbitrary path or project session from either renderer. Release its
     // raw legacy input immediately after producing the immutable report.
@@ -275,11 +297,20 @@ pub async fn tool_window_open(
                 .map_err(|e| e.to_string())?;
         }
 
+        if let Some(report) = project_image {
+            let ctx = context(&child, Some(Kind::ProjectImage))?;
+            let mut c = lock(&ctx)?;
+            c.check()?;
+            c.public.project_image = Some(report);
+            drop(c);
+            child
+                .emit("ro-tool-context", ())
+                .map_err(|e| e.to_string())?;
+        }
         if kind.has_projects() {
             let ctx = context(&child, Some(kind))?;
             let mut c = lock(&ctx)?;
             c.check()?;
-            let mut workspace = workspace;
             let new_ids = duplicate_sources(&app, &mut workspace)?;
             let old_ids = c
                 .public
@@ -324,7 +355,6 @@ pub async fn tool_window_open(
     if contexts.contains_key(id) {
         return Err("tool window is opening".into());
     }
-    let mut workspace = workspace;
     let owned = duplicate_sources(&app, &mut workspace)?;
     let ctx = Arc::new(Mutex::new(Context {
         public: PublicContext {
@@ -335,6 +365,7 @@ pub async fn tool_window_open(
             trace: None,
             about,
             diagnostic,
+            project_image,
         },
         owned,
         closed: false,

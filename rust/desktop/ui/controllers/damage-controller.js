@@ -1,7 +1,8 @@
 // Damage/defense controls, skill choices and existing comparison workflow.
 import {monsterScope} from '../state/monster-window.js';
 import {compareVisible,maximizeComparison} from '../state/damage-comparison.js';
-import {damageText} from '../views/calculation.js';
+import {damageReport} from '../views/calculation.js';
+import {REPORT_MODE_KEY} from './workspace-state.js';
 import {SPECIAL_DAMAGE_KEYS,betelgeuseVisible,selectDamageSkill,setBetelgeuse,setTargetValue,skillMetadata,targetValue,visibleWeights} from '../state/damage-inputs.js';
 import {filterSkillChoices,skillChoices} from '../state/skill-choices.js';
 import {current} from '../state/workspace.js';
@@ -10,9 +11,9 @@ import {comparisonSource} from '../state/analysis-drafts.js';
 import {addWorkspaceIcon} from '../presentation/workspace-icons.js';
 
 export function createDamageController({state,ui,controllers}){
-  function comparedDamageText(raw,entry){
+  function comparedDamageReport(raw,entry){
    const baseline=compareVisible(state.comparison,entry);
-   return baseline?.worksheet?damageText(baseline.current,ui.t,state.settings.locale==='en-US',baseline.worksheet):raw;
+   return baseline?.worksheet?damageReport(baseline.current,ui.t,state.settings.locale==='en-US',baseline.worksheet):raw;
   }
   async function saveDamageComparison(project){
    const host=state.host.client,c=state.comparison;
@@ -96,7 +97,15 @@ export function createDamageController({state,ui,controllers}){
    const columns=[...(physical||!spec?['defc','def','res']:[]),...(magical?['mdefc','mdef','mres']:[]),'monster_luk'];
    return [ui.element('div',{class:'damage-target-attributes'},attrs),ui.element('div',{class:'damage-target-stats'},columns.map(key=>stat(key,key==='monster_luk'?'luk':key)))];
   }
-  function calculationOutput(kind){return ui.element('div',{class:'native-textbox results-text',id:'calculation-'+kind,role:'status',text:ui.t('calc.waiting')});}
+  function calculationOutput(kind){
+   const select=ui.element('select',{'aria-label':ui.t('calc.displayMode'),onchange:e=>{
+     state.settings.reportModes[kind]=e.target.value==='ui'?'ui':'text';
+     try{localStorage.setItem(REPORT_MODE_KEY,JSON.stringify(state.settings.reportModes));}catch{}
+     controllers.projection.paintCharacterProjection();
+   }},['ui','text'].map(mode=>ui.element('option',{value:mode,text:ui.t('calc.display.'+mode)})));
+   select.value=state.settings.reportModes[kind];
+   return [ui.element('div',{class:'calculation-display-controls'},[select]),ui.element('div',{class:'native-textbox results-text',id:'calculation-'+kind,role:'status',text:ui.t('calc.waiting')})];
+  }
   function damageReductionSelect(){
    const d=current(state.workspace).draft,c=d.combatSettings??{};
    const select=ui.element('select',{'aria-label':ui.t('workspace.reduction'),onchange:e=>combatPatch('damage_multiplier_percent',Number(e.target.value),false,true)},[100,10,1,0.1].map(v=>ui.element('option',{value:v,text:v+'%'})));
@@ -108,7 +117,7 @@ export function createDamageController({state,ui,controllers}){
      const project=current(state.workspace),combat=d.combatSettings??{};
      const monsterButton=ui.button(ui.t('workspace.monsterSearch')+(d.targetId?' ('+(state.catalog.monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId)+')':''),()=>state.host.client?.monsterWindow?.open(monsterScope(project,key==='defense'?'defense':'damage')).catch(error=>{state.host.message=error.message??String(error);controllers.workspace.renderStatus();}));
      monsterButton.classList.add('damage-monster-button');if(d.targetId)monsterButton.dataset.monsterId=String(d.targetId);
-     if(key==='defense')return [monsterButton,...targetControls(true),calculationOutput('defense')];
+     if(key==='defense')return [monsterButton,...targetControls(true),...calculationOutput('defense')];
      const spec=skillMetadata(state.catalog.customSkillRows,d.attackSkill),formulaText=d.formulaOverride??spec?.formula??'';
      const filter=ui.element('input',{type:'search','aria-label':ui.t('workspace.skillFilter'),value:state.projection.damageFilters.get(project.id)??'',oninput:e=>{state.projection.damageFilters.set(project.id,e.target.value);paintDamageChoices();}});
      const attack=ui.element('select',{'aria-label':ui.t('workspace.attackElement'),onchange:e=>controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings.attack_element=Number(e.target.value);x.combatSettings.attack_element_auto=false;},true)},targetCodes.element.map((name,id)=>ui.element('option',{value:id,text:ui.t('target.'+name)})));
@@ -123,7 +132,7 @@ export function createDamageController({state,ui,controllers}){
        ...visibleWeights(spec,formulaText).map(k=>ui.numberField(ui.t('workspace.weight.'+k),combat.skill_weights?.[k]??0,v=>{if(v!==null)controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings.skill_weights??={};x.combatSettings.skill_weights[k]=v;});},0,1000000))
      ]));
      controls.push(ui.element('div',{class:'damage-formula-controls'},[damageField('workspace.skillFormula',formula),damageField('workspace.skillPercent',ui.element('input',{id:'calculation-percent',readOnly:true,value:'—','aria-label':ui.t('workspace.skillPercent')}))]));
-     controls.push(ui.element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}),calculationOutput('damage'));
+     controls.push(ui.element('p',{id:'damage-skill-status',class:'muted damage-skill-status'}),...calculationOutput('damage'));
      const comparison=state.comparison;
      controls.push(ui.element('div',{class:'damage-tools damage-separator'},[
        addWorkspaceIcon(ui.button(ui.t('workspace.multiCompare'),()=>controllers.tools.openTool('tool.compare')),'compare'),
@@ -156,7 +165,7 @@ export function createDamageController({state,ui,controllers}){
   }
 
   return {
-   comparedDamageText,
+   comparedDamageReport,
    damageChoicesKey,
    damageReductionSelect,
    paintDamageChoices,

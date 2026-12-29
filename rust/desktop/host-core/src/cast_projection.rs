@@ -36,6 +36,7 @@ pub struct TimingView {
     pub global_post_ms: f64,
     pub global_post_percent_delta: f64,
     pub cooldown_base_ms: f64,
+    pub cooldown_flat_delta_ms: f64,
     pub cooldown_ms: f64,
     pub cast_total_ms: f64,
 }
@@ -43,6 +44,7 @@ pub struct TimingView {
 #[serde(rename_all = "camelCase")]
 pub struct CastProjection {
     pub no_cast: Option<NoCastView>,
+    pub uninterruptible_cast: Option<bool>,
     pub aspd: Option<AspdView>,
     pub status_error: Option<String>,
     pub aspd_error: Option<String>,
@@ -76,6 +78,15 @@ pub fn from_calculation(
     let status = result.calculation.character.status;
     let no = status.no_cast;
     let mut view = CastProjection {
+        uninterruptible_cast: Some(
+            result
+                .calculation
+                .character
+                .effects
+                .effects
+                .flags
+                .contains(&ro_core::effects::Flag::UninterruptibleCast),
+        ),
         no_cast: Some(NoCastView {
             total_dex: no.total_dex.to_string(),
             int_part: no.int_part.to_string(),
@@ -115,6 +126,7 @@ pub fn from_calculation(
                     global_post_ms: t.delays.global_post_ms,
                     global_post_percent_delta: t.delays.global_post_percent_delta,
                     cooldown_base_ms: t.delays.cooldown_base_ms,
+                    cooldown_flat_delta_ms: t.delays.cooldown_flat_delta_ms,
                     cooldown_ms: t.delays.cooldown_ms,
                     cast_total_ms: t.cast_total_ms,
                 })

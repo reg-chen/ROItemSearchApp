@@ -36,6 +36,22 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
         .calculate_draft(Some(&session.id), &draft, None, rules, false)
         .unwrap();
     let path = temp.join("report.png");
+    let runtime = p.runtime_snapshot().unwrap();
+    let preview = p
+        .stage_image_preview(Some(&session.id), &draft, "Read-only preview".into())
+        .unwrap()
+        .calculate(&runtime, rules)
+        .unwrap();
+    assert_eq!(preview.title, "Read-only preview");
+    assert_eq!(
+        preview.view.calculation.damage.unwrap().total_max,
+        expected.calculation.skills[0]
+            .damage
+            .total_damage
+            .to_string()
+    );
+    assert!(!path.exists());
+    assert_eq!(fs::read(&source).unwrap(), old);
     let (prepared, report) = p
         .prepare_png_save(&path, Some(&session.id), &draft, false, rules)
         .unwrap();

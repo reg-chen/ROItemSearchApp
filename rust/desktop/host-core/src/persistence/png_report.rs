@@ -23,11 +23,31 @@ pub struct PreparedPngSave {
     id: Option<String>,
     path: PathBuf,
     expected: Option<Arc<[u8]>>,
+    image: ProjectImageInput,
+}
+
+struct ProjectImageInput {
     project: NativeProject,
     draft: Draft,
     job_name: String,
     target_name: Option<String>,
     names: BTreeMap<String, String>,
+}
+
+/// Immutable read-only preview, independent of any destination or write token.
+pub struct StagedImagePreview {
+    title: String,
+    image: ProjectImageInput,
+}
+
+impl StagedImagePreview {
+    pub fn calculate(
+        self,
+        runtime: &RuntimeCatalog,
+        rules: &SkillRuleCatalog,
+    ) -> Result<PngReport, String> {
+        self.image.calculate(runtime, rules, self.title)
+    }
 }
 
 /// A stage cannot be committed until the authoritative calculation succeeds.
@@ -39,17 +59,29 @@ impl StagedPngSave {
         rules: &SkillRuleCatalog,
     ) -> Result<(PreparedPngSave, PngReport), String> {
         let prepared = self.0;
-        let project = &prepared.project;
-        let canonical = &prepared.draft;
+        let report = prepared
+            .image
+            .calculate(runtime, rules, display_name(&prepared.path)?)?;
+        Ok((prepared, report))
+    }
+}
+
+impl ProjectImageInput {
+    fn calculate(
+        &self,
+        runtime: &RuntimeCatalog,
+        rules: &SkillRuleCatalog,
+        title: String,
+    ) -> Result<PngReport, String> {
         let view = crate::status_projection::project_resolved(
             runtime,
-            Ok(project.clone()),
-            canonical,
+            Ok(self.project.clone()),
+            &self.draft,
             rules,
         )?;
         if !view.complete || view.calculation.damage.is_none() {
             return Err(format!(
-                "Damage calculation incomplete; cannot save a project image: {}",
+                "Damage calculation incomplete; cannot produce a project image: {}",
                 view.calculation
                     .damage_error
                     .as_deref()
@@ -60,15 +92,14 @@ impl StagedPngSave {
                         .unwrap_or("No complete damage result"))
             ));
         }
-        let report = PngReport {
-            title: display_name(&prepared.path)?,
-            job_name: prepared.job_name.clone(),
-            target_name: prepared.target_name.clone(),
-            draft: canonical.clone(),
-            names: prepared.names.clone(),
+        Ok(PngReport {
+            title,
+            job_name: self.job_name.clone(),
+            target_name: self.target_name.clone(),
+            draft: self.draft.clone(),
+            names: self.names.clone(),
             view,
-        };
-        Ok((prepared, report))
+        })
     }
 }
 
@@ -138,6 +169,30 @@ impl Persistence {
             }
             None
         };
+        Ok(StagedPngSave(PreparedPngSave {
+            id: id.map(str::to_owned),
+            path,
+            expected,
+            image: self.image_input(id, draft)?,
+        }))
+    }
+
+    pub fn stage_image_preview(
+        &self,
+        id: Option<&str>,
+        draft: &Draft,
+        title: String,
+    ) -> Result<StagedImagePreview, String> {
+        if title.trim().is_empty() || title.len() > 1024 {
+            return Err("invalid project preview title".into());
+        }
+        Ok(StagedImagePreview {
+            title,
+            image: self.image_input(id, draft)?,
+        })
+    }
+
+    fn image_input(&self, id: Option<&str>, draft: &Draft) -> Result<ProjectImageInput, String> {
         let runtime = self.runtime().ok_or("Select runtime catalog first")?;
         let project = self.resolve_draft(id, draft)?;
         let canonical = projection(&project)?;
@@ -193,16 +248,13 @@ impl Persistence {
                             .map(|m| m.name.clone())
                     })
             });
-        Ok(StagedPngSave(PreparedPngSave {
-            id: id.map(str::to_owned),
-            path,
-            expected,
+        Ok(ProjectImageInput {
             project,
             draft: canonical,
             job_name,
             target_name,
             names,
-        }))
+        })
     }
 
     pub fn commit_png_base64(
@@ -235,7 +287,7 @@ impl Persistence {
         }
         validate_rendered_png(image)?;
         let project: serde_json::Value =
-            serde_json::from_slice(&prepared.project.encode()?).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&prepared.image.project.encode()?).map_err(|e| e.to_string())?;
         let bytes = ro_core::core::io::png::embed_project_png(image, &project)?;
         let name = display_name(&prepared.path)?;
         write_selected_checked(
@@ -254,8 +306,8 @@ impl Persistence {
                 bytes: Some(Arc::from(bytes)),
             }),
             name,
-            original: prepared.project,
-            draft: prepared.draft,
+            original: prepared.image.project,
+            draft: prepared.image.draft,
         }))
     }
 }

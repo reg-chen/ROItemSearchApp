@@ -60,7 +60,7 @@ export function createProjectionController({state,ui,controllers}){
      if(!row)continue;
      out.title=ui.t('workspace.statJob')+': '+(row.job??'?')+'; '+ui.t('workspace.statGear')+': '+(row.equipment??'?')+'; '+ui.t('workspace.statOther')+': '+(row.other??'?')+'; '+ui.t('workspace.statTotal')+': '+(row.total??'?');
    }
-   controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageText});
+   controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageReport,modes:state.settings.reportModes});
    const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,displayEntry,state.settings.castMode,{element:ui.element,t:ui.t});
    const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
    document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));

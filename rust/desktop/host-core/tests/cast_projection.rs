@@ -53,6 +53,7 @@ fn actual_core_timing_and_aspd_projection() {
         status_projection::project_live(&persistence, None, &draft, &runtime.skill_rules).unwrap();
     assert_eq!(ui.stage, "evaluated", "{:?}", ui.warnings);
     let info = ui.cast_info;
+    assert_eq!(info.uninterruptible_cast, Some(false));
     let dex = ui
         .rows
         .iter()
@@ -151,6 +152,10 @@ fn actual_core_timing_and_aspd_projection() {
         actual_timing.delays.global_post_percent_delta
     );
     assert_eq!(
+        projected.cooldown_flat_delta_ms,
+        actual_timing.delays.cooldown_flat_delta_ms
+    );
+    assert_eq!(
         direct.timing.as_ref().unwrap().cooldown_ms,
         actual_timing.delays.cooldown_ms
     );
@@ -161,6 +166,23 @@ fn actual_core_timing_and_aspd_projection() {
     assert_eq!(
         direct.no_cast.as_ref().unwrap().score,
         actual_status.no_cast.score.to_string()
+    );
+    let mut protected = draft.clone();
+    protected.selected_buffs = runtime
+        .buffs
+        .restore_legacy_ids(&[1065])
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(protected.selected_buffs.len(), 1);
+    let cast =
+        status_projection::project_live(&persistence, None, &protected, &runtime.skill_rules)
+            .unwrap()
+            .cast_info;
+    assert_eq!(cast.uninterruptible_cast, Some(true));
+    assert_eq!(
+        ro_host_core::cast_projection::CastProjection::unavailable().uninterruptible_cast,
+        None
     );
     let mut no_skill = draft.clone();
     no_skill.attack_skill = None;

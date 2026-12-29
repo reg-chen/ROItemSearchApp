@@ -1,3 +1,4 @@
+import {confirmMessage} from './presentation/confirmation.js';
 import {tooltipPosition} from './presentation/tooltip-position.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
@@ -59,9 +60,36 @@ if(typeof tauri?.core?.invoke==='function'){
    const tab=body.querySelector('[data-stage-tab="'+i+'"]');
    if(tab){const count=tab.querySelector('output');count.textContent=balance.raw;count.classList.toggle('negative',Number(balance.raw)<0);}
   }
-  const diagnostics=(result.report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1})).join(' · ');
+  const diagnostics=describeViolations(result.report).join(' · ');
   const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
   allocation.textContent=[message?t(message):'',diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
+ }
+ function describeViolations(report){
+  const names=new Map(view.tree.nodes.map(row=>[String(row.id),row.name??row.code]));
+  const name=id=>names.get(String(id))??view.names?.[String(id)]??'#'+id;
+  return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>name(id)));
+ }
+ async function allocationFile(kind){
+  if(editing||!view||view.message)return;
+  editing=true;const token=view.token;
+  try{
+   if(kind==='export'){
+    const count=await adapter.exportAllocation(token);
+    if(count!==null&&view.token===token)allocation.textContent=t('skills.exportDone')+(count?t('skills.exportOutside',{count}):'');
+   }else{
+    const preview=await adapter.importAllocation(token);
+    if(preview===null||view.token!==token)return;
+    const points=(preview.result.report.points??[]).map((p,i)=>stageName(view.tree.groups[i],t,i)+': '+t('skills.stageBalance',{used:p.skill_cost,total:p.maximum,balance:skillPointBalance(p).raw}));
+    const notes=describeViolations(preview.result.report);
+    const message=[t(preview.can_apply?'skills.importConfirm':'skills.importRejected'),...points,...notes,...(preview.result.outside?.length?[t('skills.importOutside',{count:preview.result.outside.length})]:[])].join('\n');
+    const accepted=await confirmMessage(t,message,{title:t('skills.importAllocation'),inform:!preview.can_apply,anchor:null});
+    if(preview.can_apply&&view.token===token){
+     await adapter.applyImport(token,accepted);
+     if(accepted)return; // pending native patch is acknowledged by the main editor
+    }
+   }
+  }catch(error){allocation.textContent=error.message;}
+  finally{editing=false;}
  }
  async function change(row,delta){
   if(editing||!view||view.message||!row.id||row.quest)return;
@@ -82,7 +110,7 @@ if(typeof tauri?.core?.invoke==='function'){
    if(!code)return;const seen=new Set();
    const mark=current=>{if(seen.has(current))return;seen.add(current);for(const pre of nodes.get(current)?.requires??[]){const card=cards.get(pre.code);if(card)card.querySelector('.skill-prereq').textContent='+'+pre.level;mark(pre.code);}};mark(code);
   }
-  body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+scope.jobId)}),element('span',{text:t('workspace.skillProfileMode')})]));
+  body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+scope.jobId)}),element('span',{text:t('workspace.skillProfileMode')}),element('button',{type:'button',text:t('skills.importAllocation'),onclick:()=>allocationFile('import')}),element('button',{type:'button',text:t('skills.exportAllocation'),onclick:()=>allocationFile('export')})]));
   const tabs=element('nav',{class:'skill-stage-tabs','aria-label':t('workspace.skillTable')});
   const pages=element('div',{class:'skill-stage-pages'});
   const sections=new Map(),buttons=new Map();
@@ -139,7 +167,7 @@ if(typeof tauri?.core?.invoke==='function'){
  }
  async function update(){
   try{
-   const next=await adapter.context(),rebuild=!view||next.token!==view.token;
+   const next=await adapter.context(),extra=snapshot=>{const ids=new Set(snapshot.tree.nodes.map(x=>String(x.id)));return JSON.stringify(snapshot.scope.levels.filter(x=>!ids.has(String(x.id))));},rebuild=!view||next.token!==view.token||extra(next)!==extra(view);
    view=next;if(rebuild){build();void loadIcons(next);}paint();
   }catch(error){if(allocation)allocation.textContent=error.message;else body.textContent=error.message;}
   finally{editing=false;}
