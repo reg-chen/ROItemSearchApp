@@ -1,0 +1,42 @@
+# ROItemSearchApp Rust 重構 Roadmap
+
+基準取自 reg-chen/ROItemSearchApp 的 feat/skill-buff-triggers，唯一版本見 [BASELINE](BASELINE)。程式、TWRO 資料與公式一併鎖定。原作者 z2911902/ROItemSearchApp 的新功能待等價驗收後才移植。每筆記錄 upstream 起訖 SHA、變更路徑、相依資料、受影響職業、驗收案例與對應 Rust commit。先以舊基準重現差異，再獨立審查預期值更新。
+
+## Phase 0　契約與基準
+
+- [共用型別](src/lib.rs) 先涵蓋裝備、技能、目標與名稱解析。官方 ID 為各資料表的正整數，0 表示空位，落盤用 null。自訂 ID 建立時產生 UUID，複製或改名保留原值。名稱只供搜尋與顯示。匯入依區服、類別、部位與資料版本篩選，找不到或多筆時回報欄位路徑、原值與候選 ID，等待使用者選擇後才寫入。
+- 原生 JSON 採以下 v3 草案。沿用 CharacterBuild metadata，停用以名稱為索引的平面欄位。官方參照為數字，自訂參照為 custom: 加 32 位小寫十六進位 UUID。各欄位決定 ID 類型。卡片與附魔依孔位排列，保留空孔。觸發狀態以來源類型、來源 ID、部位與穩定規則代碼識別。未支援版本與無法表示的欄位須報錯並保留原檔。
+
+```json
+{
+  "_roitemsearch_build": {"schema":"ROItemSearchApp.CharacterBuild","version":3},
+  "region":"TWRO",
+  "job_id":4307,
+  "stats":{"base_level":200,"str":90},
+  "equipment":[{"slot":10,"item":400039,"refine":12,"grade":4,"cards":[300066],"enchants":[]}],
+  "skills":[[45,5]],
+  "target":null,
+  "_roitemsearch_combat":{"triggers":[]}
+}
+```
+
+- **舊 JSON 單向匯入**。接受無版本平面檔與 v1、v2。保留來源檔，解析名稱並確認 ID 後另存原生 v3。移除舊 JSON 匯出需求。PNG 讀取共用角色遷移流程，新圖片內嵌 v3，外層容器維持原版。
+- **保留第三方 .roc 匯出**。Tauri 的「匯出 .roc」沿用 ItemSearchApp.py 的 add_effects_from_variables，從原模板複製 Equip、Status、SkillOption、Weapon、SubWeapon 等欄位並套用原始映射，保留未修改欄位。以 UTF-8 JSON、標準 Base64 寫出。固定同一角色與模板，解碼後逐欄比對原版輸出。獨立於角色存檔版本。
+- 在 rust/ 執行 cargo test。Python 3.12 安裝基準 requirements.txt 後執行 python verify.py <基準 checkout 路徑>。fixtures/armor.csv 每列為精煉、防具等級、DEF 十倍值、RES。以原版核對所有 63 列。最小 v2 JSON 搭配原版 PNG 寫入器及空白封面產生測試檔。套裝 2000005198 對照關閉與啟用「突破規矩」時龍捲風暴加成空陣列與 [84]。完整角色輸出、實際桌面 PNG 與各職業樣本仍待收集。
+
+## 移植順序與驗收
+
+1. 解析 Lua 為來源、條件、效果代碼、目標、單位與數值運算樹。裝備含套裝、精煉、階級、卡片及附魔。技能依職業樹驗證等級、增益及觸發。敵人依 ID 載入屬性、種族、體型與抗性。未知語法保留位置並回報。
+   - Phase 1 現有裝備資料層先以凍結 Python 的原始裝備 block 邊界比對 TWRO 基底與 USER 覆蓋。`script.rs` 提供共用呼叫與 expression AST，裝備 OnStartEquip 與限時觸發使用相同格式；保留執行順序、括號和不支援的原文行號。此層尚不求值，也不代表全部裝備指令或資料來源已移植。凍結基準的 Windows reference job 已逐筆比對 18,951 筆原始 TWRO 裝備 block；解析 14,274 個非空 OnStartEquip 腳本及 132,769 條語句，語法診斷 0。語法可解析不代表效果代碼、條件與數值求值已等價。
+   - `effects.rs` 將一般裝備、套裝及限時觸發可辨識呼叫降階為共用語義型別（原始參數 ID、方向、目標 ID、效果種類、單位、正負操作及未求值 AST）。保留來源及控制流程；不把固定詠唱的毫秒與千分比合併、不提前四捨五入、不將 SetIgnore 解釋為覆寫。未知 opcode、無效 selector/arity 及未審查參數會留下清單。CI 以凍結 Python 檢查 fixtures/effects.json 的 28 個語義案例，另輸出全量 OnStartEquip 語義清冊與未映射位置。凍結裝備表含 72,048 次呼叫及 89 種 opcode，首次清冊發現 4 次小寫 addattrtolerace 額外帶第三參數；原版只取前兩參數，Rust 保留完整原呼叫但不應用第三參數。全量測試已通過 72,048/72,048 筆映射、89 種 opcode、0 未映射、0 未知參數，28 個 Python 語義案例全部通過；此階段尚未實作聚合或完整配裝傷害等價。
+   - Phase 1／2 交界：`eval.rs` 提供受限數值 AST 求值與計算上下文；`execute.rs` 依序執行分支、區域變數、暫存及技能狀態，輸出有來源位置的 typed effect 或診斷。保留 Python 每次 / 截斷、// 與 % 的負數規則、條件與數值參數的不同轉換、技能等級 max、職業繼承集合及階級查詢優先序。觸發效果共用求值入口。新增 46 個 Python oracle 案例，涵蓋算術、分支、查詢、暫存與錯誤；原始數值及單位保留，尚不聚合。整數目前使用有溢位檢查的 i128（非 Python 任意精度）；未實作或不支援的查詢保留診斷（例如 GetBuffValue），完整腳本執行差分、負值文字替換邊界及配裝順序仍須驗證。
+   - 全量執行差分：獨立 Windows evaluation job 執行 `evaluation_reference.py`，在記憶體中對凍結 Python parser 加入只記錄觀察值的 trace（不改原檔）；四組合成狀態涵蓋精煉 0/9/12/15、不同階級、職業血統、技能、素質及部位，實際完成 14,274 × 4 = 57,096 次腳本執行。Rust trace 逐行比對分支、變數、作用中呼叫的全部 operand（含原版未必使用的參數）、實際 state 更新及可對照的 scalar 輸出、單位與正負符號。輸出來源 ID、行號、profile、差異與統計到 execution-reference artifact；任何差異使此 job 失敗。首輪全量執行 403,330 個 trace step、578,900 個 operand、216,418 個 scalar、11,146 個狀態更新，差異 0，89 種 opcode 實際執行 85 種。另輸出未觸發的來源行與 opcode 清冊，以供下一輪定向補充情境。無差異僅代表本次狀態及對照項目通過，不等於所有旗標/狀態文字、選擇器語義、組合裝備或傷害公式已完成等價。
+   - 依照未覆蓋來源追加有界窮舉：四組固定 profile 本身維持不變；僅對剩餘 4,183 個指令位置所在腳本抽取條件及其變數/暫存相依，精煉 0–20、階級 0–4、技能及類別有限域、素質閾值鄰域、職業 membership、部位物品 ID 等生成 Cartesian product。從單一座標到複合條件交錯枚舉，覆蓋即可停止；每一個執行的新增 context 都由凍結 Python 產生 trace 並讓 Rust 重播。每腳本最多 512、全量最多 150,000 個新增 context；`evaluation_search.json` 明列候選域、實際次數、未覆蓋行及停止原因（covered / domain_exhausted / per_script_limit / global_limit）。這是合成情境下的有限域覆蓋，不是所有可能角色 JSON 的完整窮舉；最終以真實 JSON 驗收。
+   - 有界搜尋實測：固定 57,096 + 新增 64,247 = 121,343 組，涵蓋 71,678/72,048 指令位置（99.49%）、89/89 opcode、1,389,302 個 trace step、1,452,903 個 operand、502,277 個 scalar、72,684 個狀態更新，差異 0（Actions 52058991063）。370 個未觸發位置仍保留清冊；不可認定為不可達。
+   - Phase 2 起點：`aggregation.rs` 接收依實際執行順序排列的 report，以 metric、target ID、direction、canonical unit 組成效果鍵。一般值相加、固定詠唱百分比選最小（正值也生效）、技能授予取最高等級；技能使用/旗標保留集合，吸收、狀態事件保留各自來源，不擅自合併。已取整的十分位數與精確十分位數分別正規化；保留原 opcode 數值、單位、每個執行序號與來源位置。任何執行診斷或整數溢位拒絕回傳部分聚合結果。時間原始值維持毫秒；冷卻依單份腳本先加總再依原版 .2f 轉秒，固詠逐筆 .3f 秒；`timing_seconds` 保留消費順序，不使用 UI 顯示總值。新增 6 組凍結 Python 聚合案例（預設 hide_unrecognized=False），驗證數值輸入序列及非冷卻聚合；尚未驗證完整套裝/BUFF 專用文字路徑、hide_unrecognized=True 的歷史預聚合行為、極端值的 Python 文字格式化及各公式的浮點累加/截斷，這些留在後續配裝與公式差分，不宣稱全角色等價。
+2. **既有公式與乘區順序是固定驗收基準。** 逐式對照 BASELINE 中的 Python，保留每個加成的套用位置、括號、運算順序、條件分支、上下限、負數整除、截斷與 round 的時點及位數。禁止跨乘區合併、交換、提前取整或以代數化簡改變求值順序。RRF 解析與傷害統計獨立於角色計算。
+   - 每條公式記錄原函式與分支。按實際執行順序逐步比對步驟代碼、乘區輸入、套用係數、取整前後數值及最終輸出。步驟增減、順序改變或中間值不符都判定失敗，即使最終值相同。
+   - 驗收案例包含多乘區同時啟用、零值、負值、臨界點上下與小數捨入。差異報告列出第一個分歧與可重現的配裝資料。公式變動另案審查，禁止為通過測試而覆寫凍結基準。
+3. 實作 v3 讀寫、舊 JSON 匯入、PNG 嵌入與第三方 .roc 匯出。驗收舊 JSON → v3 → 重讀、重名、缺漏、損毀、未來版本拒讀與 .roc 對照。線上版 API 相容已排除。
+4. **桌面採 Tauri 2**。WebView 處理操作與顯示，透過 typed invoke 呼叫薄層 commands，傳入版本化資料與 ID，回傳結果或欄位錯誤。Rust 核心獨立於 Tauri。中文標籤由集中語系表依 ID 或公式代碼取得。沿用桌面操作流程，逐項驗收配裝、技能觸發、比較、圖片專案與重播。使用單一前端。
+5. 每個模組接入差分測試後才替換。Windows Actions 檢查 fmt、Clippy、測試、release 編譯及測試產物。UI 接入後增建 Tauri 安裝包測試。徵集匿名職業 JSON 時記錄版本、區服、職業、技能、目標與開關，逐欄比較相同資料下的 Python 與 Rust 輸出，差異須可追溯到公式及案例。

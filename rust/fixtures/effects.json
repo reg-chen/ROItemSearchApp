@@ -1,0 +1,338 @@
+[
+  {
+    "call": "AddExtParam(0, 52, 19)",
+    "legacy": [
+      "CRI +1"
+    ],
+    "metric": "Parameter(52)",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "TenthsFloor",
+    "sign": "Add",
+    "amount": "19"
+  },
+  {
+    "call": "SubExtParam(1, 51, 19)",
+    "legacy": [
+      "完全迴避 -1"
+    ],
+    "metric": "Parameter(51)",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "TenthsFloor",
+    "sign": "Subtract",
+    "amount": "19"
+  },
+  {
+    "call": "AddExtParam(1, 167, 7)",
+    "legacy": [
+      "攻擊後延遲 -7%"
+    ],
+    "metric": "Parameter(167)",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "Percent",
+    "sign": "Subtract",
+    "amount": "7"
+  },
+  {
+    "call": "SubExtParam(0, 301, 7)",
+    "legacy": [
+      "(2轉以下)攻擊後延遲 +7%"
+    ],
+    "metric": "Parameter(301)",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "7"
+  },
+  {
+    "call": "AddExtParam(1, 140, 12)",
+    "legacy": [
+      "MATK% +12%"
+    ],
+    "metric": "Parameter(140)",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "12"
+  },
+  {
+    "call": "AddExtParam(1, 41, 12)",
+    "legacy": [
+      "ATK +12"
+    ],
+    "metric": "Parameter(41)",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "Flat",
+    "sign": "Add",
+    "amount": "12"
+  },
+  {
+    "call": "SubSFCTEquipAmount(0, 25, 0)",
+    "legacy": [
+      "固定詠唱時間 -0.025 秒"
+    ],
+    "metric": "FixedCast",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "Milliseconds",
+    "sign": "Subtract",
+    "amount": "25"
+  },
+  {
+    "call": "SubSFCTEquipPermill(75, 0)",
+    "legacy": [
+      "固定詠唱時間 -7.5%"
+    ],
+    "metric": "FixedCast",
+    "target": "Global",
+    "direction": "Neutral",
+    "unit": "Permille",
+    "sign": "Subtract",
+    "amount": "75"
+  },
+  {
+    "call": "AddDamage_SKID(1, 5227, 20)",
+    "legacy": [
+      "技能【龍捲風暴】傷害(裝備段) +20%"
+    ],
+    "metric": "Damage(SkillEquipment)",
+    "target": "Selected(Skill, Id(5227))",
+    "direction": "Outgoing",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddDamage_SKID(0, 5227, 20)",
+    "legacy": [
+      "受到技能【龍捲風暴】傷害 +20%"
+    ],
+    "metric": "Damage(SkillReceived)",
+    "target": "Selected(Skill, Id(5227))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddDamage_passive_SKID(1, 5227, 20)",
+    "legacy": [
+      "技能【龍捲風暴】傷害(技能段) +20%"
+    ],
+    "metric": "Damage(SkillPassive)",
+    "target": "Selected(Skill, Id(5227))",
+    "direction": "Outgoing",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddSkillMDamage(4, 20)",
+    "legacy": [
+      "風屬性 的魔法傷害 +20%"
+    ],
+    "metric": "Damage(MagicAttackElement)",
+    "target": "Selected(Element, Id(4))",
+    "direction": "Outgoing",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddMDamage_Property(1, 4, 20)",
+    "legacy": [
+      "對 風屬性 對象的魔法傷害 +20%"
+    ],
+    "metric": "Damage(Magical)",
+    "target": "Selected(Element, Id(4))",
+    "direction": "Outgoing",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddMDamage_Size(0, 1, 15)",
+    "legacy": [
+      "受到 中型 敵人的魔法傷害 +15%"
+    ],
+    "metric": "Damage(Magical)",
+    "target": "Selected(Size, Id(1))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "15"
+  },
+  {
+    "call": "AddRangeAttackDamage(0, 10)",
+    "legacy": [
+      "受到遠距離物理傷害 +10%"
+    ],
+    "metric": "Damage(Ranged)",
+    "target": "Global",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "10"
+  },
+  {
+    "call": "RaceAddDamageSelf(7, 20)",
+    "legacy": [
+      "受到 人形 型怪的傷害 +20%"
+    ],
+    "metric": "Damage(Any)",
+    "target": "Selected(Race, Id(7))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddRaceTolerace(7, 20)",
+    "legacy": [
+      "受到 人形 型怪的傷害 -20%"
+    ],
+    "metric": "Damage(Any)",
+    "target": "Selected(Race, Id(7))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Subtract",
+    "amount": "20"
+  },
+  {
+    "call": "AddCRIPercent_Race(7, 19)",
+    "legacy": [
+      "對 人形 型怪的CRI +1.9"
+    ],
+    "metric": "RaceCritical",
+    "target": "Selected(Race, Id(7))",
+    "direction": "Outgoing",
+    "unit": "TenthsExact",
+    "sign": "Add",
+    "amount": "19"
+  },
+  {
+    "call": "SetIgnoreDefClass_Percent(1, 25)",
+    "legacy": [
+      "無視 首領 階級的物理防禦 25%"
+    ],
+    "metric": "Ignore(PhysicalDefense)",
+    "target": "Selected(Class, Id(1))",
+    "direction": "Outgoing",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "25"
+  },
+  {
+    "call": "SetIgnoreDEFRace(7)",
+    "legacy": [
+      "無視 人形 型怪的物理防禦 +100%"
+    ],
+    "metric": "Ignore(PhysicalDefense)",
+    "target": "Selected(Race, Id(7))",
+    "direction": "Outgoing",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "100"
+  },
+  {
+    "call": "SubSkillDelay(5227, 400)",
+    "legacy": [
+      "技能【龍捲風暴】冷卻時間 -0.40 秒"
+    ],
+    "metric": "SkillCooldown",
+    "target": "Selected(Skill, Id(5227))",
+    "direction": "Neutral",
+    "unit": "Milliseconds",
+    "sign": "Subtract",
+    "amount": "400"
+  },
+  {
+    "call": "addspconsumption(20, 5227)",
+    "legacy": [
+      "技能【龍捲風暴】SP消耗 +20%"
+    ],
+    "metric": "SpConsumption",
+    "target": "Selected(Skill, Id(5227))",
+    "direction": "Neutral",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "AddSkillSP(5227, 20)",
+    "legacy": [
+      "技能【龍捲風暴】SP消耗 +20"
+    ],
+    "metric": "SpConsumption",
+    "target": "Selected(Skill, Id(5227))",
+    "direction": "Neutral",
+    "unit": "Flat",
+    "sign": "Add",
+    "amount": "20"
+  },
+  {
+    "call": "ClassSubDamage(1, 0, 20)",
+    "legacy": [
+      "受到 首領 階級的物理傷害 -20%"
+    ],
+    "metric": "Damage(Physical)",
+    "target": "Selected(Class, Id(1))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Subtract",
+    "amount": "20"
+  },
+  {
+    "call": "addattrtolerace(10, 30, 1)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +30%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "30"
+  },
+  {
+    "call": "addattrtolerace(10, 15, 1)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +15%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "15"
+  },
+  {
+    "call": "addattrtolerace(10, 3, 2)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +3%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "3"
+  },
+  {
+    "call": "addattrtolerace(10, 5, 2)",
+    "legacy": [
+      "對 全屬性 攻擊抗性 +5%"
+    ],
+    "metric": "ElementResistance",
+    "target": "Selected(Element, Id(10))",
+    "direction": "Incoming",
+    "unit": "Percent",
+    "sign": "Add",
+    "amount": "5"
+  }
+]
