@@ -3,7 +3,12 @@
 //! https://github.com/Landgris/ROCalculator/blob/358c75f518c72950acf72f14dc09a6e8651de4e8/index.html#L11994-L12048
 //! Recovery skill level scaling follows the official SkillDescript.lub:
 //! SM_RECOVERY and MG_SRECOVERY grant 0.2% per level, every ten seconds.
-//! AM_LEARNINGPOTION's official description specifies HP potions only.
+//! TWRO player recovery references also apply AM_LEARNINGPOTION to SP,
+//! with INT contributing 2% per point, like VIT for HP. The skill text
+//! mentions only HP; the SP behavior is inferred from player evidence,
+//! not a verified current TWRO server trace.
+//! https://www.ptt.cc/bbs/RO/M.1475860423.A.CB9.html
+//! https://kokotewa.com/db/skl_info?id=AM_LEARNINGPOTION
 //! The summary is a standing, unencumbered model; it does not simulate
 //! weight, movement, recovery-blocking statuses or specific potion items.
 use crate::{
@@ -93,10 +98,8 @@ pub fn calculate(
         sp_tick,
         hp_per_second,
         sp_per_second,
-        hp_potion_percent: (1.0 + vit * 0.02 + hp_skill * 0.1)
-            * (1.0 + potion_skill * 0.05)
-            * 100.0,
-        sp_potion_percent: (1.0 + int * 0.01 + sp_skill * 0.1) * 100.0,
+        hp_potion_percent: potion_recovery_percent(vit, hp_skill, potion_skill),
+        sp_potion_percent: potion_recovery_percent(int, sp_skill, potion_skill),
     };
     [
         p.hp_flat,
@@ -121,6 +124,10 @@ pub fn calculate(
     .then_some(p)
 }
 
+fn potion_recovery_percent(stat: f64, recovery_level: f64, potion_level: f64) -> f64 {
+    (1.0 + stat * 0.02 + recovery_level * 0.1) * (1.0 + potion_level * 0.05) * 100.0
+}
+
 fn natural_tick(base: f64, bonus: f64) -> f64 {
     (base * (1.0 + bonus / 100.0)).floor().max(0.0)
 }
@@ -131,6 +138,18 @@ fn passive_tick(maximum: f64, level: f64, per_level: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_potion_rates_use_two_percent_per_stat_and_learning_potion() {
+        let check = |actual: f64, expected: f64| {
+            assert!((actual - expected).abs() < 1e-9, "{actual} != {expected}");
+        };
+        check(potion_recovery_percent(0.0, 0.0, 0.0), 100.0);
+        check(potion_recovery_percent(100.0, 0.0, 0.0), 300.0);
+        check(potion_recovery_percent(100.0, 0.0, 10.0), 450.0);
+        check(potion_recovery_percent(100.0, 10.0, 10.0), 600.0);
+        check(potion_recovery_percent(50.0, 3.0, 5.0), 287.5);
+    }
+
     #[test]
     fn recovery_levels_and_percent_are_not_max_level_constants() {
         assert_eq!(natural_tick(100.0, 20.0), 120.0);
