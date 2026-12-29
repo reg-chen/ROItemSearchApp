@@ -1,7 +1,7 @@
 use ro_core::damage::AttackKind;
 use ro_core::eval::Value;
 use ro_core::skill_formula::{Formula, FormulaContext, FormulaMode};
-use ro_core::skill_rules::{compile_skill_formula, SkillRuleCatalog};
+use ro_core::skill_rules::{compile_skill_formula, FormulaSource, SegmentLabel, SkillRuleCatalog};
 use ro_core::{Id, SkillId};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
@@ -101,6 +101,202 @@ fn formulas_and_catalog_edit_contract() {
     }
     spec.formula = "unknown_variable+1".into();
     assert!(modified.with_rule(id(379), spec).is_err());
+}
+
+// The frozen Python ro_core.py:8007–8018, 8118–8126 incorrectly
+// requires a main special formula to enable combo-only specials. Assert the
+// actual source CSV formulas and activation semantics, not the old oracle.
+#[test]
+fn combo_only_specials_follow_used_skill_without_changing_main() {
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let learned = HashMap::from([(5232, 5), (5235, 5), (5316, 5)]);
+    let cases = [
+        (
+            5235,
+            5232,
+            3,
+            4600.0,
+            8500.0,
+            17000.0,
+            -2,
+            SegmentLabel::SplitCombo,
+            2,
+        ),
+        (
+            5316,
+            5316,
+            0,
+            11500.0,
+            30100.0,
+            37100.0,
+            1,
+            SegmentLabel::Combo,
+            1,
+        ),
+    ];
+    for (skill, buff, element, main, combo, special, hits, label, rounds) in cases {
+        let skill = id(skill);
+        let rule = catalog.get(&skill).unwrap();
+        assert!(rule.spec().special_formula.is_none());
+        assert_eq!(rule.spec().special_buffs, vec![buff]);
+        assert!(rule
+            .spec()
+            .combo
+            .as_ref()
+            .unwrap()
+            .special_formula
+            .is_some());
+        // Learning the trigger is not using it; an unrelated used skill also
+        // must not activate the special formula.
+        for (used, expected, source) in [
+            (HashSet::new(), combo, FormulaSource::Combo),
+            (HashSet::from([1]), combo, FormulaSource::Combo),
+            (HashSet::from([buff]), special, FormulaSource::SpecialCombo),
+        ] {
+            let ctx = FormulaContext {
+                variables: HashMap::from([
+                    ("Sklv".into(), Value::Int(5)),
+                    ("BaseLv".into(), Value::Int(200)),
+                    ("total_SPL".into(), Value::Int(100)),
+                    ("total_CON".into(), Value::Int(100)),
+                ]),
+                learned: &learned,
+                used: &used,
+                weapon_class: 1,
+                target_size: 1,
+            };
+            let override_formula = compile_skill_formula("123").unwrap();
+            for (overridden, main_value, main_source) in [
+                (None, main, FormulaSource::Catalog),
+                (Some(&override_formula), 123.0, FormulaSource::Override),
+            ] {
+                let plan = rule.plan(&skill, &ctx, 7, element, overridden).unwrap();
+                assert_eq!(plan.segments.len(), rounds + 1);
+                assert_eq!(plan.segments[0].label, SegmentLabel::Main);
+                assert_eq!(plan.segments[0].source, main_source);
+                assert_eq!(plan.segments[0].input.formula_result, main_value);
+                for (i, segment) in plan.segments[1..].iter().enumerate() {
+                    assert_eq!(segment.source, source);
+                    assert_eq!(segment.label, label);
+                    assert_eq!(segment.round, i as u32 + 1);
+                    assert_eq!(segment.input.formula_result, expected);
+                    assert_eq!(segment.input.skill_hits, hits);
+                    assert_eq!(segment.input.attack_element, element);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn special_formula_activation_is_independent_of_critical_and_override() {
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let skill = id(5235);
+    let mut spec = catalog.get(&skill).unwrap().spec().clone();
+    spec.formula = "100".into();
+    spec.special_formula = Some("200".into());
+    spec.combo.as_mut().unwrap().formula = "300".into();
+    spec.combo.as_mut().unwrap().special_formula = Some("400".into());
+    spec.special_races = vec![7];
+    spec.critical_formula = Some("0.25".into());
+    spec.special_critical = Some(0.75);
+    let learned = HashMap::new();
+    let override_formula = compile_skill_formula("123").unwrap();
+    // Check neither trigger, race alone, buff alone, and the global 444
+    // critical override. A custom main formula never disables the combo.
+    for (race, used, active, critical) in [
+        (1, HashSet::new(), false, 0.25),
+        (7, HashSet::new(), true, 0.25),
+        (1, HashSet::from([5232]), true, 0.75),
+        (7, HashSet::from([5232, 444]), true, 0.5),
+    ] {
+        let ctx = FormulaContext {
+            variables: HashMap::from([("Sklv".into(), Value::Int(5))]),
+            learned: &learned,
+            used: &used,
+            weapon_class: 1,
+            target_size: 1,
+        };
+        // Both optional formulas are evaluated independently, including
+        // custom rules where either one may be omitted.
+        for (main_special, combo_special) in
+            [(true, true), (true, false), (false, true), (false, false)]
+        {
+            let mut variant = spec.clone();
+            if !main_special {
+                variant.special_formula = None;
+            }
+            if !combo_special {
+                variant.combo.as_mut().unwrap().special_formula = None;
+            }
+            let rule = ro_core::skill_rules::SkillRule::compile(variant).unwrap();
+            for (overridden, main, source) in [
+                (
+                    None,
+                    if active && main_special { 200.0 } else { 100.0 },
+                    if active && main_special {
+                        FormulaSource::Special
+                    } else {
+                        FormulaSource::Catalog
+                    },
+                ),
+                (Some(&override_formula), 123.0, FormulaSource::Override),
+            ] {
+                let plan = rule.plan(&skill, &ctx, race, 3, overridden).unwrap();
+                assert_eq!(plan.segments[0].source, source);
+                assert_eq!(plan.segments[0].input.formula_result, main);
+                for segment in &plan.segments[1..] {
+                    assert_eq!(
+                        segment.source,
+                        if active && combo_special {
+                            FormulaSource::SpecialCombo
+                        } else {
+                            FormulaSource::Combo
+                        }
+                    );
+                    assert_eq!(
+                        segment.input.formula_result,
+                        if active && combo_special {
+                            400.0
+                        } else {
+                            300.0
+                        }
+                    );
+                }
+                assert!(plan
+                    .segments
+                    .iter()
+                    .all(|s| s.input.critical_hit == critical));
+            }
+        }
+    }
+}
+
+#[test]
+fn special_formula_without_source_trigger_is_not_guessed() {
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let skill = id(2336);
+    let rule = catalog.get(&skill).unwrap();
+    assert!(rule.spec().special_formula.is_some());
+    assert!(rule.spec().special_buffs.is_empty());
+    assert!(rule.spec().special_races.is_empty());
+    let learned = HashMap::from([(2336, 10)]);
+    let used = HashSet::from([2336]);
+    let ctx = FormulaContext {
+        variables: HashMap::from([
+            ("Sklv".into(), Value::Int(10)),
+            ("BaseLv".into(), Value::Int(200)),
+        ]),
+        learned: &learned,
+        used: &used,
+        weapon_class: 1,
+        target_size: 1,
+    };
+    for race in 0..10 {
+        let plan = rule.plan(&skill, &ctx, race, 0, None).unwrap();
+        assert_eq!(plan.segments[0].source, FormulaSource::Catalog);
+        assert_eq!(plan.segments[0].input.formula_result, 3000.0);
+    }
 }
 
 #[derive(serde::Deserialize)]

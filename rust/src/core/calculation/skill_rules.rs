@@ -305,14 +305,13 @@ impl SkillRule {
             .special_buffs
             .iter()
             .any(|id| ctx.used.contains(id));
-        let trigger_special =
-            self.special.is_some() && (buff || self.spec.special_races.contains(&target_race));
-        let (main, source) = if let Some(formula) = override_formula {
-            (formula, FormulaSource::Override)
-        } else if trigger_special {
-            (self.special.as_ref().unwrap(), FormulaSource::Special)
-        } else {
-            (&self.main, FormulaSource::Catalog)
+        // Trigger matching is independent of the presence of either formula.
+        // A combo-only special (e.g. 5235/5316) must not require a main special.
+        let trigger_special = buff || self.spec.special_races.contains(&target_race);
+        let (main, source) = match (override_formula, trigger_special, self.special.as_ref()) {
+            (Some(formula), _, _) => (formula, FormulaSource::Override),
+            (None, true, Some(formula)) => (formula, FormulaSource::Special),
+            _ => (&self.main, FormulaSource::Catalog),
         };
         let mut critical = if let Some(formula) = &self.critical {
             formula.number(ctx, FormulaMode::Direct)?
