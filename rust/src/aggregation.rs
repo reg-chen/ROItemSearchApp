@@ -207,6 +207,9 @@ pub fn aggregate(reports: &[Report]) -> Result<AggregatedEffects, String> {
             match &event.action {
                 EvaluatedAction::Flag(flag) => {
                     result.flags.insert(*flag);
+                    if let Some(skill) = flag.used_skill() {
+                        result.used_skills.insert(skill);
+                    }
                 }
                 EvaluatedAction::GrantSkill { skill, level } => {
                     let slot = result.granted_skills.entry(*skill).or_insert(*level);
@@ -226,4 +229,50 @@ pub fn aggregate(reports: &[Report]) -> Result<AggregatedEffects, String> {
         }
     }
     Ok(result)
+}
+
+/// Ordered compensated sum used by the frozen Python 3.12 formula stages.
+pub(crate) fn sum_python(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut hi: f64 = 0.0;
+    let mut lo: f64 = 0.0;
+    for value in values {
+        let next = hi + value;
+        if hi.abs() >= value.abs() {
+            lo += (hi - next) + value;
+        } else {
+            lo += (value - next) + hi;
+        }
+        hi = next;
+    }
+    hi + lo
+}
+
+impl AggregatedEffects {
+    /// Numeric contribution sum, matching frozen formula bucket ingress.
+    /// Unlike exact aggregation this preserves the original f64 conversion
+    /// and summation order within each bucket.
+    pub(crate) fn formula_sum(
+        &self,
+        metric: Metric,
+        target: ResolvedTarget,
+        direction: Direction,
+        unit: AggregateUnit,
+    ) -> f64 {
+        self.totals
+            .iter()
+            .find(|bucket| {
+                bucket.key.metric == metric
+                    && bucket.key.target == target
+                    && bucket.key.direction == direction
+                    && bucket.key.unit == unit
+            })
+            .map_or(0.0, |bucket| {
+                sum_python(
+                    bucket
+                        .contributions
+                        .iter()
+                        .map(|entry| entry.value.as_f64()),
+                )
+            })
+    }
 }

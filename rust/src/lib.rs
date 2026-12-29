@@ -1,14 +1,22 @@
 //! Domain types shared by the desktop and compatibility adapters.
 pub mod aggregation;
+pub mod attack;
+pub mod combat_tables;
+pub mod damage;
 pub mod effects;
 pub mod equipment;
 pub mod eval;
 pub mod execute;
+pub mod item_metadata;
 pub mod legacy;
+pub mod loadout;
 pub mod monster;
 pub mod script;
 pub mod skill_tree;
 pub mod skills;
+pub mod stats;
+pub mod status;
+pub mod timing;
 pub mod triggers;
 
 use std::num::{NonZeroU32, NonZeroU64};

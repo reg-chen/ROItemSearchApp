@@ -196,7 +196,7 @@ fn binary(op: Op, a: Value, b: Value) -> Result<Value, String> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GradeInput {
     Scalar(i128),
     Slots(HashMap<u32, i128>),
@@ -208,8 +208,24 @@ impl Default for GradeInput {
     }
 }
 
-/// Calculation-wide inputs/state; a new Scope is allocated for each effect script.
-#[derive(Clone, Debug, Default)]
+/// Immutable player/request inputs. Never constructed from an already-executed
+/// Context: learned/selected skills must not include previous equipment grants.
+/// For body-only differential probes, seed_variables and pure_jobs allow the
+/// explicitly supplied Lua inputs; the character path recomputes stat/job keys.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContextInputs {
+    pub get_values: HashMap<u32, Value>,
+    pub learned_skills: HashMap<u32, i128>,
+    pub used_skills: HashSet<u32>,
+    pub pure_jobs: HashSet<u32>,
+    pub job_group2: Option<i128>,
+    pub premium_pc_cafe: i128,
+    pub seed_variables: HashMap<String, Value>,
+}
+
+/// Mutable state of a single calculation, shared within its stages.
+/// A new Scope is allocated for each effect script.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Context {
     pub current_slot: Option<u32>,
     pub get_values: HashMap<u32, Value>,
@@ -219,6 +235,8 @@ pub struct Context {
     pub weapon_levels: HashMap<u32, i128>,
     pub armor_levels: HashMap<u32, i128>,
     pub weapon_classes: HashMap<u32, i128>,
+    pub weapon_atk: HashMap<u32, i128>,
+    pub weapon_matk: HashMap<u32, i128>,
     pub slot_items: HashMap<u32, u64>,
     pub enabled_skills: HashMap<u32, i128>,
     pub used_skills: HashSet<u32>,
@@ -226,6 +244,23 @@ pub struct Context {
     pub job_group2: Option<i128>,
     pub premium_pc_cafe: i128,
     pub variables: HashMap<String, Value>,
+}
+
+impl Context {
+    /// Start a new calculation from the immutable input snapshot. Nothing
+    /// derived from the previous request (including skill state) survives.
+    pub fn reset(&mut self, inputs: &ContextInputs) {
+        *self = Self {
+            get_values: inputs.get_values.clone(),
+            enabled_skills: inputs.learned_skills.clone(),
+            used_skills: inputs.used_skills.clone(),
+            pure_jobs: inputs.pure_jobs.clone(),
+            job_group2: inputs.job_group2,
+            premium_pc_cafe: inputs.premium_pc_cafe,
+            variables: inputs.seed_variables.clone(),
+            ..Self::default()
+        };
+    }
 }
 
 #[derive(Clone, Debug)]
