@@ -32,9 +32,9 @@ uses the same parsed records, retaining the occurrence-level positive evidence u
   effect templates; caller provides uniform unit samples.
 - `lapine::ProbabilityStore::read/encode` supports the original V2 store and preserves
   unknown fields. The profile owner for reform is the **control item ID**
-  `REFORM_TAB_ITEM::<id>`, not the input or output equipment. The final host must implement
-  profile editor persistence/reload and project write-back; these services do not claim
-  desktop IPC or an interactive editor exists.
+  `REFORM_TAB_ITEM::<id>`, not the input or output equipment. The native host implements
+  profile editor persistence/reload and scoped project write-back. The query
+  services stay independent of those desktop responsibilities.
 
 ## Differential verification
 
@@ -59,6 +59,6 @@ documented pair layout; it remains excluded as in the original, rather than fals
 treating its value 1 as an item ID. These are data-query parity checks, not proof that
 all game's rules are represented by the client tables.
 
-No updater work; no main calculation/equipment/skill formula change. Replay UI transport
-is separate: see replay viewer API and tests. Native host attachment, editor/write-back,
-full replay HUD/map/status timeline and live desktop smoke remain integration work.
+The native tools and replay viewer are connected to these services. The updater
+and some optional replay viewer integrations remain unimplemented; actual Windows
+visual and lifecycle acceptance is separate from portable UI/host tests.

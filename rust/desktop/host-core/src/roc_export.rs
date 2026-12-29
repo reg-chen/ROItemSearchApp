@@ -138,6 +138,7 @@ pub fn prepare_resolved(
                 serde_json::to_value(effective.spec()).map_err(|e| e.to_string())?
                     != serde_json::to_value(official.spec()).map_err(|e| e.to_string())?
             }
+            (Some(_), None) => true,
             _ => false,
         };
     let template = serde_json::from_str(include_str!("../../../../data/default.txt"))

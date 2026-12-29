@@ -336,16 +336,13 @@ fn crimson_arrow_collision(
     actual: &Value,
     expected: &Value,
     result: &ProjectCalculation,
-    first: &str,
 ) -> Option<Value> {
     use ro_core::{
         aggregation::AggregateUnit,
         effects::{DamageKind, Direction, Metric, SelectorKind},
         execute::ResolvedTarget,
     };
-    if !first.starts_with("damage.segments[0].steps[14:skill_equipment].max.bonus:")
-        || expected["damage"]["segment_inputs"][0]["skill_id"] != 5235
-    {
+    if expected["damage"]["segment_inputs"][0]["skill_id"] != 5235 {
         return None;
     }
     // Exact historical labels are used only to read the immutable oracle.
@@ -824,7 +821,7 @@ fn main() {
                             if let Some(diff) = diff {
                                 let mut report = json!({"state":"difference","first":diff,"complete":a.complete()});
                                 if let Some(evidence) =
-                                    crimson_arrow_collision(c, &actual, &expected, &a, &diff)
+                                    crimson_arrow_collision(c, &actual, &expected, &a)
                                 {
                                     report["legacy_name_collision"] = evidence;
                                 }

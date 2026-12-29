@@ -326,6 +326,8 @@ export default {
   "skills.pending": "Select skill rule data first",
   "skills.search": "Search skill name or ID",
   "skills.name": "Custom skill name",
+  "skills.incomplete": "Incomplete source",
+  "skills.sourceMissing": "Official source missing fields",
   "skills.official": "Official",
   "skills.override": "Override",
   "skills.custom": "Custom skill",

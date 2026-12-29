@@ -512,7 +512,7 @@
     "frozen": "calculated",
     "report": {
       "complete": true,
-      "first": "damage.segments[0].steps[14:skill_equipment].max.bonus: 70 != 140",
+      "first": "damage.segment_inputs[1].formula_result: 25038 != 12519",
       "legacy_name_collision": {
         "frozen_percent": 140.0,
         "other_id": 5236,

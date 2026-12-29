@@ -1,11 +1,20 @@
+import {renderProjectImage} from '../presentation/project-image.js';
 // Narrow renderer-to-host command map. No caller can supply a filesystem path,
 // execution command, plugin capability or arbitrary command name through this adapter.
-export function createNativeHost(invoke){
+export function createNativeHost(invoke,renderPng=renderProjectImage){
   if(typeof invoke!=='function')throw new TypeError('Native invoke unavailable');
   const call=async(command,args={})=>{
     try{return await invoke(command,args);}
     catch(error){const failure=new Error(typeof error==='string'?error:error?.message??'Native host operation failed');if(Array.isArray(error?.issues))failure.issues=error.issues;throw failure;}
   };
+  async function finishSave(result,locale){
+    if(!result?.token||!result?.report)return result;
+    let image;
+    const finish=image=>call('project_finish_png',{token:result.token,image});
+    try{image=await renderPng(result.report,locale);}
+    catch(error){await finish(null);throw error;}
+    return finish(image);
+  }
   const compareBaseline=(source,synchronized)=>call('damage_baseline_sync',{source,synchronized});
   return Object.freeze({
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request}),rotationCatalog:jobId=>call('rotation_catalog',{jobId})}),
@@ -27,16 +36,15 @@ export function createNativeHost(invoke){
     newProject:()=>call('project_new'),
     importRrf:()=>call('project_import_rrf'),
     reviewRrf:(id,draft)=>call('project_review_rrf',{id,draft}),
-    saveCurrent:(id,draft)=>call('project_save_current',{id,draft}),
+    saveCurrent:async(id,draft,locale)=>finishSave(await call('project_save_current',{id,draft}),locale),
     exportRoc:(id,draft)=>call('project_export_roc',{id,draft}),
-    exportPng:id=>call('project_export_png',{id}),
     names:ids=>call('catalog_names',{ids}),
     monsterNames:ids=>call('monster_names',{ids}),
     runeChoices:()=>call('rune_choices'),
     buffs:()=>call('buff_choices'),
     triggers:draft=>call('available_attack_triggers',{draft}),
     diagnoseProject:()=>call('project_diagnose'),
-    saveProject:(id,draft,preferredName=null)=>call('project_save',{id,draft,preferredName}),
+    saveProject:async(id,draft,preferredName=null,locale)=>finishSave(await call('project_save',{id,draft,preferredName}),locale),
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),

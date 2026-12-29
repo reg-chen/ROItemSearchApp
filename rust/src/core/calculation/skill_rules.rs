@@ -8,7 +8,7 @@ use crate::skill_formula::{Formula, FormulaContext, FormulaMode};
 use crate::stats::{Stat, StatBreakdown};
 use crate::{Id, SkillId};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -252,11 +252,10 @@ impl SkillRule {
             return Err("invalid special critical/element".into());
         }
         spec.round_bonus.validate()?;
-        let main = compile_skill_formula(if spec.formula.trim().is_empty() {
-            "0"
-        } else {
-            &spec.formula
-        })?;
+        if spec.formula.trim().is_empty() {
+            return Err("missing main skill formula".into());
+        }
+        let main = compile_skill_formula(&spec.formula)?;
         let hits = compile_hits(&spec.hits)?;
         let critical = optional(&spec.critical_formula)?;
         let special = optional(&spec.special_formula)?;
@@ -305,14 +304,13 @@ impl SkillRule {
             .special_buffs
             .iter()
             .any(|id| ctx.used.contains(id));
-        let trigger_special =
-            self.special.is_some() && (buff || self.spec.special_races.contains(&target_race));
-        let (main, source) = if let Some(formula) = override_formula {
-            (formula, FormulaSource::Override)
-        } else if trigger_special {
-            (self.special.as_ref().unwrap(), FormulaSource::Special)
-        } else {
-            (&self.main, FormulaSource::Catalog)
+        // Trigger matching is independent of the presence of either formula.
+        // A combo-only special (e.g. 5235/5316) must not require a main special.
+        let trigger_special = buff || self.spec.special_races.contains(&target_race);
+        let (main, source) = match (override_formula, trigger_special, self.special.as_ref()) {
+            (Some(formula), _, _) => (formula, FormulaSource::Override),
+            (None, true, Some(formula)) => (formula, FormulaSource::Special),
+            _ => (&self.main, FormulaSource::Catalog),
         };
         let mut critical = if let Some(formula) = &self.critical {
             formula.number(ctx, FormulaMode::Direct)?
@@ -629,7 +627,7 @@ impl CsvRule {
         Ok(SkillRuleSpec {
             schema_version: SKILL_RULE_SCHEMA_VERSION,
             kind,
-            max_level: field(&self.level, 1)?,
+            max_level: field(&self.level, 0)?,
             element: field(&self.element, 0)?,
             ranged: flag(&self.ranged)?,
             special_ranged_weapons: ids(&self.special_wprange)?
@@ -673,12 +671,41 @@ impl CsvRule {
     }
 }
 
+/// Source evidence, not an executable rule. An explicit complete overlay can
+/// override this identity without changing its official source provenance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct SkillSourceGap {
+    pub missing_max_level: bool,
+    pub missing_main_formula: bool,
+}
+impl SkillSourceGap {
+    fn from_spec(spec: &SkillRuleSpec) -> Self {
+        Self {
+            missing_max_level: spec.max_level == 0,
+            missing_main_formula: spec.formula.trim().is_empty(),
+        }
+    }
+    pub fn description(self) -> &'static str {
+        match (self.missing_max_level, self.missing_main_formula) {
+            (true, true) => "official damage rule missing Slv and Calculation",
+            (true, false) => "official damage rule missing Slv",
+            (false, true) => "official damage rule missing Calculation",
+            (false, false) => "official damage rule source unavailable",
+        }
+    }
+}
 #[derive(Clone, Default)]
-pub struct SkillRuleCatalog(HashMap<SkillId, Arc<SkillRule>>);
+pub struct SkillRuleCatalog {
+    rules: HashMap<SkillId, Arc<SkillRule>>,
+    // Only candidate damage rows with incomplete source evidence. A zero
+    // max_level is an editor sentinel; these specs never enter the executable map.
+    incomplete: BTreeMap<u32, Arc<SkillRuleSpec>>,
+}
 impl SkillRuleCatalog {
     pub fn read_csv(data: &[u8]) -> Result<Self, String> {
         let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(data);
-        let mut rules = HashMap::new();
+        let mut catalog = Self::default();
+        let mut seen = HashSet::new();
         for row in reader.deserialize::<CsvRule>() {
             let row = row.map_err(|e| e.to_string())?;
             if row.attack_type.trim().is_empty()
@@ -692,35 +719,67 @@ impl SkillRuleCatalog {
                 .trim()
                 .parse::<NonZeroU32>()
                 .map_err(|_| "invalid skill ID")?;
-            let rule = SkillRule::compile(row.spec().map_err(|e| format!("skill {id}: {e}"))?)
-                .map_err(|e| format!("skill {id}: {e}"))?;
-            if rules
-                .insert(SkillId(Id::Official(id)), Arc::new(rule))
-                .is_some()
-            {
+            if !seen.insert(id) {
                 return Err(format!("duplicate skill rule {id}"));
             }
+            // Explicit zero or malformed level remains a data error, unlike
+            // absent Slv. Do not silently turn malformed source into a gap.
+            if !row.level.trim().is_empty() && field::<u16>(&row.level, 0)? == 0 {
+                return Err(format!("skill {id}: invalid skill level"));
+            }
+            let spec = row.spec().map_err(|e| format!("skill {id}: {e}"))?;
+            let gap = SkillSourceGap::from_spec(&spec);
+            if gap.missing_max_level || gap.missing_main_formula {
+                catalog.incomplete.insert(id.get(), Arc::new(spec));
+                continue;
+            }
+            let rule = SkillRule::compile(spec).map_err(|e| format!("skill {id}: {e}"))?;
+            catalog
+                .rules
+                .insert(SkillId(Id::Official(id)), Arc::new(rule));
         }
-        Ok(Self(rules))
+        Ok(catalog)
     }
     pub fn get(&self, id: &SkillId) -> Option<&SkillRule> {
-        self.0.get(id).map(Arc::as_ref)
+        self.rules.get(id).map(Arc::as_ref)
+    }
+    /// Includes known incomplete official source IDs, excluding ordinary
+    /// non-damage skill labels and absent identities.
+    pub fn contains_source_rule(&self, id: &SkillId) -> bool {
+        self.get(id).is_some() || self.source_draft(id).is_some()
+    }
+    /// Partial original fields for explicit user override editing ONLY.
+    /// Never treat this as a compiled rule or assume a missing field's value.
+    pub fn source_draft(&self, id: &SkillId) -> Option<&SkillRuleSpec> {
+        match id.0 {
+            Id::Official(id) => self.incomplete.get(&id.get()).map(Arc::as_ref),
+            Id::Custom(_) => None,
+        }
+    }
+    pub fn source_gap(&self, id: &SkillId) -> Option<SkillSourceGap> {
+        self.source_draft(id).map(SkillSourceGap::from_spec)
+    }
+    /// Deterministic official-source evidence, unaffected by user overlays.
+    pub fn incomplete_source_ids(&self) -> impl Iterator<Item = (u32, SkillSourceGap)> + '_ {
+        self.incomplete
+            .iter()
+            .map(|(&id, spec)| (id, SkillSourceGap::from_spec(spec)))
     }
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.rules.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.rules.is_empty()
     }
     pub fn with_rule(&self, id: SkillId, spec: SkillRuleSpec) -> Result<Self, String> {
         let rule = Arc::new(SkillRule::compile(spec)?);
         let mut next = self.clone();
-        next.0.insert(id, rule);
+        next.rules.insert(id, rule);
         Ok(next)
     }
     pub fn without_rule(&self, id: &SkillId) -> Self {
         let mut next = self.clone();
-        next.0.remove(id);
+        next.rules.remove(id);
         next
     }
 }

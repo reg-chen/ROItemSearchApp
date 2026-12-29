@@ -81,7 +81,6 @@ impl RuntimeCatalog {
         )?;
         let codes = item_db(raw("ItemDBNameTbl.lua")?)?;
         let tables = parse_occurrences(raw("EnchantList.lua")?)?;
-        let placements = OfficialPlacements::register(&items, &programs, &rules, &codes, &tables)?;
         let rune_ids = raw("runesystemid.lua")?;
         let rune_info = source.optional_text("runeset_info.lua")?;
         let rune_desc = source.optional_text("runeset_desc.lua")?;
@@ -165,6 +164,46 @@ impl RuntimeCatalog {
             raw("navi_mob_tw.lub").and_then(|mobs| monster_navigation::Navigation::read(maps, mobs))
         });
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, skill_csv)?;
+        let mut allocation_gaps = Vec::new();
+        let mut skill_allocations = BTreeMap::new();
+        for id in trees.job_ids() {
+            let allocation = match trees.for_job(id, &skills) {
+                Ok(tree) => {
+                    let result = trees.allocation_from_view(&tree, &skills);
+                    if let Err(error) = &result {
+                        if tree.gaps.is_empty() && id != 0 {
+                            allocation_gaps.push(Gap {
+                                domain: "skill_allocation".into(),
+                                reason: error.clone(),
+                                state: GapState::Invalid,
+                                ids: vec![id.to_string()],
+                            });
+                        }
+                    }
+                    allocation_gaps.extend(tree.gaps);
+                    result
+                }
+                Err(error) => {
+                    allocation_gaps.push(Gap {
+                        domain: "skill_tree".into(),
+                        reason: error.clone(),
+                        state: GapState::Invalid,
+                        ids: vec![id.to_string()],
+                    });
+                    Err(error)
+                }
+            };
+            skill_allocations.insert(id, allocation);
+        }
+        let placements = OfficialPlacements::register(
+            &items,
+            &programs,
+            &rules,
+            &codes,
+            &tables,
+            &skill_allocations,
+            &skill_rules,
+        )?;
         let legacy_attachments =
             crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence::read(
                 &json("legacy_confirmed_attachments.json")?,
@@ -190,6 +229,23 @@ impl RuntimeCatalog {
                 .map(ToString::to_string)
                 .collect(),
         );
+        // The CSV may contain display-only placeholders or a formula without
+        // a supported level. Retain the source diagnostic, never a fake rule.
+        let mut incomplete_skills: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (id, reason) in skill_rules.incomplete_source_ids() {
+            incomplete_skills
+                .entry(reason.description())
+                .or_default()
+                .push(id.to_string());
+        }
+        for (reason, ids) in incomplete_skills {
+            add(
+                "skill_rule_source",
+                reason.into(),
+                GapState::Incomplete,
+                ids,
+            );
+        }
         for (reason, ids) in &placements.audit.unresolved {
             add(
                 "placement",
@@ -262,36 +318,7 @@ impl RuntimeCatalog {
                 vec!["skilldelaylist.lua".into()],
             ),
         }
-        let mut skill_allocations = BTreeMap::new();
-        for id in trees.job_ids() {
-            let allocation = match trees.for_job(id, &skills) {
-                Ok(tree) => {
-                    let result = trees.allocation_from_view(&tree, &skills);
-                    if let Err(error) = &result {
-                        if tree.gaps.is_empty() && id != 0 {
-                            gaps.push(Gap {
-                                domain: "skill_allocation".into(),
-                                reason: error.clone(),
-                                state: GapState::Invalid,
-                                ids: vec![id.to_string()],
-                            });
-                        }
-                    }
-                    gaps.extend(tree.gaps);
-                    result
-                }
-                Err(error) => {
-                    gaps.push(Gap {
-                        domain: "skill_tree".into(),
-                        reason: error.clone(),
-                        state: GapState::Invalid,
-                        ids: vec![id.to_string()],
-                    });
-                    Err(error)
-                }
-            };
-            skill_allocations.insert(id, allocation);
-        }
+        gaps.extend(allocation_gaps);
         Ok(Self {
             source_fingerprint: source.fingerprint().to_owned(),
             items,

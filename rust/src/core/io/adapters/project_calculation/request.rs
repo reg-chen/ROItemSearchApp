@@ -11,8 +11,8 @@ use crate::{
     buffs::BuffId,
     character::CharacterRequest,
     combat::{
-        CombatError, DamageModifiers, ResolvedBattleTarget, ResolvedCombatRequest, SkillFailure,
-        SkillUse, SkillWeights,
+        CombatError, DamageModifiers, ResolvedBattleTarget, ResolvedCombatRequest, SkillUse,
+        SkillWeights,
     },
     damage::SpecialDamage,
     io::{
@@ -340,11 +340,7 @@ impl RuntimeCatalog {
             }
         } else if let Some(id) = current_id.clone() {
             let rule = rules.get(&id).ok_or_else(|| {
-                ProjectCalculationError::Combat(CombatError::Skill {
-                    id: id.clone(),
-                    kind: SkillFailure::UnknownRule,
-                    reason: "unknown damage rule".into(),
-                })
+                ProjectCalculationError::Combat(CombatError::missing_rule(&id, rules))
             })?;
             skills.push(skill_use(
                 id,

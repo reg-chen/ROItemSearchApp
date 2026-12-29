@@ -200,7 +200,7 @@ pub fn project_resolved(
         warnings: Vec::new(),
         issues: Vec::new(),
         skills: skill_rows(runtime, draft),
-        damage_skills: crate::damage_choices::choices(runtime, draft),
+        damage_skills: crate::damage_choices::choices_with_rules(runtime, draft, rules),
         effects: None,
         buff_order: crate::buff_order::project(
             runtime,

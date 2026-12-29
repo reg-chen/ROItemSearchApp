@@ -83,6 +83,7 @@ pub struct ResolvedBattleTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkillFailure {
     UnknownRule,
+    IncompleteRuleSource,
     InvalidLevel,
     InvalidElement,
     AttackBase,
@@ -94,6 +95,7 @@ impl SkillFailure {
     pub const fn code(self) -> &'static str {
         match self {
             Self::UnknownRule => "unknown_damage_rule",
+            Self::IncompleteRuleSource => "incomplete_skill_rule_source",
             Self::InvalidLevel => "invalid_selected_skill_level",
             Self::InvalidElement => "invalid_skill_attack_element",
             Self::AttackBase => "attack_base_failed",
@@ -123,6 +125,20 @@ impl std::fmt::Display for CombatError {
     }
 }
 impl std::error::Error for CombatError {}
+impl CombatError {
+    pub(crate) fn missing_rule(id: &SkillId, rules: &SkillRuleCatalog) -> Self {
+        let (kind, reason) = rules
+            .source_gap(id)
+            .map_or((SkillFailure::UnknownRule, "unknown damage rule"), |gap| {
+                (SkillFailure::IncompleteRuleSource, gap.description())
+            });
+        Self::Skill {
+            id: id.clone(),
+            kind,
+            reason: reason.into(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -353,7 +369,7 @@ impl CalculationCatalog<'_> {
             };
             let rule = rules
                 .get(&skill.id)
-                .ok_or_else(|| error(SkillFailure::UnknownRule, "unknown damage rule".into()))?;
+                .ok_or_else(|| E::missing_rule(&skill.id, rules))?;
             // A damage selection is not a learned occupation skill. The
             // original also permits max-level simulation independently.
             if skill.level == 0 || skill.level > rule.spec().max_level {

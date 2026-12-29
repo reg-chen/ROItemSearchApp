@@ -29,6 +29,13 @@ pub struct DamageSkillChoice {
     pub formula_available: bool,
 }
 pub fn choices(runtime: &RuntimeCatalog, draft: &Draft) -> Vec<DamageSkillChoice> {
+    choices_with_rules(runtime, draft, &runtime.skill_rules)
+}
+pub fn choices_with_rules(
+    runtime: &RuntimeCatalog,
+    draft: &Draft,
+    rules: &ro_core::skill_rules::SkillRuleCatalog,
+) -> Vec<DamageSkillChoice> {
     if PREFIXES.schema_version != 1 {
         return Vec::new();
     }
@@ -46,7 +53,9 @@ pub fn choices(runtime: &RuntimeCatalog, draft: &Draft) -> Vec<DamageSkillChoice
         .labels()
         .iter()
         .filter_map(|s| {
-            let max = s.damage_max?;
+            let skill = ro_core::SkillId(ro_core::Id::Official(s.id));
+            let effective = rules.get(&skill);
+            let max = effective.map(|r| r.spec().max_level).or(s.damage_max)?;
             let (prefix, _) = s.code.split_once('_')?;
             if !prefixes.iter().any(|p| p == prefix) || !seen.insert(s.id.get()) {
                 return None;
@@ -60,7 +69,7 @@ pub fn choices(runtime: &RuntimeCatalog, draft: &Draft) -> Vec<DamageSkillChoice
                 maximum: max,
                 learned: level,
                 learned_valid: level.is_some_and(|l| l > 0 && l <= max),
-                formula_available: s.formula_present,
+                formula_available: effective.is_some_and(|r| r.spec().formula.trim() != "0"),
             })
         })
         .collect()
