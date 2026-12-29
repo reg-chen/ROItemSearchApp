@@ -15,9 +15,6 @@ body {display:block}
 .skill-tree-icon {width:28px;height:28px;object-fit:contain}
 .skill-tree-icon[hidden]{display:none}
 .native-tool-surface .skill-tree-card {min-height:84px}
-.skill-hover {position:fixed;z-index:20;width:min(340px,calc(100vw - 16px));max-height:min(430px,calc(100vh - 16px));overflow:auto;box-sizing:border-box;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 18px #0004;padding:10px;font-size:12px}
-.skill-hover[hidden]{display:none}
-.skill-hover p{margin:5px 0 8px}
 .skill-description{line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .skill-stage-tabs {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;border-bottom:1px solid var(--border);padding-bottom:6px}
 .skill-stage-tabs button {display:flex;align-items:center;gap:8px;--control-bg:var(--surface);padding:6px 10px}

@@ -81,7 +81,7 @@ fn frozen_buff_stages() {
         root.join("../data/skillbuff.lua"),
     )
     .unwrap();
-    assert_eq!(data.selected_ids().count(), 205);
+    assert_eq!(data.selected_ids().count(), 225);
     assert_eq!(data.passive_ids().count(), 42);
     let expected: Oracle =
         serde_json::from_slice(&std::fs::read(root.join("target/reference/buffs.json")).unwrap())
@@ -471,13 +471,8 @@ fn stable_buff_identity_and_selection() {
 fn source_backed_npc_buffs_are_additive_only_for_matching_target() {
     use ro_core::effects::{DamageKind, SelectorKind};
     use ro_core::execute::ResolvedTarget;
-    let data = BuffCatalog::read_with_npc(
-        include_bytes!("../data/json/buff_entries.json"),
-        include_bytes!("../data/json/npc_buffs.json"),
-        "",
-    )
-    .unwrap();
-    assert_eq!(data.selected_ids().count(), 215);
+    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    assert_eq!(data.selected_ids().count(), 225);
     assert_eq!(data.displays().filter(|b| b.category == "npc").count(), 12);
     // All seven statuses may be selected together. Both former DAIDAI
     // categories are migrated without changing their existing IDs/effects.
@@ -607,7 +602,7 @@ fn diamond_monster_ids_match_frozen_navigation_and_exclude_mvp() {
         .map(|(_, _, id)| *id)
         .collect::<HashSet<_>>();
     let document: serde_json::Value =
-        serde_json::from_str(include_str!("../data/json/npc_buffs.json")).unwrap();
+        serde_json::from_str(include_str!("../data/json/buff_entries.json")).unwrap();
     let mut all = HashSet::new();
     for (status, maps, count) in [
         (1483, vec!["cmd_bhole", "moc_akhet", "nif_fild03"], 28),
@@ -621,7 +616,7 @@ fn diamond_monster_ids_match_frozen_navigation_and_exclude_mvp() {
             })
             .map(|(_, _, id)| *id)
             .collect::<HashSet<_>>();
-        let entry = document["entries"]
+        let entry = document["custom_entries"]
             .as_array()
             .unwrap()
             .iter()

@@ -161,8 +161,43 @@ impl RuntimeCatalog {
         if count != 0 {
             diagnostics.push(ProjectDiagnostic::EffectDiagnostics { count });
         }
+        let buff_skills = self
+            .buffs
+            .displays()
+            .filter(|buff| d.selected_buffs.contains(&buff.id))
+            .flat_map(|buff| buff.skill_ids.iter().copied())
+            .chain(d.dynamic_skills.iter().copied())
+            .collect();
+        let active_trigger_items = d
+            .attack_selections
+            .iter()
+            .filter_map(|trigger| {
+                // Exact known active transformations, not other rules on the same item.
+                let item = crate::core::calculation::movement::movement_trigger_item(trigger.rule)?;
+                self.attacks
+                    .display(trigger.rule)
+                    .filter(|rule| rule.item_id == item)
+                    .map(|rule| rule.item_id)
+            })
+            .collect();
+        let movement = crate::core::calculation::movement::calculate_movement(
+            crate::core::calculation::movement::MovementRequest {
+                region: prepared.region,
+                state: prepared.movement,
+                effective_equipment: &prepared.build.equipment,
+                special: &calculation.character.special_effects,
+                buff_skills: &buff_skills,
+                selected_buffs: &d.selected_buffs,
+                buff_catalog: &self.buffs,
+                job_id: prepared.build.job_id,
+                active_trigger_items: &active_trigger_items,
+                available_skills: &calculation.character.enabled_skills,
+                complete: calculation.character.complete(),
+            },
+        );
         Ok(ProjectCalculation {
             calculation,
+            movement,
             job_id: prepared.build.job_id,
             base_level: prepared.base_level,
             job_level: prepared.job_level,

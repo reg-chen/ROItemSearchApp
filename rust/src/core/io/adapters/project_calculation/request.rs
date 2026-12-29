@@ -167,6 +167,8 @@ pub(super) struct PreparedProject<'a> {
     pub(super) incoming_element: Option<u32>,
     pub(super) base_level: u16,
     pub(super) job_level: u16,
+    pub(super) movement: crate::core::calculation::movement::MovementState,
+    pub(super) region: &'a str,
     base_stats: StatVector,
     include_job_bonus: bool,
     hp: PoolInput,
@@ -240,6 +242,11 @@ impl RuntimeCatalog {
         let stat = |key: &str| project.stats.get(key).copied().unwrap_or(0);
         let level = |key: &str| u16::try_from(stat(key)).map_err(|_| invalid(key));
         let c = &project.combat;
+        let movement = c
+            .get("movement")
+            .map(|v| serde_json::from_value(v.clone()).map_err(|_| invalid("movement")))
+            .transpose()?
+            .unwrap_or_default();
         let int = |key, default| integer(c.get(key), default, key);
         let flag = |key, default| flag(c.get(key), default, key);
         let pool = |key, percent| -> Result<PoolInput> {
@@ -378,6 +385,8 @@ impl RuntimeCatalog {
             incoming_element,
             base_level: level("base_level")?,
             job_level: level("job_level")?,
+            movement,
+            region: &project.region,
             base_stats: StatVector(STAT_KEYS.map(|key| i128::from(stat(key)))),
             include_job_bonus: flag("include_job_bonus", true)?,
             hp: pool("mhp", "hp_percent")?,

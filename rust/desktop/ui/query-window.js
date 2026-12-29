@@ -1,3 +1,4 @@
+import {installTitleTooltips} from './views/effect-tooltip.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {createQueryAdapter} from './adapters/query-tools.js';
@@ -5,6 +6,7 @@ import {openQueryTool} from './views/query-tools.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import './views/appearance.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
+installTitleTooltips();
 installScopedSelection();
 const root=document.getElementById('native-query-root');
 const tauri=globalThis.__TAURI__;

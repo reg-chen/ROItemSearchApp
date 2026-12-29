@@ -1,3 +1,4 @@
+import {installTitleTooltips} from './views/effect-tooltip.js';
 import {renderProjectImage} from './presentation/project-image.js';
 import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
@@ -13,6 +14,7 @@ import {analysisSession} from './state/analysis-drafts.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
+installTitleTooltips();
 installScopedSelection();
 
 const root=document.getElementById('native-tool-root');

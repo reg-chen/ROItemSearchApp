@@ -305,7 +305,7 @@ pub fn project_resolved(
         }
     }
     view.cast_info =
-        crate::cast_projection::from_calculation(&result, draft.attack_skill.as_deref());
+        crate::cast_projection::from_calculation(&result, draft.attack_skill.as_deref(), runtime);
     view.calculation = crate::calculation_projection::CalculationView::from_project(
         &result,
         damage_error,

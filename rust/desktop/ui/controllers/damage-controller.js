@@ -1,7 +1,8 @@
 // Damage/defense controls, skill choices and existing comparison workflow.
 import {monsterScope} from '../state/monster-window.js';
 import {compareVisible,maximizeComparison} from '../state/damage-comparison.js';
-import {damageReport} from '../views/calculation.js';
+import {damageReport,defenseReport} from '../views/calculation.js';
+import {visibleDefenseComparison} from '../state/defense-comparison.js';
 import {REPORT_MODE_KEY} from './workspace-state.js';
 import {SPECIAL_DAMAGE_KEYS,betelgeuseVisible,selectDamageSkill,setBetelgeuse,setTargetValue,skillMetadata,targetValue,visibleWeights} from '../state/damage-inputs.js';
 import {filterSkillChoices,skillChoices} from '../state/skill-choices.js';
@@ -14,6 +15,64 @@ export function createDamageController({state,ui,controllers}){
   function comparedDamageReport(raw,entry){
    const baseline=compareVisible(state.comparison,entry);
    return baseline?.worksheet?damageReport(baseline.current,ui.t,state.settings.locale==='en-US',baseline.worksheet):raw;
+  }
+  function comparedDefenseReport(raw,entry){
+   const pair=visibleDefenseComparison(state.defenseComparison,entry);
+   if(!pair?.worksheet)return raw;
+   const report=defenseReport(pair.current,ui.t,state.settings.locale==='en-US',pair.worksheet);
+   if(!pair.complete&&entry?.data?.complete)report.push({kind:'message',text:ui.t('tool.incomplete')});
+   return report;
+  }
+  async function saveDefenseComparison(project){
+   const host=state.host.client,c=state.defenseComparison;
+   if(!host?.defenseBaseline||c.busy||current(state.workspace)!==project)return;
+   c.busy=true;
+   try{
+     if(!await controllers.project.promptWorkspace('save_defense_baseline','workspace.confirmDefenseBaseline')||current(state.workspace)!==project)return;
+     c.serial++;c.request=null;
+     controllers.workspace.renderPanel(tabColumn(state.settings.layout,'defense'));
+     c.baseline=await host.defenseBaseline.save(comparisonSource(project));
+     c.shown=new WeakMap();
+     c.continuous=true;
+     state.host.message=ui.t('workspace.defenseCompareSaved');
+   }catch(error){state.host.message=error.message??String(error);}
+   finally{
+     c.busy=false;
+     controllers.workspace.renderPanel(tabColumn(state.settings.layout,'defense'));
+     controllers.workspace.renderStatus();
+     const active=current(state.workspace),entry=controllers.projection.activeProjection(active);
+     if(c.continuous&&entry?.data)void synchronizedDefense(active,entry);
+   }
+  }
+  async function synchronizedDefense(project,entry,manual=false){
+   const c=state.defenseComparison,host=state.host.client?.defenseBaseline;
+   if(c.busy||!c.baseline||!host||!entry?.data?.calculation?.defense||entry.pending||!manual&&!c.continuous)return;
+   const key=entry.key;
+   if(current(state.workspace)!==project||controllers.projection.projectionKey(project)!==key)return;
+   if(!manual&&(c.shown.has(entry.data)||c.request?.data===entry.data&&c.request?.serial===c.serial))return;
+   const serial=++c.serial,baseline=c.baseline;
+   c.request={data:entry.data,serial};
+   const valid=()=>c.serial===serial&&c.baseline===baseline&&current(state.workspace)===project&&controllers.projection.projectionKey(project)===key;
+   try{
+     const pair=await host.compare(comparisonSource(project));
+     if(!valid())return;
+     c.shown.set(entry.data,pair);
+     controllers.projection.paintCharacterProjection();
+     if(!pair.complete){state.host.message=ui.t('tool.incomplete');controllers.workspace.renderStatus();}
+   }catch(error){if(valid()){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}}
+   finally{if(c.request?.serial===serial)c.request=null;}
+  }
+  function runDefenseComparison(project){
+   const entry=controllers.projection.activeProjection(project),c=state.defenseComparison;
+   if(!c.baseline){state.host.message=ui.t('workspace.compareMissing');controllers.workspace.renderStatus();return;}
+   if(!entry?.data?.calculation?.defense||entry.pending){state.host.message=ui.t('workspace.damagePending');controllers.workspace.renderStatus();return;}
+   void synchronizedDefense(project,entry,true);
+  }
+  function continuousDefenseComparison(project,value){
+   const c=state.defenseComparison;
+   c.continuous=value;
+   if(!value){c.serial++;c.request=null;return;}
+   void synchronizedDefense(project,controllers.projection.activeProjection(project));
   }
   async function saveDamageComparison(project){
    const host=state.host.client,c=state.comparison;
@@ -117,7 +176,14 @@ export function createDamageController({state,ui,controllers}){
      const project=current(state.workspace),combat=d.combatSettings??{};
      const monsterButton=ui.button(ui.t('workspace.monsterSearch')+(d.targetId?' ('+(state.catalog.monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId)+')':''),()=>state.host.client?.monsterWindow?.open(monsterScope(project,key==='defense'?'defense':'damage')).catch(error=>{state.host.message=error.message??String(error);controllers.workspace.renderStatus();}));
      monsterButton.classList.add('damage-monster-button');if(d.targetId)monsterButton.dataset.monsterId=String(d.targetId);
-     if(key==='defense')return [monsterButton,...targetControls(true),...calculationOutput('defense')];
+     if(key==='defense'){
+       const c=state.defenseComparison,available=!!state.host.client?.defenseBaseline;
+       return [monsterButton,...targetControls(true),...calculationOutput('defense'),ui.element('div',{class:'damage-tools damage-separator'},[
+         ui.button(ui.t('workspace.saveCompare'),()=>saveDefenseComparison(project),!available||c.busy),
+         ui.check(ui.t('workspace.continuousCompare'),c.continuous,v=>continuousDefenseComparison(project,v),!available||!c.baseline||c.busy),
+         ui.button(ui.t('workspace.runCompare'),()=>runDefenseComparison(project),!available||!c.baseline||c.busy)
+       ])];
+     }
      const spec=skillMetadata(state.catalog.customSkillRows,d.attackSkill),formulaText=d.formulaOverride??spec?.formula??'';
      const filter=ui.element('input',{type:'search','aria-label':ui.t('workspace.skillFilter'),value:state.projection.damageFilters.get(project.id)??'',oninput:e=>{state.projection.damageFilters.set(project.id,e.target.value);paintDamageChoices();}});
      const attack=ui.element('select',{'aria-label':ui.t('workspace.attackElement'),onchange:e=>controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings.attack_element=Number(e.target.value);x.combatSettings.attack_element_auto=false;},true)},targetCodes.element.map((name,id)=>ui.element('option',{value:id,text:ui.t('target.'+name)})));
@@ -166,6 +232,8 @@ export function createDamageController({state,ui,controllers}){
 
   return {
    comparedDamageReport,
+   comparedDefenseReport,
+   synchronizedDefense,
    damageChoicesKey,
    damageReductionSelect,
    paintDamageChoices,

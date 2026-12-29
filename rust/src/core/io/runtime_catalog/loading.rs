@@ -57,7 +57,6 @@ impl RuntimeCatalog {
                     "buff_entries.json" => {
                         include_bytes!("../../../../data/json/buff_entries.json")
                     }
-                    "npc_buffs.json" => include_bytes!("../../../../data/json/npc_buffs.json"),
                     "skill_triggers.json" => {
                         include_bytes!("../../../../data/json/skill_triggers.json")
                     }

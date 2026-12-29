@@ -39,7 +39,7 @@ pub struct DefenseInput {
     pub armor_res: i32,
     pub target: DefenseTarget,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DefenseProfile {
     pub body_size_phys: f64,
     pub body_size_magic: f64,

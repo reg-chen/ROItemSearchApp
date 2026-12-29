@@ -42,6 +42,10 @@ test('compact text mode keeps exact evaluated score, remaining stats, all curren
  // A capped cooldown must still expose its original modifier.
  paintCastStatus(root,{data:{complete:true,castInfo:{...info,timing:{...info.timing,cooldownMs:0,cooldownBaseMs:500,cooldownFlatDeltaMs:-1000}}}},'text',{element,t});
  assert.equal(root.children[1].children[3].attrs.title,'技能冷卻: -1s');
+ paintCastStatus(root,{data:{complete:true,castInfo:{...info,timing:{...info.timing,cooldownFlatDeltaMs:0}}}},'text',{element,t});
+ assert.equal(root.children[1].children[3].attrs.title,'技能冷卻: -0s');
+ paintCastStatus(root,{data:{complete:true,castInfo:{...info,timing:{...info.timing,cooldownFlatDeltaMs:null}}}},'text',{element,t});
+ assert.equal(root.children[1].children[3].attrs.title,'技能冷卻: —');
  paintCastStatus(root,{data:{complete:true,castInfo:{...info,uninterruptibleCast:true}}},'text',{element,t});
  assert.match(text(root.children[0]),/素質無詠 \(不中斷\)/);
  paintCastStatus(root,{data:{complete:true,castInfo:{...info,uninterruptibleCast:true,timing:null,aspd:null}}},'bar',{element,t});

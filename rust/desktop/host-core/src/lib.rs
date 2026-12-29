@@ -29,5 +29,6 @@ pub mod roc_export;
 pub mod analysis;
 pub mod damage_baseline;
 mod damage_worksheet;
+pub mod defense_baseline;
 pub mod divine_pride;
 pub mod skill_allocation_view;

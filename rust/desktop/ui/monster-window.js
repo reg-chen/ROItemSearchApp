@@ -1,7 +1,9 @@
+import {installTitleTooltips} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
+installTitleTooltips();
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
 let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
 const t=(key,params)=>translate(locale,key,params);

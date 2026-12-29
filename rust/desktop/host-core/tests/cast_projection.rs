@@ -54,6 +54,7 @@ fn actual_core_timing_and_aspd_projection() {
     assert_eq!(ui.stage, "evaluated", "{:?}", ui.warnings);
     let info = ui.cast_info;
     assert_eq!(info.uninterruptible_cast, Some(false));
+    assert_eq!(info.movement.as_ref().unwrap().delay_ms, Some(150));
     let dex = ui
         .rows
         .iter()
@@ -167,6 +168,74 @@ fn actual_core_timing_and_aspd_projection() {
         direct.no_cast.as_ref().unwrap().score,
         actual_status.no_cast.score.to_string()
     );
+    let mut movement = draft.clone();
+    movement.combat_settings.insert(
+        "movement".into(),
+        serde_json::json!({"jelly":true,"mount":"standard","consumable_ids":[12016,662]}),
+    );
+    let saved = persistence.resolve_draft(None, &movement).unwrap();
+    let restored =
+        ro_core::io::project_json::NativeProject::decode(&saved.encode().unwrap()).unwrap();
+    assert_eq!(
+        restored.combat["movement"],
+        movement.combat_settings["movement"]
+    );
+    let moving =
+        status_projection::project_live(&persistence, None, &movement, &runtime.skill_rules)
+            .unwrap();
+    assert_eq!(
+        serde_json::to_value(&moving.calculation.damage).unwrap(),
+        serde_json::to_value(&ui.calculation.damage).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(moving.calculation.defense).unwrap(),
+        serde_json::to_value(ui.calculation.defense).unwrap()
+    );
+    let move_info = moving.cast_info.movement.expect("Core movement report");
+    assert_eq!(move_info.delay_ms, Some(60));
+    assert_eq!(move_info.speed_percent, Some(250.0));
+    assert_eq!(move_info.modifier_percent, Some(160.0));
+    assert!(move_info
+        .sources
+        .iter()
+        .any(|s| s.id == Some(12016) && s.delay_reduction == Some(60)));
+    assert!(move_info
+        .sources
+        .iter()
+        .any(|s| s.id == Some(662) && s.delay_reduction == Some(25)));
+    assert_eq!(
+        moving
+            .buff_order
+            .iter()
+            .filter(|r| matches!(
+                r.movement,
+                Some(ro_core::core::calculation::movement::BuffMovement::Consumable { .. })
+            ))
+            .count(),
+        3
+    );
+    let mut selected_item = draft.clone();
+    selected_item.selected_buffs = runtime
+        .buffs
+        .displays()
+        .filter(|r| {
+            matches!(
+                r.movement,
+                Some(
+                    ro_core::core::calculation::movement::BuffMovement::Consumable {
+                        item_id: 12016,
+                        ..
+                    }
+                )
+            )
+        })
+        .map(|r| String::from(r.id))
+        .collect();
+    assert_eq!(selected_item.selected_buffs.len(), 1);
+    let result =
+        status_projection::project_live(&persistence, None, &selected_item, &runtime.skill_rules)
+            .unwrap();
+    assert_eq!(result.cast_info.movement.unwrap().delay_ms, Some(60));
     let mut protected = draft.clone();
     protected.selected_buffs = runtime
         .buffs
@@ -192,4 +261,49 @@ fn actual_core_timing_and_aspd_projection() {
         .cast_info;
     assert!(no.aspd.is_some() && no.timing.is_none());
     assert_eq!(no.timing_error.as_deref(), Some("no_skill_selected"));
+}
+
+#[test]
+fn old_selected_cart_boost_has_a_movement_level_without_granting_the_skill() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let dir = std::env::temp_dir().join(format!("ro-cart-preset-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let loaded =
+        ro_host_core::startup::LoadedData::load(&root.join("data"), dir.join("overlay.json"))
+            .unwrap();
+    let runtime = loaded.runtime;
+    let mut persistence = Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(runtime.clone()));
+    // A real anonymized Super Novice project has Pushcart Lv.10 but no
+    // Genetic Cart Boost grant. Simulate the legacy manual Buff checkbox.
+    let mut legacy: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(root.join("rust/fixtures/real_builds/case-003.json")).unwrap(),
+    )
+    .unwrap();
+    legacy["buff"] = serde_json::json!("3,118");
+    let path = dir.join("legacy.json");
+    std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let session = persistence.open_project(&path, None).unwrap();
+    let ui = status_projection::project_live(
+        &persistence,
+        Some(&session.id),
+        &session.draft,
+        &runtime.skill_rules,
+    )
+    .unwrap();
+    let report = ui.cast_info.movement.expect("legacy movement projection");
+    let boost = report.sources.iter().find(|s| s.id == Some(2478)).unwrap();
+    assert_eq!(boost.level, Some(5));
+    assert_eq!(boost.reason, "selected_buff_preset");
+    assert_eq!(
+        report
+            .sources
+            .iter()
+            .find(|s| s.id == Some(39))
+            .unwrap()
+            .level,
+        Some(10)
+    );
+    assert_ne!(report.reason, Some("activation_unconfirmed"));
+    std::fs::remove_dir_all(dir).unwrap();
 }

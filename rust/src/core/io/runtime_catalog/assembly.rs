@@ -85,11 +85,7 @@ impl RuntimeCatalog {
         let rune_info = source.optional_text("runeset_info.lua")?;
         let rune_desc = source.optional_text("runeset_desc.lua")?;
         let runes = RuneCatalog::read(rune_ids, rune_info)?.with_display_names(rune_ids, rune_desc);
-        let buffs = BuffCatalog::read_with_npc(
-            &json("buff_entries.json")?,
-            &json("npc_buffs.json")?,
-            raw("skillbuff.lua")?,
-        )?;
+        let buffs = BuffCatalog::read(&json("buff_entries.json")?, raw("skillbuff.lua")?)?;
         let skill_triggers = SkillTriggerCatalog::read(&json("skill_triggers.json")?)?;
         skill_triggers.validate_bindings(buffs.selected_ids())?;
         let skill_csv = source.bytes("skillneme.csv")?;

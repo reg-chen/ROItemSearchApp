@@ -46,6 +46,8 @@ pub struct CastProjection {
     pub no_cast: Option<NoCastView>,
     pub uninterruptible_cast: Option<bool>,
     pub aspd: Option<AspdView>,
+    pub movement: Option<ro_core::core::calculation::movement::MovementReport>,
+    pub movement_item_names: std::collections::BTreeMap<u64, String>,
     pub status_error: Option<String>,
     pub aspd_error: Option<String>,
     pub timing: Option<TimingView>,
@@ -74,10 +76,28 @@ fn aspd_code(error: ro_core::status::AspdUnavailable) -> &'static str {
 pub fn from_calculation(
     result: &ro_core::core::io::adapters::project_calculation::ProjectCalculation,
     skill_id: Option<&str>,
+    runtime: &ro_core::io::runtime_catalog::RuntimeCatalog,
 ) -> CastProjection {
     let status = result.calculation.character.status;
     let no = status.no_cast;
     let mut view = CastProjection {
+        movement: Some(result.movement.clone()),
+        movement_item_names: result
+            .movement
+            .sources
+            .iter()
+            .filter(|row| {
+                matches!(
+                    row.kind,
+                    ro_core::core::calculation::movement::SourceKind::Equipment
+                        | ro_core::core::calculation::movement::SourceKind::ItemBuff
+                )
+            })
+            .filter_map(|row| {
+                let id = row.id?;
+                Some((id, runtime.items.get(id)?.display_name()))
+            })
+            .collect(),
         uninterruptible_cast: Some(
             result
                 .calculation

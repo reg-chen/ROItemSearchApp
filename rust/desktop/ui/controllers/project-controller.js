@@ -55,6 +55,7 @@ export function createProjectController({state,ui,controllers}){
       if(event?.listen)await event.listen('ro-workspace-close',requestWorkspaceClose);
       state.host.message=ui.t('catalog.loading');controllers.workspace.renderStatus();const status=await host.status();syncHostStatus(status);state.host.message=status.startupError??'';
       try{const saved=await host.damageBaseline?.restore();if(saved)state.comparison.baseline=saved;}catch(error){state.host.message=error.message??String(error);}
+      try{const saved=await host.defenseBaseline?.restore();if(saved)state.defenseComparison.baseline=saved;}catch(error){state.host.message=error.message??String(error);}
       let recovered=null;
       try{
         recovered=host.restoreWorkspace?await host.restoreWorkspace():null;

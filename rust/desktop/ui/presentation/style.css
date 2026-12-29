@@ -212,3 +212,13 @@ dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 
 .ro-context-menu {position:fixed;z-index:12000;min-width:150px;max-width:min(360px,calc(100vw - 8px));max-height:calc(100vh - 8px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 18px color-mix(in srgb,#000 25%,transparent)}
 .ro-context-menu button {text-align:start;white-space:normal;border:0;border-radius:5px;min-height:28px;--control-bg:transparent}
 .ro-context-menu hr {border:0;border-top:1px solid var(--border);margin:3px}
+
+/* One tooltip style shared by every application window. */
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;background:var(--tooltip);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip[hidden] {display:none}
+.effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
+.effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
+.effect-tip-detail,.effect-tip-muted,.effect-tip-code {margin:2px 0;white-space:pre-wrap}
+.effect-tip-muted {color:var(--muted);font-size:12px}
+.effect-tip-code {font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
+.effect-tooltip p {margin:5px 0 8px}

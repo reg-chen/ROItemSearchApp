@@ -65,6 +65,19 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
         catalog.skill_triggers.rule_count()
     );
     assert_eq!(external.skill_descriptions, catalog.skill_descriptions);
+    assert_eq!(external.buffs.job_movement(), catalog.buffs.job_movement());
+    assert_eq!(
+        external
+            .buffs
+            .displays()
+            .filter_map(|r| r.movement)
+            .collect::<Vec<_>>(),
+        catalog
+            .buffs
+            .displays()
+            .filter_map(|r| r.movement)
+            .collect::<Vec<_>>()
+    );
     for id in catalog.trees.job_ids() {
         let expected = catalog.trees.for_job(id, &catalog.skills);
         let actual = external.trees.for_job(id, &external.skills);

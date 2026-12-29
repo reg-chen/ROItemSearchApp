@@ -8,6 +8,7 @@ pub mod comparison;
 pub mod damage;
 pub mod defense;
 pub mod diagnostics;
+pub mod movement;
 pub mod refinement;
 pub mod rotation;
 pub mod skill_formula;

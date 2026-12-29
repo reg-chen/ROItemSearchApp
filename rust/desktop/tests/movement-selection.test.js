@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {movementBuffRows,movementBuffSelected,applyMovementBuff,applyLinkedBuffSelection,movementLinkedSelection} from '../ui/state/movement-selection.js';
+
+const gene={id:'custom:gene',skillIds:[2478],category:'skill'};
+const mado={id:'custom:mado',skillIds:[2255],category:'skill'};
+const jelly={id:'custom:jelly',skillIds:[],category:'food',exclusiveGroups:['haste_potion'],movement:{kind:'consumable',itemId:12710,aliases:[23636]}};
+const potion={id:'custom:potion',skillIds:[],category:'food',exclusiveGroups:['haste_potion'],movement:{kind:'consumable',itemId:12016,aliases:[]}};
+const horse={id:'custom:horse',skillIds:[],category:'food',exclusiveGroups:['hasty_horse'],movement:{kind:'consumable',itemId:662,aliases:[12262]}};
+const rows=[gene,mado,jelly,potion,horse],byId=new Map(rows.map(r=>[r.id,r]));
+const make=()=>({selectedBuffs:[],dynamicSkills:[],combatSettings:{movement:{}}});
+const row=(key,value)=>movementBuffRows(rows).find(r=>r.key===key&&r.value===value);
+test('movement choices use existing skill identity and never duplicate normal buffs',()=>{
+ const choices=movementBuffRows(rows);
+ assert.ok(!choices.some(r=>r.key==='cart_boost'&&r.value==='genetic'));
+ assert.ok(!choices.some(r=>r.key==='mount'&&r.value==='mado'));
+ assert.ok(!choices.some(r=>r.key==='consumable_ids')); // Consumables now use normal common Buff rows.
+ const d=make();
+ applyLinkedBuffSelection(d,gene,true,byId,rows);
+ assert.deepEqual(d.selectedBuffs,[gene.id]);
+ assert.equal(d.combatSettings.movement.cart,true);
+ assert.equal(movementBuffSelected(d,row('cart',true),rows),true);
+ applyMovementBuff(d,row('cart',true),false,rows,byId);
+ assert.deepEqual(d.selectedBuffs,[]);
+ assert.equal(d.combatSettings.movement.cart,false);
+});
+test('one mount state and legacy movement-only selection do not double-count effects',()=>{
+ const d=make();d.combatSettings.movement.cart_boost='genetic';
+ assert.equal(movementLinkedSelection(d,gene),true);
+ assert.deepEqual(d.selectedBuffs,[]); // read old state without adding damage buff
+ applyLinkedBuffSelection(d,gene,false,byId,rows);
+ assert.equal(d.combatSettings.movement.cart_boost,'none');
+ applyMovementBuff(d,row('mount','mado_acceleration'),true,rows,byId);
+ assert.deepEqual(d.selectedBuffs,[mado.id]);
+ assert.equal(d.combatSettings.movement.mount,'mado_acceleration');
+ applyMovementBuff(d,row('mount','wolf'),true,rows,byId);
+ assert.equal(d.combatSettings.movement.mount,'wolf');
+ assert.deepEqual(d.selectedBuffs,[]);
+});
+test('equipment movement is never a manually invented buff',()=>{
+ const choices=movementBuffRows(rows);
+ assert.ok(!choices.some(x=>x.key==='other_speed_buff'));
+ assert.ok(choices.every(x=>['cart','cart_boost','mount','wind_walk','wind_elemental','debuff','posture'].includes(x.key)));
+});
+
+test('left status panel is read-only; no dropdown or movement inputs',async()=>{
+ const {movementStatusView}=await import('../ui/views/movement-status.js');
+ const element=(tag,attrs={},children=[])=>({tag,attrs,children});
+ const node=movementStatusView({element,t:k=>k});
+ const controls=[];
+ function walk(n){if(n.attrs?.['data-movement-input'])controls.push(n.attrs['data-movement-input']);for(const child of n.children??[])walk(child);}
+ walk(node);
+ assert.deepEqual(controls,[]);
+ assert.equal(node.tag,'div');
+ assert.equal(node.children[1].tag,'output');
+});
+
+test('common Buff consumables clear legacy state, share exclusivity, and keep other groups',()=>{
+ const d=make();d.combatSettings.movement.jelly=true;
+ assert.equal(movementLinkedSelection(d,jelly),true);
+ applyLinkedBuffSelection(d,potion,true,byId,rows);
+ assert.equal(d.combatSettings.movement.jelly,false);
+ assert.deepEqual(d.combatSettings.movement.consumable_ids,[]);
+ assert.deepEqual(d.selectedBuffs,[potion.id]);
+ assert.equal(movementLinkedSelection(d,jelly),false);
+ applyLinkedBuffSelection(d,horse,true,byId,rows);
+ assert.deepEqual(d.selectedBuffs,[potion.id,horse.id]);
+ applyLinkedBuffSelection(d,jelly,true,byId,rows);
+ assert.deepEqual(d.selectedBuffs,[horse.id,jelly.id]);
+ applyLinkedBuffSelection(d,jelly,false,byId,rows);
+ assert.deepEqual(d.selectedBuffs,[horse.id]);
+});
+
+test('posture checkboxes are mutually exclusive with real Cloaking Exceed buff',()=>{
+ const cloak={id:'custom:cloak',skillIds:[2033],category:'skill'};
+ const all=[...rows,cloak],allById=new Map(all.map(r=>[r.id,r]));
+ const choice=value=>movementBuffRows(all).find(r=>r.key==='posture'&&r.value===value);
+ assert.ok(!choice('cloaking_exceed'));
+ const d=make();
+ d.combatSettings.movement.posture='cloaking_exceed';
+ assert.equal(movementLinkedSelection(d,cloak),true); // Legacy posture state remains visible.
+ applyMovementBuff(d,choice('hiding'),true,all,allById);
+ assert.equal(d.combatSettings.movement.posture,'hiding');
+ applyMovementBuff(d,choice('cloaking_wall'),true,all,allById);
+ assert.equal(movementBuffSelected(d,choice('hiding'),all),false);
+ applyMovementBuff(d,choice('cloaking_wall'),false,all,allById);
+ assert.equal(d.combatSettings.movement.posture,'normal');
+ applyLinkedBuffSelection(d,cloak,true,allById,all);
+ assert.deepEqual(d.selectedBuffs,[cloak.id]);
+ applyMovementBuff(d,choice('camouflage'),true,all,allById);
+ assert.deepEqual(d.selectedBuffs,[]);
+ assert.equal(d.combatSettings.movement.posture,'camouflage');
+ applyLinkedBuffSelection(d,cloak,true,allById,all);
+ assert.equal(d.combatSettings.movement.posture,'normal');
+ assert.deepEqual(d.selectedBuffs,[cloak.id]);
+ const fallback=row('posture','cloaking_exceed');
+ assert.ok(fallback);
+ const old=make();
+ applyMovementBuff(old,fallback,true,rows,byId);
+ assert.equal(old.combatSettings.movement.posture,'cloaking_exceed');
+ applyMovementBuff(old,fallback,false,rows,byId);
+ assert.equal(old.combatSettings.movement.posture,'normal');
+ assert.deepEqual(old.selectedBuffs,[]);
+});

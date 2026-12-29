@@ -41,6 +41,7 @@ const COMBAT_KEYS: &[&str] = &[
     "betelgeuse_soul",
     "betelgeuse_reduction_percent",
     "special",
+    "movement",
     "editor_force_search",
     "rrf_import_evidence",
     // The legacy blank project may retain a null attack selection.

@@ -62,13 +62,13 @@ export function paintCastStatus(node,entry,mode,{element,t}){
   'cast.fixed':[detailLine('cast.fixed',signed(timing.fixedFlatDeltaMs/1000,'s')+' / '+signed(timing.fixedPercentDelta,'%'))],
   'cast.variable':[detailLine('cast.equipmentVariable',signed(timing.variableEquipmentPercentDelta,'%'))],
   'cast.gcd':[detailLine('cast.gcdModifier',signed(timing.globalPostPercentDelta,'%'))],
-  'cast.cooldown':[detailLine('cast.cooldown',signed(timing.cooldownFlatDeltaMs/1000,'s'))]
+  'cast.cooldown':[detailLine('cast.cooldown',timing.cooldownFlatDeltaMs===0?'-0s':signed(Number.isFinite(timing.cooldownFlatDeltaMs)?timing.cooldownFlatDeltaMs/1000:NaN,'s'))]
  }:{};
  const tooltip=(control,label,lines)=>{
    if(!lines.length)return control;
    // The shared themed tooltip is used by the real document; plain title is
    // also useful for detached presentation test nodes.
-   if(control.ownerDocument?.body)attachEffectTooltip(control,label,lines,{passive:true});
+   if(control.ownerDocument?.body)attachEffectTooltip(control,label,lines);
    return control;
  };
  if(timing&&content[0]){

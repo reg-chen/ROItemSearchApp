@@ -544,6 +544,7 @@ fn combat_editable(key: &str) -> bool {
             | "betelgeuse_soul"
             | "betelgeuse_reduction_percent"
             | "special"
+            | "movement"
             | "size"
             | "element"
             | "race"
@@ -560,11 +561,16 @@ fn combat_editable(key: &str) -> bool {
 }
 pub(super) fn validate_combat(key: &str, value: &serde_json::Value) -> Result<(), String> {
     use serde_json::Value;
-    let ok = match key {
-        "attack_element_auto" | "use_logout_hpsp" | "hpsp_input_widget" => value.is_boolean(),
-        "monster" | "skill_weights" | "special" => value.is_object(),
-        _ => matches!(value, Value::Number(_) | Value::String(_) | Value::Null),
-    };
+    let ok =
+        match key {
+            "attack_element_auto" | "use_logout_hpsp" | "hpsp_input_widget" => value.is_boolean(),
+            "monster" | "skill_weights" | "special" => value.is_object(),
+            "movement" => serde_json::from_value::<
+                ro_core::core::calculation::movement::MovementState,
+            >(value.clone())
+            .is_ok(),
+            _ => matches!(value, Value::Number(_) | Value::String(_) | Value::Null),
+        };
     // Old opaque evidence remains intact on unedited round-trip. New typed
     // controls never introduce localized identity keys or lossy JS integers.
     fn stable(value: &Value, depth: u8) -> bool {

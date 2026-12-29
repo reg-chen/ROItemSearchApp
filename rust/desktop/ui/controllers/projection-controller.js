@@ -5,6 +5,8 @@ import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/pan
 import {attachEffectTooltip,attackTooltipLines,buffTooltipLines} from '../views/effect-tooltip.js';
 import {paintCalculation} from '../views/calculation.js';
 import {castStatusView,paintCastStatus} from '../views/cast-status.js';
+import {movementStatusView,paintMovementStatus} from '../views/movement-status.js';
+import {movementLinkedSelection,isMovementLinkedRow,applyLinkedBuffSelection,movementBuffRows,movementBuffSelected,applyMovementBuff} from '../state/movement-selection.js';
 import {applyCatalogSelection,searchSession} from '../state/catalog-search.js';
 import {catalog} from '../presentation/catalog.js';
 import {STAT_CODES,current} from '../state/workspace.js';
@@ -28,14 +30,14 @@ export function createProjectionController({state,ui,controllers}){
    controllers.tools.scheduleRotationSync();
    const project=current(state.workspace);if(!state.host.status?.catalogReady||!state.host.client?.characterStats)return;
    const key=projectionKey(project),cached=state.projection.character.get(project.id);
-   if(cached?.key===key){if(cached.data)selectDefaultDamage(project,cached.data.damageSkills);return;}
+   if(cached?.key===key){if(cached.data&&!selectDefaultDamage(project,cached.data.damageSkills)&&state.defenseComparison.continuous)void controllers.damage.synchronizedDefense(project,cached);return;}
    if(cached?.timer)clearTimeout(cached.timer);
    const entry=pendingProjection(cached,key,project,structuredClone(project.draft));state.projection.character.set(project.id,entry);paintCharacterProjection();controllers.workspace.renderStatus();
    entry.timer=setTimeout(async()=>{
      if(state.projection.character.get(project.id)!==entry||projectionKey(project)!==key){if(state.projection.character.get(project.id)===entry)state.projection.character.delete(project.id);return;}
      try{const data=await state.host.client.characterStats(entry.draft,project.nativeId??null);if(state.projection.character.get(project.id)!==entry||projectionKey(project)!==key)return;entry.data=data;if(data.buffOrder)state.projection.buffOrder.set(project.id,data.buffOrder);state.projection.damageChoice.set(project.id,{key:controllers.damage.damageChoicesKey(project),rows:data.damageSkills??[]});}
      catch(error){entry.error=error.message??String(error);}
-     if(current(state.workspace)===project){if(entry.data&&selectDefaultDamage(project,entry.data.damageSkills))return;paintCharacterProjection();controllers.workspace.renderStatus();updateEffectPreview();if(state.comparison.continuous)void controllers.damage.synchronizedDamage(project,entry);}
+     if(current(state.workspace)===project){if(entry.data&&selectDefaultDamage(project,entry.data.damageSkills))return;paintCharacterProjection();controllers.workspace.renderStatus();updateEffectPreview();if(state.comparison.continuous)void controllers.damage.synchronizedDamage(project,entry);if(state.defenseComparison.continuous)void controllers.damage.synchronizedDefense(project,entry);}
    },60);
   }
   function paintCharacterProjection(){
@@ -60,8 +62,9 @@ export function createProjectionController({state,ui,controllers}){
      if(!row)continue;
      out.title=ui.t('workspace.statJob')+': '+(row.job??'?')+'; '+ui.t('workspace.statGear')+': '+(row.equipment??'?')+'; '+ui.t('workspace.statOther')+': '+(row.other??'?')+'; '+ui.t('workspace.statTotal')+': '+(row.total??'?');
    }
-   controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageReport,modes:state.settings.reportModes});
+   controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageReport,compareDefense:controllers.damage.comparedDefenseReport,modes:state.settings.reportModes});
    const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,displayEntry,state.settings.castMode,{element:ui.element,t:ui.t});
+   const movementNode=document.getElementById('movement-status');if(movementNode)paintMovementStatus(movementNode,displayEntry,{element:ui.element,t:ui.t});
    const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
    document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
    const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?ui.t('log.incomplete'):data?.warnings?.length?ui.t('log.details'):'';note.hidden=!note.textContent;}
@@ -105,16 +108,18 @@ export function createProjectionController({state,ui,controllers}){
      if(!order){priorityBody.textContent=activeProjection(project)?.error??ui.t('catalog.loading');separator.hidden=true;tabs.hidden=true;regularBody.replaceChildren();return;}
      tabs.hidden=false;
      const priorityRows=order.priority,regularRows=order.regular;
-     const byId=new Map([...priorityRows,...regularRows].filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
+     const allRows=[...priorityRows,...regularRows],byId=new Map(allRows.filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
      const renderSection=ordered=>{
        const shown=[];
        for(const info of ordered){
        const row=info;
-       const label=row.label,category=BUFF_CATEGORY_ICONS[row.category]?ui.t('workspace.buffCategory.'+row.category):'';
+       const label=(state.settings.locale==='en-US'&&row.labelEn)||row.label,category=BUFF_CATEGORY_ICONS[row.category]?ui.t('workspace.buffCategory.'+row.category):'';
        const details=buffTooltipLines(info,{t:ui.t,english:state.settings.locale==='en-US',category});
-       if(![label,category,row.category??'',...details.map(line=>line.text)].join(' ').toLocaleLowerCase().includes(query))continue;
-       const id=info.id,checked=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id);
+       if(![label,row.label,row.labelEn,row.movement?.itemId,row.movement?.skillId,category,row.category??'',...details.map(line=>line.text)].join(' ').toLocaleLowerCase().includes(query))continue;
+       const id=info.id,selected=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id),legacyMovement=movementLinkedSelection(project.draft,row),checked=selected||legacyMovement;
+       if(legacyMovement&&!selected)details.push({kind:'muted',text:ui.t('movement.legacyOnly')});
        const control=ui.check(label,checked,on=>{controllers.workspace.commit(x=>{
+         if(isMovementLinkedRow(row)){applyLinkedBuffSelection(x,row,on,byId,allRows);return;}
          if(info.dynamic){x.dynamicSkills=(x.dynamicSkills??[]).filter(v=>v!==Number(id));if(on)x.dynamicSkills.push(Number(id));return;}
          x.selectedBuffs=applyBuffSelection(x.selectedBuffs??[],[id],on,byId);
        });fill();},false);
@@ -163,8 +168,23 @@ export function createProjectionController({state,ui,controllers}){
          attachEffectTooltip(control,label,detail);presets.push(control);
        }
      }
+     const movementRows=[];
+     for(const row of movementBuffRows(allRows)){
+       if(regularBuffCategory!=='all'&&row.category!==regularBuffCategory)continue;
+       const label=ui.t(row.label),category=ui.t('workspace.buffCategory.'+row.category);
+       if(![label,category,ui.t('movement.label')].join(' ').toLocaleLowerCase().includes(query))continue;
+       const control=ui.check(label,movementBuffSelected(project.draft,row,allRows),on=>{
+         controllers.workspace.commit(x=>applyMovementBuff(x,row,on,allRows,byId));fill();
+       },false);
+       control.dataset.movementBuff=row.key+':'+row.value;
+       const input=control.querySelector('input');input.setAttribute('aria-label',category+'：'+label);
+       const icon=workspaceIcon(BUFF_CATEGORY_ICONS[row.category]);icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
+       const details=[{kind:'muted',text:ui.t(row.key==='posture'?'movement.postureSelection':'movement.manualState')}];
+       attachEffectTooltip(control,label,details);
+       movementRows.push(control);
+     }
      const regular=renderSection(regularBuffCategory==='all'?regularRows:regularRows.filter(row=>row.category===regularBuffCategory));
-     regularBody.replaceChildren(...presets,...regular);
+     regularBody.replaceChildren(...presets,...movementRows,...regular);
    }
    filter.addEventListener('input',()=>fill());body.addEventListener('buff-order-changed',()=>fill());
    fill();return [filter,ui.element('p',{class:'muted',text:ui.t('workspace.buffPreview')}),body];
@@ -276,6 +296,7 @@ export function createProjectionController({state,ui,controllers}){
      state.settings.castMode=mode;try{localStorage.setItem(CAST_MODE_KEY,mode);}catch{}
      controllers.workspace.renderPanel('left');
    }});
+   node.append(movementStatusView({element:ui.element,t:ui.t}));
    node.dataset.mode=state.settings.castMode;node.dataset.locale=state.settings.locale;return node;
   }
   let showRawEffects=false;

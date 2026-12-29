@@ -1,12 +1,13 @@
 //! Selected food/skill buffs and learned passive skills. Compile the catalog
 //! once; each calculation retains its own ordered skill and stat state.
+use crate::core::calculation::movement::{BuffMovement, JobMovement};
 use crate::effects::{lower_program, EffectOrigin, EquipmentInstruction};
 use crate::eval::{Context, GradeInput};
 use crate::execute::{execute_equipment, execute_equipment_traced, EvaluatedAction, Report};
 use crate::script::parse_lines;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -56,6 +57,10 @@ struct Entry {
     #[serde(default)]
     target_monster_ids: Option<Vec<u32>>,
     effect_lines: Vec<String>,
+    #[serde(default)]
+    label_en: Option<String>,
+    #[serde(default)]
+    movement: Option<BuffMovement>,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +69,12 @@ struct Document {
     entries: Vec<Entry>,
     #[serde(default)]
     selection_presets: Vec<BuffSelectionPreset>,
+    #[serde(default)]
+    category_overrides: Vec<String>,
+    #[serde(default)]
+    custom_entries: Vec<Entry>,
+    #[serde(default)]
+    job_movement: Vec<JobMovement>,
 }
 
 /// Item use presets select already existing status IDs. The item itself is
@@ -95,17 +106,11 @@ pub enum UnmodeledBuffKind {
     MovementSpeed,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NpcDocument {
-    schema_version: u32,
-    category_overrides: Vec<String>,
-    entries: Vec<Entry>,
-}
-
 struct SelectedProgram {
     id: BuffId,
     label: String,
+    label_en: Option<String>,
+    movement: Option<BuffMovement>,
     category: String,
     skill_ids: Vec<u32>,
     job_ids: Vec<u32>,
@@ -122,6 +127,8 @@ struct SelectedProgram {
 pub struct BuffDisplay<'a> {
     pub id: BuffId,
     pub label: &'a str,
+    pub label_en: Option<&'a str>,
+    pub movement: Option<&'a BuffMovement>,
     pub category: &'a str,
     pub skill_ids: &'a [u32],
     pub job_ids: &'a [u32],
@@ -133,6 +140,7 @@ pub struct BuffCatalog {
     selected: Vec<SelectedProgram>,
     passive: HashMap<u32, Vec<EquipmentInstruction>>,
     selection_presets: Vec<BuffSelectionPreset>,
+    job_movement: Vec<JobMovement>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -150,16 +158,14 @@ impl BuffCatalog {
         Self::read_document(doc, passive)
     }
 
-    /// Versioned source-backed NPC supplement. Reclassification changes
-    /// presentation only; the selected catalog retains its source corrections.
-    pub fn read_with_npc(selected: &[u8], npc: &[u8], passive: &str) -> Result<Self, String> {
-        let mut doc: Document = serde_json::from_slice(selected).map_err(|e| e.to_string())?;
-        let supplement: NpcDocument = serde_json::from_slice(npc).map_err(|e| e.to_string())?;
-        if supplement.schema_version != 1 {
-            return Err("unsupported NPC buff schema".into());
+    fn read_document(mut doc: Document, passive: &str) -> Result<Self, String> {
+        if doc.schema_version != 1 {
+            return Err("unsupported buff catalog schema".into());
         }
+        // Custom entries use exactly the same Entry format as the frozen
+        // corpus, with optional domain-specific structured movement effects.
         let mut overridden = HashSet::new();
-        for id in supplement.category_overrides {
+        for id in doc.category_overrides {
             if !overridden.insert(id.clone()) {
                 return Err("duplicate NPC buff reclassification".into());
             }
@@ -175,28 +181,31 @@ impl BuffCatalog {
             .iter()
             .flat_map(|row| row.buff_ids.iter().copied())
             .collect();
-        for entry in supplement.entries {
-            if entry.category != "npc"
-                || !entry.skill_ids.is_empty()
-                || !entry.job_ids.is_empty()
-                || entry.buff_ids.is_empty()
-                || entry.effect_lines.is_empty()
-                || entry
-                    .buff_ids
-                    .iter()
-                    .any(|id| *id == 0 || !status_ids.insert(*id))
+        for entry in doc.custom_entries {
+            if entry.category == "npc"
+                && (!entry.skill_ids.is_empty()
+                    || !entry.job_ids.is_empty()
+                    || entry.buff_ids.is_empty()
+                    || entry.effect_lines.is_empty()
+                    || entry
+                        .buff_ids
+                        .iter()
+                        .any(|id| *id == 0 || !status_ids.insert(*id)))
             {
                 return Err("invalid or duplicate NPC buff status source".into());
             }
             doc.entries.push(entry);
         }
-        Self::read_document(doc, passive)
-    }
-
-    fn read_document(doc: Document, passive: &str) -> Result<Self, String> {
-        if doc.schema_version != 1 {
-            return Err("unsupported buff catalog schema".into());
+        let mut job_ids = BTreeSet::new();
+        if doc.job_movement.iter().any(|row| {
+            row.job_id == 0
+                || !job_ids.insert(row.job_id)
+                || !(1..=100).contains(&row.delay_reduction)
+                || row.source.trim().is_empty()
+        }) {
+            return Err("invalid job movement rules".into());
         }
+        let mut movement_items = BTreeSet::new();
         let total_stat =
             Regex::new(r"\btotal_(STR|AGI|VIT|INT|DEX|LUK|POW|STA|WIS|SPL|CON|CRT)\b").unwrap();
         let mut seen = HashSet::new();
@@ -221,10 +230,19 @@ impl BuffCatalog {
                     Ok(set)
                 })
                 .transpose()?;
+            if entry
+                .movement
+                .as_ref()
+                .is_some_and(|rule| !rule.validate(&mut movement_items, &entry.skill_ids))
+            {
+                return Err("invalid or duplicate movement buff effect".into());
+            }
             let script = entry.effect_lines.join("\n");
             rows.push(SelectedProgram {
                 id,
                 label: entry.legacy_label,
+                label_en: entry.label_en,
+                movement: entry.movement,
                 category: entry.category,
                 skill_ids: entry.skill_ids,
                 job_ids: entry.job_ids,
@@ -279,6 +297,7 @@ impl BuffCatalog {
             selected: rows,
             passive: blocks,
             selection_presets: doc.selection_presets,
+            job_movement: doc.job_movement,
         };
         let mut item_ids = HashSet::new();
         for preset in &catalog.selection_presets {
@@ -298,6 +317,10 @@ impl BuffCatalog {
             catalog.validate_selection(&preset.member_ids)?;
         }
         Ok(catalog)
+    }
+
+    pub fn job_movement(&self) -> &[JobMovement] {
+        &self.job_movement
     }
 
     pub fn selection_presets(&self) -> &[BuffSelectionPreset] {
@@ -325,6 +348,8 @@ impl BuffCatalog {
         self.selected.iter().map(|row| BuffDisplay {
             id: row.id,
             label: &row.label,
+            label_en: row.label_en.as_deref(),
+            movement: row.movement.as_ref(),
             category: &row.category,
             skill_ids: &row.skill_ids,
             job_ids: &row.job_ids,

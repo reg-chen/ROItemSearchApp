@@ -43,6 +43,13 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
     assert_eq!(group(&baseline.buff_order, &magic), 2); // predecessor High Wizard
     assert_eq!(group(&baseline.buff_order, &learned), 2); // predecessor Warlock
     assert_eq!(group(&baseline.buff_order, &other), 4);
+    let movement_buff = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.skill_ids.contains(&2478))
+        .unwrap();
+    assert_eq!(movement_buff.id, find_id("手推車加速"));
+    assert!(!movement_buff.dynamic);
     // Literal ordinary foods and NPC buffs use the exact shared effect
     // evaluator/label projection without a selected build activation.
     let strength = baseline
@@ -78,6 +85,7 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         .iter()
         .find(|row| row.id == "5076" && row.dynamic)
         .unwrap();
+    assert_eq!(angel.skill_ids, vec![5076]);
     let detail = angel
         .source_details
         .iter()

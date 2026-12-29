@@ -1,5 +1,6 @@
 // Shared per-application state. Controller-private timers and scratch values stay with their owner.
 import {newDamageComparison,readComparison} from '../state/damage-comparison.js';
+import {newDefenseComparison} from '../state/defense-comparison.js';
 import {enhancementPreviews} from '../state/native-project.js';
 import {DEFAULT_LOCALE,normalizeLocale} from '../presentation/strings.js';
 import {newWorkspace} from '../state/workspace.js';
@@ -18,6 +19,7 @@ export function createWorkspaceState(){
   },
   workspace:newWorkspace(),
   comparison:newDamageComparison(readComparison(globalThis.localStorage)),
+  defenseComparison:newDefenseComparison(),
   sessions:{
    analysis:new Map(),
    search:new Map(),

@@ -403,6 +403,12 @@ def main():
         "equipment_overrides.json": parse_equipment(source),
         "monster_aliases.json": monster_aliases(source),
     }
+    # The single runtime Buff catalog retains the independently reviewed
+    # custom records in the same Entry schema. Only its frozen-source entries
+    # and presets are regenerated from Python/Lua.
+    current_buffs = json.loads((OUT / "buff_entries.json").read_text(encoding="utf-8"))
+    for key in ("category_overrides", "custom_entries", "job_movement"):
+        outputs["buff_entries.json"][key] = current_buffs[key]
     original_equipment = read_text(source / "data/USER_EquipmentProperties.lua")
     script = re.search(r"(?ms)^  \[410211\] = \{.*?^  \},", original_equipment)
     if not script:
@@ -424,7 +430,7 @@ def main():
     supplemental = [
         "skill_tree_profile.json", "placement_profiles.json",
         "legacy_job_names.json", "legacy_confirmed_attachments.json",
-        "roc_job_codes.json", "damage_job_prefixes.json", "npc_buffs.json",
+        "roc_job_codes.json", "damage_job_prefixes.json",
     ]
     files = ["combat_tables.json", "jobs.json", "job_status.json", *outputs, *supplemental]
     on_disk = {path.name for path in OUT.glob("*.json")} - {"rulesets.json"}

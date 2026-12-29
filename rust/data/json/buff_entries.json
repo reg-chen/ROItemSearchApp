@@ -4024,5 +4024,541 @@
         }
       ]
     }
+  ],
+  "category_overrides": [
+    "custom:f8c9321a9fd8599188c58f3dff24128d",
+    "custom:1bfdc44341d7533cb62d7e515c48f4ba"
+  ],
+  "custom_entries": [
+    {
+      "id": "custom:af098cf8aaa25a138c1e377df5d12e14",
+      "legacy_label": "露那佛瑪的祝福(攻擊力)",
+      "category": "npc",
+      "buff_ids": [
+        1462
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0, 207, 10)",
+        "AddExtParam(0, 140, 10)"
+      ]
+    },
+    {
+      "id": "custom:f3dabf0e6dc051cf88d56bf306708cea",
+      "legacy_label": "露那佛瑪的祝福(速度)",
+      "category": "npc",
+      "buff_ids": [
+        1463
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SubSpellCastTime(10)",
+        "AddExtParam(0, 167, 10)"
+      ]
+    },
+    {
+      "id": "custom:8f3626881f485685bb4670bcd14ef5bf",
+      "legacy_label": "露那佛瑪的祝福(龍/植物)",
+      "category": "npc",
+      "buff_ids": [
+        1464
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(9, 15)",
+        "AddMdamage_Race(9, 15)",
+        "RaceAddDamage(3, 15)",
+        "AddMdamage_Race(3, 15)"
+      ]
+    },
+    {
+      "id": "custom:5ea6b7b736045291bd01408d27196797",
+      "legacy_label": "露那佛瑪的祝福(惡魔/不死)",
+      "category": "npc",
+      "buff_ids": [
+        1465
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(6, 15)",
+        "AddMdamage_Race(6, 15)",
+        "RaceAddDamage(1, 15)",
+        "AddMdamage_Race(1, 15)"
+      ]
+    },
+    {
+      "id": "custom:c3b62e99cd135a029e5064e2c5399061",
+      "legacy_label": "露那佛瑪的祝福(無/魚貝)",
+      "category": "npc",
+      "buff_ids": [
+        1466
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(0, 15)",
+        "AddMdamage_Race(0, 15)",
+        "RaceAddDamage(5, 15)",
+        "AddMdamage_Race(5, 15)"
+      ]
+    },
+    {
+      "id": "custom:bc21bb8634dd5fafb0c1479f7f7520a8",
+      "legacy_label": "露那佛瑪的祝福(動物/天使)",
+      "category": "npc",
+      "buff_ids": [
+        1467
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(2, 15)",
+        "AddMdamage_Race(2, 15)",
+        "RaceAddDamage(8, 15)",
+        "AddMdamage_Race(8, 15)"
+      ]
+    },
+    {
+      "id": "custom:0b0c46576a305a5caff78e0c722d2814",
+      "legacy_label": "露那佛瑪的祝福(人類/昆蟲)",
+      "category": "npc",
+      "buff_ids": [
+        1468
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(7, 15)",
+        "AddMdamage_Race(7, 15)",
+        "RaceAddDamage(4, 15)",
+        "AddMdamage_Race(4, 15)"
+      ]
+    },
+    {
+      "id": "custom:88623f19b6665fb8808296e1a498c006",
+      "legacy_label": "原鑽增益（Lv.260 地圖）",
+      "category": "npc",
+      "buff_ids": [
+        1483
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "target_monster_ids": [
+        22383,
+        22384,
+        22385,
+        22386,
+        22387,
+        22388,
+        22389,
+        22390,
+        22391,
+        22392,
+        22395,
+        22396,
+        22397,
+        22398,
+        22399,
+        22400,
+        22401,
+        22402,
+        22431,
+        22433,
+        22434,
+        22435,
+        22436,
+        22437,
+        22439,
+        22440,
+        22441,
+        22442
+      ],
+      "effect_lines": [
+        "MonsterAtkPercent(35)",
+        "MonsterMAtkPercent(20)"
+      ]
+    },
+    {
+      "id": "custom:fb63a550598b516091cc97192baa5c14",
+      "legacy_label": "金鑽增益（生物圈深層1樓）",
+      "category": "npc",
+      "buff_ids": [
+        1481
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "target_monster_ids": [
+        22140,
+        22141,
+        22142,
+        22143,
+        22144,
+        22145,
+        22146,
+        22147,
+        22148,
+        22149,
+        22150,
+        22151,
+        22152,
+        22153,
+        22154,
+        22155
+      ],
+      "effect_lines": [
+        "MonsterAtkPercent(35)",
+        "MonsterMAtkPercent(20)"
+      ]
+    },
+    {
+      "id": "custom:fc36bc7612835987ad8ef3d3aa5c1ffa",
+      "legacy_label": "黑鑽增益（被遺忘的時間1／2區）",
+      "category": "npc",
+      "buff_ids": [
+        1482
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "target_monster_ids": [
+        22192,
+        22193,
+        22194,
+        22195,
+        22196,
+        22197,
+        22198,
+        22199,
+        22200,
+        22201,
+        22202,
+        22203,
+        22204,
+        22205,
+        22206,
+        22207,
+        22216,
+        22217,
+        22218,
+        22219,
+        22220,
+        22221,
+        22222,
+        22223,
+        22224,
+        22225,
+        22226,
+        22227,
+        22228,
+        22229,
+        22230,
+        22231
+      ],
+      "effect_lines": [
+        "MonsterAtkPercent(35)",
+        "MonsterMAtkPercent(20)"
+      ]
+    },
+    {
+      "id": "custom:7d207112f20cd2fa44c6172b984cf4a0",
+      "legacy_label": "蒟蒻果凍",
+      "label_en": "Konjac Jelly",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:haste_potion"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "consumable",
+        "item_id": 12710,
+        "aliases": [
+          23636
+        ],
+        "seconds": 300,
+        "delay_reduction": 60,
+        "evidence": "rrf",
+        "source": "TWRO SP_SPEED observations, 2026-09-06; official item description: https://www.ptt.cc/bbs/RO/M.1788655059.A.918.html",
+        "unverified_cart_penalty": true
+      }
+    },
+    {
+      "id": "custom:e3d75f82ec65e4c99dc5807f3f4ac721",
+      "legacy_label": "移速變化藥水（加速）",
+      "label_en": "Speed Potion",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:haste_potion"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "consumable",
+        "item_id": 12016,
+        "aliases": [],
+        "seconds": 5,
+        "delay_reduction": 60,
+        "evidence": "player_report",
+        "source": "TWRO player report 2026-12-29: same movement effect as Konjac Jelly; https://www.divine-pride.net/database/item/12016",
+        "unverified_cart_penalty": true
+      }
+    },
+    {
+      "id": "custom:912ee2213f88ec334ffdb2bc62955dab",
+      "legacy_label": "馬牌",
+      "label_en": "Authoritative Badge",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:hasty_horse"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "consumable",
+        "item_id": 662,
+        "aliases": [
+          12262
+        ],
+        "seconds": 180,
+        "delay_reduction": 25,
+        "evidence": "estimated",
+        "source": "TWRO player estimate: equivalent to Increase Agility. Paradise server RRF measured 112ms, supporting the estimate; standard TWRO not separately measured. https://www.pttweb.cc/bbs/RO/M.1788655059.A.918",
+        "unverified_cart_penalty": false
+      }
+    },
+    {
+      "id": "custom:51936079a1089e2d9801a378fc3749f4",
+      "legacy_label": "麗芙：輕捷移動 Lv.1",
+      "label_en": "Lif: Emergency Avoid Lv.1",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 1,
+        "seconds": 40,
+        "delay_reduction": 10,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:e1b70bfd484497bdeb2bb31f8a483c97",
+      "legacy_label": "麗芙：輕捷移動 Lv.2",
+      "label_en": "Lif: Emergency Avoid Lv.2",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 2,
+        "seconds": 35,
+        "delay_reduction": 20,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:71f148db7f2f722e19d4676e555fbf25",
+      "legacy_label": "麗芙：輕捷移動 Lv.3",
+      "label_en": "Lif: Emergency Avoid Lv.3",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 3,
+        "seconds": 30,
+        "delay_reduction": 30,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:ac909f78e5f28c75f574f6117e222dbe",
+      "legacy_label": "麗芙：輕捷移動 Lv.4",
+      "label_en": "Lif: Emergency Avoid Lv.4",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 4,
+        "seconds": 25,
+        "delay_reduction": 40,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:67d2fbf33a44455f7dcf70a7a5b20381",
+      "legacy_label": "麗芙：輕捷移動 Lv.5",
+      "label_en": "Lif: Emergency Avoid Lv.5",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 5,
+        "seconds": 20,
+        "delay_reduction": 50,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:7ead46cad574e6af316d3008e6427ba1",
+      "legacy_label": "跑步（啟用）",
+      "label_en": "Running (active)",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        411
+      ],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [],
+      "movement": {
+        "kind": "learned_skill",
+        "skill_id": 411,
+        "maximum": 10,
+        "delay_reductions": [
+          [
+            9,
+            55
+          ],
+          [
+            10,
+            55
+          ]
+        ],
+        "source": "TWRO RRF SP_SPEED Lv9/10: 67ms; lower levels unmeasured: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:e6b24707f3722516caa5e30403edfce9",
+      "legacy_label": "自由施法（詠唱中）",
+      "label_en": "Free Cast (casting)",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        278
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:casting"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "casting_skill",
+        "skill_id": 278,
+        "maximum": 10,
+        "documented_percentages": [
+          [
+            1,
+            30
+          ],
+          [
+            2,
+            35
+          ],
+          [
+            3,
+            40
+          ],
+          [
+            4,
+            45
+          ],
+          [
+            5,
+            50
+          ],
+          [
+            6,
+            55
+          ],
+          [
+            7,
+            60
+          ],
+          [
+            8,
+            65
+          ],
+          [
+            9,
+            70
+          ],
+          [
+            10,
+            75
+          ]
+        ],
+        "verified_delay_ms": [],
+        "source": "Official SA_FREECAST client description; TWRO Elemental measured 202ms but skill level not stated; Paradise Lv8 165ms is a different server: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    }
+  ],
+  "job_movement": [
+    {
+      "job_id": 4254,
+      "delay_reduction": 10,
+      "source": "TWRO Shadow Cross player observation 135ms; other Assassin job tiers unverified: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+    }
   ]
 }

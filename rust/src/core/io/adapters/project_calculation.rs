@@ -158,6 +158,8 @@ pub struct ProjectCalculation {
     pub effective_equipment: Vec<Equipment>,
     pub target_source: ProjectTargetSource,
     pub defense: std::result::Result<DefenseProfile, &'static str>,
+    /// Independent movement report; incomplete movement evidence never invalidates damage.
+    pub movement: crate::core::calculation::movement::MovementReport,
     pub diagnostics: Vec<ProjectDiagnostic>,
 }
 /// Session-only selected skill; the main editor's saved formula/element is
