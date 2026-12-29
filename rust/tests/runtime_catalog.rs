@@ -1,0 +1,56 @@
+use ro_core::core::io::runtime_catalog::{GapState, RuntimeCatalog};
+use std::path::Path;
+#[test]
+fn actual_shared_catalog_loads_and_selects_skill_tree() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let catalog = RuntimeCatalog::load_with_embedded_profiles(&root.join("../data")).unwrap();
+    let query =
+        ro_core::core::tools::Catalog::load_with_runtime(&root.join("../data"), &catalog).unwrap();
+    assert_eq!(query.enchant.len(), 199);
+    assert_eq!(
+        query
+            .enchant
+            .iter()
+            .flat_map(|t| t.slots.values())
+            .map(|slot| slot.rows.len())
+            .sum::<usize>(),
+        25617
+    );
+    assert!(catalog.placements.catalog.equipment_count() > 6000);
+    assert!(catalog.placements.catalog.card_count() > 1000);
+    assert!(catalog.placements.catalog.enchant_count() > 10000);
+    assert_eq!(catalog.attacks.rule_count(), 346);
+    assert_eq!(catalog.skill_triggers.rule_count(), 83);
+    let tree = catalog.trees.for_job(4255, &catalog.skills).unwrap();
+    assert_eq!(tree.chain.last().unwrap(), "Arch_Mage");
+    assert_eq!(tree.points, vec![49, 49, 20, 69, 59]);
+    assert!(!tree.nodes.is_empty());
+    assert!(tree.nodes.iter().any(|n| n.id.is_some() && n.maximum > 0));
+    assert!(catalog.trees.for_job(u32::MAX, &catalog.skills).is_err());
+    assert!(catalog.gaps.iter().any(|g| g.state == GapState::Incomplete));
+    println!("catalog iteminfo {}, equipment {}, cards {}, enchants {}, slot enchants {}, runes {}, job trees {}, gaps {}",catalog.items.len(),catalog.placements.catalog.equipment_count(),catalog.placements.catalog.card_count(),catalog.placements.catalog.enchant_count(),catalog.placements.catalog.slot_enchant_count(),catalog.runes.limits().len(),catalog.trees.job_ids().count(),catalog.gaps.len());
+}
+#[test]
+fn skill_code_ambiguity_and_unknown_are_not_guessed() {
+    use ro_core::core::io::runtime_catalog::SkillTreeCatalog;
+    use ro_core::skills::SkillIndex;
+    let profile = serde_json::json!({
+    "schema_version":1,"source_sha256":{"test":"fixture"},
+    "sources":{"positions":{"Job":["A","B","C"]},"extras":{},"definitions":{
+    "A":{"maximum":10,"quest":false,"defaults":[],"overrides":{}},
+    "B":{"maximum":5,"quest":true,"defaults":[{"code":"A","level":1}],"overrides":{}},
+    "C":{"maximum":1,"quest":false,"defaults":[],"overrides":{}}
+    }},
+    "jobs":{"1":{"chain":["Job"],"points":[49],"groups":[["Job"]]}}
+    });
+    let csv = b"ID,Code\n1,A\n2,A\n3,B\n";
+    let trees = SkillTreeCatalog::read(&serde_json::to_vec(&profile).unwrap(), csv).unwrap();
+    let index = SkillIndex::read(csv).unwrap();
+    let tree = trees.for_job(1, &index).unwrap();
+    assert_eq!(tree.nodes[0].id, None);
+    assert_eq!(tree.nodes[1].id.as_deref(), Some("3"));
+    assert_eq!(tree.nodes[1].requires[0].id, None);
+    assert_eq!(tree.nodes[2].id, None);
+    assert!(tree.gaps.iter().any(|g| g.state == GapState::Ambiguous));
+    assert!(tree.gaps.iter().any(|g| g.state == GapState::Incomplete));
+}

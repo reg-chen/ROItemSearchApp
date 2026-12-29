@@ -87,7 +87,10 @@ fn scope_isolation_and_shared_skill_state() {
     assert_eq!(atk(&report), [0, 7]);
     assert_eq!(report.diagnostics.len(), 1);
     assert_eq!(report.diagnostics[0].source.line, 12);
-    assert_eq!(report.diagnostics[0].source.item, NonZeroU64::MIN);
+    assert_eq!(
+        report.diagnostics[0].source.origin,
+        ro_core::effects::EffectOrigin::Item(NonZeroU64::MIN)
+    );
 }
 
 #[test]

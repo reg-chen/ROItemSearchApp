@@ -150,7 +150,7 @@ def main():
              "sp": hpsp.get(job, {}).get("SP", []),
              "weapon_aspd": {str(k): v for k, v in aspd.get(job, {}).items()}}
             for job in sorted(set(hpsp) | set(aspd))]
-    assert rows == json.loads((HERE / "data" / "job_status.json").read_text(encoding="utf-8"))
+    assert rows == json.loads((HERE / "data" / "json" / "job_status.json").read_text(encoding="utf-8"))
     runtime = core.build_production_core_runtime(data_dir)
     data = runtime.data
     synthetic = []

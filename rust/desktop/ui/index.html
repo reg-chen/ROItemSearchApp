@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>ROItemSearchApp</title>
+  <link rel="stylesheet" href="./presentation/style.css">
+  <link rel="stylesheet" href="./presentation/workspace.css">
+  <script type="module" src="./bootstrap.js"></script>
+<link rel="stylesheet" href="./presentation/function-editor.css">
+<link rel="stylesheet" href="./presentation/lapine-probability-editor.css">
+</head>
+<body>
+  <header id="toolbar"></header>
+  <nav id="projects" aria-label="Projects"></nav>
+  <main id="workspace">
+    <section class="panel" id="left"></section>
+    <div class="splitter" data-divider="0" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize left panel"></div>
+    <section class="panel" id="center"></section>
+    <div class="splitter" data-divider="1" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize right panel"></div>
+    <section class="panel" id="right"></section>
+  </main>
+  <footer id="status"></footer>
+</body>
+</html>

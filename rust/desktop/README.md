@@ -1,0 +1,27 @@
+# ROItemSearchApp Rust desktop
+The main window preserves the frozen application's three-pane workflow and menu structure:
+File / Tools / Settings / Update / calculation history / Debug at left, theme and history at right; project list and add/duplicate/reset below; character stats, equipment and buffs on the left; contextual equipment search, function inputs and triggers in the center; current item, sets, total effects, damage and defense on the right. Panes and tabs can be resized/moved; themes and locale are independent of project data.
+
+## Portable test build
+Extract the whole package. Keep the EXE, WebView2Loader.dll and data/ together. The package's data is the source snapshot, not a network download. The native shell auto-loads fixed source inputs adjacent to the executable, or the user can select an alternate data directory. The Windows WebView2 Runtime must be installed. No updater is activated.
+
+## Real IO and catalog workflows
+- New, Open JSON/PNG, Save, Save As, duplicate, close. Rust owns native file dialogs, reads/writes, validation and opaque sessions; only versioned native v3 paths deliberately selected by the host may be saved in place. Legacy JSON and PNG are reopened and can be saved as native v3.
+- Equipment name and socket fields activate the relevant contextual search. No manual query-category selector. The combined attachment search returns actual card/enchant identities and eligibility. Search-all is an editor preference, **not** a loophole granting placement or execution. Selecting a result requires explicit Apply; no translated labels are identifiers. Refine/grade inputs survive equipment changes.
+- Per-slot presets: actual native selected-file import/export, independent of whole project IO. The suggestion is sanitized to a filename, not a path. No other equipment slot is changed by a preset load.
+- Current learned skill levels, attack skill and level, rune/pet settings, buff and attack trigger selections, custom formula and supported combat settings persist in v3. Native source catalog validates identities/ranges and retains unknown original fields.
+- Actual read-only query tools and replay viewer use the canonical Rust catalog and replay service. Formula editor stores a separate validated custom-rule overlay without changing official data.
+
+## Explicit evaluation limits
+Damage/defense, evaluated effects/sets, computed comparison/rotation, ROC export requiring evaluated projections, main RRF-to-character import, and unconnected tool actions are not represented as completed calculations. Actual source labels, raw parsed item instructions and set membership must not be confused with evaluated effects. No fake numeric damage or parallel JS game engine is used. Unverified legacy attachments/gear remain separately preserved and inactive, visible with diagnostic status. See NATIVE_HOST.md for the selection and persistence boundary.
+
+## Development
+```sh
+npm --prefix rust/desktop test
+cargo test --locked --manifest-path rust/desktop/host-core/Cargo.toml
+cargo check --locked --manifest-path rust/desktop/src-tauri/Cargo.toml
+cargo run --locked --manifest-path rust/desktop/src-tauri/Cargo.toml
+```
+A static-file preview can be run with `python -m http.server 8765 --bind 127.0.0.1 --directory rust/desktop/ui`; it does not simulate a backend. The portable integration harness accepts test-owned fixture/file paths on the command line and drives the same Rust services via line-delimited JSON for actual browser tests. Those paths do not exist in the Windows IPC interface.
+
+Frontend: state/ holds pure UI state; adapters/ holds the typed invocation map; views/ holds rendering and independent tool controls; presentation/ holds palette, localization and original workspace styles. No calculation logic is implemented in the renderer.

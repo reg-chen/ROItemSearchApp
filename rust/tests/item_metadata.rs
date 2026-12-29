@@ -86,7 +86,7 @@ fn both_loadout_paths_reject_bad_metadata_from_the_same_catalog() {
         ),
     ]))
     .unwrap();
-    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/json/jobs.json")).unwrap();
     let inputs = CharacterStatInputs {
         job_id: 0,
         base: StatVector::default(),

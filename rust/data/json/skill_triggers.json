@@ -1,0 +1,3059 @@
+{
+  "schema_version": 1,
+  "bindings": [
+    {
+      "buff_entry_id": "custom:30e490f107c251859a97a9502c6f79d0",
+      "legacy_label": "怒爆",
+      "skill_ids": [
+        7
+      ],
+      "source_skill_codes": [
+        "SM_MAGNUM"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:e5c6fd1faa4554828bc3106eea0ebd8d",
+      "legacy_label": "天龍光環",
+      "skill_ids": [
+        5210
+      ],
+      "source_skill_codes": [
+        "DK_DRAGONIC_AURA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:5df63868b79354d1b8492604e71dc2ee",
+      "legacy_label": "集中攻擊",
+      "skill_ids": [
+        357
+      ],
+      "source_skill_codes": [
+        "LK_CONCENTRATION"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:350e572439525c429a619e404472a6bc",
+      "legacy_label": "靈氣劍",
+      "skill_ids": [
+        355
+      ],
+      "source_skill_codes": [
+        "LK_AURABLADE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b0b145b27edd518e92de24b61b9d5616",
+      "legacy_label": "盾咒LV3",
+      "skill_ids": [
+        2315
+      ],
+      "source_skill_codes": [
+        "LG_SHIELDSPELL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:4d86321fd4325c2487113336fd5419c7",
+      "legacy_label": "靈感",
+      "skill_ids": [
+        2325
+      ],
+      "source_skill_codes": [
+        "LG_INSPIRATION"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d1506db34e895ddaa9973686d732adac",
+      "legacy_label": "抗性聖盾",
+      "skill_ids": [
+        5262
+      ],
+      "source_skill_codes": [
+        "IG_HOLY_SHIELD"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:15b133d1ebda5004bb63fbfc8792166b",
+      "legacy_label": "末日審判",
+      "skill_ids": [
+        5263
+      ],
+      "source_skill_codes": [
+        "IG_GRAND_JUDGEMENT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b5b30962a3975115b1c328b9c6fb0501",
+      "legacy_label": "攻擊架式",
+      "skill_ids": [
+        5260
+      ],
+      "source_skill_codes": [
+        "IG_ATTACK_STANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:7ddae784af3c5775b53edaee370ce41e",
+      "legacy_label": "防禦架式",
+      "skill_ids": [
+        5255
+      ],
+      "source_skill_codes": [
+        "IG_GUARD_STANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:cf470707824b5d3a9f72f7f3b66569b3",
+      "legacy_label": "神威祈福",
+      "skill_ids": [
+        66
+      ],
+      "source_skill_codes": [
+        "PR_IMPOSITIO"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b7feb9c47b245e509323507a1512781c",
+      "legacy_label": "慈悲術",
+      "skill_ids": [
+        2041
+      ],
+      "source_skill_codes": [
+        "AB_CLEMENTIA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:30504f138fd8504c8347b4b5429831bc",
+      "legacy_label": "天使之賜福",
+      "skill_ids": [
+        34
+      ],
+      "source_skill_codes": [
+        "AL_BLESSING"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:6f0fd10149f85ecea14d6bde51a81920",
+      "legacy_label": "純白百合花",
+      "skill_ids": [
+        2042
+      ],
+      "source_skill_codes": [
+        "AB_CANTO"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:da0fb2bc26a95c73a7b4262b5c4cc21a",
+      "legacy_label": "加速術",
+      "skill_ids": [
+        29
+      ],
+      "source_skill_codes": [
+        "AL_INCAGI"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:38d88c3bcdae5054b14eb3c590710d5b",
+      "legacy_label": "天使之障壁",
+      "skill_ids": [
+        33
+      ],
+      "source_skill_codes": [
+        "AL_ANGELUS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:73cdfec3d7cb527784fa0a948c0c30b5",
+      "legacy_label": "神聖權能",
+      "skill_ids": [
+        5278
+      ],
+      "source_skill_codes": [
+        "CD_COMPETENTIA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:51ea2532f95c57fdaa83b6d11f8f5b03",
+      "legacy_label": "全心奉獻",
+      "skill_ids": [
+        5281
+      ],
+      "source_skill_codes": [
+        "CD_RELIGIO"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d6fb5252c4b6579d94a2773edcd9b3e0",
+      "legacy_label": "祝福讚歌",
+      "skill_ids": [
+        5282
+      ],
+      "source_skill_codes": [
+        "CD_BENEDICTUM"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:fcbdeb73066f5ddb9b35d4f53113f692",
+      "legacy_label": "神聖防護",
+      "skill_ids": [
+        5272
+      ],
+      "source_skill_codes": [
+        "CD_ARGUTUS_TELUM"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:43172b7ec25a5983921ac414daf5ff34",
+      "legacy_label": "光耀天命",
+      "skill_ids": [
+        5271
+      ],
+      "source_skill_codes": [
+        "CD_ARGUTUS_VITA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:7748a538053a563082ada2ca8df0903a",
+      "legacy_label": "爆裂聖光",
+      "skill_ids": [
+        5275
+      ],
+      "source_skill_codes": [
+        "CD_PRESENS_ACIES"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:dee0d6ee52615832b8ab0201640b1ca7",
+      "legacy_label": "贖罪",
+      "skill_ids": [
+        2053
+      ],
+      "source_skill_codes": [
+        "AB_EXPIATIO"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:819924485b87500ba28a31b392fbf2b8",
+      "legacy_label": "點穴-球",
+      "skill_ids": [
+        2346
+      ],
+      "source_skill_codes": [
+        "SR_GENTLETOUCH_ENERGYGAIN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b967196f8abd514b8a70fd514b91b7cc",
+      "legacy_label": "點穴-反",
+      "skill_ids": [
+        2347
+      ],
+      "source_skill_codes": [
+        "SR_GENTLETOUCH_CHANGE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:e5e25d3e259a507baaf41c6d95a5adfc",
+      "legacy_label": "點穴-活",
+      "skill_ids": [
+        2348
+      ],
+      "source_skill_codes": [
+        "SR_GENTLETOUCH_REVITALIZE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:5a8126b49efe5fe38d0419d7972f3abe",
+      "legacy_label": "堅毅信念",
+      "skill_ids": [
+        5238
+      ],
+      "source_skill_codes": [
+        "IQ_POWERFUL_FAITH"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:752cdddc54bb5fbda3b47fa1a3f6e467",
+      "legacy_label": "堅定信念",
+      "skill_ids": [
+        5239
+      ],
+      "source_skill_codes": [
+        "IQ_FIRM_FAITH"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:9db85d605c605bee934acc30b8ffb54d",
+      "legacy_label": "真誠信念",
+      "skill_ids": [
+        5242
+      ],
+      "source_skill_codes": [
+        "IQ_SINCERE_FAITH"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:74a307a43695520481f2794bb15837a0",
+      "legacy_label": "焰魔散彈",
+      "skill_ids": [
+        5243
+      ],
+      "source_skill_codes": [
+        "IQ_MASSIVE_F_BLASTER"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:57c172752ab553ddb8fa0667f948052e",
+      "legacy_label": "致命塗毒",
+      "skill_ids": [
+        378
+      ],
+      "source_skill_codes": [
+        "ASC_EDP"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:6fb5d804909d50afa62a51c9e6eba302",
+      "legacy_label": "強效毒液",
+      "skill_ids": [
+        5290
+      ],
+      "source_skill_codes": [
+        "SHC_POTENT_VENOM"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:3c3e9183d79f5dd9a55fdd3273fa79c7",
+      "legacy_label": "魅影強化",
+      "skill_ids": [
+        5285
+      ],
+      "source_skill_codes": [
+        "SHC_SHADOW_EXCEED"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:574c5d05ba3052ddaf191c0d8a630c2b",
+      "legacy_label": "偽裝強化",
+      "skill_ids": [
+        2033
+      ],
+      "source_skill_codes": [
+        "GC_CLOAKINGEXCEED"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:62bdc0b5f06256ceb4c4a4a643910324",
+      "legacy_label": "劇毒武器",
+      "skill_ids": [
+        2027
+      ],
+      "source_skill_codes": [
+        "GC_POISONINGWEAPON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:0419aa9fb0065e1f8c9fc74fe2c7579e",
+      "legacy_label": "劇毒武器:熱病",
+      "skill_ids": [
+        2027
+      ],
+      "source_skill_codes": [
+        "GC_POISONINGWEAPON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d071b133e2cd58de82a79d4980d0136e",
+      "legacy_label": "劇毒武器:狂笑",
+      "skill_ids": [
+        2027
+      ],
+      "source_skill_codes": [
+        "GC_POISONINGWEAPON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:99068ccd83e65732b26e11f5d9a71e25",
+      "legacy_label": "五行符",
+      "skill_ids": [
+        5423
+      ],
+      "source_skill_codes": [
+        "SOA_TALISMAN_OF_FIVE_ELEMENTS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:e4d09d3ed3e551f1862b6e53682ceaaf",
+      "legacy_label": "武士符",
+      "skill_ids": [
+        5419
+      ],
+      "source_skill_codes": [
+        "SOA_TALISMAN_OF_WARRIOR"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:308c564af8cf52aeb1afc3cfac7dbfab",
+      "legacy_label": "隼鷹靈魂",
+      "skill_ids": [
+        2598
+      ],
+      "source_skill_codes": [
+        "SP_SOULFALCON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:40b387a72efc5ad39cd05b04f2e9b177",
+      "legacy_label": "法師符",
+      "skill_ids": [
+        5420
+      ],
+      "source_skill_codes": [
+        "SOA_TALISMAN_OF_MAGICIAN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:e137b6eee1215a8a9dac68fb0676fb0f",
+      "legacy_label": "精靈靈魂",
+      "skill_ids": [
+        2599
+      ],
+      "source_skill_codes": [
+        "SP_SOULFAIRY"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:45a8c9d5c2b55c16a461b4febc39082a",
+      "legacy_label": "天地神靈",
+      "skill_ids": [
+        5432
+      ],
+      "source_skill_codes": [
+        "SOA_SOUL_OF_HEAVEN_AND_EARTH"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d8cbe790572958e5ae3e7e28f0f96b12",
+      "legacy_label": "四方五行的保佑",
+      "skill_ids": [
+        5431
+      ],
+      "source_skill_codes": [
+        "SOA_CIRCLE_OF_DIRECTIONS_AND_ELEMENTALS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:3d126485aefb507e9253259c5b4d93aa",
+      "legacy_label": "心神凝聚",
+      "skill_ids": [
+        45
+      ],
+      "source_skill_codes": [
+        "AC_CONCENTRATION"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:9ff9ef79576e5e1c8b6341179213f4bf",
+      "legacy_label": "狙殺瞄準",
+      "skill_ids": [
+        380
+      ],
+      "source_skill_codes": [
+        "SN_SIGHT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b1204ba8f7695c43ab7204979ed3714d",
+      "legacy_label": "精英狙擊",
+      "skill_ids": [
+        5002
+      ],
+      "source_skill_codes": [
+        "RA_UNLIMIT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:2eb5241f410051a29125459f54c0b012",
+      "legacy_label": "憤怒暴風",
+      "skill_ids": [
+        5328
+      ],
+      "source_skill_codes": [
+        "WH_CALAMITYGALE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:9cf41b9e48a05c7885421af942507313",
+      "legacy_label": "布萊奇之詩",
+      "skill_ids": [
+        321
+      ],
+      "source_skill_codes": [
+        "BA_POEMBRAGI"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:17ad224df3845be68cd074954e21d101",
+      "legacy_label": "朝風車突擊",
+      "skill_ids": [
+        2381
+      ],
+      "source_skill_codes": [
+        "MI_RUSH_WINDMILL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:e0de86e991465f3faee0d754fa9d17a8",
+      "legacy_label": "伊登的蘋果",
+      "skill_ids": [
+        322
+      ],
+      "source_skill_codes": [
+        "BA_APPLEIDUN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:fde8620524d75c099e8517984996e198",
+      "legacy_label": "女神之吻",
+      "skill_ids": [
+        329
+      ],
+      "source_skill_codes": [
+        "DC_FORTUNEKISS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:9dde22557636520dbd036d3545f1a336",
+      "legacy_label": "月光小夜曲",
+      "skill_ids": [
+        2352
+      ],
+      "source_skill_codes": [
+        "WA_MOONLIT_SERENADE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d7bdadea61ed559f95690267943bad33",
+      "legacy_label": "搖擺舞",
+      "skill_ids": [
+        2350
+      ],
+      "source_skill_codes": [
+        "WA_SWING_DANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:4315dc4cd98d5dd1b01b479c15edc6c1",
+      "legacy_label": "神秘交響曲",
+      "skill_ids": [
+        5351
+      ],
+      "source_skill_codes": [
+        "TR_MYSTIC_SYMPHONY"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:bb99a96016605ccf9e97e96cc4d58008",
+      "legacy_label": "戰鼓震天",
+      "skill_ids": [
+        309
+      ],
+      "source_skill_codes": [
+        "BD_DRUMBATTLEFIELD"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:fc6b566959e65a94a47d1a77a58e316b",
+      "legacy_label": "豐年頌",
+      "skill_ids": [
+        5007
+      ],
+      "source_skill_codes": [
+        "WM_FRIGG_SONG"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:04d765d46bb35e73b0370770c508c8fe",
+      "legacy_label": "雷拉多露水",
+      "skill_ids": [
+        2431
+      ],
+      "source_skill_codes": [
+        "WM_LERADS_DEW"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:eea85ce6af285e83a44eb6a450d1c061",
+      "legacy_label": "無限哼唱聲",
+      "skill_ids": [
+        2434
+      ],
+      "source_skill_codes": [
+        "WM_UNLIMITED_HUMMING_VOICE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:839cb4b8c6485e84932945ce7f9d73f9",
+      "legacy_label": "與狼共舞",
+      "skill_ids": [
+        2428
+      ],
+      "source_skill_codes": [
+        "WM_DANCE_WITH_WUG"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:047ebdedf1675b13a8d2bd680998e203",
+      "legacy_label": "普隆德拉進行曲",
+      "skill_ids": [
+        5364
+      ],
+      "source_skill_codes": [
+        "TR_PRON_MARCH"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b14e21b2874c51a183ae06181da59224",
+      "legacy_label": "暮色小夜曲",
+      "skill_ids": [
+        5362
+      ],
+      "source_skill_codes": [
+        "TR_JAWAII_SERENADE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:8a0a0ae69994533390c02a4af8d2ad31",
+      "legacy_label": "追跡狀態",
+      "skill_ids": [
+        5315,
+        6513,
+        6514,
+        5316
+      ],
+      "source_skill_codes": [
+        "ABC_UNLUCKY_RUSH",
+        "ABC_CHASING_BREAK",
+        "ABC_CHASING_SHOT",
+        "ABC_CHAIN_REACTION_SHOT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b8cc96b710635672ac9d5d19d790dd75",
+      "legacy_label": "靠近狀態",
+      "skill_ids": [
+        5321
+      ],
+      "source_skill_codes": [
+        "ABC_ABYSS_SQUARE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:8ecffd409d6550e9b44e16e4f2cd0c28",
+      "legacy_label": "深淵殺手",
+      "skill_ids": [
+        5318
+      ],
+      "source_skill_codes": [
+        "ABC_ABYSS_SLAYER"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:dde1e6bb18045cd59e33e4f84de97ce3",
+      "legacy_label": "自動魅影念咒",
+      "skill_ids": [
+        2286
+      ],
+      "source_skill_codes": [
+        "SC_AUTOSHADOWSPELL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:7f5bdcc96b31590db0a35eeaf348c43d",
+      "legacy_label": "魔力拳",
+      "skill_ids": [
+        2445
+      ],
+      "source_skill_codes": [
+        "SO_SPELLFIST"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:a77d27d4926d5e16ab1d337af8e46ed6",
+      "legacy_label": "精靈控制Lv.1",
+      "skill_ids": [
+        2456
+      ],
+      "source_skill_codes": [
+        "SO_EL_CONTROL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:a9d167a574c65c6a865b9940a8e8f716",
+      "legacy_label": "召喚元素:阿爾多雷 火",
+      "skill_ids": [
+        5375
+      ],
+      "source_skill_codes": [
+        "EM_SUMMON_ELEMENTAL_ARDOR"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c5c6ac1d729351b59ca3b7d8e1a788fa",
+      "legacy_label": "召喚元素:迪盧比奧 水",
+      "skill_ids": [
+        5376
+      ],
+      "source_skill_codes": [
+        "EM_SUMMON_ELEMENTAL_DILUVIO"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:73d8a4753b8f5be3be5e66e8a89bb9b9",
+      "legacy_label": "召喚元素:普羅賽拉 風",
+      "skill_ids": [
+        5377
+      ],
+      "source_skill_codes": [
+        "EM_SUMMON_ELEMENTAL_PROCELLA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:4adf36e896ee56eb8be8ae99e0d7a9ed",
+      "legacy_label": "召喚元素:泰雷莫圖斯 地",
+      "skill_ids": [
+        5378
+      ],
+      "source_skill_codes": [
+        "EM_SUMMON_ELEMENTAL_TERREMOTUS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:a98077ce97a0511fb2e39072a18ba630",
+      "legacy_label": "召喚元素:普羅賽拉 毒",
+      "skill_ids": [
+        5379
+      ],
+      "source_skill_codes": [
+        "EM_SUMMON_ELEMENTAL_SERPENS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d9d9c026e2265a5dad3c1373979d32c9",
+      "legacy_label": "火屬性領域",
+      "skill_ids": [
+        285
+      ],
+      "source_skill_codes": [
+        "SA_VOLCANO"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:166a7af7b3175f208edbb8da225154f3",
+      "legacy_label": "水屬性領域",
+      "skill_ids": [
+        286
+      ],
+      "source_skill_codes": [
+        "SA_DELUGE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:1868fd80b2f25492a14b8f401092e37b",
+      "legacy_label": "風屬性領域",
+      "skill_ids": [
+        287
+      ],
+      "source_skill_codes": [
+        "SA_VIOLENTGALE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:4530cf5b1d525be09c55fd64d523a20f",
+      "legacy_label": "火之紋章LV3",
+      "skill_ids": [
+        2465
+      ],
+      "source_skill_codes": [
+        "SO_FIRE_INSIGNIA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:4b39c08bf33d51919c0bfe9c8698bbad",
+      "legacy_label": "風之紋章LV3",
+      "skill_ids": [
+        2467
+      ],
+      "source_skill_codes": [
+        "SO_WIND_INSIGNIA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:58fb0abc3dcd5e36b28e40941c294b35",
+      "legacy_label": "水之紋章LV3",
+      "skill_ids": [
+        2466
+      ],
+      "source_skill_codes": [
+        "SO_WATER_INSIGNIA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b95b037814e5531397b242cccaf82beb",
+      "legacy_label": "地之紋章LV3",
+      "skill_ids": [
+        2468
+      ],
+      "source_skill_codes": [
+        "SO_EARTH_INSIGNIA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c6ea6fdb54fe584aa4d2f7c31206db97",
+      "legacy_label": "咒力賦予",
+      "skill_ids": [
+        5366
+      ],
+      "source_skill_codes": [
+        "EM_SPELL_ENCHANTING"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:20764d3637025444af89ce85eeff2b28",
+      "legacy_label": "打擊強化",
+      "skill_ids": [
+        2451
+      ],
+      "source_skill_codes": [
+        "SO_STRIKING"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d4fcac75f82b5529aded2c81e3638200",
+      "legacy_label": "大聲吶喊",
+      "skill_ids": [
+        155
+      ],
+      "source_skill_codes": [
+        "MC_LOUD"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:dc92ed715faf55038eac1356345b816c",
+      "legacy_label": "手推車加速",
+      "skill_ids": [
+        2478
+      ],
+      "source_skill_codes": [
+        "GN_CARTBOOST"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:3aa289aaf7a051bcb9a10d0d22fb1002",
+      "legacy_label": "研究報告",
+      "skill_ids": [
+        5347
+      ],
+      "source_skill_codes": [
+        "BO_RESEARCHREPORT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c721be734583540fbae81baa99a97be2",
+      "legacy_label": "凶砍",
+      "skill_ids": [
+        113
+      ],
+      "source_skill_codes": [
+        "BS_OVERTHRUST"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:7caa58764eba5d03a9287e41c64a8cc9",
+      "legacy_label": "凶砍(隊友)",
+      "skill_ids": [
+        113
+      ],
+      "source_skill_codes": [
+        "BS_OVERTHRUST"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:27067cf800235a4490fc7f829ec3052f",
+      "legacy_label": "凶砍最大值",
+      "skill_ids": [
+        486
+      ],
+      "source_skill_codes": [
+        "WS_OVERTHRUSTMAX"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c4ace3437eb7526a9faf0fae7b4bac54",
+      "legacy_label": "速度激發",
+      "skill_ids": [
+        111
+      ],
+      "source_skill_codes": [
+        "BS_ADRENALINE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:515de31ed3e65daba475e8bfa5d795a5",
+      "legacy_label": "無視體型攻擊",
+      "skill_ids": [
+        112
+      ],
+      "source_skill_codes": [
+        "BS_WEAPONPERFECT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:a754ffd78b155e0195dd0e08016766c4",
+      "legacy_label": "武器值最大化",
+      "skill_ids": [
+        114
+      ],
+      "source_skill_codes": [
+        "BS_MAXIMIZE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:977d9b922cc95ea88911f13c702d3060",
+      "legacy_label": "戰斧踏滅狀態",
+      "skill_ids": [
+        5295
+      ],
+      "source_skill_codes": [
+        "MT_AXE_STOMP"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:5ff8f83762f45912b5845c9d13c79132",
+      "legacy_label": "騎乘魔導機甲",
+      "skill_ids": [
+        2255
+      ],
+      "source_skill_codes": [
+        "NC_MADOLICENCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:230d38135220556f8c921211fd35edb2",
+      "legacy_label": "終極念力",
+      "skill_ids": [
+        5012
+      ],
+      "source_skill_codes": [
+        "WL_TELEKINESIS_INTENSE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:47c7129db66b5acbaa967e4127fafe87",
+      "legacy_label": "魔力增幅",
+      "skill_ids": [
+        366
+      ],
+      "source_skill_codes": [
+        "HW_MAGICPOWER"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c3b1692e32ad55c69b11550603bfab17",
+      "legacy_label": "魔力巔峰Lv1(水晶波爆)",
+      "skill_ids": [
+        5232
+      ],
+      "source_skill_codes": [
+        "AG_CLIMAX"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:84177c51e0b2573d917b489bd83ca1fe",
+      "legacy_label": "魔力巔峰Lv3",
+      "skill_ids": [
+        5232
+      ],
+      "source_skill_codes": [
+        "AG_CLIMAX"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:69306e32caf65ae58fc17bcd84352379",
+      "legacy_label": "魔力巔峰Lv4(毀滅颶風)",
+      "skill_ids": [
+        5232
+      ],
+      "source_skill_codes": [
+        "AG_CLIMAX"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:15414a5970ce582d87b4b9b47e6b3e4e",
+      "legacy_label": "魔法省悟",
+      "skill_ids": [
+        2206
+      ],
+      "source_skill_codes": [
+        "WL_RECOGNIZEDSPELL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:729685a79bcf502e9940a551fd792a3a",
+      "legacy_label": "突破極限",
+      "skill_ids": [
+        5461
+      ],
+      "source_skill_codes": [
+        "HN_BREAKINGLIMIT"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:838fb12fc2005ecfb5a399460445f3b6",
+      "legacy_label": "突破規矩",
+      "skill_ids": [
+        5462
+      ],
+      "source_skill_codes": [
+        "HN_RULEBREAK"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:1b2727bd4acd56f1aa98b157dbfa66b9",
+      "legacy_label": "征服危機",
+      "skill_ids": [
+        5505
+      ],
+      "source_skill_codes": [
+        "HN_OVERCOMING_CRISIS"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:7647e4ddaa0f5595b39d7ba3fb595e5c",
+      "legacy_label": "念",
+      "skill_ids": [
+        543
+      ],
+      "source_skill_codes": [
+        "NJ_NEN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:067b46481ac85b63a815b1d06035f6b7",
+      "legacy_label": "火符:炎天",
+      "skill_ids": [
+        3015
+      ],
+      "source_skill_codes": [
+        "KO_KAHU_ENTEN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:60bd71b663135c94ac85354e0f0b4f2b",
+      "legacy_label": "冰符:吹雪",
+      "skill_ids": [
+        3016
+      ],
+      "source_skill_codes": [
+        "KO_HYOUHU_HUBUKI"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:46a55b3ed6f950c58a280d63e61cef54",
+      "legacy_label": "風符:青嵐",
+      "skill_ids": [
+        3017
+      ],
+      "source_skill_codes": [
+        "KO_KAZEHU_SEIRAN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c6df1d9f332e5ddb8f5f67fb23155fec",
+      "legacy_label": "地符:剛塊",
+      "skill_ids": [
+        3018
+      ],
+      "source_skill_codes": [
+        "KO_DOHU_KOUKAI"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:ca783a94ab8a546eb579dd7e19c80cbd",
+      "legacy_label": "十六夜",
+      "skill_ids": [
+        3022
+      ],
+      "source_skill_codes": [
+        "KO_IZAYOI"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:ae0edb111c375e84b317fb3ebf07faef",
+      "legacy_label": "變形的上弦月",
+      "skill_ids": [
+        3026
+      ],
+      "source_skill_codes": [
+        "OB_ZANGETSU"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d705356a3bfc5bc8a55cab76a77cc9dc",
+      "legacy_label": "影子武士",
+      "skill_ids": [
+        3025
+      ],
+      "source_skill_codes": [
+        "KG_KAGEMUSYA"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:0696a5760f94585e839cf294b18fef89",
+      "legacy_label": "四色符",
+      "skill_ids": [
+        5499
+      ],
+      "source_skill_codes": [
+        "SS_FOUR_CHARM"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:19dd068cb6135bad8968a610360f7db6",
+      "legacy_label": "十字創傷狀態",
+      "skill_ids": [
+        3004
+      ],
+      "source_skill_codes": [
+        "KO_JYUMONJIKIRI"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:90fdd0dd60875237be0480509f60196c",
+      "legacy_label": "噩夢狀態",
+      "skill_ids": [
+        5493,
+        5494,
+        5495
+      ],
+      "source_skill_codes": [
+        "SS_KAGEAKUMU",
+        "SS_HITOUAKUMU",
+        "SS_ANKOKURYUUAKUMU"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:738c86954fa154219f4923a592c91ebe",
+      "legacy_label": "暗器狀態",
+      "skill_ids": [
+        5484
+      ],
+      "source_skill_codes": [
+        "SS_FUUMAKOUCHIKU"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b5e4bccea97e5b3bae1a9f97beda6ecc",
+      "legacy_label": "王牌出手",
+      "skill_ids": [
+        5414
+      ],
+      "source_skill_codes": [
+        "NW_HIDDEN_CARD"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:92574accfa225fdaa94ba04267738015",
+      "legacy_label": "專注瞄準",
+      "skill_ids": [
+        5403
+      ],
+      "source_skill_codes": [
+        "NW_INTENSIVE_AIM"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:f45882d956dd5be88fdd77dc09e8ac90",
+      "legacy_label": "格林狂熱",
+      "skill_ids": [
+        517
+      ],
+      "source_skill_codes": [
+        "GS_GATLINGFEVER"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:da8ef18961275e0191013ebdf4910774",
+      "legacy_label": "瘋狂凱斯樂",
+      "skill_ids": [
+        504
+      ],
+      "source_skill_codes": [
+        "GS_MADNESSCANCEL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:63c77ffbbd8350a9b8032aed9c350335",
+      "legacy_label": "白金祭壇",
+      "skill_ids": [
+        2563
+      ],
+      "source_skill_codes": [
+        "RL_P_ALTER"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:dcf5fe3fba2154af90980fde442a72f1",
+      "legacy_label": "蝦群",
+      "skill_ids": [
+        5040
+      ],
+      "source_skill_codes": [
+        "SU_BUNCHOFSHRIMP"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:b8cea874290d5405a3c90518b25616c0",
+      "legacy_label": "捲甲蟲暴衝",
+      "skill_ids": [
+        5035
+      ],
+      "source_skill_codes": [
+        "SU_ARCLOUSEDASH"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:87c88c6ad9aa554f88fd8ae7bd152ba9",
+      "legacy_label": "喵喵/喵喵不休",
+      "skill_ids": [
+        5055
+      ],
+      "source_skill_codes": [
+        "SU_CHATTERING"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d5644ce3e0cf59a3998118ebc132e956",
+      "legacy_label": "急速交流",
+      "skill_ids": [
+        5447
+      ],
+      "source_skill_codes": [
+        "SH_TEMPORARY_COMMUNION"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:fe083b7b938a53169f1a153fcfd60a9c",
+      "legacy_label": "神龜沙雕節",
+      "skill_ids": [
+        5441
+      ],
+      "source_skill_codes": [
+        "SH_SANDY_FESTIVAL_OF_KI_SUL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:c245395f60ce52a89a66daee787304bc",
+      "legacy_label": "神龜海洋慶典",
+      "skill_ids": [
+        5440
+      ],
+      "source_skill_codes": [
+        "SH_MARINE_FESTIVAL_OF_KI_SUL"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:e4020a05c16b500f9a7ac2031b94d059",
+      "legacy_label": "玄鹿五色角",
+      "skill_ids": [
+        5444
+      ],
+      "source_skill_codes": [
+        "SH_COLORS_OF_HYUN_ROK"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:30b485bbbc6b5de58495fc045949602b",
+      "legacy_label": "靈物祝福",
+      "skill_ids": [
+        5448
+      ],
+      "source_skill_codes": [
+        "SH_BLESSING_OF_MYSTICAL_CREATURES"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:ab28c2ddfb175a1aaadeea05e2c99895",
+      "legacy_label": "溫暖的風",
+      "skill_ids": [
+        425
+      ],
+      "source_skill_codes": [
+        "TK_SEVENWIND"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:9e496838c4105f1eb1911984a9276690",
+      "legacy_label": "太陽英姿",
+      "skill_ids": [
+        2591
+      ],
+      "source_skill_codes": [
+        "SJ_SUNSTANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:00a824664d2254a3b11265093927c482",
+      "legacy_label": "月亮英姿",
+      "skill_ids": [
+        2575
+      ],
+      "source_skill_codes": [
+        "SJ_LUNARSTANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:460ee2b38b6153e382559b4b3cbb26f6",
+      "legacy_label": "星星英姿",
+      "skill_ids": [
+        2578
+      ],
+      "source_skill_codes": [
+        "SJ_STARSTANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:828719e5b7c55714a603e0c803de9c7c",
+      "legacy_label": "宇宙英姿",
+      "skill_ids": [
+        2583
+      ],
+      "source_skill_codes": [
+        "SJ_UNIVERSESTANCE"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:8e163ac2f9e859278731d432e4cc39cc",
+      "legacy_label": "太陽光輝",
+      "skill_ids": [
+        2590
+      ],
+      "source_skill_codes": [
+        "SJ_LIGHTOFSUN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:f8872a4fad4a5e2f946e296200dc7010",
+      "legacy_label": "月亮光輝",
+      "skill_ids": [
+        2574
+      ],
+      "source_skill_codes": [
+        "SJ_LIGHTOFMOON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:71aadbeb8c3d5760b8ea1bb972f24afd",
+      "legacy_label": "星星光輝",
+      "skill_ids": [
+        2577
+      ],
+      "source_skill_codes": [
+        "SJ_LIGHTOFSTAR"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:69aed917fa385e039b8322e11292a55a",
+      "legacy_label": "天氣正午",
+      "skill_ids": [
+        5465
+      ],
+      "source_skill_codes": [
+        "SKE_RISING_SUN"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:8087d73540955b36a1d695721e6d60eb",
+      "legacy_label": "天氣午夜",
+      "skill_ids": [
+        5468
+      ],
+      "source_skill_codes": [
+        "SKE_RISING_MOON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:bfbee9df30f15f3abb9c6d0bd9c629e0",
+      "legacy_label": "天機合一",
+      "skill_ids": [
+        5465,
+        5468
+      ],
+      "source_skill_codes": [
+        "SKE_RISING_SUN",
+        "SKE_RISING_MOON"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:d00c1b6f15fd553fa9e4a546911aed12",
+      "legacy_label": "太陽和月亮和星星的融合",
+      "skill_ids": [
+        444
+      ],
+      "source_skill_codes": [
+        "SG_FUSION"
+      ]
+    },
+    {
+      "buff_entry_id": "custom:81b676e43bbf5ae8a1b0feeb7cd3193b",
+      "legacy_label": "太陽和月亮和星星的奇蹟/憎惡",
+      "skill_ids": [
+        434
+      ],
+      "source_skill_codes": [
+        "SG_HATE"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "item_id": 312405,
+      "source_skill_codes": [
+        "NV_HELPANGEL"
+      ],
+      "skill_ids": [
+        5076
+      ],
+      "seconds": 300,
+      "effect_lines": [
+        "AddSkillMDamage(10, 15)"
+      ],
+      "description": "全屬性魔法傷害 +15%",
+      "rule_code": "custom:26d5d54866c25b15b9e4bfe283929348"
+    },
+    {
+      "item_id": 460133,
+      "source_skill_codes": [
+        "SA_MAGICROD"
+      ],
+      "skill_ids": [
+        276
+      ],
+      "seconds": 30,
+      "minimum_grade": 4,
+      "effect_lines": [
+        "Magicimmune(1)"
+      ],
+      "description": "魔法免疫",
+      "rule_code": "custom:30fd72b3231750cdb8b6acdbce6ff9fe"
+    },
+    {
+      "item_id": 400991,
+      "source_skill_codes": [
+        "HN_RULEBREAK"
+      ],
+      "skill_ids": [
+        5462
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        550177
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "effect_lines": [
+        "AddDamage_SKID(1, 5227, 7 * {weapon})",
+        "AddDamage_SKID(1, 5216, 7 * {weapon})"
+      ],
+      "follow_up": "雷鳴術風暴追加龍捲風暴，新霜凍術追加冰晶飛瀑 Lv.5",
+      "description": "武器每精煉 +1，龍捲風暴、冰晶飛瀑各 +7%",
+      "rule_code": "custom:820e8a2311e85d0b8eb010131a131c35"
+    },
+    {
+      "item_id": 300065,
+      "source_skill_codes": [
+        "GN_CARTBOOST"
+      ],
+      "skill_ids": [
+        2478
+      ],
+      "seconds": 60,
+      "required_item_ids": [
+        400039
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 30)"
+      ],
+      "description": "額外 ATK +30",
+      "rule_code": "custom:3c6b06b72fe052c68b475ccc6eff80ef"
+    },
+    {
+      "item_id": 300066,
+      "source_skill_codes": [
+        "GN_CARTBOOST"
+      ],
+      "skill_ids": [
+        2478
+      ],
+      "seconds": 120,
+      "required_item_ids": [
+        400039
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)"
+      ],
+      "description": "額外 ATK +50",
+      "rule_code": "custom:6384d5bda771583cbb8488694394f75d"
+    },
+    {
+      "item_id": 480604,
+      "source_skill_codes": [
+        "BD_DRUMBATTLEFIELD"
+      ],
+      "skill_ids": [
+        309
+      ],
+      "seconds": 60,
+      "minimum_refine": 13,
+      "effect_lines": [
+        "AddExtParam(1, 242, 25)",
+        "AddExtParam(1, 243, 25)",
+        "AddDamage_SKID(1, 5356, 30)",
+        "AddDamage_SKID(1, 5353, 30)",
+        "AddDamage_SKID(1, 5354, 30)"
+      ],
+      "description": "金屬狂怒、玫瑰箭矢各 +30%，P.ATK、S.MATK 各 +25",
+      "rule_code": "custom:5a3cac672c5f5243b2e93f894ad61cc3"
+    },
+    {
+      "item_id": 460112,
+      "source_skill_codes": [
+        "CR_GRANDCROSS"
+      ],
+      "skill_ids": [
+        254
+      ],
+      "seconds": 30,
+      "minimum_refine": 13,
+      "effect_lines": [
+        "AddDamage_SKID(1, 5267, 20)",
+        "AddDamage_SKID(1, 2321, 35)"
+      ],
+      "description": "聖十字雨 +20%、創世之光 +35%",
+      "rule_code": "custom:cde1d435fa425f878dd79ffad7a05e9c"
+    },
+    {
+      "item_id": 460113,
+      "source_skill_codes": [
+        "CR_GRANDCROSS"
+      ],
+      "skill_ids": [
+        254
+      ],
+      "seconds": 30,
+      "minimum_refine": 13,
+      "effect_lines": [
+        "AddDamage_SKID(1, 5267, 30)",
+        "AddDamage_SKID(1, 2321, 50)"
+      ],
+      "description": "聖十字雨 +30%、創世之光 +50%",
+      "rule_code": "custom:d7b6bd6e392950128b52abbfc7fe4676"
+    },
+    {
+      "item_id": 490264,
+      "source_skill_codes": [
+        "MT_D_MACHINE"
+      ],
+      "skill_ids": [
+        5299
+      ],
+      "seconds": 120,
+      "required_item_ids": [
+        490218
+      ],
+      "pure_job_id": 5,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2261, 30)",
+        "AddDamage_SKID(1, 5295, 30)"
+      ],
+      "description": "加農砲、戰斧踏滅各 +30%",
+      "rule_code": "custom:d428f8da7ab05913a59b6eaad479d299"
+    },
+    {
+      "item_id": 490572,
+      "source_skill_codes": [
+        "MT_D_MACHINE"
+      ],
+      "skill_ids": [
+        5299
+      ],
+      "seconds": 120,
+      "required_item_ids": [
+        490492
+      ],
+      "pure_job_id": 5,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2261, 30)",
+        "AddDamage_SKID(1, 5295, 30)",
+        "AddDamage_SKID(1, 6002, 20)",
+        "AddDamage_SKID(1, 6004, 20)"
+      ],
+      "description": "加農砲、戰斧踏滅各 +30%，閃光衝擊波、強力粉碎各 +20%",
+      "rule_code": "custom:5369998fc5815296bc72eb3f2a1346fc"
+    },
+    {
+      "item_id": 400041,
+      "source_skill_codes": [
+        "SJ_PROMINENCEKICK"
+      ],
+      "skill_ids": [
+        2593
+      ],
+      "seconds": 10,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2592, 30)"
+      ],
+      "description": "太陽爆炸 +30%",
+      "rule_code": "custom:4c7913a484e052f1b65cee813c485f02"
+    },
+    {
+      "item_id": 400042,
+      "source_skill_codes": [
+        "SL_SMA"
+      ],
+      "skill_ids": [
+        469
+      ],
+      "seconds": 10,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2602, 30)",
+        "AddDamage_SKID(1, 2604, 30)"
+      ],
+      "description": "艾斯帕、艾斯核各 +30%",
+      "rule_code": "custom:b8121c756ffb52d2845f4db4cba21ad0"
+    },
+    {
+      "item_id": 830001,
+      "source_skill_codes": [
+        "RL_FIRE_RAIN"
+      ],
+      "skill_ids": [
+        2567
+      ],
+      "seconds": 10,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2565, 15)"
+      ],
+      "description": "圓桌舞蹈 +15%",
+      "rule_code": "custom:5355771d9613586ba62fd9b2fff27190"
+    },
+    {
+      "item_id": 840000,
+      "source_skill_codes": [
+        "RL_C_MARKER"
+      ],
+      "skill_ids": [
+        2560
+      ],
+      "seconds": 10,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2566, 25)"
+      ],
+      "description": "魔獸擺尾 +25%",
+      "rule_code": "custom:4c9f0a4f8fa351e69eab463beb2f515a"
+    },
+    {
+      "item_id": 810000,
+      "source_skill_codes": [
+        "RL_C_MARKER"
+      ],
+      "skill_ids": [
+        2560
+      ],
+      "seconds": 10,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2571, 25)"
+      ],
+      "description": "天神憤怒 +25%",
+      "rule_code": "custom:0ed86fcff3a859e298c702466d16fc62"
+    },
+    {
+      "item_id": 820000,
+      "source_skill_codes": [
+        "RL_SLUGSHOT"
+      ],
+      "skill_ids": [
+        2570
+      ],
+      "seconds": 10,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_SKID(1, 2557, 25)"
+      ],
+      "description": "粉碎風暴 +25%",
+      "rule_code": "custom:564da45dbff453ac86338b6ccd81f390"
+    },
+    {
+      "item_id": 400936,
+      "source_skill_codes": [
+        "PF_MEMORIZE"
+      ],
+      "skill_ids": [
+        403
+      ],
+      "seconds": 10,
+      "job_ids": [
+        4067,
+        4074,
+        4261
+      ],
+      "effect_lines": [
+        "AddSkillMDamage(10, 15)"
+      ],
+      "description": "全屬性魔法傷害 +15%",
+      "rule_code": "custom:a2e86a9f24175feb810a50ba16bb80d0"
+    },
+    {
+      "item_id": 490168,
+      "source_skill_codes": [
+        "SO_SUMMON_VENTUS"
+      ],
+      "skill_ids": [
+        2459
+      ],
+      "seconds": 120,
+      "required_item_ids": [
+        18980
+      ],
+      "effect_lines": [
+        "AddSkillMDamage(4, 20)",
+        "SubSkillDelay(2454, 400)"
+      ],
+      "description": "風屬性魔法傷害 +20%，聖槍刺擊冷卻 −0.4 秒",
+      "rule_code": "custom:30561d5799c857bbb86dfa00a1a9a8be"
+    },
+    {
+      "item_id": 32278,
+      "source_skill_codes": [
+        "SO_SUMMON_AQUA"
+      ],
+      "skill_ids": [
+        2458
+      ],
+      "seconds": 60,
+      "required_item_ids": [
+        4318
+      ],
+      "weapon_type_ids": [
+        10,
+        15,
+        23
+      ],
+      "effect_lines": [
+        "AddSkillMDamage(1, 30)"
+      ],
+      "description": "水屬性魔法傷害 +30%",
+      "rule_code": "custom:62a84f54797658fa97ff04a5c0295f59"
+    },
+    {
+      "item_id": 29431,
+      "source_skill_codes": [
+        "SN_WINDWALK"
+      ],
+      "skill_ids": [
+        383
+      ],
+      "seconds": 60,
+      "required_item_ids": [
+        29430
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 5)"
+      ],
+      "description": "遠距離物理傷害 +5%",
+      "rule_code": "custom:ab1c92496a555e31b19b05b76aa1769a"
+    },
+    {
+      "item_id": 400084,
+      "source_skill_codes": [
+        "KO_IZAYOI"
+      ],
+      "skill_ids": [
+        3022
+      ],
+      "seconds": 40,
+      "job_ids": [
+        4212,
+        4305
+      ],
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddExtParam(1, 200, 100)"
+      ],
+      "description": "MATK +100",
+      "rule_code": "custom:bf6a7e490c125231a0b01bbc616eecac"
+    },
+    {
+      "item_id": 400548,
+      "source_skill_codes": [
+        "KO_IZAYOI"
+      ],
+      "skill_ids": [
+        3022
+      ],
+      "seconds": 40,
+      "minimum_refine": 12,
+      "effect_lines": [
+        "AddExtParam(1, 200, 150)"
+      ],
+      "description": "MATK +150",
+      "rule_code": "custom:fa339fb6fc30515bbd86a27c5f9c489e"
+    },
+    {
+      "item_id": 15430,
+      "source_skill_codes": [
+        "SU_SV_ROOTTWIST"
+      ],
+      "skill_ids": [
+        5029
+      ],
+      "seconds": 3,
+      "minimum_refine": 12,
+      "effect_lines": [
+        "AddExtParam(1, 200, 100)"
+      ],
+      "description": "MATK +100",
+      "rule_code": "custom:f1d54eb5cf795ce796d6b402c841b7f9"
+    },
+    {
+      "item_id": 15177,
+      "source_skill_codes": [
+        "PF_DOUBLECASTING"
+      ],
+      "skill_ids": [
+        482
+      ],
+      "seconds": 60,
+      "required_item_ids": [
+        28608,
+        20820
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 200, 50)"
+      ],
+      "description": "MATK +50",
+      "rule_code": "custom:3fbbec0440e85b5c9996f38dc57ee0d0"
+    },
+    {
+      "item_id": 400083,
+      "source_skill_codes": [
+        "SJ_LIGHTOFSTAR"
+      ],
+      "skill_ids": [
+        2577
+      ],
+      "seconds": 20,
+      "job_ids": [
+        4239,
+        4302
+      ],
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddDamage_CRI(1, 20)"
+      ],
+      "description": "暴擊傷害 +20%",
+      "rule_code": "custom:cb39b883f7e3548fb656b475d25f8ae1"
+    },
+    {
+      "item_id": 24271,
+      "source_skill_codes": [
+        "BS_WEAPONPERFECT"
+      ],
+      "skill_ids": [
+        112
+      ],
+      "seconds": 50,
+      "effect_lines": [
+        "AddDamage_Size(1, 0, 5 + {above6})",
+        "AddDamage_Size(1, 1, 5 + {above6})",
+        "AddDamage_Size(1, 2, 5 + {above6})",
+        "AddMDamage_Size(1, 0, 5 + {above6})",
+        "AddMDamage_Size(1, 1, 5 + {above6})",
+        "AddMDamage_Size(1, 2, 5 + {above6})"
+      ],
+      "description": "全體型傷害 +5%，超過 +6 每 +1 再 +1%（台服門檻待驗證）",
+      "rule_code": "custom:9ff1ac03e8955016970a224957a0e967"
+    },
+    {
+      "item_id": 480149,
+      "source_skill_codes": [
+        "MO_EXPLOSIONSPIRITS"
+      ],
+      "skill_ids": [
+        270
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        4430
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 150)"
+      ],
+      "description": "ATK +150",
+      "rule_code": "custom:bc5b27ecc69856d5a34498363d46ea1d"
+    },
+    {
+      "item_id": 480454,
+      "source_skill_codes": [
+        "MO_EXPLOSIONSPIRITS"
+      ],
+      "skill_ids": [
+        270
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        4430
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 200)"
+      ],
+      "description": "ATK +200",
+      "rule_code": "custom:0ab0c06ffd945c62bb285c68202ef4ce"
+    },
+    {
+      "item_id": 480869,
+      "source_skill_codes": [
+        "MO_EXPLOSIONSPIRITS"
+      ],
+      "skill_ids": [
+        270
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        4430
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 200)"
+      ],
+      "description": "ATK +200",
+      "rule_code": "custom:01ceb78abb99560281a1406d5a36fa2f"
+    },
+    {
+      "item_id": 28256,
+      "source_skill_codes": [
+        "RL_P_ALTER"
+      ],
+      "skill_ids": [
+        2563
+      ],
+      "seconds": 90,
+      "minimum_refine": 9,
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "AddRangeAttackDamage(1, 10)"
+      ],
+      "description": "ATK +50、遠距離物理傷害 +10%",
+      "rule_code": "custom:9639702ab30e5d6888d32c4feeeea051"
+    },
+    {
+      "item_id": 28258,
+      "source_skill_codes": [
+        "RL_P_ALTER"
+      ],
+      "skill_ids": [
+        2563
+      ],
+      "seconds": 90,
+      "minimum_refine": 9,
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "AddRangeAttackDamage(1, 10)"
+      ],
+      "description": "ATK +50、遠距離物理傷害 +10%",
+      "rule_code": "custom:5ec69f8497d35b97ac52f0c6ef84cade"
+    },
+    {
+      "item_id": 820001,
+      "source_skill_codes": [
+        "RL_P_ALTER"
+      ],
+      "skill_ids": [
+        2563
+      ],
+      "seconds": 90,
+      "minimum_refine": 9,
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "AddRangeAttackDamage(1, 10)"
+      ],
+      "description": "ATK +50、遠距離物理傷害 +10%",
+      "rule_code": "custom:b2ead0ec1a4259e0a3a3e71cf97cf186"
+    },
+    {
+      "item_id": 830002,
+      "source_skill_codes": [
+        "RL_P_ALTER"
+      ],
+      "skill_ids": [
+        2563
+      ],
+      "seconds": 90,
+      "minimum_refine": 9,
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "AddRangeAttackDamage(1, 15)"
+      ],
+      "description": "ATK +50、遠距離物理傷害 +15%",
+      "rule_code": "custom:89d2739cf72850f6b743b81a9c124128"
+    },
+    {
+      "item_id": 32302,
+      "source_skill_codes": [
+        "RL_HEAT_BARREL"
+      ],
+      "skill_ids": [
+        2568
+      ],
+      "seconds": 60,
+      "minimum_refine": 11,
+      "effect_lines": [
+        "AddExtParam(1, 52, 200)",
+        "AddRangeAttackDamage(1, 15)"
+      ],
+      "description": "CRI +20、遠距離物理傷害 +15%",
+      "rule_code": "custom:60b9ba78328456a89f3e812f75508074"
+    },
+    {
+      "item_id": 800002,
+      "source_skill_codes": [
+        "RL_HEAT_BARREL"
+      ],
+      "skill_ids": [
+        2568
+      ],
+      "seconds": 60,
+      "minimum_refine": 9,
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 20)"
+      ],
+      "description": "遠距離物理傷害 +20%",
+      "rule_code": "custom:f87e2ff201f55d688e58857f9ae5d27e"
+    },
+    {
+      "item_id": 470392,
+      "source_skill_codes": [
+        "NW_HIDDEN_CARD"
+      ],
+      "skill_ids": [
+        5414
+      ],
+      "seconds": 60,
+      "required_item_ids": [
+        490484
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 238, 25)"
+      ],
+      "description": "CON +25",
+      "rule_code": "custom:5422a182d9085f618c94e8c9c5de6e51"
+    },
+    {
+      "item_id": 300026,
+      "source_skill_codes": [
+        "LG_EARTHDRIVE"
+      ],
+      "skill_ids": [
+        2323
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400031
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 2310, 20)"
+      ],
+      "description": "重壓盾擊 +20%",
+      "rule_code": "custom:bfdf5862333d54ed95da1effefa08cc2"
+    },
+    {
+      "item_id": 300027,
+      "source_skill_codes": [
+        "LG_EARTHDRIVE"
+      ],
+      "skill_ids": [
+        2323
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400031
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 2310, 60)"
+      ],
+      "description": "重壓盾擊 +60%",
+      "rule_code": "custom:ead93a406a57542aa69cb50538b2a287"
+    },
+    {
+      "item_id": 300044,
+      "source_skill_codes": [
+        "SO_STRIKING"
+      ],
+      "skill_ids": [
+        2451
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400029
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 14, 30)",
+        "AddDamage_SKID(1, 19, 30)",
+        "AddDamage_SKID(1, 20, 30)"
+      ],
+      "description": "火箭術、冰箭術、雷擊術 +30%",
+      "rule_code": "custom:1a9d28555bd652b3a42d64d04711dbf0"
+    },
+    {
+      "item_id": 300045,
+      "source_skill_codes": [
+        "SO_STRIKING"
+      ],
+      "skill_ids": [
+        2451
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400029
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 14, 60)",
+        "AddDamage_SKID(1, 19, 60)",
+        "AddDamage_SKID(1, 20, 60)"
+      ],
+      "description": "火箭術、冰箭術、雷擊術 +60%",
+      "rule_code": "custom:50c3e55ffddb526da045bdc0ecc98828"
+    },
+    {
+      "item_id": 300058,
+      "source_skill_codes": [
+        "RL_S_STORM"
+      ],
+      "skill_ids": [
+        2557
+      ],
+      "seconds": 5,
+      "partner_item_ids": [
+        400037
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 2554, 20)"
+      ],
+      "description": "強制驅逐 +20%",
+      "rule_code": "custom:4a72415bf7ad566990925be0c48984b0"
+    },
+    {
+      "item_id": 300059,
+      "source_skill_codes": [
+        "RL_S_STORM"
+      ],
+      "skill_ids": [
+        2557
+      ],
+      "seconds": 7,
+      "partner_item_ids": [
+        400037
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 2554, 40)"
+      ],
+      "description": "強制驅逐 +40%",
+      "rule_code": "custom:6fffb65cf2105c3c9a97732e257a3eb3"
+    },
+    {
+      "item_id": 300060,
+      "source_skill_codes": [
+        "RL_S_STORM"
+      ],
+      "skill_ids": [
+        2557
+      ],
+      "seconds": 10,
+      "partner_item_ids": [
+        400037
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 2554, 60)"
+      ],
+      "description": "強制驅逐 +60%",
+      "rule_code": "custom:5aa6685b8f8957aabe5bcc9895100c16"
+    },
+    {
+      "item_id": 300022,
+      "source_skill_codes": [
+        "KN_TWOHANDQUICKEN"
+      ],
+      "skill_ids": [
+        60
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400030
+      ],
+      "effect_lines": [
+        "AddDamage_Size(1, 0, 5)",
+        "AddDamage_Size(1, 1, 5)",
+        "AddDamage_Size(1, 2, 5)"
+      ],
+      "description": "對全體型物傷 +5%",
+      "rule_code": "custom:b9eb7f65bd5a5d93aef318aabd58c909"
+    },
+    {
+      "item_id": 300023,
+      "source_skill_codes": [
+        "KN_TWOHANDQUICKEN"
+      ],
+      "skill_ids": [
+        60
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400030
+      ],
+      "effect_lines": [
+        "AddDamage_Size(1, 0, 7)",
+        "AddDamage_Size(1, 1, 7)",
+        "AddDamage_Size(1, 2, 7)"
+      ],
+      "description": "對全體型物傷 +7%",
+      "rule_code": "custom:02eb14499d405067ae1ae364ec659e42"
+    },
+    {
+      "item_id": 300024,
+      "source_skill_codes": [
+        "KN_TWOHANDQUICKEN"
+      ],
+      "skill_ids": [
+        60
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400030
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 40)",
+        "AddDamage_Size(1, 0, 15)",
+        "AddDamage_Size(1, 1, 15)",
+        "AddDamage_Size(1, 2, 15)"
+      ],
+      "description": "對全體型物傷 +15%、ATK +40",
+      "rule_code": "custom:d48f972b642855d0818b7dabf79ac4e2"
+    },
+    {
+      "item_id": 300031,
+      "source_skill_codes": [
+        "GN_CARTBOOST"
+      ],
+      "skill_ids": [
+        2478
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400025
+      ],
+      "effect_lines": [
+        "AddDamage_Size(1, 0, 5)",
+        "AddDamage_Size(1, 1, 5)",
+        "AddDamage_Size(1, 2, 5)"
+      ],
+      "description": "對全體型物傷 +5%",
+      "rule_code": "custom:8a08c50146155334bcff6fc8e08fcc1e"
+    },
+    {
+      "item_id": 300032,
+      "source_skill_codes": [
+        "GN_CARTBOOST"
+      ],
+      "skill_ids": [
+        2478
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400025
+      ],
+      "effect_lines": [
+        "AddDamage_Size(1, 0, 7)",
+        "AddDamage_Size(1, 1, 7)",
+        "AddDamage_Size(1, 2, 7)"
+      ],
+      "description": "對全體型物傷 +7%",
+      "rule_code": "custom:de6fe799a997537c96745e88150632b3"
+    },
+    {
+      "item_id": 300033,
+      "source_skill_codes": [
+        "GN_CARTBOOST"
+      ],
+      "skill_ids": [
+        2478
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400025
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 40)",
+        "AddDamage_Size(1, 0, 15)",
+        "AddDamage_Size(1, 1, 15)",
+        "AddDamage_Size(1, 2, 15)"
+      ],
+      "description": "對全體型物傷 +15%、ATK +40",
+      "rule_code": "custom:6a2f2607d89c56e8aabcf3def9d31b93"
+    },
+    {
+      "item_id": 300034,
+      "source_skill_codes": [
+        "ASC_EDP"
+      ],
+      "skill_ids": [
+        378
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400026
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 20)"
+      ],
+      "description": "ATK +20",
+      "rule_code": "custom:62946d889a785f49873726601f1e8aec"
+    },
+    {
+      "item_id": 300035,
+      "source_skill_codes": [
+        "ASC_EDP"
+      ],
+      "skill_ids": [
+        378
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400026
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 30)"
+      ],
+      "description": "ATK +30",
+      "rule_code": "custom:6dbd65dcb84f593282adeb068ab3d230"
+    },
+    {
+      "item_id": 300036,
+      "source_skill_codes": [
+        "ASC_EDP"
+      ],
+      "skill_ids": [
+        378
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400026
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "AddExtParam(1, 52, 100)"
+      ],
+      "description": "ATK +50、CRI +10",
+      "rule_code": "custom:258beb0cce825459b8e4f3eae5b4c72f"
+    },
+    {
+      "item_id": 300052,
+      "source_skill_codes": [
+        "RA_FEARBREEZE"
+      ],
+      "skill_ids": [
+        2234
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400034
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 2)"
+      ],
+      "description": "遠距離物傷 +2%",
+      "rule_code": "custom:623e6e7b64aa523fbedc6710d9c84ae3"
+    },
+    {
+      "item_id": 300053,
+      "source_skill_codes": [
+        "RA_FEARBREEZE"
+      ],
+      "skill_ids": [
+        2234
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400034
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 4)"
+      ],
+      "description": "遠距離物傷 +4%",
+      "rule_code": "custom:e10d73733cdc5ddb9aa49b1f63696ec1"
+    },
+    {
+      "item_id": 300054,
+      "source_skill_codes": [
+        "RA_FEARBREEZE"
+      ],
+      "skill_ids": [
+        2234
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400034
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 7)"
+      ],
+      "description": "遠距離物傷 +7%",
+      "rule_code": "custom:cf91d772131e57d3b5b827f7369b4848"
+    },
+    {
+      "item_id": 300061,
+      "source_skill_codes": [
+        "KG_KAGEMUSYA"
+      ],
+      "skill_ids": [
+        3025
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400038
+      ],
+      "effect_lines": [
+        "AddDamage_CRI(1, 5)"
+      ],
+      "description": "暴擊傷害 +5%",
+      "rule_code": "custom:387d5c9e38705d4d9f1e2a8472b6b0f0"
+    },
+    {
+      "item_id": 300062,
+      "source_skill_codes": [
+        "KG_KAGEMUSYA"
+      ],
+      "skill_ids": [
+        3025
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400038
+      ],
+      "effect_lines": [
+        "AddDamage_CRI(1, 10)"
+      ],
+      "description": "暴擊傷害 +10%",
+      "rule_code": "custom:fcc0902681d1581d9b003123d09ca3a4"
+    },
+    {
+      "item_id": 300063,
+      "source_skill_codes": [
+        "KG_KAGEMUSYA"
+      ],
+      "skill_ids": [
+        3025
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400038
+      ],
+      "effect_lines": [
+        "AddDamage_CRI(1, 30)"
+      ],
+      "description": "暴擊傷害 +30%",
+      "rule_code": "custom:5744ce8447ff55d896151e23fa91be2e"
+    },
+    {
+      "item_id": 300028,
+      "source_skill_codes": [
+        "BS_ADRENALINE"
+      ],
+      "skill_ids": [
+        111
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400024
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 50)"
+      ],
+      "description": "CRI +5",
+      "rule_code": "custom:c5862a634a435bc0953cd9cc030409d4"
+    },
+    {
+      "item_id": 300029,
+      "source_skill_codes": [
+        "BS_ADRENALINE"
+      ],
+      "skill_ids": [
+        111
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400024
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 100)"
+      ],
+      "description": "CRI +10",
+      "rule_code": "custom:ef113443864b5a45904b46c8585e35b8"
+    },
+    {
+      "item_id": 300030,
+      "source_skill_codes": [
+        "BS_ADRENALINE"
+      ],
+      "skill_ids": [
+        111
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400024
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 200)",
+        "AddDamage_CRI(1, 10)"
+      ],
+      "description": "CRI +20、暴擊傷害 +10%",
+      "rule_code": "custom:d7be5418e24854c4820f125bd6dd5719"
+    },
+    {
+      "item_id": 300037,
+      "source_skill_codes": [
+        "SC_AUTOSHADOWSPELL"
+      ],
+      "skill_ids": [
+        2286
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400027
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 50)"
+      ],
+      "description": "CRI +5",
+      "rule_code": "custom:5d47817fceca5130913e50ed6f3e941d"
+    },
+    {
+      "item_id": 300038,
+      "source_skill_codes": [
+        "SC_AUTOSHADOWSPELL"
+      ],
+      "skill_ids": [
+        2286
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400027
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 100)"
+      ],
+      "description": "CRI +10",
+      "rule_code": "custom:68373b8ae5fe552a8c58ec03a0dd134d"
+    },
+    {
+      "item_id": 300039,
+      "source_skill_codes": [
+        "SC_AUTOSHADOWSPELL"
+      ],
+      "skill_ids": [
+        2286
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400027
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 200)",
+        "AddExtParam(1, 200, 30)"
+      ],
+      "description": "CRI +20、MATK +30",
+      "rule_code": "custom:737acd9c11b5540ea2443a3d31805f62"
+    },
+    {
+      "item_id": 300056,
+      "source_skill_codes": [
+        "MI_RUSH_WINDMILL",
+        "WA_MOONLIT_SERENADE"
+      ],
+      "skill_ids": [
+        2381,
+        2352
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400035,
+        400036
+      ],
+      "effect_lines": [
+        "SetIgnoreDefClass_Percent(0, 25)"
+      ],
+      "description": "忽略一般階級物防 25%",
+      "rule_code": "custom:c9c650b43cec5ead9fd745ae29f2b22d"
+    },
+    {
+      "item_id": 300057,
+      "source_skill_codes": [
+        "MI_RUSH_WINDMILL",
+        "WA_MOONLIT_SERENADE"
+      ],
+      "skill_ids": [
+        2381,
+        2352
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        400035,
+        400036
+      ],
+      "effect_lines": [
+        "SetIgnoreDefClass_Percent(0, 50)"
+      ],
+      "description": "忽略一般階級物防 50%",
+      "rule_code": "custom:575dee0101c85e52bdcdf01cf1bdbbd5"
+    },
+    {
+      "item_id": 400980,
+      "source_skill_codes": [
+        "ABC_ABYSS_SLAYER"
+      ],
+      "skill_ids": [
+        5318
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        510192
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          6515,
+          5
+        ]
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 6515, 3 * {weapon})",
+        "AddDamage_SKID(1, 6522, 3 * {weapon})",
+        "AddDamage_SKID(1, 5321, 3 * {weapon})"
+      ],
+      "follow_up": "一般近距離普攻有 8% 機率追加深淵之焰 Lv.5",
+      "description": "武器每 +1，深淵之焰、深淵墳場各 +3%",
+      "rule_code": "custom:8f46ae62f0cc5400b2770221e2c7b68c"
+    },
+    {
+      "item_id": 400982,
+      "source_skill_codes": [
+        "SO_SPELLFIST"
+      ],
+      "skill_ids": [
+        2445
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        540110
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          13,
+          10
+        ]
+      ],
+      "effect_lines": [
+        "AddSkillDelay(13, 2000)",
+        "AddDamage_SKID(1, 13, 75 * {weapon})",
+        "AddDamage_SKID(1, 5220, 7 * {weapon})"
+      ],
+      "follow_up": "聖靈召喚有 60% 機率追加靈魂連擊 Lv.5",
+      "description": "武器每 +1，聖靈召喚 +75%、靈魂連擊 +7%。聖靈召喚冷卻 +2 秒",
+      "rule_code": "custom:8699d94bc6f45d7684da1b7a5c7472b2"
+    },
+    {
+      "item_id": 400983,
+      "source_skill_codes": [
+        "CD_REPARATIO"
+      ],
+      "skill_ids": [
+        5268
+      ],
+      "seconds": 60,
+      "partner_item_ids": [
+        550176
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          2040,
+          10
+        ]
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 2040, 35 * {weapon})"
+      ],
+      "follow_up": "神聖花雨追加謳歌 Lv.10",
+      "description": "武器每 +1，謳歌 +35%",
+      "rule_code": "custom:2adf94e1f49f529d85b20bdb93f92eac"
+    },
+    {
+      "item_id": 400986,
+      "source_skill_codes": [
+        "TR_MYSTIC_SYMPHONY"
+      ],
+      "skill_ids": [
+        5351
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        580087,
+        570087
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "effect_lines": [
+        "SubSkillDelay(2418, 1500)",
+        "AddDamage_SKID(1, 5353, 20)",
+        "AddDamage_SKID(1, 5354, 20)",
+        "AddDamage_SKID(1, 2418, 150 + 75 * {weapon})",
+        "AddDamage_HIT(1, 2 * {weapon})",
+        "AddRangeAttackDamage(1, 8 * {weapon})"
+      ],
+      "description": "玫瑰箭矢 +20%、大暴雨 +150% 且冷卻 −1.5 秒。武器每 +1 再加命中物傷 2%、遠距離物傷 8%、大暴雨 75%",
+      "rule_code": "custom:256c2323f09e582581e3e1165737e1c2"
+    },
+    {
+      "item_id": 400987,
+      "source_skill_codes": [
+        "SS_HITOUAKUMU"
+      ],
+      "skill_ids": [
+        5494
+      ],
+      "seconds": 90,
+      "partner_item_ids": [
+        650058
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          5484,
+          10
+        ]
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 5484, 25)",
+        "AddDamage_SKID(1, 3009, 125 + 85 * {weapon})",
+        "SubSkillDelay(3009, 2500)",
+        "AddDamage_HIT(1, 2 * {weapon})",
+        "AddRangeAttackDamage(1, 8 * {weapon})"
+      ],
+      "follow_up": "風魔飛鏢之飛舞追加構築 Lv.10",
+      "description": "構築 +25%、飛舞 +125% 且冷卻 −2.5 秒。武器每 +1 再加命中物傷 2%、遠距離物傷 8%、飛舞 85%",
+      "rule_code": "custom:a14bfc7f9fe5597d9403eb47000e01a7"
+    },
+    {
+      "item_id": 400978,
+      "source_skill_codes": [
+        "BO_RESEARCHREPORT"
+      ],
+      "skill_ids": [
+        5347
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        590107
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          6005,
+          5
+        ]
+      ],
+      "effect_lines": [
+        "AddDamage_HIT(1, 2 * {weapon})",
+        "AddMeleeAttackDamage(1, 8 * {weapon})"
+      ],
+      "follow_up": "星塵炸裂追加爆炸炸藥 Lv.5",
+      "description": "武器每 +1，命中物傷 +2%、近距離物傷 +8%",
+      "rule_code": "custom:f0b0ebacceb35100a7bfd7e5d9b93b9b"
+    },
+    {
+      "item_id": 400984,
+      "source_skill_codes": [
+        "IQ_MASSIVE_F_BLASTER"
+      ],
+      "skill_ids": [
+        5243
+      ],
+      "seconds": 15,
+      "partner_item_ids": [
+        560081
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "effect_lines": [
+        "SubSkillDelay(5244, 200)",
+        "SubSkillDelay(6519, 300)",
+        "AddExtParam(1, 52, 20 * {weapon})",
+        "AddExtParam(1, 253, {weapon})",
+        "AddRangeAttackDamage(1, 5 * {weapon})"
+      ],
+      "description": "武器每 +1，CRI +2、C.Rate +1、遠距離物傷 +5%。爆破衝擊冷卻 −0.2 秒、烈焰爆彈 −0.3 秒",
+      "rule_code": "custom:bd758c282ac759d19b7ba156143f68a0"
+    },
+    {
+      "item_id": 400985,
+      "source_skill_codes": [
+        "WH_WILD_WALK"
+      ],
+      "skill_ids": [
+        6520
+      ],
+      "seconds": 30,
+      "partner_item_ids": [
+        700119
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "effect_lines": [
+        "SubSkillDelay(5330, 150)",
+        "AddExtParam(1, 52, 30 * {weapon})",
+        "AddExtParam(1, 253, {weapon})",
+        "AddDamage_CRI(1, 4 * {weapon})"
+      ],
+      "description": "武器每 +1，CRI +3、C.Rate +1、暴擊傷害 +4%。毀滅風暴冷卻 −0.15 秒",
+      "rule_code": "custom:87620616a8615c4abb848a100b879d8b"
+    },
+    {
+      "item_id": 400988,
+      "source_skill_codes": [
+        "NW_HIDDEN_CARD"
+      ],
+      "skill_ids": [
+        5414
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        810049
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          5500,
+          4
+        ]
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 250)",
+        "AddExtParam(1, 253, 15)",
+        "AddIgnore_RES_RacePercent(0, 15)",
+        "AddIgnore_RES_RacePercent(1, 15)",
+        "AddIgnore_RES_RacePercent(2, 15)",
+        "AddIgnore_RES_RacePercent(3, 15)",
+        "AddIgnore_RES_RacePercent(4, 15)",
+        "AddIgnore_RES_RacePercent(5, 15)",
+        "AddIgnore_RES_RacePercent(6, 15)",
+        "AddIgnore_RES_RacePercent(7, 15)",
+        "AddIgnore_RES_RacePercent(8, 15)",
+        "AddIgnore_RES_RacePercent(9, 15)"
+      ],
+      "description": "CRI +25、C.Rate +15、忽略非玩家種族物理抵抗力 15%",
+      "rule_code": "custom:7c619dab26715b39a312f247505a302f"
+    },
+    {
+      "item_id": 400989,
+      "source_skill_codes": [
+        "SKE_ENCHANTING_SKY"
+      ],
+      "skill_ids": [
+        5475
+      ],
+      "seconds": 150,
+      "partner_item_ids": [
+        540111
+      ],
+      "minimum_grade": 4,
+      "minimum_combined_refine": 24,
+      "learned_skill_requirements": [
+        [
+          5502,
+          5
+        ],
+        [
+          5467,
+          5
+        ]
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 52, 150)",
+        "AddExtParam(1, 253, 10)"
+      ],
+      "follow_up": "天晨一陽追加天氣神陽與天陽 Lv.5",
+      "description": "CRI +15、C.Rate +10",
+      "rule_code": "custom:18bc1c03854355998aecabb64506d357"
+    },
+    {
+      "item_id": 470120,
+      "source_skill_codes": [
+        "NC_ARMSCANNON",
+        "GN_CARTCANNON"
+      ],
+      "skill_ids": [
+        2261,
+        2477
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        32259
+      ],
+      "chance_pct": 3,
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 30)"
+      ],
+      "description": "遠距離物傷 +30%",
+      "rule_code": "custom:96b8b8cf174450a6af931d05a318e466"
+    },
+    {
+      "item_id": 470120,
+      "source_skill_codes": [
+        "NC_AXETORNADO",
+        "GN_CART_TORNADO"
+      ],
+      "skill_ids": [
+        2280,
+        2476
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        28429
+      ],
+      "chance_pct": 3,
+      "effect_lines": [
+        "AddMeleeAttackDamage(1, 30)"
+      ],
+      "description": "近距離物傷 +30%",
+      "rule_code": "custom:e36adbba479f54dfbd3c43f1f1938819"
+    },
+    {
+      "item_id": 630006,
+      "source_skill_codes": [
+        "LG_OVERBRAND"
+      ],
+      "skill_ids": [
+        2317
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        450145
+      ],
+      "minimum_combined_refine": 22,
+      "chance_pct": 0,
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "RaceAddDamage(5, 50)",
+        "RaceAddDamage(6, 50)"
+      ],
+      "description": "ATK +50，對魚貝型與惡魔型物傷 +50%",
+      "rule_code": "custom:8a0557eebbd15ebe9f61f5350f56dc60"
+    },
+    {
+      "item_id": 32301,
+      "source_skill_codes": [
+        "RL_FIREDANCE"
+      ],
+      "skill_ids": [
+        2561
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        19344
+      ],
+      "minimum_combined_refine": 22,
+      "chance_pct": 0,
+      "effect_lines": [
+        "AddExtParam(1, 41, 100)",
+        "AddRangeAttackDamage(1, 15)"
+      ],
+      "description": "ATK +100、遠距離物傷 +15%",
+      "rule_code": "custom:7820ea4cab8c5ea68601cbc1e229447e"
+    },
+    {
+      "item_id": 28254,
+      "source_skill_codes": [
+        "RL_R_TRIP"
+      ],
+      "skill_ids": [
+        2565
+      ],
+      "seconds": 10,
+      "required_item_ids": [
+        22190
+      ],
+      "minimum_combined_refine": 22,
+      "chance_pct": 0,
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)",
+        "RaceAddDamage(2, 50)",
+        "RaceAddDamage(6, 50)"
+      ],
+      "description": "ATK +50，對動物型與惡魔型物傷 +50%",
+      "rule_code": "custom:936a8972478a5412ad95a28ecf4a279d"
+    },
+    {
+      "item_id": 28391,
+      "source_skill_codes": [
+        "TF_THROWSTONE"
+      ],
+      "skill_ids": [
+        152
+      ],
+      "seconds": 5,
+      "chance_pct": 20,
+      "effect_lines": [
+        "AddExtParam(1, 41, 30 + 10 * {refine})",
+        "AddExtParam(1, 50, 30 + 10 * {refine})"
+      ],
+      "description": "ATK、FLEE 各 +30，精煉每 +1 各再 +10",
+      "rule_code": "custom:4d3e848938a65a52b75e2a9d2bb45cc1"
+    },
+    {
+      "item_id": 28392,
+      "source_skill_codes": [
+        "AC_DOUBLE"
+      ],
+      "skill_ids": [
+        46
+      ],
+      "seconds": 5,
+      "chance_pct": 20,
+      "effect_lines": [
+        "AddExtParam(1, 41, 30 + 10 * {refine})",
+        "AddExtParam(1, 49, 30 + 10 * {refine})"
+      ],
+      "description": "ATK、HIT 各 +30，精煉每 +1 各再 +10",
+      "rule_code": "custom:ac1f436832145994900710905c43c0d6"
+    }
+  ]
+}

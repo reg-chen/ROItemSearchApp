@@ -1,0 +1,14 @@
+# Versioned data catalog migration
+
+The runtime data contract is separate from the Rust source:
+
+- data/json: existing numeric combat/size/element/refinement/job-status tables, plus structured custom buffs, skill/attack triggers, static equipment overrides, ROC/legacy display mappings, and ruleset registry.
+- data/lua/official: logical runtime location of original client tables, enumerated with exact source/destination paths and hashes by the ruleset. Original bytes remain in repository-root data for now to avoid breaking the existing updater and unchanged callers; do not duplicate a full official catalog. At integration, switch the paths atomically with the loader.
+- data/lua/custom: only the custom equipment program currently needing a Lua effect body. The source also has an empty legacy placeholder, not a usable item.
+- data/binary: portable RRF lookup tables.
+
+The generated custom JSON migration uses only the frozen source's declarative tables and the exact previously accepted effect-line order. No arbitrary Lua/Python expressions execute. The generator extracts only named reference function definitions for data/oracle checking. Run python rust/prepare_data_profiles.py --check to verify deterministic files and source digests. Counts: 205 buff entries, 140 skill bindings, 83 skill trigger rules, 304 attack items / 346 attack rules / 765 original accepted effect lines, 26 static equipment overrides, and one scripted override retained as Lua. A custom UUID is allocated once at migration; later edits must retain explicit IDs. Labels are display/migration data, not computational identifiers. Distinct buff records that share a buff ID remain distinct. All legacy job tags map to existing explicit job IDs; no guessing unbound skill IDs.
+
+The manifest selects only the verified TWRO frozen profile for now; other regional/version profiles can register the same schema without modifying formulas. Core IO parses the registry, rejects duplicate/unknown IDs and unsafe paths, and exposes exact catalog asset metadata. The complete Core facade and final v3 writer should persist selected ruleset ID/revision and verified content fingerprint. Source hashes are verified by the migration check; runtime digest verification, wiring new custom JSON catalogs and packaging official client data belong to the integrating Core/IO loader, not yet claimed complete.
+
+The original root data and old Python readers stay available for frozen differential and the unchanged updater during this migration. New Rust data contracts are intended to replace, not coexist with, legacy Lua/Python wrappers at runtime. Do not load both. Current Core formulas and existing frozen tests are not changed; path-only edits redirect relocated data resources and add migration checks. No new runtime dependencies.

@@ -1,0 +1,160 @@
+/* Main workspace geometry follows frozen ItemSearchApp.py (15329–17690):
+   native menu, compact project strip, three continuous panes and original
+   narrow rows. Tool dialogs intentionally retain their own style. */
+body {min-width:920px;background:var(--bg)}
+#toolbar {gap:4px;padding:3px 7px;min-height:30px;border-bottom:1px solid var(--border);flex-wrap:nowrap}
+#toolbar .toolbar-end {gap:4px}
+#toolbar button,#toolbar select,#toolbar summary {min-height:24px;padding:2px 7px;font-size:12px}
+#toolbar .tools-menu summary {border:0;border-radius:3px;list-style:none}
+#toolbar .tools-menu summary:hover {background:var(--subtle)}
+#toolbar .tools-menu-list {min-width:190px;padding:3px;gap:1px;left:0}
+#toolbar .tools-menu-list button {text-align:left;border:none}
+#projects {margin:5px 7px;padding:3px 9px;min-height:42px;border:1px solid var(--border);border-radius:6px;gap:5px;overflow:visible}
+#projects .project-items {flex:1;display:flex;overflow:auto;gap:3px;align-items:center}
+#projects .project {border-radius:5px}
+#projects button {min-height:25px;padding:3px 8px}
+#workspace {padding:0 7px 7px;grid-template-columns:minmax(290px,27fr) 7px minmax(300px,38fr) 7px minmax(300px,35fr)}
+.panel {background:var(--bg);border:0;border-radius:0;overflow:hidden}
+.splitter {margin:2px;border-radius:3px;background:var(--border)}
+.tabs {background:var(--bg);padding:0 0 1px;min-height:29px;gap:2px;overflow:auto}
+.tabs button {border:1px solid var(--border);border-radius:5px 5px 0 0;color:var(--text);background:var(--button);padding:3px 6px;min-height:26px;font-size:12px}
+.tabs button[aria-selected=true] {color:var(--text);background:var(--surface);border-color:var(--accent);box-shadow:none}
+.panel-body {padding:7px;flex:1;min-height:0;background:var(--surface);border:1px solid var(--border)}
+.panel-body>h2 {font-size:13px;margin:2px 0 8px;font-weight:500}
+.panel-body button,.panel-body input,.panel-body select {min-height:24px;padding:2px 4px;border-radius:5px}
+.panel-body input[type=checkbox] {min-height:0}
+.panel-body .native-form-row {display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px;margin:5px 0}
+.native-form-row>label {text-align:right}
+.native-inline,.native-edit-row {display:flex;align-items:center;gap:5px;min-width:0}
+.native-inline>* {min-width:0}
+.native-inline input {flex:1}
+.native-inline .check {margin:0;white-space:nowrap;font-size:11px}
+.native-edit-row {justify-content:space-between;margin-bottom:7px;flex-wrap:wrap}
+.edit-target {flex:1;min-width:80px}
+.native-textbox {white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;border:1px solid var(--border);background:var(--surface);padding:7px;border-radius:5px}
+.workspace-description {min-height:230px;flex:1}
+.set-description {height:160px;min-height:90px}
+.native-section-label {margin:7px 0 3px;font-weight:500}
+.panel-body[data-tab=search] {display:flex;flex-direction:column;min-height:0}
+.native-pre {white-space:pre-wrap;margin:5px 0}
+.page-controls {justify-content:flex-end;margin:2px 0;font-size:11px}
+.search-status {margin:3px 0;font-size:12px;color:var(--muted)}
+.native-character-row {display:flex;gap:6px;align-items:center;margin:5px 0}
+.native-character-row>label {width:47px;flex:none}
+.native-character-row>input {width:50px;flex:none}
+.native-character-row>select {flex:1}
+.native-character-row>output {margin-left:auto;text-align:right;color:var(--muted)}
+.native-character-row>button {white-space:nowrap}
+.native-stat-checks .check{margin:6px 0}
+.native-cast {padding:6px;border:1px solid var(--border);border-radius:6px;margin-top:6px;font-size:12px;background:var(--surface)}
+.native-cast .native-inline {margin-bottom:5px}
+.native-cast p {margin:3px 0}
+.equipment-row {padding:4px 0 8px;border-bottom:1px solid var(--border);margin-bottom:6px}
+.equipment-row .native-inline {margin:3px 0}
+.equipment-row .native-inline>button.name-field {flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--surface);font-weight:400}
+.equipment-row .native-inline>button.name-field.active {border-color:var(--accent);background:var(--accent-soft)}
+.equipment-row .native-inline>button.name-field.empty-field {color:var(--muted)}
+.equipment-row .native-inline>button {white-space:nowrap}
+.equipment-row .native-inline .short-number {width:45px;flex:none}
+.equipment-row .native-inline .short-grade {width:46px;flex:none}
+.equipment-row .native-inline .socket-type {width:65px;flex:none}
+.equipment-row textarea {height:24px;min-height:24px;resize:vertical;color:var(--text);border-radius:5px;border:1px solid var(--border);background:var(--surface);font:inherit;flex:1}
+.equipment-row-title {display:flex;justify-content:space-between;align-items:center;gap:4px}
+.equipment-row-title strong {font-weight:500}
+.equipment-row .native-inline.preset-strip input {max-width:160px}
+.equipment-top {position:sticky;top:-7px;z-index:2;background:var(--surface);padding:2px 0 5px;border-bottom:1px solid var(--border)}
+.equipment-top select {max-width:130px}
+.equipment-group-title {margin:7px 0 2px;color:var(--muted);font-size:12px}
+.native-effects {padding:4px;background:var(--bg);min-height:0;display:flex;flex-direction:column}
+.native-effects .native-textbox {height:132px;min-height:60px;flex:none;margin-bottom:3px}
+.native-effects .native-textbox[hidden],.native-effects .native-section-label[hidden] {display:none}
+#right .panel-body {min-height:0}
+.panel-body[data-tab=total_effect],.panel-body[data-tab=damage],.panel-body[data-tab=defense],.panel-body[data-tab=current_effect],.panel-body[data-tab=set_effect] {display:flex;flex-direction:column}
+.results-text {flex:1;min-height:150px;font-family:Consolas,monospace}
+.panel-body .muted,.panel-body .notice {font-size:12px}
+.native-result-filters {display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11px}
+.native-result-filters .check {margin:0}
+#status {padding:3px 7px;font-size:11px}
+.panel-body {padding:7px 10px;background:var(--bg)}
+.panel-body[data-tab=search] {padding:12px 18px}
+.panel-body .native-form-row {grid-template-columns:80px minmax(0,1fr)}
+.panel-body .native-form-row>label {font-size:12px}
+.panel-body button,.panel-body input,.panel-body select {min-height:21px;padding:1px 4px}
+.equipment-row {border:0;margin:0 0 4px;padding:3px 0 2px}
+.equipment-row .native-inline {margin:3px 0;gap:3px}
+.equipment-row .native-inline button {font-size:12px}
+.equipment-row .native-inline .short-number{width:38px}
+.equipment-row .native-inline .short-grade{width:38px}
+.equipment-row .native-inline textarea {height:21px;min-height:21px}
+.equipment-top {background:var(--bg)}
+.native-character-row{margin:5px 0;gap:8px}
+.native-character-row>label{font-size:12px}
+.native-character-row>input{width:50px}
+.native-character-row>output{margin-left:auto;font-size:12px}
+.native-character-row .check{margin:0;white-space:nowrap}
+.native-character-row>select{max-width:140px}
+.native-effects{padding:4px 8px 3px}
+.workspace-external button:first-child{flex:1}
+.workspace-external{margin:2px 0 6px}
+.native-cast{min-height:80px}
+.workspace-choice-list .check {margin:5px 0;line-height:1.5;color:var(--text)}
+.workspace-function-input {font:inherit;min-height:160px;resize:vertical;width:100%;color:var(--text)}
+.target-controls {margin:5px 0;flex-wrap:wrap}
+.target-controls .field {flex:1;min-width:55px}
+.target-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.native-character-row .check input[type=checkbox],.native-stat-checks input[type=checkbox] {width:17px;height:17px;min-width:17px;flex:none;cursor:pointer}
+.native-character-row .check,.native-stat-checks .check {min-height:25px;align-items:center;cursor:pointer}
+.stat-component-legend {text-align:right;font-size:11px;color:var(--muted);margin-top:4px}
+.native-character-row .stat-projection {font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.skill-tree-dialog {width:min(960px,95vw);height:min(650px,90vh)}
+.skill-tree-body {height:calc(100% - 54px);overflow:auto;box-sizing:border-box}
+.skill-tree-grid {display:grid;grid-template-columns:repeat(7,minmax(74px,1fr));grid-auto-rows:minmax(57px,auto);gap:7px;margin:7px 0 12px}
+.skill-tree-card {white-space:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:6px;min-height:58px;font-size:12px;text-align:center;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-soft)}
+.skill-tree-card .skill-prereq {position:absolute;right:4px;bottom:4px;color:#ff3333;font-weight:bold}
+.skill-tree-card output {font-variant-numeric:tabular-nums}
+.skill-tree-card small {font-size:10px;color:var(--muted)}
+/* Shared component columns: every stat value is in its own aligned cell.
+   Prevent narrow panes from silently concatenating or clipping values. */
+.native-character-row .stat-projection,.stat-component-legend .stat-projection {
+  display:grid;grid-template-columns:repeat(3,minmax(4.5ch,1fr)) minmax(6ch,1fr);
+  gap:6px;width:min(100%,194px);min-width:154px;flex:none;margin-left:auto;
+  font-size:12px;line-height:1.35;overflow:visible;text-overflow:clip;
+  text-align:right;font-variant-numeric:tabular-nums;
+}
+.stat-projection span {text-align:right;white-space:nowrap;min-width:0}
+.stat-projection.merged span:first-child {grid-column:1/4}
+.stat-projection.merged span:nth-child(2),.stat-projection.merged span:nth-child(3) {display:none}
+.stat-component-legend {display:flex;align-items:center;justify-content:space-between;margin:4px 0}
+.stat-component-legend .stat-projection {font-size:12px;color:var(--muted)}
+.category-preset input {max-width:none!important;flex:1;min-width:72px}
+.category-preset button,.category-field button:not(.name-field) {flex:none}
+.category-field .pet-intimacy {width:90px;flex:none}
+.category-field .short-grade {width:40px;flex:none}
+.category-field .short-number {width:42px;flex:none}
+.category-field,.category-preset {min-width:0}
+.results-text {font-family:inherit;font-size:13px;line-height:1.45}
+.effect-line {margin:0 0 2px}
+.effect-source {font-size:11px;color:var(--muted);margin:0 0 4px 10px;white-space:normal}
+.effect-source summary {cursor:pointer;font-size:11px}
+.effect-source div {padding-left:10px}
+#damage-skill-level {min-width:38px;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:3px 5px}
+/* Match header and stat grid at actual default 300px left column. */
+.native-character-row:has(.stat-projection),.stat-component-legend {
+  display:grid;grid-template-columns:38px 49px minmax(0,1fr);gap:5px;align-items:center;
+}
+.native-character-row:has(.stat-projection)>label {width:auto;min-width:0}
+.native-character-row:has(.stat-projection)>input {width:100%;min-width:0}
+.native-character-row .stat-projection,.stat-component-legend .stat-projection {
+  grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr);
+  gap:4px;width:100%;min-width:0;margin:0;justify-self:stretch;
+}
+.stat-component-legend .stat-projection {grid-column:3;justify-self:stretch}
+.native-character-row>select {min-width:0}
+.native-character-row>.check {flex:none;gap:4px;margin:0}
+.native-character-row:has(>select)>label {width:38px}
+#damage-skill-level {width:55px;max-width:65px}
+.native-character-row:has(>select) {display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;gap:4px}
+.native-character-row:has(>select)>select {width:100%}
+.native-character-row:has(>select)>.check {font-size:11px;white-space:nowrap;min-width:0}
+.native-character-row:has(>select)>label.check {width:auto;min-width:52px}

@@ -1,92 +1,45 @@
 //! Domain types shared by the desktop and compatibility adapters.
-pub mod aggregation;
-pub mod attack;
-pub mod combat_tables;
-pub mod damage;
-pub mod effects;
-pub mod equipment;
-pub mod eval;
-pub mod execute;
-pub mod item_metadata;
-pub mod legacy;
-pub mod loadout;
-pub mod monster;
-pub mod script;
-pub mod skill_tree;
-pub mod skills;
-pub mod stats;
-pub mod status;
-pub mod timing;
-pub mod triggers;
+pub use core::calculation::attack;
+pub use core::calculation::combat_tables;
+pub use core::effects::aggregation;
+pub use core::effects::buffs;
+pub mod core;
+pub use core::calculation::damage;
+pub use core::calculation::skill_formula;
+pub use core::calculation::skill_rules;
+pub use core::calculation::stats;
+pub use core::calculation::status;
+pub use core::calculation::timing;
+pub use core::effects::eval;
+pub use core::effects::execute;
+pub use core::effects::lowering as effects;
+pub use core::effects::trigger_rules;
+pub use core::effects::triggers;
+pub use core::entities::equipment;
+pub use core::entities::item_metadata;
+pub use core::entities::legality;
+pub use core::entities::monster;
+pub use core::entities::rune_rules;
+pub use core::entities::skill_tree;
+pub use core::entities::skills;
+pub use core::io;
+pub use core::io::enchant_source;
+pub use core::io::item_info;
+pub use core::io::official_placement;
+pub use core::loadout;
+pub use core::replay;
+pub use io::lua as script;
+pub(crate) use io::query_tables;
 
-use std::num::{NonZeroU32, NonZeroU64};
-
-pub const BUILD_VERSION: u32 = 3;
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Id<T = NonZeroU32> {
-    Official(T),
-    Custom(u128),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ItemId(pub Id<NonZeroU64>);
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct SkillId(pub Id);
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct MonsterId(pub Id);
-
-pub struct Equipment {
-    pub slot: u16,
-    pub item: ItemId,
-    pub refine: u8,
-    pub grade: u8,
-    pub cards: Vec<Option<ItemId>>,
-    pub enchants: Vec<Option<ItemId>>,
-}
-
-pub struct Build {
-    pub job_id: u32,
-    pub equipment: Vec<Equipment>,
-    pub skills: Vec<(SkillId, u16)>,
-    pub target: Option<MonsterId>,
-}
-
-#[derive(Debug, PartialEq)]
-pub enum LookupError {
-    Missing,
-    Ambiguous(Vec<Id>),
-}
-
-pub fn resolve_name(mut candidates: Vec<Id>) -> Result<Id, LookupError> {
-    match candidates.len() {
-        0 => Err(LookupError::Missing),
-        1 => Ok(candidates.remove(0)),
-        _ => Err(LookupError::Ambiguous(candidates)),
-    }
-}
-
-/// Returns (DEF, RES) in the same operation order as ro_core.py.
-pub fn armor_bonus(refine: i32, level: i32) -> Result<(f64, i32), &'static str> {
-    if !(0..=20).contains(&refine) {
-        return Err("refine outside 0..=20");
-    }
-    let units: i32 = (0..refine).map(|step| 1 + step / 4).sum();
-    Ok(match level {
-        1 => (f64::from(units), 0),
-        2 => {
-            let defense = (f64::from(units) * 1.2 * 10.0).round_ties_even() / 10.0;
-            (defense, refine * 2)
-        }
-        _ => (0.0, 0),
-    })
-}
+pub use core::calculation::refinement::armor_bonus;
+pub use core::entities::build::{
+    resolve_name, Build, Equipment, Id, ItemId, LookupError, MonsterId, SkillId, BUILD_VERSION,
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::num::NonZeroU32;
 
     #[test]
     fn legacy_names_require_one_match() {

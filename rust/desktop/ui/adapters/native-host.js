@@ -1,0 +1,71 @@
+// Narrow renderer-to-host command map. No caller can supply a filesystem path,
+// execution command, plugin capability or arbitrary command name through this adapter.
+export function createNativeHost(invoke){
+  if(typeof invoke!=='function')throw new TypeError('Native invoke unavailable');
+  const call=async(command,args={})=>{
+    try{return await invoke(command,args);}
+    catch(error){throw new Error(typeof error==='string'?error:error?.message??'Native host operation failed');}
+  };
+  return Object.freeze({
+    status:()=>call('host_status'),
+    selectCatalog:()=>call('catalog_select'),
+    openProject:()=>call('project_open'),
+    newProject:()=>call('project_new'),
+    saveCurrent:(id,draft)=>call('project_save_current',{id,draft}),
+    exportPng:id=>call('project_export_png',{id}),
+    names:ids=>call('catalog_names',{ids}),
+    monsterNames:ids=>call('monster_names',{ids}),
+    runeChoices:()=>call('rune_choices'),
+    buffs:()=>call('buff_choices'),
+    triggers:draft=>call('available_attack_triggers',{draft}),
+    diagnoseProject:()=>call('project_diagnose'),
+    saveProject:(id,draft)=>call('project_save',{id,draft}),
+    duplicateProject:id=>call('project_duplicate',{id}),
+    closeProject:id=>call('project_close',{id}),
+    jobTree:jobId=>call('job_tree',{jobId}),
+    search:request=>call('catalog_search',{request}),
+    choices:request=>call('catalog_choices',{request}),
+    characterStats:draft=>call('character_stats',{draft}),
+    enchantSlots:ids=>call('enchant_slots',{ids}),
+    queryWindow:Object.freeze({
+      open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
+      context:()=>call('query_window_context'),ready:()=>call('query_window_ready'),close:()=>call('query_window_close'),
+      submit:(token,selection)=>call('query_window_submit',{token,selection}),
+      apply:(token,draft)=>call('query_window_apply',{token,draft}),
+      finish:(token,success,message='')=>call('query_window_finish',{token,success,message})
+    }),
+    lapine:Object.freeze({
+      profile:(targetId,routeId)=>call('lapine_profile',{targetId,routeId}),
+      roll:(targetId,routeId,key)=>call('lapine_roll',{targetId,routeId,key}),
+      save:(targetId,routeId,key,profile,confirmOverflow=false)=>call('lapine_profile_save',{targetId,routeId,key,profile,confirmOverflow}),
+      reload:()=>call('lapine_profile_reload'),
+      preview:(targetId,routeId,key,profile)=>call('lapine_profile_preview',{targetId,routeId,key,profile})
+    }),
+    itemSources:ids=>call('item_sources',{ids}),
+    skills:Object.freeze({
+      rows:()=>call('skill_rows'),
+      official:id=>call('skill_official',{id}),
+      set:(id,name,spec)=>call('skill_set',{id,name,spec}),
+      remove:id=>call('skill_remove',{id}),
+      restore:id=>call('skill_restore',{id})
+    }),
+    query:Object.freeze({
+      targets:request=>call('catalog_targets',{request}),
+      routes:request=>call('catalog_routes',{request}),
+      detail:request=>call('catalog_detail',{request})
+    }),
+    replay:Object.freeze({
+      open:()=>call('replay_open'),
+      query:request=>call('replay_query',{request}),
+      packetDetail:request=>call('replay_packet',{request}),
+      close:id=>call('replay_close',{id})
+    }),
+    functions:Object.freeze({catalog:()=>call('function_catalog'),generate:(id,args)=>call('function_generate',{id,args}),preview:source=>call('function_preview',{source})}),
+    categoryPreset:Object.freeze({open:kind=>call('category_preset_open',{kind}),save:(preset,suggestedName)=>call('category_preset_save',{preset,suggestedName})}),
+    equipment:Object.freeze({
+      preview:request=>call('equipment_enhancement_preview',{request}),
+      open:(slot,player)=>call('equipment_open',{slot,player}),
+      save:(slot,piece,player,suggestedName)=>call('equipment_save',{slot,piece,player,...(suggestedName?{suggestedName}:{})})
+    })
+  });
+}

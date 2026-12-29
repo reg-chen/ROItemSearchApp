@@ -1,7 +1,7 @@
 use ro_core::aggregation::aggregate;
 use ro_core::effects::Metric;
 use ro_core::eval::{Context, ContextInputs, Value};
-use ro_core::loadout::LoadoutCatalog;
+use ro_core::loadout::{InvocationPosition, LoadoutCatalog};
 use ro_core::{Equipment, Id, ItemId};
 use std::collections::HashMap;
 use std::num::NonZeroU64;
@@ -25,7 +25,7 @@ fn ordered_prepass_cards_and_set_execution() {
             item: item(1),
             refine: 12,
             grade: 3,
-            cards: vec![Some(item(3)), Some(item(3))],
+            cards: vec![Some(item(3)), None, Some(item(3))],
             enchants: vec![],
         },
         Equipment {
@@ -47,6 +47,22 @@ fn ordered_prepass_cards_and_set_execution() {
         .unwrap();
     assert_eq!(result.prepass.invocations.len(), 3);
     assert_eq!(result.effects.invocations.len(), 5);
+    assert_eq!(
+        result.effects.invocations[0].position,
+        InvocationPosition::Equipment
+    );
+    assert_eq!(
+        result.effects.invocations[1].position,
+        InvocationPosition::Card(0)
+    );
+    assert_eq!(
+        result.effects.invocations[2].position,
+        InvocationPosition::Card(2)
+    );
+    assert_eq!(
+        result.effects.invocations[4].position,
+        InvocationPosition::Combo
+    );
     assert!(result.effects.invocations[4].combo);
     assert_eq!(result.effects.invocations[4].slot, 10);
     let total = aggregate(&result.effects.reports).unwrap();

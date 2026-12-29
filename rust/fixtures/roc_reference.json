@@ -1,0 +1,1398 @@
+[
+  {
+    "name": "full_template",
+    "template": {
+      "Name": "1",
+      "Equip": [
+        {
+          "id": "weaponr",
+          "label": "主手",
+          "equipname": "",
+          "effectlist": [
+            {
+              "EffectNumber": 9,
+              "EffectType": {
+                "id": "existing"
+              },
+              "Enable": false
+            }
+          ]
+        },
+        {
+          "unknown_equip": "不動"
+        }
+      ],
+      "Weapon": {
+        "type": {
+          "id": "Empty",
+          "sizefix": {
+            "small": 100,
+            "middle": 100,
+            "large": 100
+          },
+          "keep": true
+        },
+        "level": {
+          "id": 1
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 0,
+        "refinelevel": 0,
+        "ArrowATK": 0,
+        "Weight": 0
+      },
+      "SubWeapon": {
+        "type": {
+          "id": 0,
+          "keep": 99
+        },
+        "level": {
+          "id": 1
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 0,
+        "refinelevel": 0
+      },
+      "Status": {
+        "Level": 1,
+        "JOBLevel": 1,
+        "Transcendent": true,
+        "classid": "",
+        "UseJobMaxPoint": true,
+        "JobMaxPointType": "4th",
+        "STR": 0,
+        "AGI": 0,
+        "VIT": 0,
+        "INT": 0,
+        "DEX": 0,
+        "LUK": 0,
+        "POW": 0,
+        "STA": 0,
+        "WIS": 0,
+        "SPL": 0,
+        "CON": 0,
+        "CRT": 0,
+        "ASPD": 0,
+        "HP": 0,
+        "SP": 0,
+        "MHP": 0,
+        "MSP": 0
+      },
+      "Skill": {
+        "id": "",
+        "Note": "計算機未有此公式，需手動新增或重新選擇。"
+      },
+      "SkillOption": {
+        "AttackElementalIdx": 0,
+        "ElementalPercent": 0,
+        "WeaponMasteryATKInput": 0,
+        "WeaponMasteryATK": 0,
+        "CarWeight": 8000
+      },
+      "Option": {
+        "MagnumPoison2Value": 0,
+        "SkillPercent": 0,
+        "SkillFormulaError": "",
+        "EquipSkillAddDamage": 0,
+        "BaseCriticalValue": 40,
+        "IgnoreDEF": false,
+        "IgnoreMDEF": false,
+        "MemoryofThanatosCard": false
+      },
+      "EnemyName": "自訂",
+      "Enemy": {
+        "id": 0,
+        "name": "自訂",
+        "level": 1,
+        "hp": 0,
+        "LUK": 0,
+        "VIT": 0,
+        "elemental": 0,
+        "elementallevel": 1,
+        "size": 0,
+        "StatusDEF": 0,
+        "WeaponDEF": 0,
+        "StatusMDEF": 0,
+        "WeaponMDEF": 0,
+        "RES": 0,
+        "MRES": 0,
+        "sizeResist": 0,
+        "levelResist": 0,
+        "elementalResist": 0,
+        "moneletResist": 0,
+        "rangedResist": 0,
+        "raceResist": 0,
+        "criResist": 0,
+        "doram": false
+      },
+      "Consumable": [],
+      "SupportSkill": [],
+      "Damage": "0 ~ 0",
+      "DamageDPS": 0,
+      "NormalAttackDPS": 0,
+      "未知欄位": {
+        "測試": [
+          1,
+          null,
+          "原封不動"
+        ]
+      }
+    },
+    "projection": {
+      "effects": {
+        "equip_str": -0.75,
+        "equip_agi": 2.25,
+        "equip_vit": 3.25,
+        "equip_int": -3.75,
+        "equip_dex": 5.25,
+        "equip_luk": 6.25,
+        "equip_pow": -6.75,
+        "equip_sta": 8.25,
+        "equip_wis": 9.25,
+        "equip_spl": -9.75,
+        "equip_con": 11.25,
+        "equip_crt": 12.25,
+        "selected_skill_equipment_damage_percent": -12.75,
+        "hp": 14.25,
+        "hp_percent": 15.25,
+        "sp": -15.75,
+        "sp_percent": 17.25,
+        "hp_regen_percent": 18.25,
+        "sp_regen_percent": -18.75,
+        "smatk": 20.25,
+        "armor_matk": 21.25,
+        "matk_percent": -21.75,
+        "race_matk_percent": 23.25,
+        "size_matk_percent": 24.25,
+        "level_matk_percent": -24.75,
+        "elemental_matk_percent": 26.25,
+        "elemental_magic_percent": 27.25,
+        "target_monster_matk_percent": -27.75,
+        "patk": 29.25,
+        "c_rate": 30.25,
+        "armor_atk": -30.75,
+        "atk_percent": 32.25,
+        "race_atk_percent": 33.25,
+        "size_atk_percent": -33.75,
+        "level_atk_percent": 35.25,
+        "elemental_atk_percent": 36.25,
+        "critical_damage_percent": -36.75,
+        "melee_attack_damage": 38.25,
+        "range_attack_damage": 39.25,
+        "target_monster_atk_percent": -39.75,
+        "hit_atk_damage_percent": 41.25
+      },
+      "status": {
+        "base_level": 1,
+        "job_level": 2,
+        "base_str": 4,
+        "base_agi": 5,
+        "base_vit": 6,
+        "base_int": 7,
+        "base_dex": 8,
+        "base_luk": 9,
+        "base_pow": 10,
+        "base_sta": 11,
+        "base_wis": 12,
+        "base_spl": 13,
+        "base_con": 14,
+        "base_crt": 15
+      },
+      "job_id": 4252,
+      "selected_skill_id": 1,
+      "weapon_mastery_atk": 145,
+      "main_weapon": {
+        "class": 11,
+        "size_small_percent": 100,
+        "size_middle_percent": 100,
+        "size_large_percent": 75,
+        "level": 5,
+        "grade": 4,
+        "atk": 321,
+        "matk": 128,
+        "refine": 15,
+        "ammo_atk": 70
+      },
+      "sub_weapon": {
+        "class": 1,
+        "level": 4,
+        "grade": 0,
+        "matk": 12,
+        "refine": 9
+      }
+    },
+    "expected": {
+      "Name": "1",
+      "Equip": [
+        {
+          "id": "weaponr",
+          "label": "主手",
+          "equipname": "",
+          "effectlist": [
+            {
+              "EffectNumber": 9,
+              "EffectType": {
+                "id": "existing"
+              },
+              "Enable": false
+            },
+            {
+              "EffectNumber": -0.75,
+              "EffectType": {
+                "id": "STR"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 2.25,
+              "EffectType": {
+                "id": "AGI"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 3.25,
+              "EffectType": {
+                "id": "VIT"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -3.75,
+              "EffectType": {
+                "id": "INT"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 5.25,
+              "EffectType": {
+                "id": "DEX"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 6.25,
+              "EffectType": {
+                "id": "LUK"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -6.75,
+              "EffectType": {
+                "id": "POW"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 8.25,
+              "EffectType": {
+                "id": "STA"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 9.25,
+              "EffectType": {
+                "id": "WIS"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -9.75,
+              "EffectType": {
+                "id": "SPL"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 11.25,
+              "EffectType": {
+                "id": "CON"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 12.25,
+              "EffectType": {
+                "id": "CRT"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -12.75,
+              "EffectType": {
+                "id": "SkillDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 14.25,
+              "EffectType": {
+                "id": "HP"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 15.25,
+              "EffectType": {
+                "id": "HPPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -15.75,
+              "EffectType": {
+                "id": "SP"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 17.25,
+              "EffectType": {
+                "id": "SPPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 18.25,
+              "EffectType": {
+                "id": "HPRegenPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -18.75,
+              "EffectType": {
+                "id": "SPRegenPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 20.25,
+              "EffectType": {
+                "id": "SMATK"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 21.25,
+              "EffectType": {
+                "id": "Matk"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -21.75,
+              "EffectType": {
+                "id": "MatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 23.25,
+              "EffectType": {
+                "id": "RaceMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 24.25,
+              "EffectType": {
+                "id": "SizeMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -24.75,
+              "EffectType": {
+                "id": "LevelMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 26.25,
+              "EffectType": {
+                "id": "ElementalMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 27.25,
+              "EffectType": {
+                "id": "ElementalMagicPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -27.75,
+              "EffectType": {
+                "id": "MonsterMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 29.25,
+              "EffectType": {
+                "id": "PATK"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 30.25,
+              "EffectType": {
+                "id": "CRIDR"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -30.75,
+              "EffectType": {
+                "id": "Atk"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 32.25,
+              "EffectType": {
+                "id": "AtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 33.25,
+              "EffectType": {
+                "id": "RaceAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -33.75,
+              "EffectType": {
+                "id": "SizeAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 35.25,
+              "EffectType": {
+                "id": "LevelAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 36.25,
+              "EffectType": {
+                "id": "ElementalAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -36.75,
+              "EffectType": {
+                "id": "CriDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 38.25,
+              "EffectType": {
+                "id": "MeleeDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 39.25,
+              "EffectType": {
+                "id": "RangedDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -39.75,
+              "EffectType": {
+                "id": "MonsterAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 41.25,
+              "EffectType": {
+                "id": "HitAtkDamagePercent"
+              },
+              "Enable": true
+            }
+          ]
+        },
+        {
+          "unknown_equip": "不動"
+        }
+      ],
+      "Weapon": {
+        "type": {
+          "id": "Bows",
+          "sizefix": {
+            "small": 100,
+            "middle": 100,
+            "large": 75
+          },
+          "keep": true
+        },
+        "level": {
+          "id": 5
+        },
+        "grade": {
+          "id": 4
+        },
+        "ATK": 321,
+        "MATK": 128,
+        "refinelevel": 15,
+        "ArrowATK": 70,
+        "Weight": 0
+      },
+      "SubWeapon": {
+        "type": {
+          "id": 2,
+          "keep": 99
+        },
+        "level": {
+          "id": 4
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 12,
+        "refinelevel": 9
+      },
+      "Status": {
+        "Level": 1,
+        "JOBLevel": 2,
+        "Transcendent": true,
+        "classid": "RK",
+        "UseJobMaxPoint": true,
+        "JobMaxPointType": "4th",
+        "STR": 4,
+        "AGI": 5,
+        "VIT": 6,
+        "INT": 7,
+        "DEX": 8,
+        "LUK": 9,
+        "POW": 10,
+        "STA": 11,
+        "WIS": 12,
+        "SPL": 13,
+        "CON": 14,
+        "CRT": 15,
+        "ASPD": 0,
+        "HP": 0,
+        "SP": 0,
+        "MHP": 0,
+        "MSP": 0
+      },
+      "Skill": {
+        "id": "NV_BASIC",
+        "Note": "計算機未有此公式，需手動新增或重新選擇。"
+      },
+      "SkillOption": {
+        "AttackElementalIdx": 0,
+        "ElementalPercent": 0,
+        "WeaponMasteryATKInput": 145,
+        "WeaponMasteryATK": 0,
+        "CarWeight": 8000
+      },
+      "Option": {
+        "MagnumPoison2Value": 0,
+        "SkillPercent": 0,
+        "SkillFormulaError": "",
+        "EquipSkillAddDamage": 0,
+        "BaseCriticalValue": 40,
+        "IgnoreDEF": false,
+        "IgnoreMDEF": false,
+        "MemoryofThanatosCard": false
+      },
+      "EnemyName": "自訂",
+      "Enemy": {
+        "id": 0,
+        "name": "自訂",
+        "level": 1,
+        "hp": 0,
+        "LUK": 0,
+        "VIT": 0,
+        "elemental": 0,
+        "elementallevel": 1,
+        "size": 0,
+        "StatusDEF": 0,
+        "WeaponDEF": 0,
+        "StatusMDEF": 0,
+        "WeaponMDEF": 0,
+        "RES": 0,
+        "MRES": 0,
+        "sizeResist": 0,
+        "levelResist": 0,
+        "elementalResist": 0,
+        "moneletResist": 0,
+        "rangedResist": 0,
+        "raceResist": 0,
+        "criResist": 0,
+        "doram": false
+      },
+      "Consumable": [],
+      "SupportSkill": [],
+      "Damage": "0 ~ 0",
+      "DamageDPS": 0,
+      "NormalAttackDPS": 0,
+      "未知欄位": {
+        "測試": [
+          1,
+          null,
+          "原封不動"
+        ]
+      }
+    }
+  },
+  {
+    "name": "sparse_nested_paths",
+    "template": {
+      "Equip": [
+        {
+          "effectlist": []
+        }
+      ],
+      "Weapon": {
+        "keep": true
+      },
+      "SubWeapon": {
+        "keep": true
+      },
+      "Status": {},
+      "Skill": {
+        "preserve": true
+      }
+    },
+    "projection": {
+      "effects": {
+        "equip_str": -0.75,
+        "equip_agi": 2.25,
+        "equip_vit": 3.25,
+        "equip_int": -3.75,
+        "equip_dex": 5.25,
+        "equip_luk": 6.25,
+        "equip_pow": -6.75,
+        "equip_sta": 8.25,
+        "equip_wis": 9.25,
+        "equip_spl": -9.75,
+        "equip_con": 11.25,
+        "equip_crt": 12.25,
+        "selected_skill_equipment_damage_percent": -12.75,
+        "hp": 14.25,
+        "hp_percent": 15.25,
+        "sp": -15.75,
+        "sp_percent": 17.25,
+        "hp_regen_percent": 18.25,
+        "sp_regen_percent": -18.75,
+        "smatk": 20.25,
+        "armor_matk": 21.25,
+        "matk_percent": -21.75,
+        "race_matk_percent": 23.25,
+        "size_matk_percent": 24.25,
+        "level_matk_percent": -24.75,
+        "elemental_matk_percent": 26.25,
+        "elemental_magic_percent": 27.25,
+        "target_monster_matk_percent": -27.75,
+        "patk": 29.25,
+        "c_rate": 30.25,
+        "armor_atk": -30.75,
+        "atk_percent": 32.25,
+        "race_atk_percent": 33.25,
+        "size_atk_percent": -33.75,
+        "level_atk_percent": 35.25,
+        "elemental_atk_percent": 36.25,
+        "critical_damage_percent": -36.75,
+        "melee_attack_damage": 38.25,
+        "range_attack_damage": 39.25,
+        "target_monster_atk_percent": -39.75,
+        "hit_atk_damage_percent": 41.25
+      },
+      "status": {
+        "base_level": 1,
+        "job_level": 2,
+        "base_str": 4,
+        "base_agi": 5,
+        "base_vit": 6,
+        "base_int": 7,
+        "base_dex": 8,
+        "base_luk": 9,
+        "base_pow": 10,
+        "base_sta": 11,
+        "base_wis": 12,
+        "base_spl": 13,
+        "base_con": 14,
+        "base_crt": 15
+      },
+      "job_id": 4252,
+      "selected_skill_id": 1,
+      "weapon_mastery_atk": 145,
+      "main_weapon": {
+        "class": 999,
+        "size_small_percent": 100,
+        "size_middle_percent": 100,
+        "size_large_percent": 75,
+        "level": 5,
+        "grade": 4,
+        "atk": 321,
+        "matk": 128,
+        "refine": 15,
+        "ammo_atk": 70
+      },
+      "sub_weapon": {
+        "class": 0,
+        "level": 3,
+        "grade": 2,
+        "matk": 0
+      }
+    },
+    "expected": {
+      "Equip": [
+        {
+          "effectlist": [
+            {
+              "EffectNumber": -0.75,
+              "EffectType": {
+                "id": "STR"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 2.25,
+              "EffectType": {
+                "id": "AGI"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 3.25,
+              "EffectType": {
+                "id": "VIT"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -3.75,
+              "EffectType": {
+                "id": "INT"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 5.25,
+              "EffectType": {
+                "id": "DEX"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 6.25,
+              "EffectType": {
+                "id": "LUK"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -6.75,
+              "EffectType": {
+                "id": "POW"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 8.25,
+              "EffectType": {
+                "id": "STA"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 9.25,
+              "EffectType": {
+                "id": "WIS"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -9.75,
+              "EffectType": {
+                "id": "SPL"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 11.25,
+              "EffectType": {
+                "id": "CON"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 12.25,
+              "EffectType": {
+                "id": "CRT"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -12.75,
+              "EffectType": {
+                "id": "SkillDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 14.25,
+              "EffectType": {
+                "id": "HP"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 15.25,
+              "EffectType": {
+                "id": "HPPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -15.75,
+              "EffectType": {
+                "id": "SP"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 17.25,
+              "EffectType": {
+                "id": "SPPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 18.25,
+              "EffectType": {
+                "id": "HPRegenPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -18.75,
+              "EffectType": {
+                "id": "SPRegenPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 20.25,
+              "EffectType": {
+                "id": "SMATK"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 21.25,
+              "EffectType": {
+                "id": "Matk"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -21.75,
+              "EffectType": {
+                "id": "MatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 23.25,
+              "EffectType": {
+                "id": "RaceMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 24.25,
+              "EffectType": {
+                "id": "SizeMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -24.75,
+              "EffectType": {
+                "id": "LevelMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 26.25,
+              "EffectType": {
+                "id": "ElementalMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 27.25,
+              "EffectType": {
+                "id": "ElementalMagicPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -27.75,
+              "EffectType": {
+                "id": "MonsterMatkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 29.25,
+              "EffectType": {
+                "id": "PATK"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 30.25,
+              "EffectType": {
+                "id": "CRIDR"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -30.75,
+              "EffectType": {
+                "id": "Atk"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 32.25,
+              "EffectType": {
+                "id": "AtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 33.25,
+              "EffectType": {
+                "id": "RaceAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -33.75,
+              "EffectType": {
+                "id": "SizeAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 35.25,
+              "EffectType": {
+                "id": "LevelAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 36.25,
+              "EffectType": {
+                "id": "ElementalAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -36.75,
+              "EffectType": {
+                "id": "CriDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 38.25,
+              "EffectType": {
+                "id": "MeleeDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 39.25,
+              "EffectType": {
+                "id": "RangedDamagePercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": -39.75,
+              "EffectType": {
+                "id": "MonsterAtkPercent"
+              },
+              "Enable": true
+            },
+            {
+              "EffectNumber": 41.25,
+              "EffectType": {
+                "id": "HitAtkDamagePercent"
+              },
+              "Enable": true
+            }
+          ]
+        }
+      ],
+      "Weapon": {
+        "keep": true,
+        "type": {
+          "id": "?",
+          "sizefix": {
+            "small": 100,
+            "middle": 100,
+            "large": 75
+          }
+        },
+        "level": {
+          "id": 5
+        },
+        "grade": {
+          "id": 4
+        },
+        "ATK": 321,
+        "MATK": 128,
+        "refinelevel": 15,
+        "ArrowATK": 70
+      },
+      "SubWeapon": {
+        "keep": true,
+        "MATK": 0
+      },
+      "Status": {},
+      "Skill": {
+        "preserve": true,
+        "id": "NV_BASIC"
+      },
+      "SkillOption": {
+        "WeaponMasteryATKInput": 145
+      }
+    }
+  },
+  {
+    "name": "partial_projection",
+    "template": {
+      "Name": "1",
+      "Equip": [
+        {
+          "id": "weaponr",
+          "label": "主手",
+          "equipname": "",
+          "effectlist": []
+        }
+      ],
+      "Weapon": {
+        "type": {
+          "id": "Empty",
+          "sizefix": {
+            "small": 100,
+            "middle": 100,
+            "large": 100
+          }
+        },
+        "level": {
+          "id": 1
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 0,
+        "refinelevel": 0,
+        "ArrowATK": 0,
+        "Weight": 0
+      },
+      "SubWeapon": {
+        "type": {
+          "id": 0
+        },
+        "level": {
+          "id": 1
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 0,
+        "refinelevel": 0
+      },
+      "Status": {
+        "Level": 1,
+        "JOBLevel": 1,
+        "Transcendent": true,
+        "classid": "",
+        "UseJobMaxPoint": true,
+        "JobMaxPointType": "4th",
+        "STR": 0,
+        "AGI": 0,
+        "VIT": 0,
+        "INT": 0,
+        "DEX": 0,
+        "LUK": 0,
+        "POW": 0,
+        "STA": 0,
+        "WIS": 0,
+        "SPL": 0,
+        "CON": 0,
+        "CRT": 0,
+        "ASPD": 0,
+        "HP": 0,
+        "SP": 0,
+        "MHP": 0,
+        "MSP": 0
+      },
+      "Skill": {
+        "id": "",
+        "Note": "計算機未有此公式，需手動新增或重新選擇。"
+      },
+      "SkillOption": {
+        "AttackElementalIdx": 0,
+        "ElementalPercent": 0,
+        "WeaponMasteryATKInput": 0,
+        "WeaponMasteryATK": 0,
+        "CarWeight": 8000
+      },
+      "Option": {
+        "MagnumPoison2Value": 0,
+        "SkillPercent": 0,
+        "SkillFormulaError": "",
+        "EquipSkillAddDamage": 0,
+        "BaseCriticalValue": 40,
+        "IgnoreDEF": false,
+        "IgnoreMDEF": false,
+        "MemoryofThanatosCard": false
+      },
+      "EnemyName": "自訂",
+      "Enemy": {
+        "id": 0,
+        "name": "自訂",
+        "level": 1,
+        "hp": 0,
+        "LUK": 0,
+        "VIT": 0,
+        "elemental": 0,
+        "elementallevel": 1,
+        "size": 0,
+        "StatusDEF": 0,
+        "WeaponDEF": 0,
+        "StatusMDEF": 0,
+        "WeaponMDEF": 0,
+        "RES": 0,
+        "MRES": 0,
+        "sizeResist": 0,
+        "levelResist": 0,
+        "elementalResist": 0,
+        "moneletResist": 0,
+        "rangedResist": 0,
+        "raceResist": 0,
+        "criResist": 0,
+        "doram": false
+      },
+      "Consumable": [],
+      "SupportSkill": [],
+      "Damage": "0 ~ 0",
+      "DamageDPS": 0,
+      "NormalAttackDPS": 0
+    },
+    "projection": {
+      "effects": {
+        "hp": 82,
+        "sp": 0,
+        "equip_agi": 0.0
+      },
+      "selected_skill_id": 1,
+      "main_weapon": {
+        "class": 0
+      },
+      "sub_weapon": {
+        "class": 0
+      }
+    },
+    "expected": {
+      "Name": "1",
+      "Equip": [
+        {
+          "id": "weaponr",
+          "label": "主手",
+          "equipname": "",
+          "effectlist": [
+            {
+              "EffectNumber": 82,
+              "EffectType": {
+                "id": "HP"
+              },
+              "Enable": true
+            }
+          ]
+        }
+      ],
+      "Weapon": {
+        "type": {
+          "id": "Empty",
+          "sizefix": {
+            "small": 100,
+            "middle": 100,
+            "large": 100
+          }
+        },
+        "level": {
+          "id": 1
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 0,
+        "refinelevel": 0,
+        "ArrowATK": 0,
+        "Weight": 0
+      },
+      "SubWeapon": {
+        "type": {
+          "id": 0
+        },
+        "level": {
+          "id": 1
+        },
+        "grade": {
+          "id": 0
+        },
+        "ATK": 0,
+        "MATK": 0,
+        "refinelevel": 0
+      },
+      "Status": {
+        "Level": 1,
+        "JOBLevel": 1,
+        "Transcendent": true,
+        "classid": "",
+        "UseJobMaxPoint": true,
+        "JobMaxPointType": "4th",
+        "STR": 0,
+        "AGI": 0,
+        "VIT": 0,
+        "INT": 0,
+        "DEX": 0,
+        "LUK": 0,
+        "POW": 0,
+        "STA": 0,
+        "WIS": 0,
+        "SPL": 0,
+        "CON": 0,
+        "CRT": 0,
+        "ASPD": 0,
+        "HP": 0,
+        "SP": 0,
+        "MHP": 0,
+        "MSP": 0
+      },
+      "Skill": {
+        "id": "NV_BASIC",
+        "Note": "計算機未有此公式，需手動新增或重新選擇。"
+      },
+      "SkillOption": {
+        "AttackElementalIdx": 0,
+        "ElementalPercent": 0,
+        "WeaponMasteryATKInput": 0,
+        "WeaponMasteryATK": 0,
+        "CarWeight": 8000
+      },
+      "Option": {
+        "MagnumPoison2Value": 0,
+        "SkillPercent": 0,
+        "SkillFormulaError": "",
+        "EquipSkillAddDamage": 0,
+        "BaseCriticalValue": 40,
+        "IgnoreDEF": false,
+        "IgnoreMDEF": false,
+        "MemoryofThanatosCard": false
+      },
+      "EnemyName": "自訂",
+      "Enemy": {
+        "id": 0,
+        "name": "自訂",
+        "level": 1,
+        "hp": 0,
+        "LUK": 0,
+        "VIT": 0,
+        "elemental": 0,
+        "elementallevel": 1,
+        "size": 0,
+        "StatusDEF": 0,
+        "WeaponDEF": 0,
+        "StatusMDEF": 0,
+        "WeaponMDEF": 0,
+        "RES": 0,
+        "MRES": 0,
+        "sizeResist": 0,
+        "levelResist": 0,
+        "elementalResist": 0,
+        "moneletResist": 0,
+        "rangedResist": 0,
+        "raceResist": 0,
+        "criResist": 0,
+        "doram": false
+      },
+      "Consumable": [],
+      "SupportSkill": [],
+      "Damage": "0 ~ 0",
+      "DamageDPS": 0,
+      "NormalAttackDPS": 0
+    }
+  },
+  {
+    "name": "optional_sections_absent",
+    "template": {
+      "Equip": [
+        {
+          "effectlist": []
+        }
+      ],
+      "SkillOption": null
+    },
+    "projection": {
+      "effects": {
+        "critical_damage_percent": -7
+      },
+      "weapon_mastery_atk": 15,
+      "selected_skill_id": 1
+    },
+    "expected": {
+      "Equip": [
+        {
+          "effectlist": [
+            {
+              "EffectNumber": -7,
+              "EffectType": {
+                "id": "CriDamagePercent"
+              },
+              "Enable": true
+            }
+          ]
+        }
+      ],
+      "SkillOption": {
+        "WeaponMasteryATKInput": 15
+      }
+    }
+  }
+]

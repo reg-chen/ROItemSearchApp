@@ -1,0 +1,886 @@
+// Native entry adapter only: file/folder paths come from OS dialogs, never IPC.
+use ro_core::core::io::adapters::plan::Scope;
+use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
+use ro_core::core::io::runtime_catalog::JobTreeView;
+use ro_core::core::tools::{
+    replay::viewer::{Metadata, Query, View},
+    Detail, QueryKind, Route, Target,
+};
+use ro_core::legality::Player;
+use ro_core::skill_rules::SkillRuleSpec;
+use ro_host_core::{
+    catalog::CatalogService,
+    persistence::{
+        Draft, EffectiveEnhancementView, Eligibility, EquipmentDraft, LegacyDiagnostic,
+        Persistence, ProjectSession,
+    },
+    replay::ReplayService,
+    skill_store::{SkillRow, SkillStore},
+    startup::{portable_data_dir, LoadedData},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard},
+};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::{DialogExt, FilePath};
+
+pub struct HostState {
+    startup_attempted: Mutex<bool>,
+    startup_error: Mutex<Option<String>>,
+    pub(crate) catalog: Mutex<Option<CatalogService>>,
+    skills: Mutex<Option<SkillStore>>,
+    pub(crate) persistence: Mutex<Persistence>,
+    replay: Mutex<ReplayService>,
+    eligibility: Option<Arc<dyn Fn(&Scope, u64) -> bool + Send + Sync>>,
+}
+
+impl Default for HostState {
+    fn default() -> Self {
+        Self {
+            startup_attempted: Mutex::new(false),
+            startup_error: Mutex::new(None),
+            catalog: Mutex::new(None),
+            skills: Mutex::new(None),
+            persistence: Mutex::new(Persistence::new(None)),
+            replay: Mutex::new(ReplayService::default()),
+            eligibility: None,
+        }
+    }
+}
+
+impl HostState {
+    fn eligibility(&self) -> Eligibility<'_> {
+        self.eligibility
+            .as_deref()
+            .map(|gate| gate as &dyn Fn(&Scope, u64) -> bool)
+    }
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStatus {
+    startup_error: Option<String>,
+    catalog_ready: bool,
+    skills_ready: bool,
+    replay_ready: bool,
+    equipment_ready: bool,
+    legacy_catalog_ready: bool,
+}
+
+pub(crate) fn lock<T>(value: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {
+    value
+        .lock()
+        .map_err(|_| "Desktop service unavailable".into())
+}
+
+fn status(state: &HostState) -> Result<HostStatus, String> {
+    let persistence = lock(&state.persistence)?;
+    let has_catalogs = persistence.has_catalogs();
+    let runtime_ready = persistence.runtime().is_some();
+    drop(persistence);
+    Ok(HostStatus {
+        startup_error: lock(&state.startup_error)?.clone(),
+        catalog_ready: lock(&state.catalog)?.is_some(),
+        skills_ready: lock(&state.skills)?.is_some(),
+        replay_ready: true,
+        // Equipment IO and previews require the selected runtime's actual
+        // placement policy and identity catalog; the renderer never infers legality.
+        equipment_ready: runtime_ready && has_catalogs,
+        legacy_catalog_ready: has_catalogs,
+    })
+}
+
+pub(crate) async fn worker<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|_| "Desktop worker failed".to_string())?
+}
+
+fn selected(path: Option<FilePath>) -> Result<Option<PathBuf>, String> {
+    path.map(|path| path.into_path().map_err(|error| error.to_string()))
+        .transpose()
+}
+
+fn load_data(app: &AppHandle, state: &HostState, path: &std::path::Path) -> Result<(), String> {
+    let overlay = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("skill-rules.json");
+    let mut data = LoadedData::load(path, overlay)?;
+    if let Err(error) = data
+        .catalog
+        .load_probability_overlay(&probability_path(app)?)
+    {
+        data.legacy_error = Some(format!("Lapine probability overlay: {error}"));
+    }
+    // Acquire all service locks before committing the fully loaded snapshot.
+    let mut persistence = lock(&state.persistence)?;
+    let mut catalog = lock(&state.catalog)?;
+    let mut skills = lock(&state.skills)?;
+    persistence.replace_catalogs(data.persistence_catalogs);
+    persistence.replace_runtime(Some(data.runtime));
+    *catalog = Some(data.catalog);
+    *skills = Some(data.skills);
+    *lock(&state.startup_error)? = data.legacy_error;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let mut attempted = lock(&state.startup_attempted)?;
+        if !*attempted {
+            *attempted = true;
+            let result = std::env::current_exe()
+                .map_err(|e| e.to_string())
+                .and_then(|exe| portable_data_dir(&exe))
+                .and_then(|path| match path {
+                    Some(path) => load_data(&app, &state, &path),
+                    None => Ok(()),
+                });
+            if let Err(e) = result {
+                *lock(&state.startup_error)? = Some(e);
+            }
+        }
+        status(&state)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        runtime.search(&request)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn character_stats(
+    app: AppHandle,
+    draft: Draft,
+) -> Result<ro_host_core::status_projection::CharacterProjection, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let mut projection = ro_host_core::status_projection::project(
+            persistence
+                .runtime()
+                .ok_or("Select runtime catalog first")?,
+            &draft,
+        )?;
+        drop(persistence);
+        if let Some(skills) = lock(&state.skills)?.as_ref() {
+            skills.annotate_damage_choices(&mut projection.damage_skills);
+        }
+        Ok(projection)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_choices(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?
+            .search_choices(&request)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn item_sources(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<ro_core::core::io::item_sources::ItemSources, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?
+            .item_sources(&ids)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_select(app: AppHandle) -> Result<Option<HostStatus>, String> {
+    worker(move || {
+        let Some(path) = selected(app.dialog().file().blocking_pick_folder())? else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let mut attempted = lock(&state.startup_attempted)?;
+        load_data(&app, &state, &path)?;
+        *attempted = true;
+        status(&state).map(Some)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TargetRequest {
+    kind: QueryKind,
+    query: String,
+    show_all: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RouteRequest {
+    kind: QueryKind,
+    target_id: String,
+    show_all: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DetailRequest {
+    kind: QueryKind,
+    target_id: String,
+    route_id: String,
+}
+fn with_catalog<T>(
+    app: &AppHandle,
+    query: impl FnOnce(&CatalogService) -> Result<T, String>,
+) -> Result<T, String> {
+    let state = app.state::<HostState>();
+    let catalog = lock(&state.catalog)?;
+    query(
+        catalog
+            .as_ref()
+            .ok_or("Select a game data directory first")?,
+    )
+}
+#[tauri::command]
+pub async fn enchant_slots(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+    if ids.len() > 64 {
+        return Err("too many item IDs".into());
+    }
+    worker(move || {
+        with_catalog(&app, |c| {
+            let mut out = std::collections::BTreeMap::new();
+            for id in ids {
+                if !id
+                    .parse::<u64>()
+                    .is_ok_and(|n| n > 0 && n.to_string() == id)
+                {
+                    return Err("invalid item identity".into());
+                }
+                let slots = c
+                    .routes(QueryKind::Enchant, &id, false)?
+                    .iter()
+                    .filter_map(|row| row.id.rsplit_once(':')?.1.parse::<u8>().ok())
+                    .filter(|s| *s < 4)
+                    .collect::<std::collections::BTreeSet<_>>();
+                out.insert(id, slots.into_iter().collect());
+            }
+            Ok(out)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_targets(
+    app: AppHandle,
+    request: TargetRequest,
+) -> Result<Vec<Target>, String> {
+    worker(move || {
+        with_catalog(&app, |c| {
+            c.targets(request.kind, &request.query, request.show_all)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_routes(app: AppHandle, request: RouteRequest) -> Result<Vec<Route>, String> {
+    worker(move || {
+        with_catalog(&app, |c| {
+            c.routes(request.kind, &request.target_id, request.show_all)
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<Detail, String> {
+    worker(move || {
+        with_catalog(&app, |c| {
+            c.detail(request.kind, &request.target_id, &request.route_id)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn project_new(state: State<'_, HostState>) -> Result<ProjectSession, String> {
+    lock(&state.persistence)?.new_project()
+}
+#[tauri::command]
+pub async fn project_save_current(
+    app: AppHandle,
+    id: String,
+    draft: Draft,
+) -> Result<ProjectSession, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.save_current(&id, &draft, state.eligibility())?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_names(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.item_names(&ids)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn monster_names(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.monster_names(&ids)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn rune_choices(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.rune_choices()?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn buff_choices(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.buff_choices()?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn available_attack_triggers(
+    app: AppHandle,
+    draft: Draft,
+) -> Result<Vec<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.available_attack_triggers(&draft)?;
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>, String> {
+    worker(move || {
+        let Some(cover) = selected(
+            app.dialog()
+                .file()
+                .add_filter("PNG cover", &["png"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let Some(output) = selected(
+            app.dialog()
+                .file()
+                .add_filter("RO project PNG", &["png"])
+                .set_file_name("character.png")
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        lock(&state.persistence)?.export_png(&id, &cover, &output)?;
+        Ok(Some(()))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn project_open(app: AppHandle) -> Result<Option<ProjectSession>, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("RO project", &["json", "png"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.open_project(&path, state.eligibility())?;
+        Ok(Some(result))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn project_save(
+    app: AppHandle,
+    id: Option<String>,
+    draft: Draft,
+) -> Result<Option<ProjectSession>, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("RO project JSON", &["json"])
+                .set_file_name("character.json")
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.save_project(
+            &path,
+            id.as_deref(),
+            &draft,
+            state.eligibility(),
+        )?;
+        Ok(Some(result))
+    })
+    .await
+}
+#[tauri::command]
+pub fn project_duplicate(
+    state: State<'_, HostState>,
+    id: String,
+) -> Result<ProjectSession, String> {
+    lock(&state.persistence)?.duplicate(&id)
+}
+#[tauri::command]
+pub fn project_close(state: State<'_, HostState>, id: String) -> Result<(), String> {
+    lock(&state.persistence)?.release(&id);
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlayerRequest {
+    job_id: u32,
+    base_level: u16,
+}
+impl From<PlayerRequest> for Player {
+    fn from(value: PlayerRequest) -> Self {
+        Self {
+            job_id: value.job_id,
+            base_level: value.base_level,
+        }
+    }
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnhancementPreviewRequest {
+    slot: u16,
+    item_id: String,
+    refine: u8,
+    grade: u8,
+    player: PlayerRequest,
+}
+#[tauri::command]
+pub fn equipment_enhancement_preview(
+    state: State<'_, HostState>,
+    request: EnhancementPreviewRequest,
+) -> Result<EffectiveEnhancementView, String> {
+    lock(&state.persistence)?.preview_enhancement(
+        request.slot,
+        &request.item_id,
+        request.refine,
+        request.grade,
+        request.player.into(),
+    )
+}
+#[tauri::command]
+pub async fn equipment_open(
+    app: AppHandle,
+    slot: u16,
+    player: PlayerRequest,
+) -> Result<Option<EquipmentDraft>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        if lock(&state.persistence)?.runtime().is_none() {
+            return Err("Select runtime catalog first".into());
+        }
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Equipment JSON", &["json"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let result =
+            lock(&state.persistence)?.open_equipment_for_player(&path, slot, player.into())?;
+        Ok(Some(result))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn category_preset_open(
+    app: AppHandle,
+    kind: ro_core::core::io::category_preset::PresetKind,
+) -> Result<Option<ro_host_core::persistence::OpenedCategoryPreset>, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Category preset JSON", &["json"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.open_category_preset(&path, kind)?;
+        Ok(Some(result))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn category_preset_save(
+    app: AppHandle,
+    preset: ro_host_core::persistence::CategoryPresetDraft,
+    suggested_name: Option<String>,
+) -> Result<bool, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Category preset JSON", &["json"])
+                .set_file_name(preset.suggested_filename(suggested_name.as_deref()))
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(false);
+        };
+        let state = app.state::<HostState>();
+        lock(&state.persistence)?.save_category_preset(&path, &preset)?;
+        Ok(true)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn equipment_save(
+    app: AppHandle,
+    slot: u16,
+    piece: EquipmentDraft,
+    player: PlayerRequest,
+    suggested_name: Option<String>,
+) -> Result<bool, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        if lock(&state.persistence)?.runtime().is_none() {
+            return Err("Select runtime catalog first".into());
+        }
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Equipment JSON", &["json"])
+                .set_file_name(ro_host_core::persistence::equipment_filename(
+                    slot,
+                    suggested_name.as_deref(),
+                ))
+                .blocking_save_file(),
+        )?
+        else {
+            return Ok(false);
+        };
+        lock(&state.persistence)?.save_equipment_for_player(&path, slot, &piece, player.into())?;
+        Ok(true)
+    })
+    .await
+}
+#[tauri::command]
+pub fn job_tree(state: State<'_, HostState>, job_id: u32) -> Result<JobTreeView, String> {
+    let persistence = lock(&state.persistence)?;
+    let runtime = persistence
+        .runtime()
+        .ok_or("Select runtime catalog first")?;
+    runtime.trees.for_job(job_id, &runtime.skills)
+}
+
+#[tauri::command]
+pub async fn replay_open(app: AppHandle) -> Result<Option<Metadata>, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("RO replay", &["rrf"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.replay)?.open(&path)?;
+        Ok(Some(result))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn replay_query(app: AppHandle, request: Query) -> Result<View, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.replay)?.query(&request)?;
+        Ok(result)
+    })
+    .await
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PacketRequest {
+    file: String,
+    id: String,
+}
+#[tauri::command]
+pub fn replay_packet(state: State<'_, HostState>, request: PacketRequest) -> Result<View, String> {
+    lock(&state.replay)?.packet_detail(&request.file, &request.id)
+}
+#[tauri::command]
+pub fn replay_close(state: State<'_, HostState>, id: String) -> Result<(), String> {
+    lock(&state.replay)?.close(&id)
+}
+
+#[tauri::command]
+pub fn skill_rows(state: State<'_, HostState>) -> Result<Vec<SkillRow>, String> {
+    Ok(lock(&state.skills)?
+        .as_ref()
+        .ok_or("Select skill data directory first")?
+        .rows())
+}
+#[tauri::command]
+pub fn skill_official(state: State<'_, HostState>, id: String) -> Result<SkillRuleSpec, String> {
+    lock(&state.skills)?
+        .as_ref()
+        .ok_or("Select skill data directory first")?
+        .official(&id)
+}
+#[tauri::command]
+pub fn skill_set(
+    state: State<'_, HostState>,
+    id: String,
+    name: String,
+    spec: SkillRuleSpec,
+) -> Result<(), String> {
+    lock(&state.skills)?
+        .as_mut()
+        .ok_or("Select skill data directory first")?
+        .set(id, name, spec)
+}
+#[tauri::command]
+pub fn skill_remove(state: State<'_, HostState>, id: String) -> Result<(), String> {
+    lock(&state.skills)?
+        .as_mut()
+        .ok_or("Select skill data directory first")?
+        .remove(&id)
+}
+#[tauri::command]
+pub fn skill_restore(state: State<'_, HostState>, id: String) -> Result<(), String> {
+    lock(&state.skills)?
+        .as_mut()
+        .ok_or("Select skill data directory first")?
+        .restore(&id)
+}
+
+#[tauri::command]
+pub async fn project_diagnose(app: AppHandle) -> Result<Option<LegacyDiagnostic>, String> {
+    worker(move || {
+        let Some(path) = selected(
+            app.dialog()
+                .file()
+                .add_filter("Legacy project", &["json", "png"])
+                .blocking_pick_file(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.diagnose_legacy(&path)?;
+        Ok(Some(result))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn function_catalog(
+    app: AppHandle,
+) -> Result<ro_host_core::function_catalog::FunctionCatalog, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        ro_host_core::function_catalog::catalog(persistence.runtime().map(|r| &r.skills))
+    })
+    .await
+}
+#[tauri::command]
+pub async fn function_generate(
+    app: AppHandle,
+    id: String,
+    args: Vec<ro_host_core::function_catalog::ArgumentInput>,
+) -> Result<ro_host_core::function_catalog::GeneratedFunction, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        ro_host_core::function_catalog::generate(
+            persistence.runtime().map(|r| &r.skills),
+            &id,
+            &args,
+        )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn function_preview(
+    source: String,
+) -> Result<ro_host_core::function_catalog::Preview, String> {
+    worker(move || Ok(ro_host_core::function_catalog::preview(&source))).await
+}
+
+fn probability_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("lapine-probabilities.json"))
+}
+fn require_lapine(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() == "query-lapine" {
+        Ok(())
+    } else {
+        Err("Lapine tool window only".into())
+    }
+}
+#[tauri::command]
+pub async fn lapine_profile(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+) -> Result<ro_host_core::catalog::LapineProfileView, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let catalog = lock(&state.catalog)?;
+        catalog
+            .as_ref()
+            .ok_or("catalog unavailable")?
+            .lapine_profile(&target_id, &route_id)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_roll(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+    key: String,
+) -> Result<ro_host_core::catalog::LapineOutcome, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let catalog = lock(&state.catalog)?;
+        catalog
+            .as_ref()
+            .ok_or("catalog unavailable")?
+            .roll_lapine(&target_id, &route_id, &key)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_profile_save(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+    key: String,
+    profile: ro_core::core::tools::lapine::Profile,
+    confirm_overflow: bool,
+) -> Result<ro_host_core::catalog::LapineProfileView, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let path = probability_path(&app)?;
+        let state = app.state::<HostState>();
+        let mut catalog = lock(&state.catalog)?;
+        catalog
+            .as_mut()
+            .ok_or("catalog unavailable")?
+            .update_probability_profile(
+                &path,
+                &target_id,
+                &route_id,
+                &key,
+                profile,
+                confirm_overflow,
+            )
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_profile_reload(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let path = probability_path(&app)?;
+        let state = app.state::<HostState>();
+        let mut catalog = lock(&state.catalog)?;
+        catalog
+            .as_mut()
+            .ok_or("catalog unavailable")?
+            .load_probability_overlay(&path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn lapine_profile_preview(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    target_id: String,
+    route_id: String,
+    key: String,
+    profile: ro_core::core::tools::lapine::Profile,
+) -> Result<ro_host_core::catalog::ProbabilityPreview, String> {
+    require_lapine(&window)?;
+    worker(move || {
+        let state = app.state::<HostState>();
+        let catalog = lock(&state.catalog)?;
+        let catalog = catalog.as_ref().ok_or("catalog unavailable")?;
+        if catalog.lapine_profile(&target_id, &route_id)?.key != key {
+            return Err("probability route has changed".into());
+        }
+        catalog.probability_preview(&profile)
+    })
+    .await
+}

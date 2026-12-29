@@ -66,9 +66,11 @@ jobs:
           name: windows-core
           path: |
             rust/target/release/libro_core.rlib
-            rust/data/combat_tables.json
-            rust/data/jobs.json
-            rust/data/job_status.json
+            rust/data/json/
+            rust/data/lua/custom/
+            rust/data/binary/
+            data/equipment_slot_rules.json
+            data/skillbuff.lua
           if-no-files-found: error
       - run: cargo fmt --check
         if: always()
@@ -110,6 +112,7 @@ jobs:
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
       - run: python -m pip install -r frozen/requirements.txt
+      - run: python rust/prepare_data_profiles.py --source frozen --check
       - run: python rust/verify.py frozen
       - run: python rust/equipment_reference.py frozen
       - run: python rust/timing_reference.py frozen
@@ -119,6 +122,18 @@ jobs:
       - run: python rust/status_reference.py frozen
       - run: python rust/attack_reference.py frozen
       - run: python rust/damage_reference.py frozen
+      - run: python rust/formula_reference.py frozen
+      - run: python rust/buff_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test buffs -- --ignored --nocapture
+      - run: python rust/placement_source_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test official_placement -- --ignored --nocapture
+      - run: python rust/rune_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test rune_rules -- --ignored --nocapture
+      - run: python rust/legality_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test legality -- --ignored --nocapture
+      - run: python rust/trigger_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test trigger_rules -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_rules -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test damage -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test attack -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test status -- --ignored --nocapture

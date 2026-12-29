@@ -1,0 +1,202 @@
+use ro_core::equipment::{parse_blocks, references};
+use ro_core::item_metadata::{ItemKind, ItemMetadata};
+use ro_core::skills::SkillIndex;
+use ro_core::triggers::{Catalog, Rule};
+use ro_core::Id;
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+
+fn skill_id(index: &SkillIndex, code: &str) -> u32 {
+    match index.resolve(code).unwrap().0 {
+        Id::Official(id) => id.get(),
+        Id::Custom(_) => panic!("expected official skill id"),
+    }
+}
+
+#[test]
+fn migrated_skill_triggers_preserve_every_field_and_effect_ast() {
+    let old = Catalog::parse(include_str!("../../data/USER_SkillTriggers.lua")).unwrap();
+    let new: Value =
+        serde_json::from_str(include_str!("../data/json/skill_triggers.json")).unwrap();
+    let index = SkillIndex::read(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let buffs: Value =
+        serde_json::from_str(include_str!("../data/json/buff_entries.json")).unwrap();
+    let buff_entries: HashMap<_, _> = buffs["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap(), row))
+        .collect();
+    assert_eq!(buff_entries.len(), 205);
+    let mut bindings = HashMap::new();
+    for row in new["bindings"].as_array().unwrap() {
+        let label = row["legacy_label"].as_str().unwrap();
+        let codes: Vec<String> = serde_json::from_value(row["source_skill_codes"].clone()).unwrap();
+        let ids: Vec<u32> = codes.iter().map(|code| skill_id(&index, code)).collect();
+        assert_eq!(json!(ids), row["skill_ids"]);
+        assert_eq!(
+            buff_entries[row["buff_entry_id"].as_str().unwrap()]["skill_ids"],
+            row["skill_ids"]
+        );
+        assert!(bindings.insert(label.to_owned(), codes).is_none());
+    }
+    assert_eq!(bindings, old.bindings);
+    let mut unique = HashSet::new();
+    let rows = new["rules"].as_array().unwrap();
+    assert_eq!(old.rules.len(), rows.len());
+    for (before, row) in old.rules.iter().zip(rows) {
+        let mut fields = Map::new();
+        for (key, value) in row.as_object().unwrap() {
+            let target = match key.as_str() {
+                "rule_code" => {
+                    assert!(unique.insert(value.as_str().unwrap()));
+                    continue;
+                }
+                "skill_ids" => continue,
+                "item_id" => "Item",
+                "source_skill_codes" => "Skills",
+                "seconds" => "Seconds",
+                "description" => "Description",
+                "follow_up" => "FollowUp",
+                "chance_pct" => "Chance",
+                "minimum_grade" => "Grade",
+                "minimum_refine" => "Refine",
+                "minimum_combined_refine" => "Sum",
+                "partner_item_ids" => "Partners",
+                "required_item_ids" => "Requires",
+                "job_ids" => "Jobs",
+                "pure_job_id" => "PureJob",
+                "weapon_type_ids" => "WeaponTypes",
+                "learned_skill_requirements" => "Learned",
+                "effect_lines" => "Effects",
+                _ => panic!("unexpected migrated field {key}"),
+            };
+            fields.insert(target.into(), value.clone());
+        }
+        let after: Rule = serde_json::from_value(Value::Object(fields)).unwrap();
+        let ids: Vec<u32> = before
+            .skills
+            .iter()
+            .map(|code| skill_id(&index, code))
+            .collect();
+        assert_eq!(json!(ids), row["skill_ids"]);
+        assert_eq!(before.item, after.item);
+        assert_eq!(before.skills, after.skills);
+        assert_eq!(before.seconds, after.seconds);
+        assert_eq!(before.description, after.description);
+        assert_eq!(before.follow_up, after.follow_up);
+        assert_eq!(before.chance, after.chance);
+        assert_eq!(before.grade, after.grade);
+        assert_eq!(before.refine, after.refine);
+        assert_eq!(before.sum, after.sum);
+        assert_eq!(before.partners, after.partners);
+        assert_eq!(before.requires, after.requires);
+        assert_eq!(before.jobs, after.jobs);
+        assert_eq!(before.pure_job, after.pure_job);
+        assert_eq!(before.weapon_types, after.weapon_types);
+        assert_eq!(before.learned, after.learned);
+        assert_eq!(before.effects, after.effects);
+    }
+}
+
+#[test]
+fn static_equipment_json_preserves_original_positional_metadata() {
+    let old = parse_blocks(include_str!("../../data/USER_EquipmentProperties.lua")).unwrap();
+    let new: Value =
+        serde_json::from_str(include_str!("../data/json/equipment_overrides.json")).unwrap();
+    let mut covered = HashSet::new();
+    for row in new["items"].as_array().unwrap() {
+        let id = row["item_id"].as_u64().unwrap();
+        let raw = &old[&id];
+        let meta = ItemMetadata::parse(raw).unwrap();
+        let expected = match row["kind"].as_str().unwrap() {
+            "ammo" => ItemKind::Ammo,
+            "Cannonball" => ItemKind::Cannonball,
+            other => panic!("unexpected static kind {other}"),
+        };
+        let values: Vec<Option<i128>> = serde_json::from_value(row["stat"].clone()).unwrap();
+        assert_eq!(meta.kind, expected);
+        assert_eq!(meta.stats.unwrap().values, values);
+        let combos: Vec<u64> = row
+            .get("combo_ids")
+            .map_or_else(Vec::new, |x| serde_json::from_value(x.clone()).unwrap());
+        assert_eq!(references(raw).unwrap(), combos);
+        assert!(covered.insert(id));
+    }
+    for row in new["retain_lua_items"].as_array().unwrap() {
+        assert!(covered.insert(row["item_id"].as_u64().unwrap()));
+    }
+    assert_eq!(covered.len(), old.len());
+}
+
+#[test]
+fn ruleset_selects_existing_catalog_data_without_fallback() {
+    let registry_text = include_str!("../data/json/rulesets.json");
+    let registry: Value = serde_json::from_str(registry_text).unwrap();
+    let typed = ro_core::core::io::rulesets::RulesetRegistry::read(registry_text).unwrap();
+    assert_eq!(typed.select(None).unwrap().region, "TWRO");
+    assert!(typed.select(Some("unknown")).is_err());
+    let mut invalid = registry.clone();
+    invalid["profiles"][0]["catalogs"]["jobs"]["path"] = json!("../jobs.json");
+    assert!(ro_core::core::io::rulesets::RulesetRegistry::read(&invalid.to_string()).is_err());
+    let profile = &registry["profiles"][0];
+    assert_eq!(registry["default_ruleset_id"], profile["id"]);
+    assert_eq!(profile["region"], "TWRO");
+    let catalogs = profile["catalogs"].as_object().unwrap();
+    let expected = [
+        "combat_tables",
+        "jobs",
+        "job_status",
+        "skill_triggers",
+        "buff_entries",
+        "attack_triggers",
+        "equipment_overrides",
+        "skill_tree_profile",
+        "placement_profiles",
+        "legacy_job_names",
+        "legacy_confirmed_attachments",
+        "roc_job_codes",
+        "damage_job_prefixes",
+    ];
+    assert_eq!(catalogs.len(), expected.len());
+    for key in expected {
+        assert_eq!(catalogs[key]["path"], format!("{key}.json"));
+        assert!(typed.select(None).unwrap().catalogs.contains_key(key));
+    }
+    assert_eq!(
+        catalogs["skill_tree_profile"]["path"],
+        "skill_tree_profile.json"
+    );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/json");
+    for entry in catalogs.values() {
+        let path = entry["path"].as_str().unwrap();
+        assert!(!path.contains(['/', '\\']));
+        assert!(root.join(path).is_file(), "{path}");
+        assert_eq!(entry["sha256"].as_str().unwrap().len(), 64);
+    }
+}
+
+#[test]
+fn attack_records_have_stable_explicit_ids_and_ordered_effects() {
+    let new: Value =
+        serde_json::from_str(include_str!("../data/json/attack_triggers.json")).unwrap();
+    let mut ids = HashSet::new();
+    let mut count = 0;
+    let mut effects = 0;
+    for item in new["items"].as_array().unwrap() {
+        assert!(item["item_id"].as_u64().unwrap() > 0);
+        for row in item["rules"].as_array().unwrap() {
+            assert!(ids.insert(row["rule_code"].as_str().unwrap()));
+            for group in row["requires_any_of"].as_array().unwrap() {
+                assert!(group
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|x| x.as_u64().unwrap() > 0));
+            }
+            effects += row["effect_lines"].as_array().unwrap().len();
+            count += 1;
+        }
+    }
+    assert_eq!((count, effects), (346, 765));
+}

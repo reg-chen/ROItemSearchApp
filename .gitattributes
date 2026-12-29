@@ -1,0 +1,4 @@
+# Canonical bytes for reproducible migrated catalog/profile fingerprints.
+rust/data/json/*.json text eol=lf
+rust/data/lua/custom/*.lua text eol=lf
+rust/data/binary/*.bin binary

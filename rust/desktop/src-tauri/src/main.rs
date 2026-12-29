@@ -1,0 +1,82 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod query_windows;
+use tauri::Manager;
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(commands::HostState::default())
+        .manage(query_windows::QueryWindows::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                if window.label() == "main" {
+                    for (label, child) in window.app_handle().webview_windows() {
+                        if label.starts_with("query-") {
+                            let _ = child.close();
+                        }
+                    }
+                } else if window.label().starts_with("query-") {
+                    query_windows::closed(window.app_handle(), window.label());
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::host_status,
+            commands::job_tree,
+            commands::skill_rows,
+            commands::skill_official,
+            commands::skill_set,
+            commands::skill_remove,
+            commands::skill_restore,
+            commands::catalog_select,
+            commands::catalog_search,
+            commands::catalog_choices,
+            commands::character_stats,
+            commands::enchant_slots,
+            query_windows::query_window_open,
+            query_windows::query_window_context,
+            query_windows::query_window_ready,
+            query_windows::query_window_close,
+            query_windows::query_window_submit,
+            query_windows::query_window_apply,
+            query_windows::query_window_finish,
+            commands::item_sources,
+            commands::catalog_targets,
+            commands::catalog_routes,
+            commands::catalog_detail,
+            commands::lapine_profile,
+            commands::lapine_roll,
+            commands::lapine_profile_save,
+            commands::lapine_profile_reload,
+            commands::lapine_profile_preview,
+            commands::project_new,
+            commands::project_save_current,
+            commands::catalog_names,
+            commands::buff_choices,
+            commands::available_attack_triggers,
+            commands::project_export_png,
+            commands::monster_names,
+            commands::rune_choices,
+            commands::project_open,
+            commands::project_diagnose,
+            commands::project_save,
+            commands::project_duplicate,
+            commands::project_close,
+            commands::equipment_open,
+            commands::equipment_enhancement_preview,
+            commands::equipment_save,
+            commands::category_preset_open,
+            commands::category_preset_save,
+            commands::function_catalog,
+            commands::function_generate,
+            commands::function_preview,
+            commands::replay_open,
+            commands::replay_query,
+            commands::replay_packet,
+            commands::replay_close,
+        ])
+        .run(tauri::generate_context!())
+        .expect("desktop host failed");
+}
