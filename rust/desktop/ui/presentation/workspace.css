@@ -7,8 +7,8 @@ body {min-width:920px;background:var(--bg)}
 #toolbar button,#toolbar select,#toolbar summary {min-height:24px;padding:2px 7px;font-size:12px}
 #toolbar .tools-menu summary {border:0;border-radius:3px;list-style:none}
 #toolbar[data-pointer-active] .tools-menu summary:hover {background:var(--subtle)}
-#toolbar>button,#toolbar>button:hover:not(:disabled) {background:transparent;border-color:transparent}
-#toolbar[data-pointer-active]>button:hover:not(:disabled) {background:var(--subtle);border-color:var(--border)}
+#toolbar>button {--control-bg:transparent;--control-border:transparent;--control-hover-bg:transparent;--control-hover-border:transparent}
+#toolbar[data-pointer-active]>button {--control-hover-bg:var(--subtle);--control-hover-border:var(--border)}
 #toolbar .tools-menu-list {min-width:190px;padding:3px;gap:1px;left:0}
 #toolbar .tools-menu-list button {text-align:left;border:none}
 #projects {margin:5px 7px;padding:3px 9px;min-height:42px;border:1px solid var(--border);border-radius:6px;gap:5px;overflow:visible}
@@ -19,8 +19,8 @@ body {min-width:920px;background:var(--bg)}
 .panel {background:var(--bg);border:0;border-radius:0;overflow:hidden}
 .splitter {margin:2px;border-radius:3px;background:var(--border)}
 .tabs {background:var(--bg);padding:0 0 1px;min-height:29px;gap:2px;overflow:auto}
-.tabs button {border:1px solid var(--border);border-radius:5px 5px 0 0;color:var(--text);background:var(--button);padding:3px 6px;min-height:26px;font-size:12px}
-.tabs button[aria-selected=true] {color:var(--text);background:var(--surface);border-color:var(--accent);box-shadow:none}
+.tabs button {border-width:1px;border-style:solid;border-radius:5px 5px 0 0;--control-fg:var(--text);--control-bg:var(--button);padding:3px 6px;min-height:26px;font-size:12px}
+.tabs button[aria-selected=true] {--control-fg:var(--text);--control-bg:var(--surface);--control-border:var(--accent);box-shadow:none}
 .panel-body {padding:7px;flex:1;min-height:0;background:var(--surface);border:1px solid var(--border)}
 .panel-body>h2 {font-size:13px;margin:2px 0 8px;font-weight:500}
 .panel-body button,.panel-body input,.panel-body select {min-height:24px;padding:2px 4px;border-radius:5px}
@@ -53,9 +53,9 @@ body {min-width:920px;background:var(--bg)}
 .native-cast p {margin:3px 0}
 .equipment-row {padding:4px 0 8px;border-bottom:1px solid var(--border);margin-bottom:6px}
 .equipment-row .native-inline {margin:3px 0}
-.equipment-row .native-inline>button.name-field {flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--surface);font-weight:400}
-.equipment-row .native-inline>button.name-field.active {border-color:var(--accent);background:var(--accent-soft)}
-.equipment-row .native-inline>button.name-field.empty-field {color:var(--muted)}
+.equipment-row .native-inline>button.name-field {flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;--control-bg:var(--surface);font-weight:400}
+.equipment-row .native-inline>button.name-field.active {--control-border:var(--accent);--control-bg:var(--accent-soft)}
+.equipment-row .native-inline>button.name-field.empty-field {--control-fg:var(--muted)}
 .equipment-row .native-inline>button {white-space:nowrap}
 .equipment-row .native-inline .short-number {width:45px;flex:none}
 .equipment-row .native-inline .short-grade {width:46px;flex:none}
@@ -118,8 +118,11 @@ body {min-width:920px;background:var(--bg)}
 .skill-tree-dialog {width:min(960px,95vw);height:min(650px,90vh)}
 .skill-tree-body {height:calc(100% - 54px);overflow:auto;box-sizing:border-box}
 .skill-tree-grid {display:grid;grid-template-columns:repeat(7,minmax(74px,1fr));grid-auto-rows:minmax(57px,auto);gap:7px;margin:7px 0 12px}
-.skill-tree-card {white-space:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:6px;min-height:58px;font-size:12px;text-align:center;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
-.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-soft)}
+.skill-tree-card {white-space:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:6px;min-height:58px;font-size:12px;text-align:center;border-width:1px;border-style:solid;border-radius:6px}
+button.skill-tree-card {--control-bg:var(--surface)}
+div.skill-tree-card {background:var(--surface);border-color:var(--border)}
+button.skill-tree-card.learned {--control-border:var(--accent);--control-bg:var(--accent-soft)}
+div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-soft)}
 .skill-tree-card .skill-prereq {position:absolute;right:4px;bottom:4px;color:#ff3333;font-weight:bold}
 .skill-tree-card output {font-variant-numeric:tabular-nums}
 .skill-tree-card small {font-size:10px;color:var(--muted)}
@@ -229,7 +232,7 @@ body {min-width:920px;background:var(--bg)}
 .native-character-row>output.allocation-points {min-width:0;overflow-wrap:anywhere}
 /* Original left-bottom timing panel: actual source values, optional cycle bars. */
 .native-cast{min-height:0;flex:none}
-.native-cast button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.native-cast button[aria-pressed=true]{--control-bg:var(--accent-soft);--control-border:var(--accent)}
 .cast-no-cast,.cast-no-cast-detail{font-size:11px}
 /* Compact worksheet for text mode. Bar/animation styling is independent. */
 .cast-text-no-cast{padding:5px 7px;border:1px solid var(--border);border-radius:5px;background:var(--subtle)}
@@ -302,7 +305,7 @@ body {min-width:920px;background:var(--bg)}
 
 .buff-category-tabs {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;align-items:center}
 .buff-category-tabs button {font-size:11px;padding:3px 6px;min-height:24px;white-space:nowrap}
-.buff-category-tabs button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+.buff-category-tabs button[aria-pressed=true] {--control-border:var(--accent);--control-fg:var(--accent)}
 
 .buff-category-tabs[hidden],.workspace-choice-list hr[hidden]{display:none}
 

@@ -1,20 +1,28 @@
-use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_host_core::{
     persistence::{Draft, LearnedSkillDraft},
-    status_projection::project,
+    status_projection::project_live,
 };
 use std::path::Path;
 #[test]
 fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime = RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap();
+    let data = root.join("data").canonicalize().unwrap();
+    let loaded = ro_host_core::startup::LoadedData::load(
+        &data,
+        std::env::temp_dir().join(format!("ro-buff_order-{}.json", std::process::id())),
+    )
+    .unwrap();
+    let runtime = loaded.runtime;
+    let mut persistence = ro_host_core::persistence::Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(runtime.clone()));
+    let project = |draft: &Draft| project_live(&persistence, None, draft, &runtime.skill_rules);
     let mut draft = Draft {
         job_id: 4255,
         base_level: 260,
         job_level: 60,
         ..Default::default()
     };
-    let baseline = project(&runtime, &draft).unwrap();
+    let baseline = project(&draft).unwrap();
     assert_eq!(baseline.stage, "evaluated");
     let find_id = |label: &str| {
         String::from(
@@ -85,8 +93,7 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         id: "2206".into(),
         level: 1,
     });
-    let p = project(&runtime, &draft).unwrap();
-    assert_eq!(p.stage, "evaluated");
+    let p = project(&draft).unwrap();
     assert_eq!(group(&p.buff_order, &learned), 0);
     assert_eq!(group(&p.buff_order, &magic), 2);
     assert_eq!(group(&p.buff_order, &other), 4);
@@ -120,6 +127,10 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         assert_eq!(ordered, original);
     }
 
+    // The intentionally isolated learned observation exercises the UI ordering,
+    // not a complete legal skill tree. Remove it before actual equipment evaluation.
+    assert!(!p.complete && p.calculation.damage.is_none());
+    draft.skills.clear();
     // Actual shield rule: A-grade 460133 supplies a dynamic skill 276.
     draft.equipment.insert(
         3,
@@ -133,7 +144,7 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
             note: String::new(),
         },
     );
-    let equipped = project(&runtime, &draft).unwrap();
+    let equipped = project(&draft).unwrap();
     assert_eq!(equipped.stage, "evaluated", "{:?}", equipped.warnings);
     let dynamic = equipped
         .buff_order
@@ -150,14 +161,14 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
             && detail.description == "魔法免疫"
             && detail.minimum_grade == 4));
     draft.equipment.get_mut(&3).unwrap().grade = 0;
-    let ungraded = project(&runtime, &draft).unwrap();
+    let ungraded = project(&draft).unwrap();
     assert_eq!(ungraded.stage, "evaluated");
     assert!(!ungraded
         .buff_order
         .iter()
         .any(|r| r.id == "276" && r.dynamic));
     draft.dynamic_skills.push(276);
-    let stale = project(&runtime, &draft).unwrap();
+    let stale = project(&draft).unwrap();
     assert!(stale
         .buff_order
         .regular

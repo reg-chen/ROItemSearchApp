@@ -98,6 +98,17 @@ pub fn prepare(
     draft: &Draft,
     rules: &SkillRuleCatalog,
 ) -> Result<PreparedRoc, RocFailure> {
+    let runtime = persistence
+        .runtime()
+        .ok_or("Select runtime catalog first")?;
+    prepare_resolved(runtime, persistence.resolve_draft(id, draft), draft, rules)
+}
+pub fn prepare_resolved(
+    runtime: &ro_core::core::io::runtime_catalog::RuntimeCatalog,
+    native: Result<ro_core::io::project_json::NativeProject, String>,
+    draft: &Draft,
+    rules: &SkillRuleCatalog,
+) -> Result<PreparedRoc, RocFailure> {
     let selected = draft.attack_skill.as_deref().ok_or_else(|| {
         RocFailure::projection(roc::RocProjectionError::MissingSkill(0), None, Vec::new())
     })?;
@@ -108,13 +119,10 @@ pub fn prepare(
             Vec::new(),
         ));
     }
-    let runtime = persistence
-        .runtime()
-        .ok_or("Select runtime catalog first")?;
-    // The Core resolves the target from the selected project and validates
-    // the complete normalized draft (including its preserved session details).
-    let project = persistence
-        .calculate_draft(id, draft, None, rules, false)
+    use ro_core::core::io::adapters::project_calculation::ProjectCalculationError;
+    let project = native
+        .map_err(ProjectCalculationError::Invalid)
+        .and_then(|native| runtime.calculate_project(&native, None, rules, false))
         .map_err(|e| RocFailure::new(e.to_string(), e.issues()))?;
     let mut issues = project.issues();
     let projection = runtime

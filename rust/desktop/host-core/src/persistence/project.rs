@@ -42,6 +42,10 @@ impl Persistence {
     pub fn runtime(&self) -> Option<&RuntimeCatalog> {
         self.runtime.as_deref()
     }
+    /// Retain the same immutable runtime across a calculation after unlocking persistence.
+    pub fn runtime_snapshot(&self) -> Option<Arc<RuntimeCatalog>> {
+        self.runtime.clone()
+    }
     /// Immutable, already imported native project for trusted host-side
     /// calculation. This is not an IPC command or a renderer-editable DTO.
     pub fn calculation_snapshot(&self, id: &str) -> Result<&NativeProject, String> {

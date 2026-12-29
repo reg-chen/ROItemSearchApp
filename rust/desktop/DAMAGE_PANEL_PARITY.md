@@ -33,7 +33,6 @@ status-only calculation is attempted only if the selected damage skill is
 rejected; the damage error remains visible. Comparison/rotation use the same
 Core, never a frontend damage engine or scheduler. ROC uses the typed Core
 projection, with an explicit warning that formula overrides cannot be
-encoded. Manual ACT12 motion may be entered; automatic motion sources and
-RRF-to-Build import remain separate unsupported features. Windows release
+encoded. Manual ACT12 motion may be entered; automatic motion sources are separate from manual overrides. RRF-to-project import retains observed state and explicit review evidence. Windows release
 build/portable artifact is a CI gate; actual local WebView2/OS chooser
 acceptance is not established by the portable browser harness.

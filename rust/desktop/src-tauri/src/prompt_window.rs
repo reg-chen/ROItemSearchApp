@@ -20,6 +20,8 @@ pub struct PromptView {
     title: &'static str,
     message: &'static str,
     inform: bool,
+    confirm_label: Option<&'static str>,
+    cancel_label: Option<&'static str>,
 }
 fn prompt(kind: &str, locale: &str) -> Result<PromptView, String> {
     let english = match locale {
@@ -40,6 +42,8 @@ fn prompt(kind: &str, locale: &str) -> Result<PromptView, String> {
         ("save_baseline", true) => ("Save comparison baseline", "Saving the comparison baseline will enable Magic Comprehension and Weapon Perfection and recalculate. Continue?", false),
         ("baseline_saved", false) => ("儲存成功", "已儲存目前數據作為比對基準，並自動啟用魔法省悟、武器值最大化。", true),
         ("baseline_saved", true) => ("Saved", "Comparison baseline saved; Magic Comprehension and Weapon Perfection enabled.", true),
+        ("rrf_review", false) => ("RRF 匯入檢閱", "部分配裝資料未完整辨識，原始觀測及詳細警告保留於 Log。可先稍後檢閱、補齊資料；是否接受目前已知缺漏？其他計算錯誤仍須排除。", false),
+        ("rrf_review", true) => ("Review RRF import", "Some build observations are unresolved. Details are retained in Log. Review or correct them later, or explicitly accept these omissions. Other calculation errors still require resolution.", false),
         _ => return Err("unsupported workspace prompt".into()),
     };
     Ok(PromptView {
@@ -48,6 +52,16 @@ fn prompt(kind: &str, locale: &str) -> Result<PromptView, String> {
         title,
         message,
         inform,
+        confirm_label: (kind == "rrf_review").then_some(if english {
+            "Accept omissions"
+        } else {
+            "接受缺漏"
+        }),
+        cancel_label: (kind == "rrf_review").then_some(if english {
+            "Review later"
+        } else {
+            "稍後檢閱"
+        }),
     })
 }
 
@@ -58,7 +72,9 @@ fn prompt_dimensions(view: &PromptView) -> (f64, f64) {
         .chars()
         .map(|ch| if ch.is_ascii() { 1 } else { 2 })
         .sum();
-    if columns > 90 {
+    if columns > 150 {
+        (420.0, 196.0)
+    } else if columns > 90 {
         (420.0, 178.0)
     } else {
         (370.0, 148.0)
@@ -400,6 +416,7 @@ mod tests {
             "close_tab",
             "save_baseline",
             "baseline_saved",
+            "rrf_review",
         ] {
             let zh = prompt(kind, "zh-TW").unwrap();
             let en = prompt(kind, "en-US").unwrap();

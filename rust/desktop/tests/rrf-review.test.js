@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProjectController} from '../ui/controllers/project-controller.js';
+import {newWorkspace,current,newDraft} from '../ui/state/workspace.js';
+
+function fixture(answer){
+ const workspace=newWorkspace(),calls=[],nodes=new Map(),state={workspace,settings:{locale:'zh-TW'},host:{busy:false,message:''},projection:{character:new Map()}};
+ const draft={...newDraft(),jobId:4255};
+ state.host.client={
+  importRrf:async()=>({session:{id:'rrf-session',name:'replay',draft,rrfReviewPending:true,rrfWarnings:['raw warning']},warnings:['raw warning']}),
+  workspacePrompt:async (...args)=>{calls.push(['prompt',...args,state.host.busy]);return answer;},
+  reviewRrf:async(id,value)=>calls.push(['review',id,value]),
+ };
+ const ui={t:x=>x,$:id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},element:()=>{throw Error('RRF review must not render an internal dialog');}};
+ const controllers={workspace:{renderToolbar(){},renderStatus(){},renderAll(){}}};
+ return {calls,state,controller:createProjectController({state,ui,controllers})};
+}
+test('RRF import opens one native compact review prompt after the import operation; later preserves warnings',async()=>{
+ const f=fixture(false);await f.controller.importNativeReplay();
+ assert.deepEqual(f.calls,[['prompt','rrf_review','zh-TW',false]]);
+ const p=current(f.state.workspace);assert.equal(p.nativeMetadata.rrfReviewPending,true);assert.deepEqual(p.nativeMetadata.rrfWarnings,['raw warning']);
+});
+test('explicit native acknowledgement reviews only the same project and keeps raw Log evidence',async()=>{
+ const f=fixture(true);await f.controller.importNativeReplay();
+ const p=current(f.state.workspace);assert.equal(f.calls.length,2);assert.deepEqual(f.calls[1],['review','rrf-session',p.draft]);assert.equal(p.nativeMetadata.rrfReviewPending,false);assert.deepEqual(p.nativeMetadata.rrfWarnings,['raw warning']);
+});
+test('changing the opaque session while the warning is open cannot acknowledge a different replay',async()=>{
+ let resolvePrompt;const f=fixture(new Promise(resolve=>{resolvePrompt=resolve;}));const pending=f.controller.importNativeReplay();
+ await new Promise(resolve=>setTimeout(resolve,0));current(f.state.workspace).nativeId='other-session';resolvePrompt(true);await pending;
+ assert.equal(f.calls.length,1);assert.equal(current(f.state.workspace).nativeMetadata.rrfReviewPending,true);
+});

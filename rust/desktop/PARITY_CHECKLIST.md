@@ -19,8 +19,8 @@ No changes to source damage formulas or frozen oracle outputs.
 | Enchant tool | Real independent native window, original contextual target and socket routes, compact visible material/reset tables, exact direct regular/perfect/upgrade output applied to originating project. Existing Core random/upgrade selection uses OS randomness, scoped result only; menu context supports valid originating equipment sockets. |
 | Additional ability enchant tool | Actual original group/EnumVAR and profile editor, group/within rates, explicit overflow/delete confirmation, real native preview and roll, atomic AppData overlay, scoped note update; cancel no write; reload exact source. |
 | Reform / rune materials tools | Native independent lookup windows, actual source rows/materials, safe RO rich text including theme-aware reset. |
-| Replay | Existing real native file reader/query/view. |
-| Remaining explicit boundaries | Damage/defense and complete combo combat timing; single-selected-skill cast/delay/ASPD is projected from existing Core, comparison and rotation calculations; automatic skill prerequisite and points allocation; pet effect evaluation; original probability editor batch-paste convenience (no authoritative native conversion parser), update mechanism / external site actions. These are not fake results. |
+| Replay | Real native file reader/query/view, bounded incremental refresh, RRF-to-project import with retained evidence and explicit review. |
+| Remaining explicit boundaries | Native updater and HTTP service, source-specific missing or ambiguous observations, unsupported optional replay viewer integrations, real Windows window/dialog acceptance. No synthetic damage or silent data guesses. |
 
 Visual validation is performed against real source data in Chromium with a portable
 Rust host harness: platform-only dialog/window events simulated, not the catalog,

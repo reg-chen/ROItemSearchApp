@@ -16,3 +16,5 @@ pub mod project_calculation;
 pub mod project_diagnostics;
 
 pub mod project_comparison;
+
+pub mod rrf_project;

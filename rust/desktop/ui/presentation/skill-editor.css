@@ -25,7 +25,7 @@
 .skill-form-picker input,.skill-form-picker select {flex:1;min-width:0}
 .skill-form-chips {display:flex;flex-wrap:wrap;gap:5px}
 .skill-form-chip {display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:6px;padding:2px 3px 2px 7px;background:var(--subtle);max-width:100%;overflow-wrap:anywhere}
-.skill-form-chip button {border:0;padding:0 5px;background:transparent;min-height:24px;flex:none}
+.skill-form-chip button {border:0;padding:0 5px;--control-bg:transparent;min-height:24px;flex:none}
 .skill-form-validation:not(:empty) {color:var(--warning)}
 .skill-editor-footer {flex:none;border-top:1px solid var(--border);padding-top:5px}
 .skill-editor-footer .analysis-controls {gap:6px;margin:0 0 3px}

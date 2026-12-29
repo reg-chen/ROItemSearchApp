@@ -152,6 +152,7 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "npc_buffs",
         "attack_triggers",
         "equipment_overrides",
+        "monster_aliases",
         "skill_tree_profile",
         "placement_profiles",
         "legacy_job_names",
@@ -259,8 +260,36 @@ fn external_ruleset_replacement_uses_manifest_and_keeps_snapshot_immutable() {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>());
-    fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
     let new = RulesetAssets::load(&dir).unwrap();
     assert_eq!(new.catalog("placement_profiles.json").unwrap(), bytes);
     assert_ne!(old.catalog("placement_profiles.json").unwrap(), bytes);
+
+    // A valid hash alone cannot select different aliases when the common
+    // transport parser uses embedded data. Never silently ignore a replacement.
+    let alias_path = dir.join("json/monster_aliases.json");
+    let mut aliases: Value =
+        serde_json::from_slice(new.catalog("monster_aliases.json").unwrap()).unwrap();
+    aliases["element"]["neutral"] = json!(9);
+    let alias_bytes = serde_json::to_vec(&aliases).unwrap();
+    fs::write(alias_path, &alias_bytes).unwrap();
+    manifest["profiles"][0]["catalogs"]["monster_aliases"]["sha256"] =
+        json!(Sha256::digest(&alias_bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>());
+    fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    assert!(RulesetAssets::load(&dir)
+        .err()
+        .unwrap()
+        .contains("monster aliases are embedded transport data"));
+
+    // Older valid v1 packages omitted the alias asset because the identical
+    // mapping was embedded from fixtures. Preserve that compatibility.
+    manifest["profiles"][0]["catalogs"]
+        .as_object_mut()
+        .unwrap()
+        .remove("monster_aliases");
+    fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    assert!(RulesetAssets::load(&dir).is_ok());
 }

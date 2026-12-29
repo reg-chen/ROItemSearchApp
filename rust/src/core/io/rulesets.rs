@@ -226,6 +226,12 @@ impl RulesetAssets {
                 return Err(format!("unexpected catalog path for {key}"));
             }
             let bytes = verified(&format!("json/{name}"), &asset.sha256)?;
+            // Transport aliases are shared with the standalone monster parser
+            // (including DP). Reject an externally changed mapping instead
+            // of claiming a ruleset while silently using the embedded bytes.
+            if key == "monster_aliases" && bytes != crate::monster::ALIAS_SOURCE.as_bytes() {
+                return Err("monster aliases are embedded transport data; rebuild the executable for a changed mapping".into());
+            }
             catalogs.insert(name, bytes);
         }
         let lua = profile.custom_lua.as_slice();

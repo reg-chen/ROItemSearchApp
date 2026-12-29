@@ -12,7 +12,6 @@ use crate::{Equipment, Id, ItemId};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
-use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -136,10 +135,6 @@ impl SkillTriggerCatalog {
                 || r.condition.partners.contains(&id)
                 || r.condition.requires.contains(&id)
         })
-    }
-
-    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
-        Self::read(&std::fs::read(path).map_err(|e| e.to_string())?)
     }
 
     pub fn read(source: &[u8]) -> Result<Self, String> {
@@ -555,9 +550,6 @@ impl AttackTriggerCatalog {
             .any(|r| r.item.get() == id || r.requires.iter().any(|group| group.contains(&id)))
     }
 
-    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
-        Self::read(&std::fs::read(path).map_err(|e| e.to_string())?)
-    }
     pub fn read(source: &[u8]) -> Result<Self, String> {
         let doc: AttackDocument = serde_json::from_slice(source).map_err(|e| e.to_string())?;
         if doc.schema_version != 1 {

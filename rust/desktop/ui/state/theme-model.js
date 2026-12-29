@@ -54,7 +54,23 @@ export function deleteCustom(appearance,id){
   return true;
 }
 export function effectiveMode(mode,prefersDark){return mode==='system'?(prefersDark?'dark':'light'):mode;}
+function relativeLuminance(hex){
+  const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);
+  return 0.2126*r+0.7152*g+0.0722*b;
+}
+export function contrastRatio(background,foreground){
+  const a=relativeLuminance(background),b=relativeLuminance(foreground);
+  return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+}
+function readableForeground(background,preferred){
+  return contrastRatio(background,preferred)>=4.5?preferred:
+    contrastRatio(background,'#000000')>=contrastRatio(background,'#ffffff')?'#000000':'#ffffff';
+}
 export function cssTokens(palette){
   const fields={bg:'window',surface:'base',subtle:'alternate',button:'button',text:'text',muted:'muted',border:'border',accent:'highlight',selected:'highlighted',tooltip:'tooltip',edge:'light',shadow:'shadow',focus:'highlight'};
-  return Object.fromEntries(Object.entries(fields).map(([key,value])=>['--'+key,palette[value]]));
+  const tokens=Object.fromEntries(Object.entries(fields).map(([key,value])=>['--'+key,palette[value]]));
+  // Preserve original palette values; derive readable control-state foregrounds.
+  tokens['--primary-text']=readableForeground(palette.highlight,palette.highlighted);
+  tokens['--hover-text']=readableForeground(palette.alternate,palette.text);
+  return tokens;
 }

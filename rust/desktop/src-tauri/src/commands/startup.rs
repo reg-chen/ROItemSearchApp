@@ -60,7 +60,7 @@ fn load_data(
     persistence.replace_catalogs(data.persistence_catalogs);
     persistence.replace_runtime(Some(data.runtime));
     *catalog = Some(data.catalog);
-    *skills = Some(data.skills);
+    *skills = Some(std::sync::Arc::new(data.skills));
     *lock(&state.startup_error)? = data.legacy_error;
     Ok(())
 }

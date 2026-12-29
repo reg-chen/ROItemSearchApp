@@ -8,9 +8,9 @@ use std::sync::LazyLock;
 
 type Aliases = HashMap<String, HashMap<String, i64>>;
 
-static ALIASES: LazyLock<Aliases> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../fixtures/monster_aliases.json")).unwrap()
-});
+/// Shared transport normalization data, not an oracle fixture or calculation key.
+pub(crate) const ALIAS_SOURCE: &str = include_str!("../../../data/json/monster_aliases.json");
+static ALIASES: LazyLock<Aliases> = LazyLock::new(|| serde_json::from_str(ALIAS_SOURCE).unwrap());
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Preset {

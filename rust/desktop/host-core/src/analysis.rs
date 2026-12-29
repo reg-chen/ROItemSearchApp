@@ -7,7 +7,11 @@ use crate::{
 use ro_core::{
     core::calculation::diagnostics::Issue,
     core::calculation::rotation::{RotationCard, RotationMode, RotationOptions, MAX_EVENTS},
-    core::io::adapters::project_comparison::{ColumnDelta, ComparisonCandidate},
+    core::io::{
+        adapters::project_comparison::{ColumnDelta, ComparisonCandidate},
+        project_json::NativeProject,
+        runtime_catalog::RuntimeCatalog,
+    },
     skill_rules::SkillRuleCatalog,
     stats::Stat,
     Id, SkillId,
@@ -130,6 +134,11 @@ pub fn compare(
     rules: &SkillRuleCatalog,
     request: CompareRequest,
 ) -> Result<Value, String> {
+    let runtime = host.runtime().ok_or("Select runtime catalog first")?;
+    let projects = resolve_comparison(host, &request)?;
+    compare_resolved(runtime, rules, request, projects)
+}
+pub fn comparison_index(request: &CompareRequest) -> Result<usize, String> {
     if request.entries.is_empty() || request.entries.len() > 32 {
         return Err("comparison requires 1–32 entries".into());
     }
@@ -146,12 +155,29 @@ pub fn compare(
         .iter()
         .position(|e| e.entry_id == request.baseline)
         .ok_or("missing baseline")?;
-    let runtime = host.runtime().ok_or("Select runtime catalog first")?;
-    let projects = request
+    Ok(base_index)
+}
+pub fn resolve_comparison(
+    host: &Persistence,
+    request: &CompareRequest,
+) -> Result<Vec<Result<NativeProject, String>>, String> {
+    comparison_index(request)?;
+    Ok(request
         .entries
         .iter()
         .map(|e| host.resolve_draft(e.source.native_id.as_deref(), &e.source.draft))
-        .collect::<Vec<_>>();
+        .collect())
+}
+pub fn compare_resolved(
+    runtime: &RuntimeCatalog,
+    rules: &SkillRuleCatalog,
+    request: CompareRequest,
+    projects: Vec<Result<NativeProject, String>>,
+) -> Result<Value, String> {
+    let base_index = comparison_index(&request)?;
+    if projects.len() != request.entries.len() {
+        return Err("comparison snapshot size mismatch".into());
+    }
     // Display filtering does not overwrite targets or recalculate a candidate
     // against another candidate's monster.
     if let Err(e) = &projects[base_index] {
@@ -295,11 +321,24 @@ pub fn rotation(
     rules: &SkillRuleCatalog,
     request: RotationRequest,
 ) -> Result<Value, String> {
+    validate_rotation(&request)?;
+    let runtime = host.runtime().ok_or("Select runtime catalog first")?;
+    let project = host.resolve_draft(request.source.native_id.as_deref(), &request.source.draft)?;
+    rotation_resolved(runtime, rules, request, project)
+}
+pub fn validate_rotation(request: &RotationRequest) -> Result<(), String> {
     if request.cards.len() > 32 || !(100..=600_000).contains(&request.duration_ms) {
         return Err("invalid rotation limits".into());
     }
-    let runtime = host.runtime().ok_or("Select runtime catalog first")?;
-    let project = host.resolve_draft(request.source.native_id.as_deref(), &request.source.draft)?;
+    Ok(())
+}
+pub fn rotation_resolved(
+    runtime: &RuntimeCatalog,
+    rules: &SkillRuleCatalog,
+    request: RotationRequest,
+    project: NativeProject,
+) -> Result<Value, String> {
+    validate_rotation(&request)?;
     let mode = match request.mode.as_str() {
         "fixed" => RotationMode::Fixed,
         "priority" => RotationMode::Priority,

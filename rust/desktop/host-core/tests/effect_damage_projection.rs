@@ -1,7 +1,6 @@
-use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_host_core::{
     persistence::{Draft, EquipmentDraft, LearnedSkillDraft},
-    status_projection::project,
+    status_projection::project_live,
 };
 use std::path::Path;
 fn equipped(id: &str, refine: u8, grade: u8) -> EquipmentDraft {
@@ -18,7 +17,19 @@ fn equipped(id: &str, refine: u8, grade: u8) -> EquipmentDraft {
 #[test]
 fn real_hat_effects_and_damage_menu_source_parity() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let r = RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap();
+    let data = root.join("data").canonicalize().unwrap();
+    let loaded = ro_host_core::startup::LoadedData::load(
+        &data,
+        std::env::temp_dir().join(format!(
+            "ro-effect_damage_projection-{}.json",
+            std::process::id()
+        )),
+    )
+    .unwrap();
+    let r = loaded.runtime;
+    let mut persistence = ro_host_core::persistence::Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(r.clone()));
+    let project = |draft: &Draft| project_live(&persistence, None, draft, &r.skill_rules);
     let mut d = Draft {
         job_id: 4255,
         base_level: 260,
@@ -35,7 +46,15 @@ fn real_hat_effects_and_damage_menu_source_parity() {
             level: if id == 2214 { 3 } else { 1 },
         });
     }
-    let mut p = project(&r, &d).unwrap();
+    // The deliberately mixed source skills are a selector test, not a legal character.
+    // Evaluate the actual equipment/notes with a legal profile; verify selector
+    // visibility separately against the original mixed observations.
+    let selector = d.clone();
+    d.skills.clear();
+    let mut p = project(&d).unwrap();
+    let mixed = project(&selector).unwrap();
+    p.damage_skills = mixed.damage_skills;
+    p.skills = mixed.skills;
     assert_eq!(p.stage, "evaluated", "{:?}", p.warnings);
     let overlay = std::env::temp_dir().join(format!(
         "ro-effect-skill-overlay-{}.json",
@@ -153,7 +172,7 @@ fn real_hat_effects_and_damage_menu_source_parity() {
     std::fs::remove_file(overlay).unwrap();
     d.skills.clear();
     d.equipment.insert(6, equipped("470291", 0, 0));
-    let set = project(&r, &d).unwrap();
+    let set = project(&d).unwrap();
     assert_eq!(set.stage, "evaluated", "{:?}", set.warnings);
     let effects = set.effects.unwrap();
     let combo = effects.sets.iter().find(|s| s.id == "2000004420").unwrap();
@@ -190,7 +209,19 @@ fn real_hat_effects_and_damage_menu_source_parity() {
 #[test]
 fn real_snow_aura_dark_glacier_combo_source_uses_exact_member_names() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime = RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap();
+    let data = root.join("data").canonicalize().unwrap();
+    let loaded = ro_host_core::startup::LoadedData::load(
+        &data,
+        std::env::temp_dir().join(format!(
+            "ro-effect_damage_projection-{}.json",
+            std::process::id()
+        )),
+    )
+    .unwrap();
+    let runtime = loaded.runtime;
+    let mut persistence = ro_host_core::persistence::Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(runtime.clone()));
+    let project = |draft: &Draft| project_live(&persistence, None, draft, &runtime.skill_rules);
     let mut draft = Draft {
         job_id: 4255,
         base_level: 260,
@@ -199,7 +230,7 @@ fn real_snow_aura_dark_glacier_combo_source_uses_exact_member_names() {
     };
     draft.equipment.insert(12, equipped("420523", 0, 0));
     draft.equipment.insert(6, equipped("470198", 11, 4));
-    let view = project(&runtime, &draft).unwrap();
+    let view = project(&draft).unwrap();
     assert_eq!(view.stage, "evaluated", "{:?}", view.warnings);
     let effects = view.effects.unwrap();
     for rows in [&effects.set_total, &effects.total] {
