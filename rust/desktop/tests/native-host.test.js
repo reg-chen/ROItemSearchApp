@@ -153,3 +153,21 @@ test('native preferences uses explicit key write or clear and returns only statu
   {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null}},
  ]);
 });
+
+test('PNG Save As and Current complete the native-selected token; cancel on render failure',async()=>{
+ const calls=[],report={title:'report',view:{complete:true}};
+ const host=createNativeHost(async(name,args)=>{
+   calls.push({name,args});
+   return name==='project_finish_png'?{id:'saved',canSave:true}:{token:'42',report};
+ },async (actual,locale)=>{assert.equal(actual,report);assert.equal(locale,'en-US');return 'PNG';});
+ assert.equal((await host.saveProject('existing',{},'report','en-US')).id,'saved');
+ assert.equal((await host.saveCurrent('saved',{},'en-US')).id,'saved');
+ assert.deepEqual(calls.map(c=>c.name),['project_save','project_finish_png','project_save_current','project_finish_png']);
+ assert.deepEqual(calls[1].args,{token:'42',image:'PNG'});
+ const failing=createNativeHost(async(name,args)=>{
+   calls.push({name,args});
+   return name==='project_finish_png'?null:{token:'43',report};
+ },async()=>{throw new Error('render failed');});
+ await assert.rejects(failing.saveProject('existing',{},'report'),/render failed/);
+ assert.deepEqual(calls.at(-1).args,{token:'43',image:null});
+});

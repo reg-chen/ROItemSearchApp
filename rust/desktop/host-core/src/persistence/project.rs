@@ -275,12 +275,11 @@ impl Persistence {
         let bytes = read_selected(&selected, &["json", "png"], PROJECT_LIMIT)?;
         let read = read_project(&bytes)?;
         let mut save_block_reason = None;
-        let writable = !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-            && selected
-                .extension()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| s.eq_ignore_ascii_case("json"));
-        let protect_save_as_destination = !matches!(&read, ReadProject::Native(_)) || !writable;
+        let writable =
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n") == super::png_report::is_png(&selected);
+        let protect_save_as_destination = !matches!(&read, ReadProject::Native(_))
+            || !writable
+            || super::png_report::is_png(&selected);
         let original = match read {
             ReadProject::Native(project) => {
                 let mut project = *project;
@@ -444,21 +443,14 @@ impl Persistence {
                 .unwrap_or_else(|| "Save As required".into()));
         }
         let path = source.path.clone();
+        if super::png_report::is_png(&path) {
+            return Err("PNG Save Current requires a complete calculation report".into());
+        }
         let expected = source
             .bytes
             .clone()
             .ok_or("missing selected source snapshot")?;
         self.save_project_inner(&path, Some(id), draft, eligibility, Some(expected.as_ref()))
-    }
-    /// Export the exact canonical snapshot after the user saves edits. Cover is
-    /// selected by the host dialog; an existing project PNG cannot silently be replaced.
-    pub fn export_png(&self, id: &str, cover: &Path, output: &Path) -> Result<(), String> {
-        let snapshot = self.sessions.get(id).ok_or("unknown project session")?;
-        let cover = read_selected(cover, &["png"], PROJECT_LIMIT)?;
-        let project: serde_json::Value =
-            serde_json::from_slice(&snapshot.original.encode()?).map_err(|e| e.to_string())?;
-        let data = ro_core::core::io::png::embed_project_png(&cover, &project)?;
-        write_selected(output, &["png"], &data, PROJECT_LIMIT)
     }
     pub fn save_project(
         &mut self,

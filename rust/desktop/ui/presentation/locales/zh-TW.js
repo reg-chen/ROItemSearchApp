@@ -326,6 +326,8 @@ export default {
   "skills.pending": "等待技能規則資料目錄",
   "skills.search": "搜尋技能名稱或 ID",
   "skills.name": "自訂技能名稱",
+  "skills.incomplete": "來源不完整",
+  "skills.sourceMissing": "官方來源缺少欄位",
   "skills.official": "官方",
   "skills.override": "覆寫",
   "skills.custom": "自訂技能",

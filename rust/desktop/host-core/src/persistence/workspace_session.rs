@@ -110,8 +110,11 @@ impl StoredSource {
             // Only restore in-place save authority when exactly the original
             // native-selected file still exists with identical bytes.
             let verified = self.bytes.as_ref().is_some_and(|expected| {
-                read_selected(&self.path, &["json"], PROJECT_LIMIT)
-                    .is_ok_and(|current| &current == expected)
+                read_selected(&self.path, &["json", "png"], PROJECT_LIMIT).is_ok_and(|current| {
+                    &current == expected
+                        && current.starts_with(b"\x89PNG\r\n\x1a\n")
+                            == super::png_report::is_png(&self.path)
+                })
             });
             if !verified {
                 writable = false;

@@ -87,3 +87,20 @@ test('standalone editor saves actual form DTO through native adapter and can sav
  await clicked('skillForm.saveClose');
  assert.match(calls[1].id,/^custom:[a-f0-9]{32}$/);assert.equal(calls[1].name,'測試規則');assert.equal(calls[1].spec.hits,'-5');assert.equal(calls[1].spec.formula,'100*Sklv');assert.equal(changed,2);assert.equal(closed,true);
 });
+
+test('incomplete official source is visible and editable without claiming a compiled rule',async()=>{
+ const root=new Node('main'),draft={...fixture(),max_level:0,formula:''};
+ const rows=[{id:'116',name:'地雷陷阱',source:'incomplete',spec:null,source_draft:draft,source_gap:{missing_max_level:true,missing_main_formula:true}}],calls=[];
+ const t=key=>translate('zh-TW',key),el=(...args)=>new Node(...args),button=(text,action)=>el('button',{text,onclick:action});
+ const adapter={rows:async()=>structuredClone(rows),set:async(id,name,spec)=>{calls.push({id,name,spec});rows[0]={...rows[0],spec,source:'override'};}};
+ const modal=openSkillEditor({element:el,t,button,adapter,hostContainer:root});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const input=k=>find(modal,node=>node.props?.['aria-label']===t('skillForm.'+k)&&['input','textarea','select'].includes(node.tag));
+ assert.equal(input('max_level').value,'0');assert.equal(input('formula').value,'');
+ const selection=find(modal,node=>node.props?.class==='skill-editor-selection');
+ assert.match(selection.textContent,/官方來源缺少欄位/);
+ input('max_level').value='5';input('max_level').fire('input');
+ input('formula').value='100*Sklv';input('formula').fire('input');
+ await find(modal,node=>node.tag==='button'&&node.textContent===t('save')).fire('click');
+ assert.equal(calls[0].id,'116');assert.equal(calls[0].spec.max_level,5);assert.equal(calls[0].spec.formula,'100*Sklv');
+});

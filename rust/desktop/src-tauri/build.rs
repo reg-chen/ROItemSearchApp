@@ -87,7 +87,7 @@ fn main() {
             "buff_choices",
             "available_attack_triggers",
             "project_export_roc",
-            "project_export_png",
+            "project_finish_png",
             "monster_names",
             "rune_choices",
             "project_open",

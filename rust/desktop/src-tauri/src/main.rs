@@ -144,7 +144,7 @@ fn main() {
             commands::catalog::buff_choices,
             commands::catalog::available_attack_triggers,
             commands::projects::project_export_roc,
-            commands::projects::project_export_png,
+            commands::projects::project_finish_png,
             commands::catalog::monster_names,
             commands::catalog::rune_choices,
             commands::projects::project_open,

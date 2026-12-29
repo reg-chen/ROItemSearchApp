@@ -929,10 +929,22 @@ fn real_catalog_auxiliary_editor_fields_and_png_roundtrip() {
         ],
     )
     .unwrap();
-    host.export_png(&loaded.id, &cover, &export).unwrap();
+    let project: serde_json::Value = serde_json::from_slice(
+        &host
+            .calculation_snapshot(&loaded.id)
+            .unwrap()
+            .encode()
+            .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        &export,
+        ro_core::core::io::png::embed_project_png(&fs::read(&cover).unwrap(), &project).unwrap(),
+    )
+    .unwrap();
     let from_png = host.open_project(&export, None).unwrap();
     assert_eq!(from_png.draft, d);
-    assert!(!from_png.can_save);
+    assert!(from_png.can_save);
     let png_bytes = fs::read(&export).unwrap();
     assert!(host
         .save_current(&from_png.id, &from_png.draft, None)

@@ -40,6 +40,8 @@ fn main() {
     .unwrap();
     let mut p = Persistence::new(data.persistence_catalogs);
     p.replace_runtime(Some(data.runtime));
+    let mut pending_png = None;
+    let mut next_png: u64 = 1;
     let mut batch = ro_host_core::batch_migration::BatchService::default();
     let input = std::io::stdin();
     let mut out = std::io::stdout().lock();
@@ -60,12 +62,45 @@ fn main() {
                 "project_save" => {
                     let id: Option<String> = arg(a, "id")?;
                     let d: Draft = arg(a, "draft")?;
-                    value(p.save_project(&args[2], id.as_deref(), &d, None)?)
+                    if args[2].extension().is_some_and(|ext| ext == "png") {
+                        let (prepared, report) =
+                            p.prepare_png_save(&args[2], id.as_deref(), &d, false, skills.rules())?;
+                        let token = next_png.to_string();
+                        next_png += 1;
+                        pending_png = Some((token.clone(), prepared));
+                        Ok(json!({"token":token,"report":report}))
+                    } else {
+                        value(p.save_project(&args[2], id.as_deref(), &d, None)?)
+                    }
                 }
                 "project_save_current" => {
                     let id: String = arg(a, "id")?;
                     let d: Draft = arg(a, "draft")?;
-                    value(p.save_current(&id, &d, None)?)
+                    if let Some(path) = p.current_png_path(&id)? {
+                        let (prepared, report) =
+                            p.prepare_png_save(&path, Some(&id), &d, true, skills.rules())?;
+                        let token = next_png.to_string();
+                        next_png += 1;
+                        pending_png = Some((token.clone(), prepared));
+                        Ok(json!({"token":token,"report":report}))
+                    } else {
+                        value(p.save_current(&id, &d, None)?)
+                    }
+                }
+                "project_finish_png" => {
+                    let token: String = arg(a, "token")?;
+                    if !pending_png
+                        .as_ref()
+                        .is_some_and(|(expected, _)| expected == &token)
+                    {
+                        return Err("unknown or expired project image save".into());
+                    }
+                    let (_, prepared) = pending_png.take().unwrap();
+                    let image: Option<String> = arg(a, "image")?;
+                    match image {
+                        Some(image) => value(p.commit_png_base64(prepared, &image)?),
+                        None => Ok(Value::Null),
+                    }
                 }
                 "project_close" => {
                     let id: String = arg(a, "id")?;

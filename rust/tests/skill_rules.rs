@@ -1,7 +1,7 @@
 use ro_core::damage::AttackKind;
 use ro_core::eval::Value;
 use ro_core::skill_formula::{Formula, FormulaContext, FormulaMode};
-use ro_core::skill_rules::{compile_skill_formula, SkillRuleCatalog};
+use ro_core::skill_rules::{compile_skill_formula, FormulaSource, SegmentLabel, SkillRuleCatalog};
 use ro_core::{Id, SkillId};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
@@ -13,7 +13,26 @@ fn id(id: u32) -> SkillId {
 fn formulas_and_catalog_edit_contract() {
     let raw = std::fs::read("../data/skillneme.csv").unwrap();
     let catalog = SkillRuleCatalog::read_csv(&raw).unwrap();
-    assert_eq!(catalog.len(), 256);
+    assert_eq!(catalog.len(), 223);
+    let incomplete = catalog.incomplete_source_ids().collect::<Vec<_>>();
+    assert_eq!(incomplete.len(), 33);
+    assert_eq!(
+        incomplete
+            .iter()
+            .filter(|(_, gap)| gap.missing_max_level && gap.missing_main_formula)
+            .count(),
+        27
+    );
+    assert_eq!(
+        incomplete
+            .iter()
+            .filter(|(_, gap)| gap.missing_max_level && !gap.missing_main_formula)
+            .count(),
+        6
+    );
+    assert!(incomplete
+        .iter()
+        .all(|(n, _)| catalog.get(&id(*n)).is_none()));
     let learned = HashMap::from([(5449, 4), (376, 5)]);
     let used = HashSet::from([378, 425]);
     let ctx = FormulaContext {
@@ -101,6 +120,202 @@ fn formulas_and_catalog_edit_contract() {
     }
     spec.formula = "unknown_variable+1".into();
     assert!(modified.with_rule(id(379), spec).is_err());
+}
+
+// The frozen Python ro_core.py:8007–8018, 8118–8126 incorrectly
+// requires a main special formula to enable combo-only specials. Assert the
+// actual source CSV formulas and activation semantics, not the old oracle.
+#[test]
+fn combo_only_specials_follow_used_skill_without_changing_main() {
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let learned = HashMap::from([(5232, 5), (5235, 5), (5316, 5)]);
+    let cases = [
+        (
+            5235,
+            5232,
+            3,
+            4600.0,
+            8500.0,
+            17000.0,
+            -2,
+            SegmentLabel::SplitCombo,
+            2,
+        ),
+        (
+            5316,
+            5316,
+            0,
+            11500.0,
+            30100.0,
+            37100.0,
+            1,
+            SegmentLabel::Combo,
+            1,
+        ),
+    ];
+    for (skill, buff, element, main, combo, special, hits, label, rounds) in cases {
+        let skill = id(skill);
+        let rule = catalog.get(&skill).unwrap();
+        assert!(rule.spec().special_formula.is_none());
+        assert_eq!(rule.spec().special_buffs, vec![buff]);
+        assert!(rule
+            .spec()
+            .combo
+            .as_ref()
+            .unwrap()
+            .special_formula
+            .is_some());
+        // Learning the trigger is not using it; an unrelated used skill also
+        // must not activate the special formula.
+        for (used, expected, source) in [
+            (HashSet::new(), combo, FormulaSource::Combo),
+            (HashSet::from([1]), combo, FormulaSource::Combo),
+            (HashSet::from([buff]), special, FormulaSource::SpecialCombo),
+        ] {
+            let ctx = FormulaContext {
+                variables: HashMap::from([
+                    ("Sklv".into(), Value::Int(5)),
+                    ("BaseLv".into(), Value::Int(200)),
+                    ("total_SPL".into(), Value::Int(100)),
+                    ("total_CON".into(), Value::Int(100)),
+                ]),
+                learned: &learned,
+                used: &used,
+                weapon_class: 1,
+                target_size: 1,
+            };
+            let override_formula = compile_skill_formula("123").unwrap();
+            for (overridden, main_value, main_source) in [
+                (None, main, FormulaSource::Catalog),
+                (Some(&override_formula), 123.0, FormulaSource::Override),
+            ] {
+                let plan = rule.plan(&skill, &ctx, 7, element, overridden).unwrap();
+                assert_eq!(plan.segments.len(), rounds + 1);
+                assert_eq!(plan.segments[0].label, SegmentLabel::Main);
+                assert_eq!(plan.segments[0].source, main_source);
+                assert_eq!(plan.segments[0].input.formula_result, main_value);
+                for (i, segment) in plan.segments[1..].iter().enumerate() {
+                    assert_eq!(segment.source, source);
+                    assert_eq!(segment.label, label);
+                    assert_eq!(segment.round, i as u32 + 1);
+                    assert_eq!(segment.input.formula_result, expected);
+                    assert_eq!(segment.input.skill_hits, hits);
+                    assert_eq!(segment.input.attack_element, element);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn special_formula_activation_is_independent_of_critical_and_override() {
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let skill = id(5235);
+    let mut spec = catalog.get(&skill).unwrap().spec().clone();
+    spec.formula = "100".into();
+    spec.special_formula = Some("200".into());
+    spec.combo.as_mut().unwrap().formula = "300".into();
+    spec.combo.as_mut().unwrap().special_formula = Some("400".into());
+    spec.special_races = vec![7];
+    spec.critical_formula = Some("0.25".into());
+    spec.special_critical = Some(0.75);
+    let learned = HashMap::new();
+    let override_formula = compile_skill_formula("123").unwrap();
+    // Check neither trigger, race alone, buff alone, and the global 444
+    // critical override. A custom main formula never disables the combo.
+    for (race, used, active, critical) in [
+        (1, HashSet::new(), false, 0.25),
+        (7, HashSet::new(), true, 0.25),
+        (1, HashSet::from([5232]), true, 0.75),
+        (7, HashSet::from([5232, 444]), true, 0.5),
+    ] {
+        let ctx = FormulaContext {
+            variables: HashMap::from([("Sklv".into(), Value::Int(5))]),
+            learned: &learned,
+            used: &used,
+            weapon_class: 1,
+            target_size: 1,
+        };
+        // Both optional formulas are evaluated independently, including
+        // custom rules where either one may be omitted.
+        for (main_special, combo_special) in
+            [(true, true), (true, false), (false, true), (false, false)]
+        {
+            let mut variant = spec.clone();
+            if !main_special {
+                variant.special_formula = None;
+            }
+            if !combo_special {
+                variant.combo.as_mut().unwrap().special_formula = None;
+            }
+            let rule = ro_core::skill_rules::SkillRule::compile(variant).unwrap();
+            for (overridden, main, source) in [
+                (
+                    None,
+                    if active && main_special { 200.0 } else { 100.0 },
+                    if active && main_special {
+                        FormulaSource::Special
+                    } else {
+                        FormulaSource::Catalog
+                    },
+                ),
+                (Some(&override_formula), 123.0, FormulaSource::Override),
+            ] {
+                let plan = rule.plan(&skill, &ctx, race, 3, overridden).unwrap();
+                assert_eq!(plan.segments[0].source, source);
+                assert_eq!(plan.segments[0].input.formula_result, main);
+                for segment in &plan.segments[1..] {
+                    assert_eq!(
+                        segment.source,
+                        if active && combo_special {
+                            FormulaSource::SpecialCombo
+                        } else {
+                            FormulaSource::Combo
+                        }
+                    );
+                    assert_eq!(
+                        segment.input.formula_result,
+                        if active && combo_special {
+                            400.0
+                        } else {
+                            300.0
+                        }
+                    );
+                }
+                assert!(plan
+                    .segments
+                    .iter()
+                    .all(|s| s.input.critical_hit == critical));
+            }
+        }
+    }
+}
+
+#[test]
+fn special_formula_without_source_trigger_is_not_guessed() {
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let skill = id(2336);
+    let rule = catalog.get(&skill).unwrap();
+    assert!(rule.spec().special_formula.is_some());
+    assert!(rule.spec().special_buffs.is_empty());
+    assert!(rule.spec().special_races.is_empty());
+    let learned = HashMap::from([(2336, 10)]);
+    let used = HashSet::from([2336]);
+    let ctx = FormulaContext {
+        variables: HashMap::from([
+            ("Sklv".into(), Value::Int(10)),
+            ("BaseLv".into(), Value::Int(200)),
+        ]),
+        learned: &learned,
+        used: &used,
+        weapon_class: 1,
+        target_size: 1,
+    };
+    for race in 0..10 {
+        let plan = rule.plan(&skill, &ctx, race, 0, None).unwrap();
+        assert_eq!(plan.segments[0].source, FormulaSource::Catalog);
+        assert_eq!(plan.segments[0].input.formula_result, 3000.0);
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -200,4 +415,38 @@ fn frozen_formula_census() {
         }
     }
     assert_eq!(rejected, 23);
+}
+
+#[test]
+fn incomplete_source_rows_cannot_be_compiled_or_executed_until_explicit_override() {
+    let csv = b"ID,attack_type,Slv,Calculation\n10,magic,,100\n11,physical,5,\n12,physical,,\n13,magic,1,0\n14,,,\n";
+    let rules = SkillRuleCatalog::read_csv(csv).unwrap();
+    assert_eq!(rules.len(), 1);
+    assert!(rules.get(&id(13)).is_some());
+    assert_eq!(rules.incomplete_source_ids().count(), 3);
+    for n in [10, 11, 12] {
+        let key = id(n);
+        let missing = rules.source_gap(&key).unwrap();
+        assert_eq!(missing.missing_max_level, n != 11);
+        assert_eq!(missing.missing_main_formula, n != 10);
+        assert!(rules.contains_source_rule(&key));
+        assert!(rules.get(&key).is_none());
+        let mut spec = rules.source_draft(&key).unwrap().clone();
+        assert!(rules.with_rule(key.clone(), spec.clone()).is_err());
+        spec.max_level = 7;
+        spec.formula = "100*Sklv".into();
+        let override_rules = rules.with_rule(key.clone(), spec).unwrap();
+        assert_eq!(override_rules.get(&key).unwrap().spec().max_level, 7);
+        assert_eq!(override_rules.source_gap(&key), Some(missing));
+        assert!(override_rules.without_rule(&key).get(&key).is_none());
+        assert!(rules.get(&key).is_none());
+    }
+    assert!(!rules.contains_source_rule(&id(14)));
+    assert!(
+        SkillRuleCatalog::read_csv(b"ID,attack_type,Slv,Calculation\n10,magic,0,100\n").is_err()
+    );
+    assert!(SkillRuleCatalog::read_csv(
+        b"ID,attack_type,Slv,Calculation\n10,magic,,100\n10,magic,1,100\n"
+    )
+    .is_err());
 }

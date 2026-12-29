@@ -916,6 +916,59 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
         }
 
         if case.name == "magic-split" {
+            // Official source placeholders are unavailable on both native
+            // default-level selection and explicit multi-skill paths. A request
+            // formula override alone cannot manufacture an authoritative max.
+            let mut incomplete = project.clone();
+            for skill in [116_u32, 2278, 2215] {
+                let id = SkillId(Id::Official(NonZeroU32::new(skill).unwrap()));
+                incomplete.details.attack_skill = Some(StoredId::Official(skill.into()));
+                incomplete.details.attack_level = None;
+                incomplete.details.formula_override = Some("123".into());
+                let selections = [
+                    ro_core::io::adapters::project_calculation::ProjectSkillSelection {
+                        id: id.clone(),
+                        level: 1,
+                        element_override: None,
+                    },
+                ];
+                for error in [
+                    RUNTIME
+                        .calculate_project(&incomplete, None, &RUNTIME.skill_rules, false)
+                        .unwrap_err(),
+                    RUNTIME
+                        .calculate_project_with_skills(
+                            &incomplete,
+                            None,
+                            &RUNTIME.skill_rules,
+                            &selections,
+                            false,
+                        )
+                        .unwrap_err(),
+                ] {
+                    assert!(
+                        error.issues().iter().any(|issue| issue.code
+                            == "incomplete_skill_rule_source"
+                            && issue.blocks_completion()
+                            && issue.location.skill_id.as_deref()
+                                == Some(skill.to_string().as_str())),
+                        "{error}"
+                    );
+                }
+                let mut spec = RUNTIME.skill_rules.source_draft(&id).unwrap().clone();
+                spec.max_level = 5;
+                spec.formula = "100".into();
+                let rules = RUNTIME.skill_rules.with_rule(id.clone(), spec).unwrap();
+                incomplete.details.attack_level = Some(1);
+                incomplete.details.formula_override = None;
+                let evaluated = RUNTIME
+                    .calculate_project(&incomplete, None, &rules, false)
+                    .unwrap();
+                assert_eq!(evaluated.calculation.skills[0].id, id);
+                assert!(RUNTIME
+                    .calculate_project(&incomplete, None, &RUNTIME.skill_rules, false)
+                    .is_err());
+            }
             // A legacy replay may observe the entire available skill list.
             // Evidence must come from the independent effect execution, not
             // the stored note, and an ordinary native learned selection

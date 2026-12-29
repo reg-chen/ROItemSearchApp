@@ -124,7 +124,7 @@ export function createProjectController({state,ui,controllers}){
   function saveNativeProject(as=false){return nativeOperation(async()=>{
     const project=current(state.workspace),draft=structuredClone(project.draft);
     if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
-    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name));
+    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft,state.settings.locale):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name),state.settings.locale);
     if(!result)return;
     if(!state.workspace.projects.includes(project)){await state.host.client.closeProject(result.id);return;}
     const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);

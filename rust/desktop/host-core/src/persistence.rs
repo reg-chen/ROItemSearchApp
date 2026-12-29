@@ -33,6 +33,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 use std::{num::NonZeroU64, sync::Arc};
+mod png_report;
+pub use png_report::{PngReport, PreparedPngSave, StagedPngSave};
 mod workspace_session;
 pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
@@ -304,12 +306,11 @@ struct Snapshot {
 struct SourceFile {
     // Canonical native-selected source, never supplied by renderer.
     path: PathBuf,
-    // Only regular JSON, validated on read, can be replaced in place.
+    // Matching-content regular JSON/PNG, validated on read, can be saved in place.
     writable: bool,
     protect_save_as_destination: bool,
     save_block_reason: Option<String>,
     // Exact bounded source bytes protect against overwriting a stale file.
-    // PNG is never writable, so it needs only the source path.
     bytes: Option<Arc<[u8]>>,
 }
 pub struct Persistence {

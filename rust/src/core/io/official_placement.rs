@@ -10,11 +10,12 @@ use crate::legality::{
 };
 use crate::loadout::LoadoutCatalog;
 use crate::stats::JobCatalog;
+use crate::{skill_allocation::SkillAllocationTree, skill_rules::SkillRuleCatalog, SkillId};
 use crate::{Id, ItemId};
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::LazyLock;
 
 static COLOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\^[0-9a-fA-F]{6}").unwrap());
@@ -557,17 +558,71 @@ impl SourceRules {
         })
     }
 
+    /// A cannonball has exactly one projectile slot and no enhancement
+    /// capabilities. Positive job evidence is independently derived from
+    /// the validated allocation graph and cannon-flagged skill rules.
+    fn cannonball_rule(
+        &self,
+        item: &ItemInfo,
+        facts: &ItemFacts,
+        meta: &ItemMetadata,
+        cannon_jobs: &HashSet<u32>,
+    ) -> Result<EquipmentRule, UnresolvedReason> {
+        let slot = self.slot("投擲物品");
+        let lines: Vec<_> = item.description.iter().map(|line| clean(line)).collect();
+        let fields = self.fields(&lines);
+        let series = fields.get("系列").or_else(|| fields.get("계열"));
+        if meta.kind != ItemKind::Cannonball
+            || facts.slots != HashSet::from([slot])
+            || !series.is_some_and(|v| ["砲彈", "炮彈", "포탄"].contains(&compact(v).as_str()))
+            || item.sockets != 0
+            || !meta
+                .value(ItemField::ProjectileElement)
+                .is_some_and(|v| (0..10).contains(&v))
+            || !meta.value(ItemField::CannonballAtk).is_some_and(|v| v > 0)
+        {
+            return Err(UnresolvedReason::ProjectileContext);
+        }
+        let mut jobs = cannon_jobs.clone();
+        if let Some(explicit) = &facts.jobs {
+            jobs.retain(|job| explicit.contains(job));
+        }
+        jobs.retain(|job| self.jobs.contains(job) && !self.profile.disabled_jobs.contains(job));
+        if jobs.is_empty() {
+            return Err(UnresolvedReason::ProjectileContext);
+        }
+        Ok(EquipmentRule {
+            item: official(item.id),
+            placements: vec![Placement {
+                slot,
+                requirements: Requirements {
+                    jobs: Jobs::Only(jobs),
+                    minimum_base_level: facts
+                        .minimum_level
+                        .ok_or(UnresolvedReason::UnknownLevel)?,
+                },
+                card_target: slot,
+                exclusive_slots: HashSet::new(),
+                required_slots: HashSet::new(),
+            }],
+            card_sockets: 0,
+            max_refine: 0,
+            max_grade: 0,
+        })
+    }
+
     fn equipment_rule(
         &self,
         item: &ItemInfo,
         facts: &ItemFacts,
         meta: &ItemMetadata,
+        cannon_jobs: &HashSet<u32>,
     ) -> Result<EquipmentRule, UnresolvedReason> {
         if facts.slots.is_empty() {
             return Err(UnresolvedReason::UnknownLocation);
         }
-        if facts.slots.contains(&self.slot("投擲物品")) {
-            return Err(UnresolvedReason::ProjectileContext);
+        if meta.kind == ItemKind::Cannonball || facts.slots.contains(&self.slot("投擲物品")) {
+            return self.cannonball_rule(item, facts, meta, cannon_jobs);
         }
         let requirements = self.requirements(facts, true)?;
         if item.sockets as usize > PHYSICAL_SOCKETS {
@@ -730,7 +785,26 @@ impl OfficialPlacements {
         rules: &SourceRules,
         codes: &BTreeMap<String, BTreeSet<u64>>,
         tables: &[EnchantTable],
+        allocations: &BTreeMap<u32, Result<SkillAllocationTree, String>>,
+        skill_rules: &SkillRuleCatalog,
     ) -> Result<Self, String> {
+        let cannon_jobs = allocations
+            .iter()
+            .filter_map(|(&job, tree)| {
+                tree.as_ref()
+                    .ok()?
+                    .nodes()
+                    .any(|node| {
+                        node.maximum > 0
+                            && skill_rules
+                                .get(&SkillId(Id::Official(
+                                    NonZeroU32::new(node.id).expect("positive skill ID"),
+                                )))
+                                .is_some_and(|rule| rule.spec().skill_cannon)
+                    })
+                    .then_some(job)
+            })
+            .collect::<HashSet<_>>();
         let mut equipment = Vec::new();
         let mut cards = Vec::new();
         let mut slot_enchants = Vec::new();
@@ -774,9 +848,12 @@ impl OfficialPlacements {
                 continue;
             }
             if facts.kind == SourceKind::Equipment {
-                match rules.equipment_rule(item, &facts, meta) {
+                match rules.equipment_rule(item, &facts, meta, &cannon_jobs) {
                     Ok(rule) => {
-                        hosts.insert(item.id, rule.card_sockets);
+                        // Cannonballs cannot receive host-bound attachments.
+                        if meta.kind != ItemKind::Cannonball {
+                            hosts.insert(item.id, rule.card_sockets);
+                        }
                         equipment.push(rule);
                     }
                     Err(reason) => audit.record(reason, item.id),

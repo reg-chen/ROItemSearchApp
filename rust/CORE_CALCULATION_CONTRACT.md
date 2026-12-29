@@ -83,13 +83,11 @@ f64 because those are the original calculation trace values. Skill IDs are canon
 strings or custom:<32 lowercase hex>. Enum and field identity is independent
 of labels. No persistence schema was changed.
 
-The existing host helper accepting NumericDelta still compiles. Its
-absolute damage JSON value is now a decimal string; Dot should replace the
-old flat comparison report projection with the full typed DTO and carry the
-relative_status, segments, typed effect keys and exact values. No host/UI
-production files changed in this stage. Keep comparisons of different jobs
-and skills, as well as explicit same-skill/level sync; never derive skill
-bonus eligibility from a display name.
+Desktop consumers use the structured comparison DTOs, including the relative
+status and precise amounts where available. Normal comparison preserves the
+saved evaluated worksheet; synchronous comparison uses the typed Core
+comparison. Keep different-job and different-skill comparisons as well as
+explicit same-skill/level sync, and never derive eligibility from a name.
 
 ## Machine-readable diagnostics
 
@@ -120,13 +118,13 @@ ProjectDiagnostic::impact and blocks_completion use one classification.
   owner-confirmed inactive projectile, visual-only attachments and migration
   corrections remain facts/warnings, not artificial numerical effects.
 
-Dot: pass these DTOs directly to clients rather than matching Debug strings.
+Pass these DTOs directly to clients rather than matching Debug strings.
 Fine-grained VM/parser/loader diagnostics still retain original source text
-and are not individually assigned stable subcodes in this stage; typed outer
+and are not individually assigned stable subcodes; typed outer
 code and original diagnostic count are preserved. Some deep numerical faults
 are classified at their calculation-stage boundary, not specific operand.
 ROC template/encoding and runtime loader errors still use their existing
-format-specific error types; no persistence or UI redesign was attempted.
+format-specific error types.
 
 ## Verification contract
 
