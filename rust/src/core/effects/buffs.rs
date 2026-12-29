@@ -62,7 +62,39 @@ struct Entry {
 struct Document {
     schema_version: u32,
     entries: Vec<Entry>,
+    #[serde(default)]
+    selection_presets: Vec<BuffSelectionPreset>,
 }
+
+/// Item use presets select already existing status IDs. The item itself is
+/// never a second effect program and is not stored as a selected buff.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all(serialize = "camelCase"))]
+pub struct BuffSelectionPreset {
+    pub item_id: u64,
+    pub label: String,
+    pub seconds: u32,
+    pub member_ids: Vec<BuffId>,
+    pub unmodeled_effects: Vec<UnmodeledBuffEffect>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all(serialize = "camelCase"))]
+pub struct UnmodeledBuffEffect {
+    pub kind: UnmodeledBuffKind,
+    pub label: String,
+    pub item_id: Option<u64>,
+    pub seconds: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UnmodeledBuffKind {
+    PeriodicHpRecovery,
+    PeriodicSpRecovery,
+    MovementSpeed,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NpcDocument {
@@ -100,6 +132,7 @@ pub struct BuffDisplay<'a> {
 pub struct BuffCatalog {
     selected: Vec<SelectedProgram>,
     passive: HashMap<u32, Vec<EquipmentInstruction>>,
+    selection_presets: Vec<BuffSelectionPreset>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -117,8 +150,8 @@ impl BuffCatalog {
         Self::read_document(doc, passive)
     }
 
-    /// Versioned source-backed NPC supplement. Existing frozen buff entries
-    /// remain byte-identical; reclassification changes presentation only.
+    /// Versioned source-backed NPC supplement. Reclassification changes
+    /// presentation only; the selected catalog retains its source corrections.
     pub fn read_with_npc(selected: &[u8], npc: &[u8], passive: &str) -> Result<Self, String> {
         let mut doc: Document = serde_json::from_slice(selected).map_err(|e| e.to_string())?;
         let supplement: NpcDocument = serde_json::from_slice(npc).map_err(|e| e.to_string())?;
@@ -242,10 +275,33 @@ impl BuffCatalog {
         if block.is_some() {
             return Err("unclosed passive definition".into());
         }
-        Ok(Self {
+        let catalog = Self {
             selected: rows,
             passive: blocks,
-        })
+            selection_presets: doc.selection_presets,
+        };
+        let mut item_ids = HashSet::new();
+        for preset in &catalog.selection_presets {
+            if preset.item_id == 0
+                || !item_ids.insert(preset.item_id)
+                || preset.label.trim().is_empty()
+                || preset.seconds == 0
+                || preset.member_ids.len() < 2
+                || preset.unmodeled_effects.iter().any(|effect| {
+                    effect.item_id == Some(0)
+                        || effect.label.trim().is_empty()
+                        || effect.seconds == 0
+                })
+            {
+                return Err("invalid buff selection preset".into());
+            }
+            catalog.validate_selection(&preset.member_ids)?;
+        }
+        Ok(catalog)
+    }
+
+    pub fn selection_presets(&self) -> &[BuffSelectionPreset] {
+        &self.selection_presets
     }
 
     /// Frozen legacy checkbox restore: any intersecting effect ID matches,

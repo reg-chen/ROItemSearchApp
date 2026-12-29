@@ -199,11 +199,23 @@
       "skill_ids": [],
       "job_ids": [],
       "exclusive_groups": [
-        "atkmatk30"
+        "atkmatk30",
+        "food_str",
+        "food_agi",
+        "food_vit",
+        "food_int",
+        "food_dex",
+        "food_luk"
       ],
       "effect_lines": [
         "AddExtParam(1, 41, 30)",
-        "AddExtParam(1, 200, 30)"
+        "AddExtParam(1, 200, 30)",
+        "AddExtParam(1, 103, 10)",
+        "AddExtParam(1, 104, 10)",
+        "AddExtParam(1, 105, 10)",
+        "AddExtParam(1, 106, 10)",
+        "AddExtParam(1, 107, 10)",
+        "AddExtParam(1, 108, 10)"
       ]
     },
     {
@@ -216,11 +228,23 @@
       "skill_ids": [],
       "job_ids": [],
       "exclusive_groups": [
-        "atkmatk30"
+        "atkmatk30",
+        "food_str",
+        "food_agi",
+        "food_vit",
+        "food_int",
+        "food_dex",
+        "food_luk"
       ],
       "effect_lines": [
         "AddExtParam(1, 41, 30)",
-        "AddExtParam(1, 200, 30)"
+        "AddExtParam(1, 200, 30)",
+        "AddExtParam(1, 103, 10)",
+        "AddExtParam(1, 104, 10)",
+        "AddExtParam(1, 105, 10)",
+        "AddExtParam(1, 106, 10)",
+        "AddExtParam(1, 107, 10)",
+        "AddExtParam(1, 108, 10)"
       ]
     },
     {
@@ -898,7 +922,9 @@
       "exclusive_groups": [],
       "effect_lines": [
         "AddExtParam(1, 41, 20)",
-        "AddExtParam(1, 200, 20)"
+        "AddExtParam(1, 200, 20)",
+        "AddExtParam(1, 49, 30)",
+        "AddExtParam(1, 50, 30)"
       ]
     },
     {
@@ -918,7 +944,9 @@
         "AddExtParam(1, 140, 1)",
         "AddExtParam(1, 54, 1)",
         "AddExtParam(1, 49, 30)",
-        "AddExtParam(1, 50, 30)"
+        "AddExtParam(1, 50, 30)",
+        "SubSPconsumption(5)",
+        "SubSFCTEquipPermill(300, 0)"
       ]
     },
     {
@@ -936,7 +964,8 @@
         "AddExtParam(1, 112, 5)",
         "AddRangeAttackDamage(1, 5)",
         "AddDamage_CRI(1, 5)",
-        "AddSkillMDamage(10, 5)"
+        "AddSkillMDamage(10, 5)",
+        "NoDispell(1)"
       ]
     },
     {
@@ -3929,6 +3958,70 @@
       "exclusive_groups": [],
       "effect_lines": [
         "UseSkill(434)"
+      ]
+    }
+  ],
+  "selection_presets": [
+    {
+      "item_id": 102128,
+      "label": "濃縮buff藥水",
+      "seconds": 3600,
+      "member_ids": [
+        "custom:c7782f1791e257d08512112798aed0c6",
+        "custom:fb3943eb2d0e51618c01ddbdea14afa4",
+        "custom:6ba4053c7cbb504ba6b156ce99bae671"
+      ],
+      "unmodeled_effects": [
+        {
+          "kind": "movement_speed",
+          "label": "移動速度上升",
+          "item_id": null,
+          "seconds": 600
+        }
+      ]
+    },
+    {
+      "item_id": 100906,
+      "label": "強化料理濃縮液",
+      "seconds": 3600,
+      "member_ids": [
+        "custom:c7782f1791e257d08512112798aed0c6",
+        "custom:fb3943eb2d0e51618c01ddbdea14afa4",
+        "custom:6ba4053c7cbb504ba6b156ce99bae671",
+        "custom:09b5ec0830555a2b8c6b6d561befefb8",
+        "custom:ad79da120c9254b0b8b1c484f3edbf6e"
+      ],
+      "unmodeled_effects": [
+        {
+          "kind": "periodic_hp_recovery",
+          "label": "小型生命水",
+          "item_id": 14534,
+          "seconds": 3600
+        },
+        {
+          "kind": "periodic_hp_recovery",
+          "label": "中型生命水",
+          "item_id": 14535,
+          "seconds": 3600
+        },
+        {
+          "kind": "periodic_hp_recovery",
+          "label": "神聖生命水",
+          "item_id": 12832,
+          "seconds": 3600
+        },
+        {
+          "kind": "periodic_sp_recovery",
+          "label": "小型魔力藥水",
+          "item_id": 23203,
+          "seconds": 3600
+        },
+        {
+          "kind": "movement_speed",
+          "label": "移動速度上升",
+          "item_id": null,
+          "seconds": 3600
+        }
       ]
     }
   ]

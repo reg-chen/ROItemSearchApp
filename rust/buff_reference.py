@@ -25,6 +25,20 @@ for row, (name, source) in zip(converted["entries"], entries.items()):
                        "AddExtParam(0,107,10 + math.floor(temp)"}
         assert corrections <= set(lines)
         lines = [line + ")" if line in corrections else line for line in lines]
+    # A source-backed correction, not a modification of the frozen oracle.
+    # The Python calculation below still executes its original entry. Rust
+    # differential tests assert the exact six-stat delta for these two IDs.
+    if row["id"] in {
+        "custom:2d69467e53385de0b910cd9abfe13230",
+        "custom:09b5ec0830555a2b8c6b6d561befefb8",
+    }:
+        lines = lines + [f"AddExtParam(1, {stat}, 10)" for stat in range(103, 109)]
+    if row["id"] == "custom:fb3943eb2d0e51618c01ddbdea14afa4":
+        lines = lines + ["SubSPconsumption(5)", "SubSFCTEquipPermill(300, 0)"]
+    if row["id"] == "custom:6ba4053c7cbb504ba6b156ce99bae671":
+        lines = lines + ["NoDispell(1)"]
+    if row["buff_ids"] == [796]:
+        lines = lines + ["AddExtParam(1, 49, 30)", "AddExtParam(1, 50, 30)"]
     assert row["effect_lines"] == lines, name
 
 # Catalog-wide tests use a known synthetic weapon and fixed input levels.

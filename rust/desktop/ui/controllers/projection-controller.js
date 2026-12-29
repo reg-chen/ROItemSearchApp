@@ -1,3 +1,4 @@
+import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
 // Live native projection, character/buff/trigger views and effect rendering.
 import {formatSetRequirements} from '../presentation/set-list.js';
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
@@ -115,7 +116,7 @@ export function createProjectionController({state,ui,controllers}){
        const id=info.id,checked=info.dynamic?(project.draft.dynamicSkills??[]).includes(Number(id)):(project.draft.selectedBuffs??[]).includes(id);
        const control=ui.check(label,checked,on=>{controllers.workspace.commit(x=>{
          if(info.dynamic){x.dynamicSkills=(x.dynamicSkills??[]).filter(v=>v!==Number(id));if(on)x.dynamicSkills.push(Number(id));return;}
-         const exclusive=new Set(row.exclusiveGroups??[]);x.selectedBuffs=(x.selectedBuffs??[]).filter(v=>v!==id&&(!on||!(byId.get(v)?.exclusiveGroups??[]).some(g=>exclusive.has(g))));if(on)x.selectedBuffs.push(id);
+         x.selectedBuffs=applyBuffSelection(x.selectedBuffs??[],[id],on,byId);
        });fill();},false);
        control.dataset.buffId=id;control.dataset.buffGroup=String(info.group);
        if(category){
@@ -132,8 +133,38 @@ export function createProjectionController({state,ui,controllers}){
        const priority=renderSection(priorityRows);priorityBody.replaceChildren(...priority);separator.hidden=!priority.length;
      }
      for(const tab of tabs.querySelectorAll('[data-buff-category]'))tab.setAttribute('aria-pressed',String(tab.dataset.buffCategory===regularBuffCategory));
+     const presets=[];
+     if(regularBuffCategory==='all'||regularBuffCategory==='food'){
+       for(const preset of order.presets??[]){
+         const members=preset.memberIds??[];
+         const rows=members.map(id=>byId.get(id)).filter(Boolean);
+         if(rows.length!==members.length)continue;
+         const label=preset.label;
+         if(![label,'food',ui.t('workspace.buffCategory.food'),...rows.map(row=>row.label)].join(' ').toLocaleLowerCase().includes(query))continue;
+         const selection=buffSelectionState(project.draft.selectedBuffs??[],members);
+         const control=ui.check(label,selection.checked,on=>{
+           controllers.workspace.commit(x=>{x.selectedBuffs=applyBuffSelection(x.selectedBuffs??[],members,on,byId);});
+           fill();
+         },false);
+         control.dataset.buffPreset=String(preset.itemId);
+         const input=control.querySelector('input');input.indeterminate=selection.partial;
+         input.setAttribute('aria-label',ui.t('workspace.buffCategory.food')+'：'+label);
+         const icon=workspaceIcon(BUFF_CATEGORY_ICONS.food);icon.classList.add('buff-category-icon');control.insertBefore(icon,control.lastChild);
+         const detail=[{kind:'muted',text:ui.t('effectTip.seconds',{value:preset.seconds})},
+           {kind:'heading',text:ui.t('workspace.buffPresetMembers')}];
+         for(const row of rows){
+           detail.push({kind:'heading',text:row.label});
+           detail.push(...buffTooltipLines(row,{t:ui.t,english:state.settings.locale==='en-US'}));
+         }
+         if(preset.unmodeledEffects?.length){
+           detail.push({kind:'heading',text:ui.t('workspace.buffPresetUnmodeled')});
+           for(const effect of preset.unmodeledEffects)detail.push({kind:'muted',text:effect.label+' · '+ui.t('effectTip.seconds',{value:effect.seconds})});
+         }
+         attachEffectTooltip(control,label,detail);presets.push(control);
+       }
+     }
      const regular=renderSection(regularBuffCategory==='all'?regularRows:regularRows.filter(row=>row.category===regularBuffCategory));
-     regularBody.replaceChildren(...regular);
+     regularBody.replaceChildren(...presets,...regular);
    }
    filter.addEventListener('input',()=>fill());body.addEventListener('buff-order-changed',()=>fill());
    fill();return [filter,ui.element('p',{class:'muted',text:ui.t('workspace.buffPreview')}),body];

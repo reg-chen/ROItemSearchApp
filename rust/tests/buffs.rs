@@ -44,6 +44,34 @@ fn gear() -> [Equipment; 1] {
     }]
 }
 
+// Source-backed deviations from the frozen Python catalog, not exceptions in
+// the calculation engine. See official notices 3932 / 216252 and item IDs
+// 12883, 23899, 14886, 14887. Compare every other field to the untouched oracle.
+const ALL_STAT_FOODS: [&str; 2] = [
+    "custom:2d69467e53385de0b910cd9abfe13230",
+    "custom:09b5ec0830555a2b8c6b6d561befefb8",
+];
+
+fn assert_effect_delta<K: Ord + std::fmt::Debug>(
+    actual: &mut BTreeMap<K, f64>,
+    frozen: &BTreeMap<K, f64>,
+    key: K,
+    delta: f64,
+    case: &str,
+) {
+    let baseline = frozen.get(&key).copied().unwrap_or(0.0);
+    assert_eq!(
+        actual.get(&key).copied().unwrap_or(0.0) - baseline,
+        delta,
+        "{case}: reviewed source-backed delta {key:?}"
+    );
+    if let Some(&value) = frozen.get(&key) {
+        actual.insert(key, value);
+    } else {
+        actual.remove(&key);
+    }
+}
+
 #[test]
 #[ignore = "requires frozen data and buff_reference.py"]
 fn frozen_buff_stages() {
@@ -63,7 +91,16 @@ fn frozen_buff_stages() {
     let items = LoadoutCatalog::read(&expected.blocks).unwrap();
     let equipment = gear();
     let mut context = Context::default();
+    let mut corrected_cases = 0;
     for case in expected.cases {
+        let corrected = ALL_STAT_FOODS.contains(&case.name.as_str());
+        let perfume = case.name == "custom:fb3943eb2d0e51618c01ddbdea14afa4";
+        let infinity = case.name == "custom:6ba4053c7cbb504ba6b156ce99bae671";
+        let tyr = case.name == "custom:ad79da120c9254b0b8b1c484f3edbf6e";
+        if corrected {
+            assert_eq!(case.selected, vec![case.name.clone()]);
+            corrected_cases += 1;
+        }
         let inputs = ContextInputs {
             get_values: expected
                 .get
@@ -95,16 +132,22 @@ fn frozen_buff_stages() {
         let result = items
             .evaluate_character_with_buffs(request(), &data, &mut context)
             .unwrap_or_else(|err| panic!("{}: {err}", case.name));
-        assert_eq!(
-            [
-                result.after_equipment.total,
-                result.before_deferred.total,
-                result.character.final_stats.total
-            ],
-            case.phases.as_slice(),
-            "{} stats",
-            case.name
-        );
+        let mut phases = [
+            result.after_equipment.total,
+            result.before_deferred.total,
+            result.character.final_stats.total,
+        ];
+        if corrected {
+            // Food executes in the selected-buff stage, not the earlier
+            // equipment phase. Assert exact delta for the six base stats.
+            for (actual, frozen) in phases[1..].iter_mut().zip(&case.phases[1..]) {
+                for (value, baseline) in actual.0[..6].iter_mut().zip(&frozen.0[..6]) {
+                    assert_eq!(*value - *baseline, 10, "{} basic stat", case.name);
+                    *value -= 10;
+                }
+            }
+        }
+        assert_eq!(phases, case.phases.as_slice(), "{} stats", case.name);
         assert_eq!(
             context.enabled_skills, case.enabled,
             "{} learned",
@@ -127,8 +170,30 @@ fn frozen_buff_stages() {
             .into_iter()
             .map(|(id, unit, value)| ((id, unit), value))
             .collect();
+        if corrected {
+            for param in 103..=108 {
+                assert_effect_delta(
+                    &mut actual,
+                    &expected,
+                    (param, String::new()),
+                    10.0,
+                    &case.name,
+                );
+            }
+        }
+        if tyr {
+            for param in [49, 50] {
+                assert_effect_delta(
+                    &mut actual,
+                    &expected,
+                    (param, String::new()),
+                    30.0,
+                    &case.name,
+                );
+            }
+        }
         assert_eq!(actual, expected, "{} parameters", case.name);
-        let actual: BTreeMap<_, _> = result
+        let mut actual: BTreeMap<_, _> = result
             .effects
             .totals
             .iter()
@@ -145,6 +210,45 @@ fn frozen_buff_stages() {
             })
             .collect();
         let expected: BTreeMap<_, _> = case.buckets.into_iter().collect();
+        if corrected {
+            for param in 103..=108 {
+                let key = [
+                    format!("Parameter({param})"),
+                    "Global".to_owned(),
+                    "Neutral".to_owned(),
+                    "Flat".to_owned(),
+                ];
+                assert_effect_delta(&mut actual, &expected, key, 10.0, &case.name);
+            }
+        }
+        if perfume {
+            for (metric, delta) in [("SpConsumption", -5.0), ("FixedCast", -30.0)] {
+                let key = [
+                    metric.to_owned(),
+                    "Global".to_owned(),
+                    "Neutral".to_owned(),
+                    "Percent".to_owned(),
+                ];
+                assert_effect_delta(&mut actual, &expected, key, delta, &case.name);
+            }
+        }
+        if tyr {
+            for param in [49, 50] {
+                let key = [
+                    format!("Parameter({param})"),
+                    "Global".to_owned(),
+                    "Neutral".to_owned(),
+                    "Flat".to_owned(),
+                ];
+                assert_effect_delta(&mut actual, &expected, key, 30.0, &case.name);
+            }
+        }
+        if infinity {
+            assert!(result
+                .effects
+                .flags
+                .contains(&ro_core::effects::Flag::UninterruptibleCast));
+        }
         assert_eq!(actual, expected, "{} effect buckets", case.name);
         assert_eq!(
             result
@@ -166,6 +270,174 @@ fn frozen_buff_stages() {
         );
         assert_eq!(fresh.buffs, result.buffs, "{} fresh buffs", case.name);
         assert_eq!(fresh_context, context, "{} fresh context", case.name);
+    }
+    assert_eq!(corrected_cases, ALL_STAT_FOODS.len());
+}
+
+#[test]
+fn almighty_and_ultimate_food_grant_only_six_base_stats() {
+    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    let foods = ALL_STAT_FOODS.map(|id| BuffId::parse(id).unwrap());
+    assert_eq!(data.restore_legacy_ids(&[1034]), vec![foods[0]]);
+    assert_eq!(data.restore_legacy_ids(&[685]), vec![foods[1]]);
+    assert!(data.validate_selection(&foods).is_err());
+    let mall = data.restore_legacy_ids(&[241])[0];
+    let alchemist = data.restore_legacy_ids(&[491])[0];
+    assert!(data.validate_selection(&[foods[0], mall]).is_err());
+    assert!(data.validate_selection(&[foods[1], alchemist]).is_ok());
+    let jobs = JobCatalog::load(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/json/jobs.json"))
+        .unwrap();
+    let items = LoadoutCatalog::read(&HashMap::new()).unwrap();
+    let inputs = ContextInputs::default();
+    let calculate = |selected: &[BuffId]| {
+        items
+            .evaluate_character_with_buffs(
+                CharacterEvaluation {
+                    gear: &[],
+                    stats: CharacterStatInputs {
+                        job_id: 4307,
+                        base: StatVector([10, 20, 30, 40, 50, 60, 7, 8, 9, 10, 11, 12]),
+                        include_job_bonus: true,
+                    },
+                    jobs: &jobs,
+                    context_inputs: &inputs,
+                    learned_skill_order: None,
+                    selected_buffs: selected,
+                    traced: true,
+                },
+                &data,
+                &mut Context::default(),
+            )
+            .unwrap()
+    };
+    let before = calculate(&[]);
+    for food in foods {
+        let after = calculate(&[food]);
+        assert_eq!(after.after_equipment.total, before.after_equipment.total);
+        let mut expected = before.character.final_stats.total;
+        for value in &mut expected.0[..6] {
+            *value += 10;
+        }
+        assert_eq!(after.character.final_stats.total, expected);
+        let totals: BTreeMap<_, _> = after
+            .effects
+            .totals
+            .iter()
+            .filter_map(|entry| match entry.key.metric {
+                Metric::Parameter(id) => Some((id, entry.exact.as_f64())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(totals.len(), 8);
+        assert_eq!(totals[&41], 30.0);
+        assert_eq!(totals[&200], 30.0);
+        for stat in 103..=108 {
+            assert_eq!(totals[&stat], 10.0);
+        }
+        assert_eq!(calculate(&[]).character, before.character);
+    }
+}
+
+#[test]
+fn combined_consumables_select_existing_statuses_once() {
+    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    let presets = data.selection_presets();
+    assert_eq!(presets.len(), 2);
+    let basic = presets.iter().find(|row| row.item_id == 102128).unwrap();
+    let enhanced = presets.iter().find(|row| row.item_id == 100906).unwrap();
+    assert_eq!(basic.member_ids.len(), 3);
+    assert_eq!(enhanced.member_ids.len(), 5);
+    assert_eq!(basic.seconds, 3600);
+    assert_eq!(enhanced.unmodeled_effects.len(), 5);
+    let individual = data.restore_legacy_ids(&[996, 867, 1065, 685, 796]);
+    let expected: HashSet<_> = individual.iter().copied().collect();
+    assert_eq!(
+        enhanced.member_ids.iter().copied().collect::<HashSet<_>>(),
+        expected
+    );
+    assert!(basic
+        .member_ids
+        .iter()
+        .all(|id| enhanced.member_ids.contains(id)));
+    let overlapping: Vec<_> = basic
+        .member_ids
+        .iter()
+        .chain(&enhanced.member_ids)
+        .copied()
+        .collect();
+    assert!(data.validate_selection(&overlapping).is_err());
+    let jobs = JobCatalog::load(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/json/jobs.json"))
+        .unwrap();
+    let items = LoadoutCatalog::read(&HashMap::new()).unwrap();
+    let inputs = ContextInputs::default();
+    let compute = |selected: &[BuffId]| {
+        items
+            .evaluate_character_with_buffs(
+                CharacterEvaluation {
+                    gear: &[],
+                    stats: CharacterStatInputs {
+                        job_id: 4307,
+                        base: StatVector::default(),
+                        include_job_bonus: true,
+                    },
+                    jobs: &jobs,
+                    context_inputs: &inputs,
+                    learned_skill_order: None,
+                    selected_buffs: selected,
+                    traced: true,
+                },
+                &data,
+                &mut Context::default(),
+            )
+            .unwrap()
+    };
+    let basic = compute(&basic.member_ids);
+    let enhanced = compute(&enhanced.member_ids);
+    let manual = compute(&individual);
+    assert_eq!(enhanced.character.final_stats, manual.character.final_stats);
+    let metrics = |effects: &ro_core::aggregation::AggregatedEffects| {
+        effects
+            .totals
+            .iter()
+            .map(|row| (format!("{:?}", row.key), row.exact.as_f64()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(metrics(&enhanced.effects), metrics(&manual.effects));
+    let exact = |effects: &ro_core::aggregation::AggregatedEffects, metric, unit| {
+        effects
+            .totals
+            .iter()
+            .filter(|row| row.key.metric == metric && row.key.unit == unit)
+            .map(|row| row.exact.as_f64())
+            .sum::<f64>()
+    };
+    for (metric, value) in [(45, 500.0), (47, 200.0), (41, 30.0), (200, 30.0)] {
+        let actual = exact(&basic.effects, Metric::Parameter(metric), AggregateUnit::Flat);
+        assert_eq!(actual, value);
+    }
+    for (metric, value) in [(41, 80.0), (200, 80.0), (49, 60.0), (50, 60.0)] {
+        assert_eq!(
+            exact(
+                &enhanced.effects,
+                Metric::Parameter(metric),
+                AggregateUnit::Flat
+            ),
+            value
+        );
+    }
+    for result in [&basic, &enhanced] {
+        assert_eq!(
+            exact(&result.effects, Metric::FixedCast, AggregateUnit::Percent),
+            -30.0
+        );
+        assert_eq!(
+            exact(&result.effects, Metric::SpConsumption, AggregateUnit::Percent),
+            -5.0
+        );
+        assert!(result
+            .effects
+            .flags
+            .contains(&ro_core::effects::Flag::UninterruptibleCast));
     }
 }
 

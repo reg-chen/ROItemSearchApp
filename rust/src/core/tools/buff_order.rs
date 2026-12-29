@@ -55,6 +55,7 @@ pub struct BuffOrder {
     pub equipment_resolved: bool,
     pub priority: Vec<OrderedBuff>,
     pub regular: Vec<OrderedBuff>,
+    pub presets: Vec<crate::buffs::BuffSelectionPreset>,
 }
 impl BuffOrder {
     pub fn iter(&self) -> impl Iterator<Item = &OrderedBuff> {
@@ -252,5 +253,6 @@ pub fn project(
         equipment_resolved: auxiliary.is_some(),
         priority,
         regular,
+        presets: runtime.buffs.selection_presets().to_vec(),
     }
 }
