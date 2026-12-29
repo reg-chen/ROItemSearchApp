@@ -1,15 +1,16 @@
+import {confirmMessage} from '../presentation/confirmation.js';
 // Original shared-folder manager. The native service owns directory and
 // filename resolution, legal part filtering and all payload validation.
-export async function saveNamedPreset(name,save,t,confirm=globalThis.confirm,legacyName=null){
+export async function saveNamedPreset(name,save,t,confirm=message=>confirmMessage(t,message),legacyName=null){
   const key=String(name??'').trim();
   if(!key)throw Error(t('preset.enterName'));
   if(key.includes('.'))throw Error(t('preset.noDot'));
   if(legacyName===key)legacyName=null;
-  if(legacyName&&!confirm(t('preset.confirmMigration',{old:legacyName,name:key})))return false;
+  if(legacyName&&!await confirm(t('preset.confirmMigration',{old:legacyName,name:key})))return false;
   try{return await save(key,false,legacyName);}
   catch(error){
     if(error?.message!=='preset already exists')throw error;
-    if(!confirm(t('preset.confirmOverwrite',{name:key})))return false;
+    if(!await confirm(t('preset.confirmOverwrite',{name:key})))return false;
     return save(key,true,legacyName);
   }
 }
@@ -20,7 +21,7 @@ export function presetNameInput({element,t,value,onChanged}){
     oninput:e=>{const input=e.target;const clean=input.value.replaceAll('.','');if(clean!==input.value)input.value=clean;onChanged(input.value);}
   });
 }
-export function openPresetManager({element:el,t,button,slot,anchor,adapter,load,replace,hasData,isCurrent,onLoaded,confirm=globalThis.confirm}){
+export function openPresetManager({element:el,t,button,slot,anchor,adapter,load,replace,hasData,isCurrent,onLoaded,confirm=message=>confirmMessage(t,message)}){
   const dialog=el('dialog',{class:'skin-editor equipment-preset-dialog','aria-label':t('preset.manager',{slot:t('slot.'+slot)})});
   const list=el('select',{size:12,'aria-label':t('preset.list')});
   const status=el('p',{'aria-live':'polite'});
@@ -44,7 +45,7 @@ export function openPresetManager({element:el,t,button,slot,anchor,adapter,load,
   }
   const doLoad=()=>run(async()=>{
     const name=list.value;if(!name||!isCurrent())return;
-    if(hasData()&&!confirm(t('preset.confirmReplace',{slot:t('slot.'+slot)})))return;
+    if(hasData()&&!await confirm(t('preset.confirmReplace',{slot:t('slot.'+slot)})))return;
     const result=await load(name);
     if(closed||!isCurrent()||!result)return;
     replace(result);onLoaded(name,result);dialog.close();
@@ -52,7 +53,7 @@ export function openPresetManager({element:el,t,button,slot,anchor,adapter,load,
   const loadButton=button(t('preset.load'),doLoad,true);
   const deleteButton=button(t('preset.delete'),()=>run(async()=>{
     const name=list.value;
-    if(!name||!confirm(t('preset.confirmDelete',{name})))return;
+    if(!name||!await confirm(t('preset.confirmDelete',{name})))return;
     await adapter.remove(slot,name);await refresh();
   }),true);
   list.addEventListener('change',refreshButtons);

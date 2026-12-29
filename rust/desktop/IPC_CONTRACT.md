@@ -80,7 +80,7 @@ available for inspection. No parser or game simulation executes in JS.
 
 Replay project import is independent from replay damage analysis. It uses the
 reusable Core IO adaptation and a native new-editing-session wrapper;
-the compact independent themed review prompt acknowledges omissions while raw warnings stay in Log, but never manufactures missing equipment or
+the compact themed modal in the originating window acknowledges omissions while raw warnings stay in Log, but never manufactures missing equipment or
 skill observations. The native file service remains responsible for privacy,
 size bounds, selection and saving.
 

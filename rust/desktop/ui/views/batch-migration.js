@@ -1,3 +1,4 @@
+import {confirmMessage} from '../presentation/confirmation.js';
 import {toolSurface} from './tool-surface.js';
 // Native owns the selected folder, exact preview plan and every file mutation.
 export function openBatchMigration({element,t,button,adapter,player,hostContainer=null,onClose=null}){
@@ -35,8 +36,9 @@ export function openBatchMigration({element,t,button,adapter,player,hostContaine
   }
   async function run(){
     if(busy||!report?.ready||closed)return;
-    if(!globalThis.confirm(t('batch.confirm',{count:report.ready})))return;
-    busy=true;controls();status.textContent=t('batch.converting');
+    busy=true;controls();
+    if(!await confirmMessage(t,t('batch.confirm',{count:report.ready}),{title:t('batch.title'),anchor:execute})){busy=false;controls();return;}
+    status.textContent=t('batch.converting');
     try{report=await adapter.execute(report.id);render();}
     catch(error){status.textContent=error.message??String(error);report=null;}
     finally{busy=false;controls();}

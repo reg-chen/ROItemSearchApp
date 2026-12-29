@@ -23,7 +23,6 @@
     "allow-project-rotation",
     "allow-workspace-restore",
     "allow-workspace-close",
-    "allow-workspace-prompt",
     "allow-project-new",
     "allow-project-import-rrf",
     "allow-project-review-rrf",

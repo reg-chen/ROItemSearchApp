@@ -26,7 +26,8 @@ Visual validation is performed against real source data in Chromium with a porta
 Rust host harness: platform-only dialog/window events simulated, not the catalog,
 calculation, persistence or selected result. Windows x64 native shell is
 cross-compiled and linked; OS-level WebView2 rendering/focus needs Windows
-acceptance. Workspace confirmation and information prompts are independent
-themed Tauri children (the OS message box is no longer used); shared hover tips
+acceptance. Workspace confirmation and information prompts use the same compact rounded
+modal and blurred backdrop in their originating renderer; independent tools
+remain native windows. The OS message box is not used. Shared hover tips
 anchor beside the pointer and reverse placement at viewport boundaries. The original full executable is not replaced by this test package
 without user testing.

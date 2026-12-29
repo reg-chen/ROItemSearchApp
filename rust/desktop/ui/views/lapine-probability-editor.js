@@ -1,3 +1,4 @@
+import {confirmMessage} from '../presentation/confirmation.js';
 import {createProbabilityDraft,rowsInGroup,addProbabilityGroup,renameProbabilityGroup,removeProbabilityGroup,addProbabilityRow,duplicateProbabilityRows,removeProbabilityRows,clearProbabilityGroup,parseProbabilityChoices,prepareProbabilityProfile} from '../state/lapine-probability-editor.js';
 
 let nextId=0;
@@ -21,16 +22,16 @@ export function openLapineProbabilityEditor({element:el,t,button,adapter,targetI
     const saveButton=button(t('save'),save,true);
     const cancelButton=button(t('lapine.cancel'),()=>{if(!busy)dialog.close();});
     const addGroup=button(t('lapine.groupAdd'),()=>{active=addProbabilityGroup(draft);selected.clear();render();changed();});
-    const deleteGroup=button(t('lapine.groupDelete'),()=>{
-      if(!active||!globalThis.confirm(t('lapine.confirmDeleteGroup',{group:active})))return;
+    const deleteGroup=button(t('lapine.groupDelete'),async()=>{
+      if(!active||!await confirmMessage(t,t('lapine.confirmDeleteGroup',{group:active})))return;
       active=removeProbabilityGroup(draft,active);selected.clear();render();changed();
     });
     const bulkPaste=button(t('lapine.bulkPaste'),()=>{},true);bulkPaste.title=t('lapine.bulkUnavailable');
     const addRow=button(t('lapine.addRow'),()=>{const row=addProbabilityRow(draft,active);if(row){selected=new Set([row]);renderRows();changed();}});
     const duplicateRow=button(t('lapine.duplicateRow'),()=>{selected=new Set(duplicateProbabilityRows(draft,selected));renderRows();changed();});
     const deleteRow=button(t('lapine.deleteRow'),()=>{removeProbabilityRows(draft,selected);selected.clear();renderRows();changed();});
-    const clearGroup=button(t('lapine.clearGroup'),()=>{
-      if(!globalThis.confirm(t('lapine.confirmClear',{group:active})))return;
+    const clearGroup=button(t('lapine.clearGroup'),async()=>{
+      if(!await confirmMessage(t,t('lapine.confirmClear',{group:active})))return;
       clearProbabilityGroup(draft,active);selected.clear();renderRows();changed();
     });
     const controls=[addGroup,deleteGroup,addRow,duplicateRow,deleteRow,clearGroup];
@@ -149,7 +150,7 @@ export function openLapineProbabilityEditor({element:el,t,button,adapter,targetI
       if(busy||closed||!draft)return;
       let prepared;
       try{prepared=prepareProbabilityProfile(draft);}catch(error){report(errorText(error),true);return;}
-      if(!prepared.rows.length&&!globalThis.confirm(t('lapine.confirmDeleteProfile')))return;
+      if(!prepared.rows.length&&!await confirmMessage(t,t('lapine.confirmDeleteProfile')))return;
       busy=true;clearTimeout(timer);revision++;setControls();body.inert=true;report(t('lapine.saving'));
       try{
         let confirmOverflow=false;
@@ -157,7 +158,7 @@ export function openLapineProbabilityEditor({element:el,t,button,adapter,targetI
           const result=await adapter.preview(targetId,routeId,metadata.key,prepared);
           const overflow=(result?.groups??[]).filter(g=>g.overflow);
           if(overflow.length){
-            if(!globalThis.confirm(t('lapine.confirmOverflow',{names:overflow.map(g=>g.name+'='+g.total+'%').join('、')}))){report('');return;}
+            if(!await confirmMessage(t,t('lapine.confirmOverflow',{names:overflow.map(g=>g.name+'='+g.total+'%').join('、')}))){report('');return;}
             confirmOverflow=true;
           }
         }

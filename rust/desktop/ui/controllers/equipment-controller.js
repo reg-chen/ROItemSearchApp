@@ -1,3 +1,4 @@
+import {confirmMessage} from '../presentation/confirmation.js';
 // Equipment editor, search scope, preset names and function-note editor.
 import {updateEquipmentSearchScope} from '../presentation/panel-scroll.js';
 import {clearMonster} from '../state/damage-inputs.js';
@@ -59,7 +60,7 @@ export function createEquipmentController({state,ui,controllers}){
   function equipment(){
     const project=current(state.workspace),d=project.draft;
     const patch=(slot,update,rerender=false)=>controllers.workspace.commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
-    const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),ui.t,globalThis.confirm,state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}});
+    const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}});
     const nav=partNavigation({element:ui.element,t:ui.t,slots:catalog.slots});
     const result=[ui.element('div',{class:'native-inline equipment-top'},[ui.element('strong',{text:ui.t('workspace.equipmentCard')}),nav])];
     const nameBox=(label,id,slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false)=>ui.element('button',{type:'button',class:'name-field'+(state.selection.slot===slot&&state.selection.socket===socket?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,'data-search-slot':slot,'data-search-socket':socket??'',...(id?{'data-item-name':String(id)}:{}),onclick:()=>focusSearch(slot,kind,socket,slotOnly)});
@@ -115,7 +116,7 @@ export function createEquipmentController({state,ui,controllers}){
         section.append(ui.element('div',{class:'native-inline preset-strip category-preset'},[
           preset,ui.button(ui.t('save'),()=>controllers.project.nativeOperation(async()=>{
             const payload={kind:group,value:structuredClone(group==='skill'?project.draft.skills??[]:project.draft[group])};
-            if(await saveNamedPreset(preset.value,(name,replace,legacyName)=>state.host.client.categoryPreset.save(payload,name,replace,legacyName),ui.t,globalThis.confirm,state.catalog.legacyPresetOrigins.get(key)??null)){forgetPresetName(key);state.host.message=ui.t('native.saved');}
+            if(await saveNamedPreset(preset.value,(name,replace,legacyName)=>state.host.client.categoryPreset.save(payload,name,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(key)??null)){forgetPresetName(key);state.host.message=ui.t('native.saved');}
           }),!ready||!(group==='skill'?value.length:value?.itemId)),
           ui.button(ui.t('workspace.loadEquipment'),e=>{
             const field=group==='skill'?'skills':group,baseline=JSON.stringify(project.draft[field]??null);

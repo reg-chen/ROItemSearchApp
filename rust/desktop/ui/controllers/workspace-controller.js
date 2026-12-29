@@ -70,7 +70,7 @@ export function createWorkspaceController({state,ui,controllers}){
   function renderProjects(){
     ui.$('projects').replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':'')},[
       ui.button(ui.t('projectLabel',{name:p.name})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>{state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;renderAll();}),
-      ui.element('button',{type:'button',class:'close',text:'×','aria-label':ui.t('closeProjectLabel',{name:p.name}),disabled:state.workspace.projects.length<=1||state.host.busy,onclick:()=>controllers.project.closeCurrentProject(p)})
+      ui.element('button',{type:'button',class:'close',text:'×','aria-label':ui.t('closeProjectLabel',{name:p.name}),disabled:state.workspace.projects.length<=1||state.host.busy,onclick:e=>controllers.project.closeCurrentProject(p,e.currentTarget.closest('.project'))})
     ]))),ui.button('＋',controllers.project.newNativeProject,state.host.busy),ui.button(ui.t('workspace.copy'),controllers.project.duplicateCurrent,state.host.busy),ui.button(ui.t('resetLayout'),()=>{state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}));
   }
   function moveAndRender(id,column,before=null){

@@ -30,6 +30,7 @@ struct Overlay {
 pub struct SkillLabelView {
     pub id: String,
     pub name: String,
+    pub code: Option<String>,
 }
 pub fn skill_labels(index: &ro_core::skills::SkillIndex) -> Vec<SkillLabelView> {
     let mut seen = std::collections::BTreeSet::new();
@@ -44,6 +45,12 @@ pub fn skill_labels(index: &ro_core::skills::SkillIndex) -> Vec<SkillLabelView> 
             index.name_by_id(id).map(|name| SkillLabelView {
                 id: id.to_string(),
                 name: name.to_owned(),
+                code: index
+                    .labels()
+                    .iter()
+                    .filter(|other| other.id == row.id)
+                    .all(|other| other.code == row.code)
+                    .then(|| row.code.clone()),
             })
         })
         .collect()
@@ -300,18 +307,25 @@ mod tests {
     #[test]
     fn conditional_skill_labels_include_non_damage_and_reject_ambiguous_names() {
         let index = ro_core::skills::SkillIndex::read(
-            b"ID,Code,Name,Slv,Calculation\n1,A,Attack,5,100\n2,B,Buff,,\n2,B,Buff,,\n3,C,First,,\n3,D,Second,,\n",
+            b"ID,Code,Name,Slv,Calculation\n1,A,Attack,5,100\n2,B,Buff,,\n2,B,Buff,,\n3,C,First,,\n3,D,Second,,\n4,E,Same,,\n4,F,Same,,\n",
         ).unwrap();
         assert_eq!(
             skill_labels(&index),
             vec![
                 SkillLabelView {
                     id: "1".into(),
-                    name: "Attack".into()
+                    name: "Attack".into(),
+                    code: Some("A".into())
                 },
                 SkillLabelView {
                     id: "2".into(),
-                    name: "Buff".into()
+                    name: "Buff".into(),
+                    code: Some("B".into())
+                },
+                SkillLabelView {
+                    id: "4".into(),
+                    name: "Same".into(),
+                    code: None
                 }
             ]
         );
