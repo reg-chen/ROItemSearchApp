@@ -1,3 +1,4 @@
+import {officialId,officialMonsterId} from '../state/catalog-identity.js';
 import {workspacePrompt,choosePngReportStyle} from '../presentation/confirmation.js';
 import {renderProjectImage} from '../presentation/project-image.js';
 // Narrow renderer-to-host command map. No caller can supply a filesystem path,
@@ -40,8 +41,8 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     defenseBaseline:Object.freeze({restore:()=>call('defense_baseline_restore'),save:source=>call('defense_baseline_save',{source}),compare:source=>call('defense_baseline_compare',{source})}),
     toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false,coverPreview=null)=>call('tool_window_open',{kind,workspace,player,refreshOnly,...(coverPreview?{coverPreview}:{})}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
     petCatalog:()=>call('pet_catalog'),
-    itemReference:Object.freeze({open:(id=null)=>call('item_reference_open',{id}),context:()=>call('item_reference_context'),search:(query,offset=0,category=null,slot=null,weaponClass=null)=>call('item_reference_search',{query,offset,category,...(slot==null?{}:{slot}),...(weaponClass==null?{}:{weaponClass})}),detail:id=>call('item_reference_detail',{id}),related:(id,offset=0)=>call('item_reference_related',{id,offset}),relatedOpen:(id,kind,targetId,routeId)=>call('item_reference_related_open',{id,kind,targetId,routeId}),link:id=>call('item_reference_link',{id}),ready:(background,locale)=>call('item_reference_ready',{background,locale})}),
-    monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),mode:(token,mode)=>call('monster_window_mode',{token,mode}),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),drops:(token,id,fresh=false)=>call('monster_window_drops',{token,id,fresh}),save:(token,saveToken,accepted)=>call('monster_window_save',{token,saveToken,accepted}),link:(token,id,provider=null)=>call('monster_window_link',{token,id,provider}),submit:(token,id,manual=null,detach=false)=>call('monster_window_submit',manual===null?{token,id}:{token,id,manual,...(detach?{detach:true}:{})}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
+    itemReference:Object.freeze({open:(id=null)=>call('item_reference_open',{id}),context:()=>call('item_reference_context'),search:(query,offset=0,category=null,slot=null,weaponClass=null)=>call('item_reference_search',{query,offset,category,...(slot==null?{}:{slot}),...(weaponClass==null?{}:{weaponClass})}),detail:id=>call('item_reference_detail',{id}),related:(id,offset=0)=>call('item_reference_related',{id,offset}),relatedOpen:(id,kind,targetId,routeId)=>call('item_reference_related_open',{id,kind,targetId,routeId}),ready:(background,locale)=>call('item_reference_ready',{background,locale})}),
+    monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),mode:(token,mode)=>call('monster_window_mode',{token,mode}),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),drops:(token,id,fresh=false)=>call('monster_window_drops',{token,id,fresh}),save:(token,saveToken,accepted)=>call('monster_window_save',{token,saveToken,accepted}),submit:(token,id,manual=null,detach=false)=>call('monster_window_submit',manual===null?{token,id}:{token,id,manual,...(detach?{detach:true}:{})}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
     skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),exportAllocation:token=>call('skill_tree_window_export',{token}),finishExport:(token,pngToken,image)=>call('skill_tree_window_finish_export',{token,pngToken,image}),importAllocation:token=>call('skill_tree_window_import',{token}),applyImport:(token,accepted)=>call('skill_tree_window_apply_import',{token,accepted}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
     workspacePrompt,
     status:()=>call('host_status'),
@@ -76,8 +77,17 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),
     monsterSnapshot:id=>call('monster_snapshot',{id}),
-    divinePride:Object.freeze({
-      open:(kind,id,provider=null)=>call('divine_pride_open',{kind,id,provider}),
+    // Provider-neutral reference API. Preserve each native window's scoped
+    // command and its ACL; the caller never supplies an arbitrary URL.
+    database:Object.freeze({
+      open:({kind,id,provider=null,scope='workspace',token=null})=>{
+        id=kind==='monster'?officialMonsterId(id):officialId(id);
+        if(!id)throw new TypeError('Invalid database reference ID');
+        if(scope==='itemReference'&&kind==='item')return call('item_reference_link',{id});
+        if(scope==='monsterWindow'&&kind==='monster'&&token!=null)return call('monster_window_link',{token,id,provider});
+        if(scope==='workspace')return call('divine_pride_open',{kind,id,provider});
+        throw new TypeError('Invalid database reference scope');
+      },
       preferences:(action,key=null,remember=null,provider=null)=>call('divine_pride_preferences',{action,key,remember,provider}),
       config:()=>call('divine_pride_config'),
       lookup:(id,fresh=false)=>call('divine_pride_monster',{id,fresh})

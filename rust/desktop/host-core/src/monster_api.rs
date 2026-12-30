@@ -2,12 +2,17 @@
 //! or filesystem authority is taken from the renderer.
 use crate::{
     files::read_regular_bounded,
+    io_paths::AppDataFile,
     persistence::{write_selected, write_selected_guarded},
 };
-use ro_core::monster::Monster;
+use ro_core::{
+    core::io::source_snapshot::{monster_snapshot_path, MONSTER_SNAPSHOT_DIR},
+    monster::Monster,
+};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -42,11 +47,24 @@ impl Provider {
             Self::RagnaPlace => "ROItemSearchApp/RagnaPlace",
         }
     }
-    pub fn cache_dir(self, root: &Path) -> PathBuf {
-        root.join(match self {
+    fn cache_dir_name(self) -> &'static str {
+        match self {
             Self::DivinePride => "monster-cache",
             Self::RagnaPlace => "monster-cache-ragnaplace-twro",
-        })
+        }
+    }
+    pub fn cache_dir(self, root: &Path) -> PathBuf {
+        root.join(self.cache_dir_name())
+    }
+    /// Resolve named candidates from the same bounded, validated provider cache.
+    pub fn cached_monster_names(self, root: &Path) -> BTreeMap<u32, String> {
+        let Ok(root) = root.canonicalize() else {
+            return BTreeMap::new();
+        };
+        let Ok(dir) = checked_monster_dir(&root, self.cache_dir_name(), false) else {
+            return BTreeMap::new();
+        };
+        scan_monster_names(&dir, |id| self.read_cache(&root, id))
     }
     pub fn request(self, id: u32, key: &str) -> (String, String) {
         match self {
@@ -146,7 +164,7 @@ impl Provider {
         Ok(result)
     }
     pub fn restore_selection(self, root: &Path) -> Self {
-        read_regular_bounded(&root.join("monster-api-provider.json"), 128)
+        read_regular_bounded(&AppDataFile::MonsterApiProvider.resolve(root), 128)
             .ok()
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or(self)
@@ -154,7 +172,7 @@ impl Provider {
     pub fn save_selection(self, root: &Path) -> Result<(), String> {
         std::fs::create_dir_all(root).map_err(|_| "Cannot create preferences directory")?;
         write_selected(
-            &root.join("monster-api-provider.json"),
+            &AppDataFile::MonsterApiProvider.resolve(root),
             &["json"],
             &serde_json::to_vec(&self).map_err(|_| "Cannot encode provider")?,
             128,
@@ -509,14 +527,11 @@ fn sanitize(
     .map_err(str::to_owned)?;
     Ok((data, parsed))
 }
-fn cache_path(dir: &Path, id: u32) -> PathBuf {
-    dir.join(format!("{id}.json"))
-}
 pub fn read_cache(dir: &Path, id: u32) -> Result<MonsterLookup, String> {
     read_cache_for(dir, id, Provider::DivinePride)
 }
 fn read_cache_for(dir: &Path, id: u32, provider: Provider) -> Result<MonsterLookup, String> {
-    let bytes = read_regular_bounded(&cache_path(dir, id), RESPONSE_LIMIT as u64)
+    let bytes = read_regular_bounded(&monster_snapshot_path(dir, id), RESPONSE_LIMIT as u64)
         .map_err(|_| "No valid cached monster data")?;
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid cached monster data")?;
     if provider == Provider::RagnaPlace && v["schema"].as_u64() != Some(2) {
@@ -595,7 +610,12 @@ fn cache_response(dir: &Path, id: u32, result: &MonsterLookup) {
     {
         if let Some(value) = cache_value(result) {
             if let Ok(bytes) = serde_json::to_vec(&value) {
-                let _ = write_selected(&cache_path(dir, id), &["json"], &bytes, RESPONSE_LIMIT);
+                let _ = write_selected(
+                    &monster_snapshot_path(dir, id),
+                    &["json"],
+                    &bytes,
+                    RESPONSE_LIMIT,
+                );
             }
         }
     }
@@ -628,9 +648,42 @@ fn checked_monster_dir(root: &Path, name: &str, create: bool) -> Result<PathBuf,
     }
     Ok(dir)
 }
+/// The window is not a filesystem reader. Both official snapshots and
+/// provider caches enumerate only direct, canonical numeric JSON identities,
+/// then use their original validated reader (including provider expiry).
+fn scan_monster_names(
+    directory: &Path,
+    mut read: impl FnMut(u32) -> Result<MonsterLookup, String>,
+) -> BTreeMap<u32, String> {
+    let mut result = BTreeMap::new();
+    if let Ok(entries) = std::fs::read_dir(directory) {
+        for entry in entries.flatten().take(512) {
+            let name = entry.file_name();
+            let Some(id) = name
+                .to_str()
+                .and_then(|s| s.strip_suffix(".json"))
+                .and_then(|s| canonical_id(s).ok())
+            else {
+                continue;
+            };
+            if let Ok(monster) = read(id) {
+                result.insert(id, monster.monster.name);
+            }
+        }
+    }
+    result
+}
+
+pub fn local_monster_names(root: &Path) -> BTreeMap<u32, String> {
+    let Ok(dir) = checked_monster_dir(root, MONSTER_SNAPSHOT_DIR, false) else {
+        return BTreeMap::new();
+    };
+    scan_monster_names(&dir, |id| read_local_monster(root, id))
+}
+
 pub fn read_local_monster(root: &Path, id: u32) -> Result<MonsterLookup, String> {
-    let dir = checked_monster_dir(root, "monster", false)?;
-    let bytes = read_regular_bounded(&cache_path(&dir, id), RESPONSE_LIMIT as u64)?;
+    let dir = checked_monster_dir(root, MONSTER_SNAPSHOT_DIR, false)?;
+    let bytes = read_regular_bounded(&monster_snapshot_path(&dir, id), RESPONSE_LIMIT as u64)?;
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid local monster JSON")?;
     let monster = Monster::parse_complete_snapshot(&raw, id).map_err(str::to_owned)?;
     Ok(MonsterLookup {
@@ -648,13 +701,13 @@ impl PreparedMonsterJson {
             return Err("Invalid monster ID".into());
         }
         let (dir_name, value) = match result.source {
-            "api_live" => ("monster", result.native_data.as_ref().cloned()),
-            "ragnaplace_live" => ("monster-cache-ragnaplace-twro", cache_value(result)),
+            "api_live" => (MONSTER_SNAPSHOT_DIR, result.native_data.as_ref().cloned()),
+            "ragnaplace_live" => (Provider::RagnaPlace.cache_dir_name(), cache_value(result)),
             _ => return Err("No new API snapshot to save".into()),
         };
         let mut value = value.ok_or("Missing validated monster data")?;
         let dir = checked_monster_dir(root, dir_name, true)?;
-        let path = cache_path(&dir, id);
+        let path = monster_snapshot_path(&dir, id);
         let previous = match std::fs::symlink_metadata(&path) {
             Ok(m) if m.file_type().is_file() => {
                 Some(read_regular_bounded(&path, RESPONSE_LIMIT as u64)?)
@@ -762,8 +815,8 @@ fn now_seconds() -> Result<u64, String> {
         .map_err(|_| "Invalid clock".into())
 }
 pub fn read_local_drops(root: &Path, id: u32) -> Result<DropLookup, String> {
-    let dir = checked_monster_dir(root, "monster", false)?;
-    let bytes = read_regular_bounded(&cache_path(&dir, id), RESPONSE_LIMIT as u64)?;
+    let dir = checked_monster_dir(root, MONSTER_SNAPSHOT_DIR, false)?;
+    let bytes = read_regular_bounded(&monster_snapshot_path(&dir, id), RESPONSE_LIMIT as u64)?;
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid local monster JSON")?;
     Ok(DropLookup {
         report: DropReport::read(&raw, id, DropProvider::DivinePride)?,
@@ -774,7 +827,7 @@ pub fn read_local_drops(root: &Path, id: u32) -> Result<DropLookup, String> {
 }
 pub fn read_drop_cache(root: &Path, id: u32, provider: Provider) -> Result<DropLookup, String> {
     let dir = checked_monster_dir(root, drop_dir(provider), false)?;
-    let bytes = read_regular_bounded(&cache_path(&dir, id), RESPONSE_LIMIT as u64)?;
+    let bytes = read_regular_bounded(&monster_snapshot_path(&dir, id), RESPONSE_LIMIT as u64)?;
     let saved: CachedDrops =
         serde_json::from_slice(&bytes).map_err(|_| "Invalid monster drop cache")?;
     let now = now_seconds()?;
@@ -820,7 +873,7 @@ pub fn validate_and_cache_drops(
     let result = (|| {
         std::fs::create_dir_all(root).map_err(|_| "Cannot create monster drop cache root")?;
         let dir = checked_monster_dir(root, drop_dir(provider), true)?;
-        let path = cache_path(&dir, id);
+        let path = monster_snapshot_path(&dir, id);
         let previous = match std::fs::symlink_metadata(&path) {
             Ok(m) if m.file_type().is_file() => {
                 Some(read_regular_bounded(&path, RESPONSE_LIMIT as u64)?)
@@ -897,7 +950,7 @@ mod tests {
         let mut raw: Value =
             serde_json::from_slice(include_bytes!("../../../../data/monster/21064.json")).unwrap();
         raw["drops"] = serde_json::json!([{"itemId":501,"probability":0.05}]);
-        let path = cache_path(&monster_dir, 21064);
+        let path = monster_snapshot_path(&monster_dir, 21064);
         std::fs::write(&path, serde_json::to_vec(&raw).unwrap()).unwrap();
         let response = Provider::DivinePride
             .validate_response(21064, &serde_json::to_vec(&raw).unwrap(), "secret", None)
@@ -1077,6 +1130,32 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn names_share_validated_snapshot_and_provider_cache_readers() {
+        let root = crate::files::test_dir("monster-name-paths");
+        let body = include_bytes!("../../../../data/monster/21064.json");
+        let local = checked_monster_dir(&root, MONSTER_SNAPSHOT_DIR, true).unwrap();
+        std::fs::write(monster_snapshot_path(&local, 21064), body).unwrap();
+        std::fs::write(local.join("021064.json"), body).unwrap();
+        std::fs::write(local.join("21065.json"), body).unwrap();
+        std::fs::write(local.join("21064.txt"), body).unwrap();
+        let expected = read_local_monster(&root, 21064).unwrap().monster.name;
+        assert_eq!(
+            local_monster_names(&root),
+            BTreeMap::from([(21064, expected.clone())])
+        );
+        let provider = Provider::DivinePride;
+        provider
+            .validate_and_cache(&root, 21064, body, "test-key", None)
+            .unwrap();
+        assert_eq!(
+            provider.cached_monster_names(&root),
+            BTreeMap::from([(21064, expected)])
+        );
+        assert!(Provider::RagnaPlace.cached_monster_names(&root).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn strict_cache() {
         let dir = crate::files::test_dir("dp-cache");
         let mut data: Value =
@@ -1087,7 +1166,7 @@ mod tests {
         assert_eq!(fresh.monster.monster_id, 21064);
         let cache = read_cache(&dir, 21064).unwrap();
         assert_eq!(cache.monster, fresh.monster);
-        assert!(!std::fs::read_to_string(cache_path(&dir, 21064))
+        assert!(!std::fs::read_to_string(monster_snapshot_path(&dir, 21064))
             .unwrap()
             .contains("secret-credential"));
         data["region"] = "kRO".into();

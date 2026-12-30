@@ -55,3 +55,14 @@ test('source maps and source rows share the resolver without extra IO',()=>{
  assert.equal(names.label('item','100'),'裝備');
  assert.equal(names.peek('item','101'),null);
 });
+
+test('standalone named DTOs use same resolver and keep actor/monster and map identities separate',()=>{
+ const names=createDisplayNameResolver(()=>{throw Error('named DTO must not need IO');});
+ assert.equal(names.from('monster',100,'波利',{includeId:true}),'波利 (100)');
+ assert.equal(names.from('actor',100,'Player'),'Player');
+ assert.equal(names.from('map','100','某地圖'),'某地圖');
+ assert.equal(names.from('monster',100,null),'波利');
+ assert.equal(names.from('equipment','9007199254740993','特殊裝備'),'特殊裝備');
+ assert.equal(names.from('item',9007199254740992,'invalid'), 'invalid');
+ assert.equal(names.peek('item','9007199254740992'),null);
+});

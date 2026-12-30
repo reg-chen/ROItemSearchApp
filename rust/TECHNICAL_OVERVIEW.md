@@ -61,6 +61,8 @@ rust/
 
 Lua 語法解析屬於 IO；實際效果語義與執行屬於 effects/Core。RRF 解碼也在 IO，而重播統計、HP、狀態和來源歸因是觀測分析，並非用傷害公式反推觀測。裝備與技能查詢可在不執行完整傷害計算的情況下使用同一份 Catalog。
 
+桌面端維持「使用處 → 共用擷取／呈現接口 → IO」的依賴方向。`state/display-names.js` 依物品、怪物、技能等身分命名空間解析／快取顯示名稱；已有名稱的正式 DTO 直接供同一接口使用，不重新查詢。外部資料庫連結由 `native-host.js` 的 `database.open` 統一分流至各具權限範圍的 IPC，再由 native `Provider::public_url` 決定網址；前端不拼接任意 URL，也不讀取憑證。平台應用資料根目錄由 `app_paths.rs` 解析，固定檔名及視窗配置路徑由 `host-core/io_paths.rs` 管理；怪物資料與 provider 快取使用既有驗證讀取流程，工具不自行掃描實體路徑。既有目錄、檔名、快取隔離及 updater 契約不變。
+
 更詳細的依賴與資料載入契約請見 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 3. 如何呼叫計算核心

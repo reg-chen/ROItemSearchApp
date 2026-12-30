@@ -1,15 +1,17 @@
+import {catalogId as key} from './catalog-identity.js';
 // Exact-ID display names only. Item-family IDs share one namespace; skills
 // and monsters do not. The native catalog remains the source of truth.
-const namespaces={item:'item',equipment:'item',card:'item',enchant:'item',attachment:'item',pet:'item',rune:'item',monster:'monster',skill:'skill',buff:'buff',job:'job'};
+const namespaces={item:'item',equipment:'item',card:'item',enchant:'item',attachment:'item',pet:'item',rune:'item',monster:'monster',skill:'skill',buff:'buff',job:'job',map:'map',actor:'actor',queryTarget:'queryTarget',queryRoute:'queryRoute'};
 const namespace=kind=>{const value=Object.hasOwn(namespaces,kind)?namespaces[kind]:null;if(!value)throw new TypeError('Unknown display-name kind: '+kind);return value;};
-const key=id=>id==null||id===''?null:String(id);
 const validName=(name,id)=>typeof name==='string'&&name.trim()&&name!=='#'+id&&name!==String(id)?name:null;
-export function formatDisplayName(name,id,{includeId=false,fallback=null}={}){
+export function formatDisplayName(name,id,{includeId=false,fallback=null,idStyle='parentheses'}={}){
  const value=validName(name,id);
- return value?(includeId?value+' ('+id+')':value):(fallback??(key(id)===null?'':'#'+id));
+ if(!value)return fallback??(key(id)===null?'':'#'+id);
+ if(!includeId||key(id)===null)return value;
+ return idStyle==='hash'?value+' #'+id:idStyle==='parenthesizedHash'?value+' (#'+id+')':value+' ('+id+')';
 }
 export function createDisplayNameResolver(getClient=()=>null){
- const catalogs=new Map(['item','monster','skill','buff','job'].map(kind=>[kind,{names:new Map(),pending:new Map(),epoch:0,allLoaded:false,allPending:null}]));
+ const catalogs=new Map(['item','monster','skill','buff','job','map','actor','queryTarget','queryRoute'].map(kind=>[kind,{names:new Map(),pending:new Map(),epoch:0,allLoaded:false,allPending:null}]));
  const catalog=kind=>catalogs.get(namespace(kind));
  function peek(kind,id){return catalog(kind).names.get(key(id))??null;}
  function remember(kind,id,name){
@@ -59,5 +61,7 @@ export function createDisplayNameResolver(getClient=()=>null){
  }
  async function lookup(kind,id){return (await lookupMany(kind,[id])).get(key(id))??null;}
  const label=(kind,id,options)=>formatDisplayName(peek(kind,id),id,options);
- return {peek,remember,seed,clear,lookup,lookupMany,label,has:(kind,id)=>catalog(kind).names.has(key(id))};
+ // Named DTOs are authoritative source observations, not reasons to query IO again.
+ function from(kind,id,name,options){remember(kind,id,name);return key(id)===null?formatDisplayName(name,id,options):label(kind,id,options);}
+ return {peek,remember,seed,clear,lookup,lookupMany,label,from,has:(kind,id)=>catalog(kind).names.has(key(id))};
 }

@@ -1,3 +1,4 @@
+import {createDisplayNameResolver} from '../state/display-names.js';
 import {openContextMenu} from '../presentation/context-menu.js';
 import {toolSurface} from './tool-surface.js';
 import {emptyReplayAdapter,newReplaySession,setReplayFile,updateReplayMetadata,queryReplay,setReplayRange,seekReplay,selectReplayTab,formatReplayValue,formatReplayTime,replayTabs,replayCharts} from '../state/replay-tool.js';
@@ -111,9 +112,11 @@ export function openReplayTool({element:el,t,button,adapter=emptyReplayAdapter,h
       if(!closed&&token===serial&&s.selectedPacket===id){view={...view,packetDetail:detail};renderOutput();}
     }catch{if(!closed&&token===serial&&s.selectedPacket===id){error=true;renderOutput();}}
   }
+  const names=createDisplayNameResolver();let nameFile=null;
   function renderControls(){
     const enabled=!!s.file&&can('query'),filters=s.metadata??{};
-    const choices=list=>[['',t('replay.all')],...(list??[]).map(x=>[String(x.id),x.name??'#'+x.id])];
+    if(nameFile!==s.file){names.clear('actor');nameFile=s.file;}
+    const choices=list=>[['',t('replay.all')],...(list??[]).map(x=>[String(x.id),names.from('actor',x.id,x.name)])];
     const jump=amount=>{stop();seekReplay(s,(s.cursor??s.start??filters.startMs)+amount);void request();};
     const start=s.start??filters.startMs??0,end=s.end??filters.endMs??0;
     const ruler=el('input',{type:'range',min:start,max:end,step:1,value:s.cursor??end,disabled:!enabled,'aria-label':t('replay.timeline'),onchange:e=>{stop();seekReplay(s,Number(e.target.value));void request();}});

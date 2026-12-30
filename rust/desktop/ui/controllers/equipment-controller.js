@@ -150,7 +150,7 @@ export function createEquipmentController({state,ui,controllers}){
   function search(){
    const project=current(state.workspace),session=searchSession(state.sessions.search,project);
    return workspaceSearchView({element:ui.element,t:ui.t,button:ui.button,project,slot:state.selection.slot,session,ready:!!state.host.status?.catalogReady,active:state.selection.slot!==null,
-     invoke:request=>state.host.client.choices(request),loadSource:id=>state.host.client.itemSources([id]),loadMonster:id=>state.host.client.monsterSnapshot(id),divinePride:state.host.client?.divinePride,clearField:clearSearchField,
+     invoke:request=>state.host.client.choices(request),loadSource:id=>state.host.client.itemSources([id]),loadMonster:id=>state.host.client.monsterSnapshot(id),database:state.host.client?.database,clearField:clearSearchField,
      onSelected:row=>{if(row){state.selection.preview=row;state.catalog.displayNames.remember(session.kind==='monster'?'monster':'item',row.id,row.name);controllers.projection.refreshSourceView();}else{state.selection.preview=null;state.projection.effectPreview=null;controllers.projection.paintEvaluatedEffects();}},
      onForce:v=>controllers.workspace.commit(d=>d.force=v),onChanged:()=>{if(session.sharedHost&&project.draft.equipment[state.selection.slot]?.itemId)session.sharedHost=null;state.host.message='';controllers.workspace.renderAll();},isCurrent:p=>current(state.workspace)===p
    });

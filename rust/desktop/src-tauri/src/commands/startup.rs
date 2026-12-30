@@ -1,5 +1,6 @@
 //! Native data startup and catalog selection.
 use super::{lapine::probability_path, lock, selected, worker, HostState};
+use ro_host_core::io_paths::AppDataFile;
 use ro_host_core::startup::{portable_data_dir, LoadedData};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -38,11 +39,7 @@ fn load_data(
     portable: bool,
 ) -> Result<(), String> {
     let canonical_root = path.canonicalize().map_err(|e| e.to_string())?;
-    let overlay = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("skill-rules.json");
+    let overlay = crate::app_paths::local_file(app, AppDataFile::SkillRules)?;
     let mut data = if portable {
         LoadedData::load_portable(path, overlay)?
     } else {
@@ -76,7 +73,7 @@ fn with_initialized<T>(
     let mut attempted = lock(&state.startup_attempted)?;
     if !*attempted {
         lock(&state.monster_apis)?
-            .restore_remembered(app.path().app_local_data_dir().ok().as_deref());
+            .restore_remembered(crate::app_paths::local_root(app).ok().as_deref());
         *attempted = true;
         let result = std::env::current_exe()
             .map_err(|e| e.to_string())

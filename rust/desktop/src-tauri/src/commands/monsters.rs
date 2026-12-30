@@ -39,10 +39,7 @@ pub async fn divine_pride_preferences(
             "save" => dp.save_preference(provider, key, remember.unwrap_or(false))?,
             "select" => dp.select(
                 provider,
-                &window
-                    .app_handle()
-                    .path()
-                    .app_local_data_dir()
+                &crate::app_paths::local_root(window.app_handle())
                     .map_err(|_| "Preferences directory unavailable")?,
             )?,
             "clear" => dp.clear_preference(provider)?,
@@ -85,10 +82,8 @@ pub async fn divine_pride_monster(
         let id = ro_host_core::monster_api::canonical_id(&id)?;
         let state = app.state::<HostState>();
         // Cache is separate from committed / chooser-controlled data files.
-        let dir = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|_| "Local cache directory unavailable")?;
+        let dir =
+            crate::app_paths::local_root(&app).map_err(|_| "Local cache directory unavailable")?;
         let mut service = lock(&state.monster_apis)?;
         let provider = service.active();
         let local = lock(&state.persistence)?

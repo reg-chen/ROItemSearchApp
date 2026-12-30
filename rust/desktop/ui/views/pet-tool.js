@@ -1,3 +1,4 @@
+import {createDisplayNameResolver} from '../state/display-names.js';
 import {itemReference} from './item-reference.js';
 import {roRichText} from '../presentation/ro-rich-text.js';
 
@@ -19,10 +20,11 @@ export async function openPetTool({element:el,t,hostContainer,adapter,initialId=
  const detail=el('section',{class:'pet-tool-detail lookup-pane','data-selectable-output':''});
  const sidebar=el('section',{class:'pet-tool-list lookup-pane'},[group,search,list,count]);
  const showError=error=>{status.textContent=String(error.message??error);status.hidden=false;};
+ const names=createDisplayNameResolver();
  const ref=(value,quantity=false)=>{
   if(!value)return el('span',{class:'muted',text:'—'});
-  const label=value.name+(quantity?' × '+value.quantity:'')+(value.id?'  #'+value.id:'');
-  if(!value.id)return el('span',{class:'muted'},[el('span',{text:label+' · '+t('pet.unresolved')}),...(value.candidates??[]).map(id=>itemReference({element:el,t,id,open:adapter.openItem,onError:showError,content:el('span',{text:'#'+id})}))]);
+  const label=names.from('item',value.id,value.name)+(quantity?' × '+value.quantity:'')+(value.id?'  #'+value.id:'');
+  if(!value.id)return el('span',{class:'muted'},[el('span',{text:label+' · '+t('pet.unresolved')}),...(value.candidates??[]).map(id=>itemReference({element:el,t,id,open:adapter.openItem,onError:showError,content:el('span',{text:names.label('item',id)})}))]);
   return itemReference({element:el,t,id:value.id,open:adapter.openItem,onError:showError,content:el('span',{text:label})});
  };
  let data=null,rows=[],selected=initialId;
@@ -32,7 +34,7 @@ export async function openPetTool({element:el,t,hostContainer,adapter,initialId=
   const field=(key,value,quantity=false)=>el('div',{class:'pet-relation-row'},[el('span',{class:'muted',text:t(key)}),ref(value,quantity)]);
   const materials=(key,items)=>items?.length?[el('section',{class:'pet-relation-section'},[el('h3',{text:t(key)}),el('div',{class:'pet-material-list'},items.map(x=>ref(x,true)))])]:[];
   detail.replaceChildren(
-   el('div',{class:'pet-detail-heading'},[itemReference({element:el,t,id:p.id,open:adapter.openItem,onError:showError,content:el('strong',{text:p.name+'  #'+p.id})}),...(p.category?[el('span',{class:'pet-category-badge',text:t('pet.category.'+p.category)})]:[])]),
+   el('div',{class:'pet-detail-heading'},[itemReference({element:el,t,id:p.id,open:adapter.openItem,onError:showError,content:el('strong',{text:names.from('pet',p.id,p.name,{includeId:true,idStyle:'hash'})})}),...(p.category?[el('span',{class:'pet-category-badge',text:t('pet.category.'+p.category)})]:[])]),
    el('section',{class:'pet-description-section'},[
     el('h3',{text:t('pet.effects')}),
     el('div',{class:'query-description'},[roRichText((p.description??[]).join('\n'),document,'window')])
@@ -50,12 +52,12 @@ export async function openPetTool({element:el,t,hostContainer,adapter,initialId=
  function refresh(){
   rows=filterPets(data?.pets??[],search.value,category);
   if(!rows.some(x=>x.id===selected))selected=rows[0]?.id??null;
-  list.replaceChildren(...rows.map(x=>el('option',{value:x.id,text:x.name+'  #'+x.id})));list.value=selected??'';
+  list.replaceChildren(...rows.map(x=>el('option',{value:x.id,text:names.from('pet',x.id,x.name,{includeId:true,idStyle:'hash'})})));list.value=selected??'';
   count.textContent=t('pet.count',{count:rows.length});paint();
  }
  search.addEventListener('input',refresh);list.addEventListener('change',()=>{selected=list.value;paint();});
  root.append(el('div',{class:'analysis-body pet-tool-body'},[status,el('div',{class:'pet-tool-grid'},[sidebar,detail])]));
  hostContainer.replaceChildren(root);
- try{data=await adapter.catalog();refresh();if(data.relationWarning)showError(t('pet.relationsUnavailable')+' · '+data.relationWarning);}catch(error){showError(error);}
+ try{data=await adapter.catalog();names.seed('pet',data.pets);for(const p of data.pets??[]){for(const key of ['tame','food','accessory','evolveFrom'])if(p[key])names.remember('item',p[key].id,p[key].name);names.seed('item',p.exchangeMaterials);names.seed('item',p.evolutionMaterials);}refresh();if(data.relationWarning)showError(t('pet.relationsUnavailable')+' · '+data.relationWarning);}catch(error){showError(error);}
  return {select(id){selected=id;search.value='';category='';paintCategory();refresh();}};
 }

@@ -28,23 +28,9 @@ fn active_key(window: &Window) -> String {
 }
 
 fn path(window: &Window, label: &str) -> Option<PathBuf> {
-    if label != "main" && !label.starts_with("tool-") && !label.starts_with("query-") {
-        return None;
-    }
-    if !label
-        .bytes()
-        .all(|v| v.is_ascii_alphanumeric() || v == b'-')
-    {
-        return None;
-    }
-    Some(
-        window
-            .app_handle()
-            .path()
-            .app_local_data_dir()
-            .ok()?
-            .join("window-geometry")
-            .join(format!("{label}.json")),
+    ro_host_core::io_paths::window_geometry(
+        &crate::app_paths::local_root(window.app_handle()).ok()?,
+        label,
     )
 }
 

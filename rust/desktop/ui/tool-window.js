@@ -90,7 +90,7 @@ if(typeof tauri?.core?.invoke==='function'){
     log.update((await host.toolWindow.context()).log);
     break;
    }
-   case 'preferences':openPreferences({...common,el:element,adapter:host.divinePride});break;
+   case 'preferences':openPreferences({...common,el:element,adapter:host.database});break;
    case 'about':{
     if(!context.about)throw Error(t('workspace.aboutUnavailable'));
     openAboutReport(context.about,common);break;

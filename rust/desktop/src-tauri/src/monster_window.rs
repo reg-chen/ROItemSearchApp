@@ -326,57 +326,11 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
             .collect();
         drop(p);
         if let Some(root) = lock(&state.data_root)?.clone() {
-            let dir = root.join("monster");
-            if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir())
-                && dir.canonicalize().ok().as_deref() == Some(dir.as_path())
-            {
-                if let Ok(entries) = std::fs::read_dir(&dir) {
-                    for entry in entries.flatten().take(512) {
-                        let name = entry.file_name();
-                        let Some(id) = name
-                            .to_str()
-                            .and_then(|s| s.strip_suffix(".json"))
-                            .and_then(|s| ro_host_core::monster_api::canonical_id(s).ok())
-                        else {
-                            continue;
-                        };
-                        if let Ok(saved) = ro_host_core::monster_api::read_local_monster(&root, id)
-                        {
-                            rows.insert(id, saved.monster.name);
-                        }
-                    }
-                }
-            }
+            rows.extend(ro_host_core::monster_api::local_monster_names(&root));
         }
-        if let Some(parent) = app
-            .path()
-            .app_local_data_dir()
-            .ok()
-            .and_then(|p| std::fs::canonicalize(p).ok())
-        {
-            let provider = lock(&app.state::<crate::commands::HostState>().monster_apis)?.active();
-            let dir = provider.cache_dir(&parent);
-            let local = std::fs::symlink_metadata(&dir)
-                .ok()
-                .is_some_and(|m| m.file_type().is_dir())
-                && std::fs::canonicalize(&dir).ok().is_some_and(|p| {
-                    p.parent() == Some(parent.as_path()) && p.file_name() == dir.file_name()
-                });
-            if let Some(entries) = local.then(|| std::fs::read_dir(&dir).ok()).flatten() {
-                for entry in entries.flatten().take(512) {
-                    let name = entry.file_name();
-                    let Some(id) = name
-                        .to_str()
-                        .and_then(|s| s.strip_suffix(".json"))
-                        .and_then(|s| ro_host_core::monster_api::canonical_id(s).ok())
-                    else {
-                        continue;
-                    };
-                    if let Ok(cached) = provider.read_cache(&parent, id) {
-                        rows.insert(id, cached.monster.name);
-                    }
-                }
-            }
+        if let Ok(parent) = crate::app_paths::local_root(&app) {
+            let provider = lock(&state.monster_apis)?.active();
+            rows.extend(provider.cached_monster_names(&parent));
         }
         Ok(rows
             .into_iter()
@@ -460,17 +414,12 @@ pub async fn monster_window_lookup(
                 )
             }
         }
-        "ragnaplace_live" => Some(
-            window
-                .app_handle()
-                .path()
-                .app_local_data_dir()
-                .map_err(|e| e.to_string())
-                .and_then(|root| {
-                    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-                    ro_host_core::monster_api::PreparedMonsterJson::prepare(&root, full)
-                }),
-        ),
+        "ragnaplace_live" => Some(crate::app_paths::local_root(window.app_handle()).and_then(
+            |root| {
+                std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+                ro_host_core::monster_api::PreparedMonsterJson::prepare(&root, full)
+            },
+        )),
         _ => None,
     };
     if let Some(prepared) = prepared {
@@ -510,10 +459,8 @@ pub async fn monster_window_drops(
     let app = window.app_handle().clone();
     let result = worker(move || {
         let state = app.state::<HostState>();
-        let cache = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|_| "Local cache directory unavailable")?;
+        let cache =
+            crate::app_paths::local_root(&app).map_err(|_| "Local cache directory unavailable")?;
         let data = lock(&state.data_root)?.clone();
         let mut result = lock(&state.monster_apis)?.drops(&cache, data.as_deref(), id, fresh)?;
         // Prefer current local client item names, without another API request.

@@ -10,6 +10,15 @@ use std::{
     time::SystemTime,
 };
 
+/// Stable local monster snapshot layout shared by import, capture and desktop IO.
+pub const MONSTER_SNAPSHOT_DIR: &str = "monster";
+pub fn monster_snapshot_directory(root: &Path) -> PathBuf {
+    root.join(MONSTER_SNAPSHOT_DIR)
+}
+pub fn monster_snapshot_path(directory: &Path, id: u32) -> PathBuf {
+    directory.join(format!("{id}.json"))
+}
+
 pub const OFFICIAL_FILES: &str = include_str!("../../../data/official-inputs.txt");
 const FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const MONSTER_LIMIT: u64 = 1024 * 1024;
@@ -69,7 +78,7 @@ impl SourceSnapshot {
             );
         }
         let mut monsters = BTreeMap::new();
-        let monster_dir = root.join("monster");
+        let monster_dir = monster_snapshot_directory(&root);
         match fs::symlink_metadata(&monster_dir) {
             Ok(meta)
                 if meta.file_type().is_dir()
@@ -114,14 +123,18 @@ impl SourceSnapshot {
             verify_unchanged(root.join(name), captured)?;
         }
         for (&id, captured) in &monsters {
-            verify_unchanged(monster_dir.join(format!("{id}.json")), captured)?;
+            verify_unchanged(monster_snapshot_path(&monster_dir, id), captured)?;
         }
         let mut digest = Sha256::new();
         for (name, captured) in &files {
             hash_file(&mut digest, name, captured);
         }
         for (id, captured) in &monsters {
-            hash_file(&mut digest, &format!("monster/{id}.json"), captured);
+            hash_file(
+                &mut digest,
+                &format!("{MONSTER_SNAPSHOT_DIR}/{id}.json"),
+                captured,
+            );
         }
         let fingerprint = digest
             .finalize()

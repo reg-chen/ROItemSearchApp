@@ -32,3 +32,5 @@ mod damage_worksheet;
 pub mod defense_baseline;
 pub mod monster_api;
 pub mod skill_allocation_view;
+
+pub mod io_paths;
