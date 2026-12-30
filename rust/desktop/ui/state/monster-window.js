@@ -20,12 +20,16 @@ export const TARGET_CATEGORIES=Object.freeze({
  race:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class:['normal','boss','guardian']
 });
 const fields=['size','element','element_lv','race','class','defc','def','res','mdefc','mdef','mres','monster_luk','monster_attack_element'];
-export const TARGET_CONDITIONS=['frost','cloud_poison','crimson_marker','below_half_hp'];
+export const TARGET_CONDITIONS=['frost','cloud_poison','crimson_marker'];
 export const OPTIONAL_TARGET_FIELDS=['enemy_flee','enemy_luck','enemy_required_cri'];
 export function manualTarget(combat={}){
  const values=Object.fromEntries(fields.map(k=>[k,Number(k==='monster_attack_element'?combat[k]??0:targetValue(combat,k))]));
  for(const key of OPTIONAL_TARGET_FIELDS){const value=targetValue(combat,key);if(value!=null)values[key]=Number(value);}
- if(Array.isArray(combat.target_conditions)&&combat.target_conditions.length)values.target_conditions=[...combat.target_conditions];
+ // Older files may contain a retired, non-operative HP condition.
+ if(Array.isArray(combat.target_conditions)&&combat.target_conditions.length){
+  const conditions=combat.target_conditions.filter(v=>v!=='below_half_hp');
+  if(conditions.length)values.target_conditions=conditions;
+ }
  return values;
 }
 export function partialManualTarget(partial,incomingElement){
@@ -33,7 +37,7 @@ export function partialManualTarget(partial,incomingElement){
  return {...Object.fromEntries(Object.entries(map).map(([k,v])=>[k,Number.isFinite(partial[v])?partial[v]:null])),monster_attack_element:incomingElement,...(Number.isFinite(partial.flee)?{enemy_flee:partial.flee}:{}),...(Number.isFinite(partial.luk)?{enemy_luck:partial.luk}:{})};
 }
 export function validManualTarget(values){
- return !!values&&Object.keys(values).every(k=>fields.includes(k)||OPTIONAL_TARGET_FIELDS.includes(k)||k==="target_conditions")&&(!Object.hasOwn(values,"target_conditions")||Array.isArray(values.target_conditions)&&values.target_conditions.length<=4&&new Set(values.target_conditions).size===values.target_conditions.length&&values.target_conditions.every(v=>TARGET_CONDITIONS.includes(v)))&&OPTIONAL_TARGET_FIELDS.every(k=>values[k]==null||Number.isFinite(values[k])&&values[k]>=(k==="enemy_required_cri"?100:0)&&values[k]<=1000000)&&fields.every(k=>{
+ return !!values&&Object.keys(values).every(k=>fields.includes(k)||OPTIONAL_TARGET_FIELDS.includes(k)||k==="target_conditions")&&(!Object.hasOwn(values,"target_conditions")||Array.isArray(values.target_conditions)&&values.target_conditions.length<=TARGET_CONDITIONS.length&&new Set(values.target_conditions).size===values.target_conditions.length&&values.target_conditions.every(v=>TARGET_CONDITIONS.includes(v)))&&OPTIONAL_TARGET_FIELDS.every(k=>values[k]==null||Number.isFinite(values[k])&&values[k]>=(k==="enemy_required_cri"?100:0)&&values[k]<=1000000)&&fields.every(k=>{
   const n=values[k],categories=TARGET_CATEGORIES[k]??(k==='monster_attack_element'?TARGET_CATEGORIES.element:null);
   if(k==="monster_luk"&&n==null)return true;
   if(!Number.isFinite(n)||n<0)return false;

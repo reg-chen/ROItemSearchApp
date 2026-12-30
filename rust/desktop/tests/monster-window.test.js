@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createNativeHost} from '../ui/adapters/native-host.js';
-import {monsterScope,monsterScopeMatches,applyMonsterWindowPatch,savedMonster,manualTarget,validManualTarget,partialManualTarget,lookupTargetDraft,lookupTargetSubmission} from '../ui/state/monster-window.js';
+import {TARGET_CONDITIONS,monsterScope,monsterScopeMatches,applyMonsterWindowPatch,savedMonster,manualTarget,validManualTarget,partialManualTarget,lookupTargetDraft,lookupTargetSubmission} from '../ui/state/monster-window.js';
 test('independent monster window binds to exact project/session and original target only',()=>{
  const p={id:1,nativeId:'session',draft:{targetId:'21064',combatSettings:{def:100},stats:{STR:10}}};
  const s=monsterScope(p,'defense');
@@ -126,4 +126,17 @@ test('optional raw enemy evidence and target conditions remain scoped; legacy LU
  applyMonsterWindowPatch(p.draft,{monster:null});
  assert.equal(p.draft.combatSettings.enemy_flee,undefined);
  assert.equal(p.draft.combatSettings.target_conditions,undefined);
+});
+
+
+test('only operative target conditions are offered; retired HP condition is ignored when editing old files',()=>{
+ assert.deepEqual(TARGET_CONDITIONS,['frost','cloud_poison','crimson_marker']);
+ const combatSettings={target_conditions:['below_half_hp','frost']};
+ const draft={targetId:null,combatSettings};
+ const manual=manualTarget(combatSettings);
+ assert.deepEqual(manual.target_conditions,['frost']);
+ assert.ok(validManualTarget(manual));
+ assert.ok(!validManualTarget({...manual,target_conditions:['below_half_hp']}));
+ applyMonsterWindowPatch(draft,{monster:null,manual});
+ assert.deepEqual(draft.combatSettings.target_conditions,['frost']);
 });
