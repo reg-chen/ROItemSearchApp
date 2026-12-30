@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Lua {
     Integer(i64),
+    Number(f64),
+    Nil,
     Text(String),
     Bool(bool),
     Table(Vec<(Lua, Lua)>),
@@ -76,13 +78,14 @@ pub fn decode_lua(s: &str) -> String {
         .replace("\\t", "\t")
 }
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)\A(?:\s+|--\[\[.*?\]\]|--[^\n]*|"(?:\\.|[^"\\])*"|-?\d+|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|[{}\[\]=,;])"#).unwrap()
+    Regex::new(r#"(?s)\A(?:\s+|--\[\[.*?\]\]|--[^\n]*|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|[{}\[\]=,;])"#).unwrap()
 });
 
 struct Reader<'a> {
     rest: &'a str,
     next: Option<&'a str>,
     depth: usize,
+    literal_only: bool,
 }
 impl<'a> Reader<'a> {
     fn new(source: &'a str) -> Result<Self, String> {
@@ -90,6 +93,7 @@ impl<'a> Reader<'a> {
             rest: source.trim_start_matches('\u{feff}'),
             next: None,
             depth: 0,
+            literal_only: false,
         };
         reader.advance()?;
         Ok(reader)
@@ -157,6 +161,9 @@ impl<'a> Reader<'a> {
                         (key, self.value_after(first, ns)?)
                     };
                     if let Some(existing) = rows.iter_mut().find(|(k, _)| *k == key) {
+                        if self.literal_only {
+                            return Err(format!("duplicate custom Lua key {key:?}"));
+                        }
                         existing.1 = value;
                     } else {
                         rows.push((key, value));
@@ -173,8 +180,16 @@ impl<'a> Reader<'a> {
             }
             "true" => Ok(Lua::Bool(true)),
             "false" => Ok(Lua::Bool(false)),
+            "nil" if self.literal_only => Ok(Lua::Nil),
+            _ if t.starts_with('"') && self.literal_only => serde_json::from_str::<String>(t)
+                .map(Lua::Text)
+                .map_err(|error| error.to_string()),
             _ if t.starts_with('"') => Ok(Lua::Text(decode_lua(&t[1..t.len() - 1]))),
             _ if t.parse::<i64>().is_ok() => Ok(Lua::Integer(t.parse::<i64>().unwrap())),
+            _ if self.literal_only && t.parse::<f64>().is_ok_and(f64::is_finite) => {
+                Ok(Lua::Number(t.parse().unwrap()))
+            }
+            _ if self.literal_only => Err(format!("nonliteral custom Lua value {t}")),
             _ => {
                 let mut v = ns;
                 for part in t.split('.') {
@@ -207,4 +222,34 @@ pub fn read_assignments(source: &str, ns: &mut Lua) -> Result<(), String> {
 /// The returned table begins at the named block; subsequent code is never evaluated.
 pub fn read_table(source: &str) -> Result<Lua, String> {
     Reader::new(source)?.value(&Lua::Table(vec![]))
+}
+
+/// Strict custom declaration reader: reject duplicate names/keys, references,
+/// executable expressions, trailing code and nonliteral values. Effect
+/// source strings are subsequently compiled by the existing program parser.
+pub fn read_literal_assignments(source: &str) -> Result<Lua, String> {
+    let mut reader = Reader::new(source)?;
+    reader.literal_only = true;
+    let empty = Lua::Table(vec![]);
+    let mut rows = Vec::new();
+    while reader.next.is_some() {
+        let name = reader.take()?;
+        if !name
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || rows.iter().any(|(key, _)| key == &Lua::Text(name.into()))
+        {
+            return Err(format!("invalid or duplicate custom Lua assignment {name}"));
+        }
+        reader.expect("=")?;
+        let value = reader.value(&empty)?;
+        value.rows()?;
+        rows.push((Lua::Text(name.into()), value));
+        if reader.next == Some(";") {
+            reader.take()?;
+        }
+    }
+    Ok(Lua::Table(rows))
 }

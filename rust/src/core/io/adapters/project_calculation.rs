@@ -13,8 +13,8 @@ use crate::{
     },
     monster::Monster,
     rotation::{
-        aspd_interval_ms, simulate_rotation, RotationCard, RotationError, RotationOptions,
-        RotationResult, RotationSkill,
+        aspd_interval_ms, simulate_rotation, timing_ms, RotationCard, RotationError,
+        RotationOptions, RotationResult, RotationSkill,
     },
     skill_rules::SkillRuleCatalog,
     Equipment, SkillId,
@@ -254,7 +254,12 @@ impl RuntimeCatalog {
         let prepared = self.prepare_project(project, resolved, rules, selections)?;
         let calculation = self
             .calculation_catalog()
-            .calculate_resolved_combat(prepared.request(traced), &prepared.extras, rules)
+            .calculate_resolved_combat_with_scenario(
+                prepared.request(traced),
+                &prepared.extras,
+                rules,
+                &prepared.scenario,
+            )
             .map_err(ProjectCalculationError::Combat)?;
         self.project_result(&project.details, prepared, calculation)
     }
@@ -300,9 +305,6 @@ impl RuntimeCatalog {
         let aspd_ms = aspd_interval_ms(aspd.capped_int);
         // Frozen rotation truncates the actual floating-point desktop runtime
         // milliseconds to integers, not the displayed/rounded label.
-        let ms = |v: f64| {
-            (v.is_finite() && v >= 0.0 && v < f64::from(u32::MAX) + 1.0).then_some(v as u32)
-        };
         let mut skills = Vec::with_capacity(active.len());
         for (card, result) in active.iter().zip(&project.calculation.skills) {
             let unavailable = || E::Rotation(RotationError::MissingTiming(card.entry_id));
@@ -311,9 +313,9 @@ impl RuntimeCatalog {
                 entry_id: card.entry_id,
                 skill_id: result.id.clone(),
                 level: result.level,
-                cast_ms: ms(t.cast_total_ms).ok_or_else(unavailable)?,
-                gcd_ms: ms(t.delays.global_post_ms).ok_or_else(unavailable)?,
-                cooldown_ms: ms(t.delays.cooldown_ms).ok_or_else(unavailable)?,
+                cast_ms: timing_ms(t.cast_total_ms).ok_or_else(unavailable)?,
+                gcd_ms: timing_ms(t.delays.global_post_ms).ok_or_else(unavailable)?,
+                cooldown_ms: timing_ms(t.delays.cooldown_ms).ok_or_else(unavailable)?,
                 damage: result.damage.total_damage as f64,
                 min_damage: result.damage.total_damage_min as f64,
                 enabled: true,

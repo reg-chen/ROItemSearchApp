@@ -3,18 +3,28 @@ use ro_core::trigger_rules::{AttackTriggerCatalog, SkillTriggerCatalog};
 
 #[test]
 fn handoff_trigger_catalogs_load() {
-    let buffs = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
-    let skills =
-        SkillTriggerCatalog::read(include_bytes!("../data/json/skill_triggers.json")).unwrap();
-    let attacks =
-        AttackTriggerCatalog::read(include_bytes!("../data/json/attack_triggers.json")).unwrap();
+    let buffs = BuffCatalog::read(
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
+        "",
+    )
+    .unwrap();
+    let skills = SkillTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/skill_triggers.json"
+    ))
+    .unwrap();
+    let attacks = AttackTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     assert_eq!(skills.rule_count(), 83);
     assert_eq!(attacks.rule_count(), 346);
     skills.validate_bindings(buffs.selected_ids()).unwrap();
     let fractional = TriggerId::parse("custom:c8b8dbe24dfd50cbb42543e0dcc9987e").unwrap();
     assert_eq!(attacks.timing(fractional), Some((Some(5), Some(0.3))));
-    let mut invalid: Json =
-        serde_json::from_slice(include_bytes!("../data/json/skill_triggers.json")).unwrap();
+    let mut invalid: Json = serde_json::from_slice(include_bytes!(
+        "../fixtures/migrated_catalogs/skill_triggers.json"
+    ))
+    .unwrap();
     invalid["rules"][0]["unknown_gate"] = json!(1);
     assert!(SkillTriggerCatalog::read(&serde_json::to_vec(&invalid).unwrap()).is_err());
 }
@@ -229,11 +239,19 @@ fn frozen_trigger_rules() {
     .unwrap();
     assert_eq!(oracle.skill_cases.len(), 282);
     assert_eq!(oracle.attack_cases.len(), 692);
-    let buffs = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
-    let skills =
-        SkillTriggerCatalog::read(include_bytes!("../data/json/skill_triggers.json")).unwrap();
-    let attacks =
-        AttackTriggerCatalog::read(include_bytes!("../data/json/attack_triggers.json")).unwrap();
+    let buffs = BuffCatalog::read(
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
+        "",
+    )
+    .unwrap();
+    let skills = SkillTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/skill_triggers.json"
+    ))
+    .unwrap();
+    let attacks = AttackTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     let jobs = JobCatalog::load(root.join("data/json/jobs.json")).unwrap();
     let mut context = Context::default();
 
@@ -412,14 +430,18 @@ fn frozen_combined_stage_order() {
     )
     .unwrap();
     let buffs = BuffCatalog::load(
-        root.join("data/json/buff_entries.json"),
+        root.join("fixtures/migrated_catalogs/buff_entries.json"),
         root.join("../data/skillbuff.lua"),
     )
     .unwrap();
-    let skills =
-        SkillTriggerCatalog::read(include_bytes!("../data/json/skill_triggers.json")).unwrap();
-    let attacks =
-        AttackTriggerCatalog::read(include_bytes!("../data/json/attack_triggers.json")).unwrap();
+    let skills = SkillTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/skill_triggers.json"
+    ))
+    .unwrap();
+    let attacks = AttackTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     let jobs = JobCatalog::load(root.join("data/json/jobs.json")).unwrap();
     let mut context = Context::default();
     assert_eq!(oracle.stage_cases.len(), 2);
@@ -514,8 +536,10 @@ fn trigger_only_attachment_registration() {
         &std::fs::read(root.join("target/reference/triggers.json")).unwrap(),
     )
     .unwrap();
-    let attacks =
-        AttackTriggerCatalog::read(include_bytes!("../data/json/attack_triggers.json")).unwrap();
+    let attacks = AttackTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     let blocks: HashMap<_, _> = oracle
         .initial_ids
         .iter()

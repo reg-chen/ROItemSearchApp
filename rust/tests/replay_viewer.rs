@@ -105,3 +105,53 @@ fn raw_drop_unknown_source_and_truncated_packet_remains_visible() {
     assert_eq!(viewer.query(&query("packets")).unwrap().rows.len(), 2);
     assert!(viewer.packet_detail(1).unwrap().unsupported);
 }
+
+#[test]
+fn catalog_skill_names_keep_raw_ids_and_unknown_fallback() {
+    use ro_core::core::entities::skills::SkillIndex;
+    let mut snapshot = fixture();
+    let hit = |id: u16, index: usize, time_ms: i32| {
+        let mut data = vec![0u8; 33];
+        data[..2].copy_from_slice(&0x01deu16.to_le_bytes());
+        data[2..4].copy_from_slice(&id.to_le_bytes());
+        data[4..8].copy_from_slice(&123u32.to_le_bytes());
+        data[8..12].copy_from_slice(&456u32.to_le_bytes());
+        data[24..28].copy_from_slice(&1000i32.to_le_bytes());
+        data[28..30].copy_from_slice(&10i16.to_le_bytes());
+        data[30..32].copy_from_slice(&1i16.to_le_bytes());
+        RawPacket {
+            record_id: 0,
+            time_ms,
+            data,
+            header: 0x01de,
+            index,
+            stream_offset: 0,
+        }
+    };
+    snapshot.packets = vec![hit(5460, 10, 100), hit(65535, 11, 200)];
+    let viewer = ReplayViewer::from_snapshot("test".into(), "fixture".into(), snapshot).unwrap();
+    let index = SkillIndex::read(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let name = index.name_by_id(5460).unwrap();
+    assert_eq!(name, "念力連擊攻擊");
+    let history = viewer
+        .query_with_skills(&query("history"), Some(&index))
+        .unwrap();
+    assert_eq!(history.rows[0].cells[1], json!(name));
+    assert_eq!(history.rows[1].cells[1], json!("#65535"));
+    let statistics = viewer
+        .query_with_skills(&query("statistics"), Some(&index))
+        .unwrap();
+    assert!(statistics
+        .rows
+        .iter()
+        .any(|r| r.id.ends_with(":#5460") && r.cells[0].as_str().unwrap().contains(name)));
+    let detail = viewer.packet_detail_with_skills(10, Some(&index)).unwrap();
+    assert!(detail
+        .rows
+        .iter()
+        .any(|r| r.id == "skill_id" && r.cells[1] == json!("5460")));
+    assert!(detail
+        .rows
+        .iter()
+        .any(|r| r.id == "skill_name" && r.cells[1] == json!(name)));
+}

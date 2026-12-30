@@ -111,6 +111,13 @@ pub struct Monster {
     pub monster_base_matk: Option<i64>,
     #[serde(rename = "monster_LUK")]
     pub luck: i64,
+    /// Optional raw observations; legacy scaled LUK is not probability evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_luck: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agility: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flee: Option<u32>,
 }
 
 fn number(text: &str) -> i64 {
@@ -185,6 +192,15 @@ pub fn is_current(data: &Value) -> bool {
 }
 
 impl Monster {
+    /// Exact known source category, including aliases. Partial provider
+    /// displays need to distinguish an unrecognized value from category zero.
+    pub fn known_category(group: &str, value: &str) -> Option<i64> {
+        ALIASES
+            .get(group)?
+            .get(&value.trim().to_lowercase())
+            .copied()
+    }
+
     /// Strict snapshot loader for interactive selection. Legacy imported project
     /// snapshots use the existing compatibility adapter instead; missing fields
     /// in raw data must never silently become zero via the permissive parser.
@@ -216,7 +232,6 @@ impl Monster {
             "vit",
             "int",
             "str",
-            "luk",
             "def",
             "mDef",
             "res",
@@ -360,6 +375,18 @@ impl Monster {
             monster_c_matk: Some(maximum(field("magicAttack", "magicAttackRange"))),
             monster_base_matk: None,
             luck: integer(&stats["luk"]) * 10,
+            raw_luck: stats["luk"]
+                .as_u64()
+                .filter(|n| *n <= 1_000_000)
+                .map(|n| n as u32),
+            agility: stats["agi"]
+                .as_u64()
+                .filter(|n| *n <= 1_000_000)
+                .map(|n| n as u32),
+            flee: stats["flee"]
+                .as_u64()
+                .filter(|n| *n <= 1_000_000)
+                .map(|n| n as u32),
         })
     }
 }

@@ -368,6 +368,54 @@ fn trunc(value: f64) -> Result<i64, &'static str> {
     Ok(value.trunc() as i64)
 }
 
+/// Raw CRI ingredients shared by the skill damage trace and normal-attack
+/// probability. Keep the legacy rounded trace separate from probability.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CriticalFactors {
+    pub stat: f64,
+    pub equip: f64,
+    pub race: f64,
+    pub weapon_multiplier: f64,
+}
+impl CriticalFactors {
+    pub fn raw(self) -> f64 {
+        (self.stat + (self.equip + self.race)) * self.weapon_multiplier
+    }
+}
+pub(crate) fn critical_factors(
+    base_level: u16,
+    stats: StatVector,
+    weapon_class: u32,
+    target: BattleTarget,
+    effects: &AggregatedEffects,
+) -> CriticalFactors {
+    let stat = 1.0 + f64::from(base_level) / 100.0 + stats.get(Stat::Luk) as f64 * 0.3;
+    let equip = global(effects, Metric::Parameter(52), AggregateUnit::Flat);
+    let race_crit = |id| {
+        selected(
+            effects,
+            Metric::RaceCritical,
+            SelectorKind::Race,
+            id,
+            AggregateUnit::Flat,
+        )
+    };
+    let mut race = if target.race <= 11 || target.race == 9999 {
+        race_crit(target.race)
+    } else {
+        0.0
+    };
+    if target.race != 9999 {
+        race += race_crit(9999);
+    }
+    CriticalFactors {
+        stat,
+        equip,
+        race,
+        weapon_multiplier: if weapon_class == 16 { 2.0 } else { 1.0 },
+    }
+}
+
 pub fn calculate_attack_base(
     tables: &CombatTables,
     inputs: AttackInputs,
@@ -481,29 +529,11 @@ pub fn calculate_attack_base(
     let front_element = if used(425) { attack_element } else { 0 };
     let front_base = if dex_weapon { fatk } else { natk };
     let front_atk = trunc(front_base as f64 * 2.0 * element(front_element)? / 100.0)?;
-    let stat_cri = 1.0 + base_lv / 100.0 + luk * 0.3;
-    let equip_cri = param(52);
-    let race_crit = |id| {
-        selected(
-            effects,
-            Metric::RaceCritical,
-            SelectorKind::Race,
-            id,
-            AggregateUnit::Flat,
-        )
-    };
-    let mut race_cri = if target.race <= 11 || target.race == 9999 {
-        race_crit(target.race)
-    } else {
-        0.0
-    };
-    if target.race != 9999 {
-        race_cri += race_crit(9999);
-    }
-    let cri_multiplier = if right.class == 16 { 2.0 } else { 1.0 };
-    let effective_cri = trunc(
-        ((stat_cri + (equip_cri + race_cri)) * cri_multiplier - target.luk * 0.2).round_ties_even(),
-    )?;
+    let critical = critical_factors(base_level, stats, right.class, target, effects);
+    let stat_cri = critical.stat;
+    let equip_cri = critical.equip;
+    let race_cri = critical.race;
+    let effective_cri = trunc((critical.raw() - target.luk * 0.2).round_ties_even())?;
     let matkf = trunc(
         (base_lv / 4.0).trunc()
             + (int_ * 1.5).trunc()

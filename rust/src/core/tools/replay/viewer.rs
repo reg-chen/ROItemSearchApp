@@ -3,6 +3,7 @@ use super::{
     source::{Direction, SourceIndex, SourceStatus},
     status::{monster_hp_by_hit, target_status_intervals, HpSample, StatusTimeline},
 };
+use crate::core::entities::skills::SkillIndex;
 use crate::io::rrf::viewer_packets::{drop_frame, vanish_frame};
 use crate::io::rrf::{
     self,
@@ -147,6 +148,17 @@ impl Skill {
         match self {
             Self::Id(id) => format!("#{id}"),
             Self::Offhand => "#0 (offhand)".into(),
+        }
+    }
+    fn display(self, skills: Option<&SkillIndex>) -> String {
+        match (self, skills) {
+            (Self::Id(0), Some(_)) => "普通攻擊".into(),
+            (Self::Offhand, Some(_)) => "普通攻擊（副手）".into(),
+            (Self::Id(id), Some(index)) => index
+                .name_by_id(u32::from(id))
+                .map(str::to_owned)
+                .unwrap_or_else(|| self.name()),
+            _ => self.name(),
         }
     }
 }
@@ -362,7 +374,18 @@ impl ReplayViewer {
         Ok(out)
     }
     pub fn query(&self, q: &Query) -> Result<View, ViewerError> {
+        self.query_with_skills(q, None)
+    }
+
+    /// Resolve observed skill IDs using the caller's current immutable Catalog.
+    /// Missing/ambiguous names do not invalidate replay events.
+    pub fn query_with_skills(
+        &self,
+        q: &Query,
+        skills: Option<&SkillIndex>,
+    ) -> Result<View, ViewerError> {
         let (start, end) = self.bounds(q)?;
+        let mut skill_labels = BTreeMap::<Skill, String>::new();
         let mut view = View::default();
         let rows = match q.tab {
             Tab::History => {
@@ -399,7 +422,9 @@ impl ReplayViewer {
                             format!("{}:{}", hit.hit.packet_index, u8::from(hit.offhand)),
                             vec![
                                 numeric(hit.hit.time_ms),
-                                json!(hit.skill.name()),
+                                json!(skill_labels
+                                    .entry(hit.skill)
+                                    .or_insert_with(|| hit.skill.display(skills))),
                                 json!(hit.source_label),
                                 json!(self.name(hit.hit.target_did)),
                                 numeric(hit.damage),
@@ -424,7 +449,7 @@ impl ReplayViewer {
             }
             Tab::Statistics => {
                 let events = self.observed(q, start, end)?;
-                let (rows, geometry, chart_rows) = statistics(&events, q.chart, start, end);
+                let (rows, geometry, chart_rows) = statistics(&events, q.chart, start, end, skills);
                 view.chart_geometry = geometry;
                 view.chart_rows = Some(chart_rows);
                 view.chart_headers = Some(vec!["replay.time", "replay.name", "replay.damage"]);
@@ -542,6 +567,13 @@ impl ReplayViewer {
         Ok(view)
     }
     pub fn packet_detail(&self, index: usize) -> Option<View> {
+        self.packet_detail_with_skills(index, None)
+    }
+    pub fn packet_detail_with_skills(
+        &self,
+        index: usize,
+        skills: Option<&SkillIndex>,
+    ) -> Option<View> {
         let p = self.snapshot.packets.iter().find(|p| p.index == index)?;
         let mut rows = vec![
             row(
@@ -565,7 +597,15 @@ impl ReplayViewer {
             .or_else(|| vanish_frame(p).and_then(|d| serde_json::to_value(d).ok()));
         if let Some(Value::Object(fields)) = decoded {
             for (key, value) in fields {
-                rows.push(row(&key, vec![json!(key), json!(value.to_string())]))
+                rows.push(row(&key, vec![json!(key), json!(value.to_string())]));
+                if key == "skill_id" && skills.is_some() {
+                    if let Some(id) = value.as_u64().and_then(|n| u16::try_from(n).ok()) {
+                        rows.push(row(
+                            "skill_name",
+                            vec![json!("skill_name"), json!(Skill::Id(id).display(skills))],
+                        ));
+                    }
+                }
             }
         }
         Some(View {
@@ -604,6 +644,7 @@ fn statistics(
     chart: Chart,
     start: i32,
     end: i32,
+    skill_index: Option<&SkillIndex>,
 ) -> (Vec<Row>, Option<Value>, Vec<Row>) {
     let last_sec = events.last().map(|h| h.hit.time_ms / 1000 - 1);
     let mut groups: BTreeMap<u32, (String, Aggregate, BTreeMap<Skill, Aggregate>)> =
@@ -657,7 +698,7 @@ fn statistics(
             rows.push(row(
                 format!("{id}:{}", skill.name()),
                 vec![
-                    json!(format!("↳ {} ({})", skill.name(), stat.count)),
+                    json!(format!("↳ {} ({})", skill.display(skill_index), stat.count)),
                     numeric(avg),
                     numeric(stat.total),
                     numeric(stat.latest),

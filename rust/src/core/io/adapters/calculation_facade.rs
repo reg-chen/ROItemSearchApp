@@ -18,6 +18,12 @@ impl LoadedCalculationSources for RuntimeCatalog {
     fn skill_allocation(&self, job_id: u32) -> Result<&SkillAllocationTree, &str> {
         RuntimeCatalog::skill_allocation(self, job_id)
     }
+    fn skill_sp_cost(&self, id: u32, level: u16) -> Result<Option<u32>, &str> {
+        self.skill_costs
+            .as_ref()
+            .map(|source| source.cost(id, level))
+            .map_err(String::as_str)
+    }
     fn skill_timing(&self, id: u32) -> Result<Option<SkillTimingBase<'_>>, &str> {
         self.skill_timing
             .as_ref()

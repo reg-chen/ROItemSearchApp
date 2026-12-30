@@ -106,6 +106,13 @@ pub enum UnmodeledBuffKind {
     MovementSpeed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectedPhase {
+    Ordinary,
+    Focus,
+    Deferred,
+}
+
 struct SelectedProgram {
     id: BuffId,
     label: String,
@@ -118,7 +125,7 @@ struct SelectedProgram {
     exclusive_groups: Vec<String>,
     instructions: Vec<EquipmentInstruction>,
     target_monster_ids: Option<HashSet<u32>>,
-    deferred: bool,
+    phase: SelectedPhase,
 }
 
 /// Read-only source labels and selectors; not an eligibility or effect grant.
@@ -208,6 +215,7 @@ impl BuffCatalog {
         let mut movement_items = BTreeSet::new();
         let total_stat =
             Regex::new(r"\btotal_(STR|AGI|VIT|INT|DEX|LUK|POW|STA|WIS|SPL|CON|CRT)\b").unwrap();
+        let focus_stat = Regex::new(r"\bskill_focus_(AGI|DEX)\b").unwrap();
         let mut seen = HashSet::new();
         let mut rows = Vec::new();
         for entry in doc.entries {
@@ -250,7 +258,13 @@ impl BuffCatalog {
                 exclusive_groups: entry.exclusive_groups,
                 instructions: lower_program(EffectOrigin::Buff(id.0), parse_lines(&script, 1)),
                 target_monster_ids,
-                deferred: total_stat.is_match(&script),
+                phase: if total_stat.is_match(&script) {
+                    SelectedPhase::Deferred
+                } else if focus_stat.is_match(&script) {
+                    SelectedPhase::Focus
+                } else {
+                    SelectedPhase::Ordinary
+                },
             });
         }
 
@@ -437,24 +451,39 @@ impl BuffCatalog {
     pub(crate) fn run_selected(
         &self,
         selected: &[BuffId],
-        deferred: Option<bool>,
+        phase: Option<SelectedPhase>,
         context: &mut Context,
         traced: bool,
     ) -> Vec<Report> {
+        self.run_selected_indexed(selected, phase, context, traced)
+            .into_iter()
+            .map(|(_, report)| report)
+            .collect()
+    }
+
+    /// Keep catalog order when a dependent effect executes in a later phase.
+    pub(crate) fn run_selected_indexed(
+        &self,
+        selected: &[BuffId],
+        phase: Option<SelectedPhase>,
+        context: &mut Context,
+        traced: bool,
+    ) -> Vec<(usize, Report)> {
         context.grade = GradeInput::Scalar(0);
         let selected: HashSet<_> = selected.iter().copied().collect();
         let target = context.target_monster_id;
         self.selected
             .iter()
-            .filter(|row| {
+            .enumerate()
+            .filter(|(_, row)| {
                 selected.contains(&row.id)
-                    && deferred.is_none_or(|phase| phase == row.deferred)
+                    && phase.is_none_or(|phase| phase == row.phase)
                     && row
                         .target_monster_ids
                         .as_ref()
                         .is_none_or(|ids| target.is_some_and(|id| ids.contains(&id)))
             })
-            .map(|row| Self::run(&row.instructions, context, traced))
+            .map(|(index, row)| (index, Self::run(&row.instructions, context, traced)))
             .collect()
     }
 

@@ -55,6 +55,14 @@ impl RoundBonus {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ComboRuleSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<AttackKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranged: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub critical_formula: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special_atk_formula: Option<String>,
     pub formula: String,
     pub hits: String,
     pub element: Option<u32>,
@@ -63,6 +71,10 @@ pub struct ComboRuleSpec {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SkillRuleSpec {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub special_target_conditions: Vec<TargetCondition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required_weapon_classes: Vec<u32>,
     pub schema_version: u32,
     pub kind: AttackKind,
     pub max_level: u16,
@@ -86,6 +98,16 @@ pub struct SkillRuleSpec {
     pub special_atk_formula: Option<String>,
     pub combo: Option<ComboRuleSpec>,
     pub round_bonus: RoundBonus,
+}
+
+/// Target states are scenario facts, not learned/cast skill IDs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetCondition {
+    Frost,
+    CloudPoison,
+    CrimsonMarker,
+    BelowHalfHp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,6 +241,8 @@ fn compile_hits(source: &str) -> Result<Formula, String> {
 
 #[derive(Clone, Debug)]
 struct ComboRule {
+    critical: Option<Formula>,
+    special_atk: Option<Formula>,
     formula: Formula,
     hits: Formula,
     special: Option<Formula>,
@@ -265,6 +289,8 @@ impl SkillRule {
             .as_ref()
             .map(|c| -> Result<ComboRule, String> {
                 Ok(ComboRule {
+                    critical: optional(&c.critical_formula)?,
+                    special_atk: optional(&c.special_atk_formula)?,
                     formula: compile_skill_formula(&c.formula)?,
                     hits: compile_hits(&c.hits)?,
                     special: optional(&c.special_formula)?,
@@ -296,6 +322,33 @@ impl SkillRule {
         attack_element: u32,
         override_formula: Option<&Formula>,
     ) -> Result<SkillPlan, String> {
+        self.plan_with_target_conditions(
+            id,
+            ctx,
+            target_race,
+            attack_element,
+            override_formula,
+            &[],
+        )
+    }
+
+    pub fn plan_with_target_conditions(
+        &self,
+        id: &SkillId,
+        ctx: &FormulaContext<'_>,
+        target_race: u32,
+        attack_element: u32,
+        override_formula: Option<&Formula>,
+        conditions: &[TargetCondition],
+    ) -> Result<SkillPlan, String> {
+        if !self.spec.required_weapon_classes.is_empty()
+            && !self
+                .spec
+                .required_weapon_classes
+                .contains(&ctx.weapon_class)
+        {
+            return Err("weapon class does not satisfy skill rule".into());
+        }
         if attack_element >= 10 {
             return Err("invalid attack element".into());
         }
@@ -306,7 +359,13 @@ impl SkillRule {
             .any(|id| ctx.used.contains(id));
         // Trigger matching is independent of the presence of either formula.
         // A combo-only special (e.g. 5235/5316) must not require a main special.
-        let trigger_special = buff || self.spec.special_races.contains(&target_race);
+        let trigger_special = buff
+            || self.spec.special_races.contains(&target_race)
+            || self
+                .spec
+                .special_target_conditions
+                .iter()
+                .any(|condition| conditions.contains(condition));
         let (main, source) = match (override_formula, trigger_special, self.special.as_ref()) {
             (Some(formula), _, _) => (formula, FormulaSource::Override),
             (None, true, Some(formula)) => (formula, FormulaSource::Special),
@@ -342,6 +401,10 @@ impl SkillRule {
         let mut emit = |formula: &Formula,
                         source,
                         label,
+                        kind: AttackKind,
+                        segment_ranged: bool,
+                        segment_critical: f64,
+                        segment_special_atk: i64,
                         hits: i32,
                         element: u32,
                         repeats: u32,
@@ -360,13 +423,13 @@ impl SkillRule {
                     formula_source: formula.source().to_owned(),
                     input: SkillSegmentInput {
                         skill_id: official_id,
-                        kind: self.spec.kind,
-                        ranged,
+                        kind,
+                        ranged: segment_ranged,
                         delayed_ranged: self.spec.delayed_ranged,
                         skill_cannon: self.spec.skill_cannon,
-                        critical_hit: critical,
+                        critical_hit: segment_critical,
                         formula_result: raw,
-                        skill_special_atk: special_atk,
+                        skill_special_atk: segment_special_atk,
                         attack_element: element,
                         skill_hits: hits,
                     },
@@ -388,6 +451,10 @@ impl SkillRule {
             main,
             source,
             SegmentLabel::Main,
+            self.spec.kind,
+            ranged,
+            critical,
+            special_atk,
             hits,
             attack_element,
             if hits < 0 { 1 } else { hits as u32 },
@@ -399,17 +466,39 @@ impl SkillRule {
                 _ => (&combo.formula, FormulaSource::Combo),
             };
             let hits = hit(&combo.hits)?;
+            let segment_kind = spec.kind.unwrap_or(self.spec.kind);
+            let segment_critical = match &combo.critical {
+                Some(formula) => formula.number(ctx, FormulaMode::Direct)?,
+                None if segment_kind != self.spec.kind => 0.0,
+                None => critical,
+            };
+            let segment_special_atk = match &combo.special_atk {
+                Some(formula) => {
+                    i64::try_from(formula.evaluate(ctx, FormulaMode::Direct)?.integer()?)
+                        .map_err(|_| "combo special ATK outside range")?
+                }
+                None if segment_kind != self.spec.kind => 0,
+                None => special_atk,
+            };
             emit(
                 formula,
                 source,
-                if hits < 0 {
+                if hits < 0 && spec.kind.is_none() {
                     SegmentLabel::SplitCombo
                 } else {
                     SegmentLabel::Combo
                 },
+                segment_kind,
+                spec.ranged.unwrap_or(ranged),
+                segment_critical,
+                segment_special_atk,
                 hits,
                 spec.element.unwrap_or(attack_element),
-                hits.unsigned_abs().max(1),
+                if hits < 0 && spec.kind.is_some() {
+                    1
+                } else {
+                    hits.unsigned_abs().max(1)
+                },
                 &RoundBonus::None,
             )?;
         }
@@ -598,6 +687,10 @@ impl CsvRule {
         };
         let combo = if !self.combo.trim().is_empty() && !self.combo_hits.trim().is_empty() {
             Some(ComboRuleSpec {
+                kind: None,
+                ranged: None,
+                critical_formula: None,
+                special_atk_formula: None,
                 formula: self.combo,
                 hits: self.combo_hits,
                 element: if self.combo_element.trim().is_empty() {
@@ -625,6 +718,8 @@ impl CsvRule {
             }
         };
         Ok(SkillRuleSpec {
+            special_target_conditions: Vec::new(),
+            required_weapon_classes: Vec::new(),
             schema_version: SKILL_RULE_SCHEMA_VERSION,
             kind,
             max_level: field(&self.level, 0)?,
@@ -694,12 +789,63 @@ impl SkillSourceGap {
         }
     }
 }
+/// Reviewed reference evidence is not a claim of an in-game differential.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewedSkillStatus {
+    ReferenceSupported,
+    PartialRule,
+    SourceConflict,
+    FormulaUnconfirmed,
+    ConfirmedCorrection,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewedSkillCoverage {
+    pub status: ReviewedSkillStatus,
+    pub detail: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewedSupplement {
+    code: String,
+    coverage: ReviewedSkillCoverage,
+    max_level: u16,
+    formula: Option<String>,
+    kind: Option<AttackKind>,
+    element: Option<u32>,
+    hits: Option<String>,
+    ranged: Option<bool>,
+    #[serde(default)]
+    special_ranged_weapons: Vec<u32>,
+    special_formula: Option<String>,
+    #[serde(default)]
+    special_target_conditions: Vec<TargetCondition>,
+    special_atk_formula: Option<String>,
+    #[serde(default)]
+    required_weapon_classes: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewedCorrection {
+    code: String,
+    expected_formula: String,
+    expected_hits: String,
+    expected_element: u32,
+    hits: String,
+    element: u32,
+    coverage: ReviewedSkillCoverage,
+}
+
 #[derive(Clone, Default)]
 pub struct SkillRuleCatalog {
     rules: HashMap<SkillId, Arc<SkillRule>>,
     // Only candidate damage rows with incomplete source evidence. A zero
     // max_level is an editor sentinel; these specs never enter the executable map.
     incomplete: BTreeMap<u32, Arc<SkillRuleSpec>>,
+    reviewed: BTreeMap<u32, ReviewedSkillCoverage>,
 }
 impl SkillRuleCatalog {
     pub fn read_csv(data: &[u8]) -> Result<Self, String> {
@@ -740,6 +886,115 @@ impl SkillRuleCatalog {
         }
         Ok(catalog)
     }
+    /// Reviewed supplemental rules only repair incomplete source records.
+    /// Existing complete upstream rules always win; this is not a custom overlay.
+    pub fn with_reviewed_supplements(
+        mut self,
+        skills: &crate::skills::SkillIndex,
+    ) -> Result<Self, String> {
+        let rows: BTreeMap<u32, ReviewedSupplement> = serde_json::from_str(include_str!(
+            "../../../data/json/compiled/skill_rule_supplements.json"
+        ))
+        .map_err(|e| e.to_string())?;
+        for (id, row) in rows {
+            let key = SkillId(Id::Official(
+                NonZeroU32::new(id).ok_or("invalid supplemental skill ID")?,
+            ));
+            if self.rules.contains_key(&key) {
+                continue;
+            }
+            if !skills
+                .labels()
+                .iter()
+                .any(|label| label.id.get() == id && label.code == row.code)
+            {
+                continue;
+            }
+            let mut spec = match self.incomplete.get(&id) {
+                Some(original) => (**original).clone(),
+                None => CsvRule::default().spec()?,
+            };
+            if spec.max_level == 0 {
+                spec.max_level = row.max_level;
+            }
+            if spec.formula.trim().is_empty() {
+                if let Some(formula) = row.formula {
+                    spec.formula = formula;
+                    spec.kind = row.kind.ok_or("supplemental formula missing kind")?;
+                    spec.element = row.element.ok_or("supplemental formula missing element")?;
+                    spec.hits = row.hits.ok_or("supplemental formula missing hit count")?;
+                    spec.ranged = row.ranged.unwrap_or(false);
+                    spec.special_ranged_weapons = row.special_ranged_weapons;
+                    spec.special_formula = row.special_formula;
+                    spec.special_target_conditions = row.special_target_conditions;
+                    spec.special_atk_formula = row.special_atk_formula;
+                }
+            }
+            if let Some(ranged) = row.ranged {
+                spec.ranged = ranged;
+            }
+            spec.required_weapon_classes = row.required_weapon_classes;
+            self.reviewed.insert(id, row.coverage);
+            let gap = SkillSourceGap::from_spec(&spec);
+            if gap.missing_max_level || gap.missing_main_formula {
+                self.incomplete.insert(id, Arc::new(spec));
+            } else {
+                let rule = SkillRule::compile(spec)
+                    .map_err(|e| format!("supplemental skill {id}: {e}"))?;
+                self.rules.insert(key, Arc::new(rule));
+                self.incomplete.remove(&id);
+            }
+        }
+        Ok(self)
+    }
+    /// Explicit, source-guarded corrections of proved source defects.
+    /// Raw CSV remains unchanged for a faithful frozen oracle. If an upstream
+    /// rule changes independently, never overwrite the new rule implicitly.
+    pub fn with_reviewed_corrections(
+        mut self,
+        skills: &crate::skills::SkillIndex,
+    ) -> Result<Self, String> {
+        let rows: BTreeMap<u32, ReviewedCorrection> = serde_json::from_str(include_str!(
+            "../../../data/json/compiled/skill_rule_corrections.json"
+        ))
+        .map_err(|e| e.to_string())?;
+        for (id, correction) in rows {
+            if !skills
+                .labels()
+                .iter()
+                .any(|label| label.id.get() == id && label.code == correction.code)
+            {
+                continue;
+            }
+            let key = SkillId(Id::Official(
+                NonZeroU32::new(id).ok_or("invalid correction skill ID")?,
+            ));
+            let Some(rule) = self.get(&key) else {
+                continue;
+            };
+            let mut spec = rule.spec().clone();
+            if spec.formula != correction.expected_formula
+                || spec.hits != correction.expected_hits
+                || spec.element != correction.expected_element
+            {
+                continue;
+            }
+            spec.hits = correction.hits;
+            spec.element = correction.element;
+            let rule =
+                SkillRule::compile(spec).map_err(|e| format!("corrected skill {id}: {e}"))?;
+            self.rules.insert(key, Arc::new(rule));
+            self.reviewed.insert(id, correction.coverage);
+        }
+        Ok(self)
+    }
+
+    pub fn reviewed_coverage(&self, id: &SkillId) -> Option<&ReviewedSkillCoverage> {
+        match id.0 {
+            Id::Official(id) => self.reviewed.get(&id.get()),
+            Id::Custom(_) => None,
+        }
+    }
     pub fn get(&self, id: &SkillId) -> Option<&SkillRule> {
         self.rules.get(id).map(Arc::as_ref)
     }
@@ -774,6 +1029,9 @@ impl SkillRuleCatalog {
     pub fn with_rule(&self, id: SkillId, spec: SkillRuleSpec) -> Result<Self, String> {
         let rule = Arc::new(SkillRule::compile(spec)?);
         let mut next = self.clone();
+        if let Id::Official(n) = id.0 {
+            next.reviewed.remove(&n.get());
+        }
         next.rules.insert(id, rule);
         Ok(next)
     }
@@ -811,10 +1069,28 @@ impl SkillPlan {
             .segments
             .iter()
             .map(|segment| {
+                // An explicitly different attack kind can also carry a different
+                // element. Recompute its attack base with the segment element;
+                // legacy same-kind combos retain their frozen pipeline.
+                let mut inputs = env.inputs;
+                let alternate;
+                let base = if segment.input.kind != self.segments[0].input.kind {
+                    inputs.attack_element = segment.input.attack_element;
+                    alternate = crate::attack::calculate_attack_base(
+                        env.tables,
+                        inputs,
+                        env.effects,
+                        env.used,
+                    )
+                    .map_err(str::to_owned)?;
+                    &alternate
+                } else {
+                    env.base
+                };
                 crate::damage::calculate_damage_segment(
                     env.tables,
-                    env.inputs,
-                    env.base,
+                    inputs,
+                    base,
                     env.effects,
                     segment.input,
                     env.target_damage,

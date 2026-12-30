@@ -1,4 +1,4 @@
-use ro_core::stat_points::{allocation_points, stat_used};
+use ro_core::stat_points::{allocation_points, next_stat_cost, stat_used};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -40,4 +40,29 @@ fn closed_form_ordinary_cost_matches_frozen_iterative_rule() {
         assert_eq!(stat_used(value), i128::from(expected));
     }
     assert!(allocation_points(275, 4252, [i64::MAX; 12]).is_err());
+}
+
+#[test]
+fn marginal_cost_uses_the_same_frozen_allocation_rule() {
+    for (value, cost) in [
+        (0, 0),
+        (1, 2),
+        (10, 2),
+        (11, 3),
+        (80, 9),
+        (81, 10),
+        (99, 11),
+        (100, 16),
+        (104, 16),
+        (105, 20),
+        (120, 32),
+    ] {
+        assert_eq!(next_stat_cost(value), Some(cost), "base stat {value}");
+        assert_eq!(
+            next_stat_cost(value),
+            Some(stat_used(value + 1) - stat_used(value))
+        );
+    }
+    assert_eq!(next_stat_cost(-1), None);
+    assert_eq!(next_stat_cost(i64::MAX), None);
 }

@@ -1,0 +1,2322 @@
+{
+  "schema_version": 1,
+  "source": "https://ro.ntome.com/pet",
+  "source_date": "2026-12-30",
+  "pets": {
+    "9001": {
+      "category": "normal",
+      "tame": {
+        "item_id": 619,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 531,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10013,
+        "quantity": 1
+      }
+    },
+    "9002": {
+      "category": "normal",
+      "tame": {
+        "item_id": 620,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 508,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10013,
+        "quantity": 1
+      }
+    },
+    "9003": {
+      "category": "normal",
+      "tame": {
+        "item_id": 621,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 511,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10013,
+        "quantity": 1
+      }
+    },
+    "9004": {
+      "category": "normal",
+      "tame": {
+        "item_id": 622,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 534,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10007,
+        "quantity": 1
+      }
+    },
+    "9005": {
+      "category": "normal",
+      "tame": {
+        "item_id": 623,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 507,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10012,
+        "quantity": 1
+      }
+    },
+    "9006": {
+      "category": "normal",
+      "tame": {
+        "item_id": 624,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10002,
+        "quantity": 1
+      }
+    },
+    "9007": {
+      "category": "normal",
+      "tame": {
+        "item_id": 625,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 1002,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10002,
+        "quantity": 1
+      }
+    },
+    "9008": {
+      "category": "normal",
+      "tame": {
+        "item_id": 626,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 716,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10002,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 702,
+          "quantity": 1
+        },
+        {
+          "item_id": 512,
+          "quantity": 2
+        }
+      ]
+    },
+    "9009": {
+      "category": "normal",
+      "tame": {
+        "item_id": 627,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10015,
+        "quantity": 1
+      }
+    },
+    "9010": {
+      "category": "normal",
+      "tame": {
+        "item_id": 628,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10003,
+        "quantity": 1
+      }
+    },
+    "9011": {
+      "category": "normal",
+      "tame": {
+        "item_id": 629,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10014,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 707,
+          "quantity": 1
+        }
+      ]
+    },
+    "9012": {
+      "category": "normal",
+      "tame": {
+        "item_id": 630,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10017,
+        "quantity": 1
+      }
+    },
+    "9013": {
+      "category": "normal",
+      "tame": {
+        "item_id": 631,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10017,
+        "quantity": 1
+      }
+    },
+    "9014": {
+      "category": "normal",
+      "tame": {
+        "item_id": 632,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10010,
+        "quantity": 1
+      }
+    },
+    "9015": {
+      "category": "normal",
+      "tame": {
+        "item_id": 633,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10019,
+        "quantity": 1
+      }
+    },
+    "9016": {
+      "category": "normal",
+      "tame": {
+        "item_id": 634,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 532,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10018,
+        "quantity": 1
+      }
+    },
+    "9017": {
+      "category": "normal",
+      "tame": {
+        "item_id": 635,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10009,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 1004,
+          "quantity": 1
+        },
+        {
+          "item_id": 904,
+          "quantity": 1
+        }
+      ]
+    },
+    "9018": {
+      "category": "normal",
+      "tame": {
+        "item_id": 636,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10008,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 7014,
+          "quantity": 1
+        }
+      ]
+    },
+    "9019": {
+      "category": "normal",
+      "tame": {
+        "item_id": 637,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10005,
+        "quantity": 1
+      }
+    },
+    "9020": {
+      "category": "normal",
+      "tame": {
+        "item_id": 638,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10016,
+        "quantity": 1
+      }
+    },
+    "9021": {
+      "category": "normal",
+      "tame": {
+        "item_id": 639,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10006,
+        "quantity": 1
+      }
+    },
+    "9022": {
+      "category": "normal",
+      "tame": {
+        "item_id": 640,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10011,
+        "quantity": 1
+      }
+    },
+    "9023": {
+      "category": "normal",
+      "tame": {
+        "item_id": 641,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 711,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10004,
+        "quantity": 1
+      }
+    },
+    "9024": {
+      "category": "normal",
+      "tame": {
+        "item_id": 642,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 518,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10001,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 1006,
+          "quantity": 1
+        },
+        {
+          "item_id": 958,
+          "quantity": 2
+        }
+      ]
+    },
+    "9025": {
+      "category": "normal",
+      "tame": {
+        "item_id": 659,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10020,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 1558,
+          "quantity": 1
+        },
+        {
+          "item_id": 901,
+          "quantity": 1
+        }
+      ]
+    },
+    "9026": {
+      "category": "normal",
+      "tame": {
+        "item_id": 660,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 929,
+        "quantity": 1
+      }
+    },
+    "9027": {
+      "category": "normal",
+      "tame": {
+        "item_id": 661,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 504,
+        "quantity": 1
+      }
+    },
+    "9029": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12225,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 911,
+        "quantity": 1
+      }
+    },
+    "9030": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12395,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 7767,
+        "quantity": 1
+      }
+    },
+    "9037": {
+      "category": "normal",
+      "tame": {
+        "item_id": 14574,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 7824,
+        "quantity": 1
+      }
+    },
+    "9040": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12358,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6095,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10022,
+        "quantity": 1
+      }
+    },
+    "9041": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12359,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6096,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10023,
+        "quantity": 1
+      }
+    },
+    "9042": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12360,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6097,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10024,
+        "quantity": 1
+      }
+    },
+    "9043": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12361,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6098,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10025,
+        "quantity": 1
+      }
+    },
+    "9044": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12362,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6099,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10026,
+        "quantity": 1
+      }
+    },
+    "9045": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12363,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6100,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10027,
+        "quantity": 1
+      }
+    },
+    "9046": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12364,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6104,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10028,
+        "quantity": 1
+      }
+    },
+    "9047": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12365,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6105,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10029,
+        "quantity": 1
+      }
+    },
+    "9048": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12366,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6106,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10030,
+        "quantity": 1
+      }
+    },
+    "9049": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12367,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6107,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10031,
+        "quantity": 1
+      }
+    },
+    "9050": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12368,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6108,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10032,
+        "quantity": 1
+      }
+    },
+    "9051": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12369,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6109,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10033,
+        "quantity": 1
+      }
+    },
+    "9052": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12370,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6110,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10034,
+        "quantity": 1
+      }
+    },
+    "9053": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12371,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6111,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10035,
+        "quantity": 1
+      }
+    },
+    "9054": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12372,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6112,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10036,
+        "quantity": 1
+      }
+    },
+    "9055": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12373,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6113,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10037,
+        "quantity": 1
+      }
+    },
+    "9056": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12374,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6114,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10038,
+        "quantity": 1
+      }
+    },
+    "9058": {
+      "category": "normal",
+      "food": {
+        "item_id": 529,
+        "quantity": 1
+      }
+    },
+    "9059": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12699,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 528,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 6497,
+          "quantity": 5
+        },
+        {
+          "item_id": 6496,
+          "quantity": 3
+        }
+      ]
+    },
+    "9062": {
+      "category": "normal",
+      "tame": {
+        "item_id": 12846,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 531,
+        "quantity": 1
+      }
+    },
+    "9063": {
+      "category": "normal",
+      "food": {
+        "item_id": 6669,
+        "quantity": 1
+      }
+    },
+    "9069": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9001,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 610,
+          "quantity": 10
+        },
+        {
+          "item_id": 619,
+          "quantity": 3
+        }
+      ]
+    },
+    "9070": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9009,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 537,
+          "quantity": 10
+        },
+        {
+          "item_id": 627,
+          "quantity": 3
+        },
+        {
+          "item_id": 517,
+          "quantity": 100
+        },
+        {
+          "item_id": 949,
+          "quantity": 50
+        }
+      ]
+    },
+    "9071": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9014,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 537,
+          "quantity": 10
+        },
+        {
+          "item_id": 632,
+          "quantity": 3
+        },
+        {
+          "item_id": 7101,
+          "quantity": 300
+        },
+        {
+          "item_id": 4031,
+          "quantity": 1
+        },
+        {
+          "item_id": 522,
+          "quantity": 10
+        }
+      ]
+    },
+    "9087": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9017,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 635,
+          "quantity": 3
+        },
+        {
+          "item_id": 1124,
+          "quantity": 1
+        },
+        {
+          "item_id": 931,
+          "quantity": 500
+        },
+        {
+          "item_id": 2267,
+          "quantity": 1
+        },
+        {
+          "item_id": 4066,
+          "quantity": 1
+        }
+      ]
+    },
+    "9088": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9069,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 2282,
+          "quantity": 1
+        },
+        {
+          "item_id": 509,
+          "quantity": 50
+        },
+        {
+          "item_id": 503,
+          "quantity": 20
+        },
+        {
+          "item_id": 909,
+          "quantity": 200
+        }
+      ]
+    },
+    "9089": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9019,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 637,
+          "quantity": 3
+        },
+        {
+          "item_id": 981,
+          "quantity": 3
+        },
+        {
+          "item_id": 5573,
+          "quantity": 300
+        },
+        {
+          "item_id": 969,
+          "quantity": 3
+        }
+      ]
+    },
+    "9090": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9021,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 639,
+          "quantity": 3
+        },
+        {
+          "item_id": 10006,
+          "quantity": 1
+        },
+        {
+          "item_id": 954,
+          "quantity": 300
+        },
+        {
+          "item_id": 732,
+          "quantity": 6
+        }
+      ]
+    },
+    "9091": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9016,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 634,
+          "quantity": 3
+        },
+        {
+          "item_id": 753,
+          "quantity": 2
+        },
+        {
+          "item_id": 7182,
+          "quantity": 300
+        },
+        {
+          "item_id": 4051,
+          "quantity": 1
+        }
+      ]
+    },
+    "9092": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9002,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7032,
+          "quantity": 20
+        },
+        {
+          "item_id": 7031,
+          "quantity": 10
+        },
+        {
+          "item_id": 531,
+          "quantity": 3
+        },
+        {
+          "item_id": 4659,
+          "quantity": 1
+        }
+      ]
+    },
+    "9093": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9025,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 5367,
+          "quantity": 1
+        },
+        {
+          "item_id": 7277,
+          "quantity": 100
+        },
+        {
+          "item_id": 7014,
+          "quantity": 50
+        },
+        {
+          "item_id": 4328,
+          "quantity": 1
+        }
+      ]
+    },
+    "9094": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9004,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7198,
+          "quantity": 100
+        },
+        {
+          "item_id": 705,
+          "quantity": 250
+        },
+        {
+          "item_id": 706,
+          "quantity": 30
+        },
+        {
+          "item_id": 4663,
+          "quantity": 1
+        }
+      ]
+    },
+    "9095": {
+      "category": "normal",
+      "tame": {
+        "unresolved_name": "神木樹液果凍",
+        "quantity": 1,
+        "candidates": []
+      },
+      "food": {
+        "item_id": 25231,
+        "quantity": 1
+      }
+    },
+    "9096": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9095,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "unresolved_name": "神木樹液果凍",
+          "quantity": 3,
+          "candidates": []
+        },
+        {
+          "item_id": 1022,
+          "quantity": 999
+        },
+        {
+          "item_id": 10008,
+          "quantity": 1
+        },
+        {
+          "item_id": 4159,
+          "quantity": 1
+        }
+      ]
+    },
+    "9097": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9023,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 641,
+          "quantity": 3
+        },
+        {
+          "item_id": 1039,
+          "quantity": 250
+        },
+        {
+          "item_id": 1009,
+          "quantity": 30
+        },
+        {
+          "item_id": 4122,
+          "quantity": 1
+        }
+      ]
+    },
+    "9098": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9022,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 640,
+          "quantity": 3
+        },
+        {
+          "item_id": 6260,
+          "quantity": 100
+        },
+        {
+          "item_id": 606,
+          "quantity": 150
+        },
+        {
+          "item_id": 4279,
+          "quantity": 1
+        }
+      ]
+    },
+    "9099": {
+      "category": "normal",
+      "tame": {
+        "item_id": 23189,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 25233,
+        "quantity": 1
+      }
+    },
+    "9100": {
+      "category": "normal",
+      "tame": {
+        "item_id": 23188,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 25232,
+        "quantity": 1
+      }
+    },
+    "9101": {
+      "category": "normal",
+      "food": {
+        "item_id": 579,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10040,
+        "quantity": 1
+      }
+    },
+    "9102": {
+      "category": "normal",
+      "tame": {
+        "item_id": 23256,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 934,
+        "quantity": 1
+      }
+    },
+    "9103": {
+      "category": "normal",
+      "tame": {
+        "item_id": 23257,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 1066,
+        "quantity": 1
+      }
+    },
+    "9104": {
+      "category": "normal",
+      "tame": {
+        "item_id": 23258,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 7564,
+        "quantity": 1
+      }
+    },
+    "9105": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9100,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 23188,
+          "quantity": 3
+        },
+        {
+          "item_id": 6100,
+          "quantity": 50
+        },
+        {
+          "item_id": 7340,
+          "quantity": 200
+        },
+        {
+          "item_id": 4413,
+          "quantity": 1
+        }
+      ]
+    },
+    "9106": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9011,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 707,
+          "quantity": 3
+        },
+        {
+          "item_id": 940,
+          "quantity": 777
+        },
+        {
+          "item_id": 508,
+          "quantity": 200
+        },
+        {
+          "item_id": 4057,
+          "quantity": 1
+        }
+      ]
+    },
+    "9107": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9102,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 23256,
+          "quantity": 3
+        },
+        {
+          "item_id": 7511,
+          "quantity": 200
+        },
+        {
+          "item_id": 969,
+          "quantity": 30
+        },
+        {
+          "item_id": 4248,
+          "quantity": 1
+        }
+      ]
+    },
+    "9108": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9099,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 23189,
+          "quantity": 3
+        },
+        {
+          "item_id": 7442,
+          "quantity": 300
+        },
+        {
+          "item_id": 724,
+          "quantity": 50
+        },
+        {
+          "item_id": 4340,
+          "quantity": 1
+        }
+      ]
+    },
+    "9109": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9002,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25290,
+          "quantity": 500
+        },
+        {
+          "item_id": 529,
+          "quantity": 50
+        },
+        {
+          "item_id": 530,
+          "quantity": 50
+        },
+        {
+          "item_id": 4004,
+          "quantity": 1
+        }
+      ]
+    },
+    "9110": {
+      "category": "normal",
+      "food": {
+        "item_id": 7189,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10041,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 25369,
+          "quantity": 100
+        }
+      ]
+    },
+    "9111": {
+      "category": "mvp"
+    },
+    "9112": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9096,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4159,
+          "quantity": 10
+        },
+        {
+          "item_id": 4100,
+          "quantity": 10
+        },
+        {
+          "item_id": 4090,
+          "quantity": 10
+        }
+      ]
+    },
+    "9113": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9101,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25408,
+          "quantity": 2
+        },
+        {
+          "item_id": 11616,
+          "quantity": 100
+        },
+        {
+          "item_id": 11605,
+          "quantity": 100
+        }
+      ],
+      "accessory": {
+        "item_id": 10042,
+        "quantity": 1
+      }
+    },
+    "9115": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9047,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4202,
+          "quantity": 10
+        },
+        {
+          "item_id": 4265,
+          "quantity": 10
+        },
+        {
+          "item_id": 4272,
+          "quantity": 10
+        }
+      ]
+    },
+    "9116": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9054,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7120,
+          "quantity": 500
+        },
+        {
+          "item_id": 510,
+          "quantity": 100
+        },
+        {
+          "item_id": 935,
+          "quantity": 100
+        },
+        {
+          "item_id": 4166,
+          "quantity": 1
+        }
+      ]
+    },
+    "9117": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9037,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7005,
+          "quantity": 500
+        },
+        {
+          "item_id": 1009,
+          "quantity": 50
+        },
+        {
+          "item_id": 1059,
+          "quantity": 100
+        },
+        {
+          "item_id": 4210,
+          "quantity": 1
+        }
+      ]
+    },
+    "9118": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9099,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7317,
+          "quantity": 500
+        },
+        {
+          "item_id": 518,
+          "quantity": 100
+        },
+        {
+          "item_id": 727,
+          "quantity": 10
+        },
+        {
+          "item_id": 4340,
+          "quantity": 1
+        }
+      ]
+    },
+    "9119": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9099,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7317,
+          "quantity": 500
+        },
+        {
+          "item_id": 518,
+          "quantity": 100
+        },
+        {
+          "item_id": 7449,
+          "quantity": 50
+        },
+        {
+          "item_id": 4340,
+          "quantity": 1
+        }
+      ]
+    },
+    "9120": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9027,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7047,
+          "quantity": 500
+        },
+        {
+          "item_id": 511,
+          "quantity": 200
+        },
+        {
+          "item_id": 985,
+          "quantity": 30
+        },
+        {
+          "item_id": 4253,
+          "quantity": 1
+        }
+      ]
+    },
+    "9121": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9087,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4066,
+          "quantity": 10
+        },
+        {
+          "item_id": 4375,
+          "quantity": 10
+        },
+        {
+          "item_id": 968,
+          "quantity": 10
+        }
+      ]
+    },
+    "9122": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9105,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4413,
+          "quantity": 10
+        },
+        {
+          "item_id": 4412,
+          "quantity": 10
+        },
+        {
+          "item_id": 4409,
+          "quantity": 10
+        }
+      ]
+    },
+    "9123": {
+      "category": "normal",
+      "food": {
+        "item_id": 1000227,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10043,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 1000103,
+          "quantity": 30
+        }
+      ]
+    },
+    "9124": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9123,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 1000103,
+          "quantity": 500
+        },
+        {
+          "item_id": 7095,
+          "quantity": 50
+        },
+        {
+          "item_id": 7094,
+          "quantity": 10
+        }
+      ],
+      "accessory": {
+        "item_id": 10044,
+        "quantity": 1
+      }
+    },
+    "9125": {
+      "category": "normal",
+      "food": {
+        "item_id": 25233,
+        "quantity": 1
+      },
+      "accessory": {
+        "item_id": 10045,
+        "quantity": 1
+      }
+    },
+    "9126": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9118,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4402,
+          "quantity": 10
+        },
+        {
+          "item_id": 4401,
+          "quantity": 10
+        },
+        {
+          "item_id": 4400,
+          "quantity": 10
+        }
+      ]
+    },
+    "9127": {
+      "category": "normal",
+      "food": {
+        "item_id": 517,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9128": {
+      "category": "normal",
+      "tame": {
+        "item_id": 100796,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 1000552,
+        "quantity": 1
+      }
+    },
+    "9129": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9010,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 628,
+          "quantity": 3
+        },
+        {
+          "item_id": 7030,
+          "quantity": 300
+        },
+        {
+          "item_id": 919,
+          "quantity": 20
+        },
+        {
+          "item_id": 4082,
+          "quantity": 1
+        }
+      ]
+    },
+    "9130": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9024,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 923,
+          "quantity": 300
+        },
+        {
+          "item_id": 7054,
+          "quantity": 300
+        },
+        {
+          "item_id": 508,
+          "quantity": 100
+        },
+        {
+          "item_id": 27335,
+          "quantity": 1
+        }
+      ]
+    },
+    "9131": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9053,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 953,
+          "quantity": 500
+        },
+        {
+          "item_id": 12371,
+          "quantity": 3
+        },
+        {
+          "item_id": 990,
+          "quantity": 20
+        },
+        {
+          "item_id": 27029,
+          "quantity": 1
+        }
+      ]
+    },
+    "9132": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9133,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 1000257,
+          "quantity": 200
+        },
+        {
+          "item_id": 6089,
+          "quantity": 100
+        },
+        {
+          "item_id": 7511,
+          "quantity": 100
+        },
+        {
+          "item_id": 4140,
+          "quantity": 5
+        }
+      ]
+    },
+    "9133": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      }
+    },
+    "9134": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9133,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 1000263,
+          "quantity": 200
+        },
+        {
+          "item_id": 25509,
+          "quantity": 100
+        },
+        {
+          "item_id": 1000831,
+          "quantity": 100
+        },
+        {
+          "item_id": 27384,
+          "quantity": 2
+        }
+      ]
+    },
+    "9137": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9130,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4129,
+          "quantity": 15
+        },
+        {
+          "item_id": 27335,
+          "quantity": 15
+        }
+      ]
+    },
+    "9138": {
+      "category": "normal",
+      "tame": {
+        "item_id": 101331,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 1000889,
+        "quantity": 1
+      }
+    },
+    "9139": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9128,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7005,
+          "quantity": 500
+        },
+        {
+          "unresolved_name": "幸運珠鏈",
+          "quantity": 1,
+          "candidates": [
+            2608,
+            2626,
+            2694
+          ]
+        },
+        {
+          "item_id": 1009,
+          "quantity": 5
+        },
+        {
+          "item_id": 4171,
+          "quantity": 10
+        }
+      ]
+    },
+    "9140": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9042,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7214,
+          "quantity": 500
+        },
+        {
+          "item_id": 510,
+          "quantity": 50
+        },
+        {
+          "item_id": 7019,
+          "quantity": 1
+        },
+        {
+          "item_id": 4191,
+          "quantity": 10
+        }
+      ]
+    },
+    "9141": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9041,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7198,
+          "quantity": 500
+        },
+        {
+          "item_id": 7206,
+          "quantity": 200
+        },
+        {
+          "item_id": 1023,
+          "quantity": 200
+        },
+        {
+          "item_id": 4195,
+          "quantity": 10
+        }
+      ]
+    },
+    "9142": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9141,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4195,
+          "quantity": 10
+        },
+        {
+          "item_id": 4257,
+          "quantity": 10
+        },
+        {
+          "item_id": 27124,
+          "quantity": 10
+        }
+      ]
+    },
+    "9143": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9145": {
+      "category": "normal",
+      "tame": {
+        "item_id": 102202,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 1001217,
+          "quantity": 10
+        }
+      ]
+    },
+    "9146": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9145,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 1001244,
+          "quantity": 200
+        },
+        {
+          "item_id": 1001246,
+          "quantity": 150
+        },
+        {
+          "item_id": 1001247,
+          "quantity": 150
+        },
+        {
+          "item_id": 300457,
+          "quantity": 1
+        }
+      ]
+    },
+    "9147": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9145,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 1001245,
+          "quantity": 200
+        },
+        {
+          "item_id": 1001246,
+          "quantity": 150
+        },
+        {
+          "item_id": 1001247,
+          "quantity": 150
+        },
+        {
+          "item_id": 300458,
+          "quantity": 1
+        }
+      ]
+    },
+    "9148": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9139,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4169,
+          "quantity": 10
+        },
+        {
+          "item_id": 4141,
+          "quantity": 10
+        },
+        {
+          "item_id": 4171,
+          "quantity": 10
+        }
+      ]
+    },
+    "9149": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9150": {
+      "category": "normal",
+      "food": {
+        "item_id": 515,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9151": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9152": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9155": {
+      "category": "normal",
+      "tame": {
+        "item_id": 102723,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6108,
+        "quantity": 1
+      }
+    },
+    "9156": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      }
+    },
+    "9157": {
+      "category": "normal",
+      "tame": {
+        "item_id": 102869,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "exchange_materials": [
+        {
+          "item_id": 1001618,
+          "quantity": 1
+        }
+      ]
+    },
+    "9169": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9190,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7317,
+          "quantity": 300
+        },
+        {
+          "item_id": 1095,
+          "quantity": 200
+        },
+        {
+          "item_id": 7512,
+          "quantity": 100
+        },
+        {
+          "item_id": 4299,
+          "quantity": 10
+        }
+      ]
+    },
+    "9170": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9187,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7063,
+          "quantity": 100
+        },
+        {
+          "item_id": 7511,
+          "quantity": 100
+        },
+        {
+          "item_id": 25767,
+          "quantity": 50
+        },
+        {
+          "item_id": 4406,
+          "quantity": 10
+        }
+      ]
+    },
+    "9171": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9169,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4626,
+          "quantity": 10
+        },
+        {
+          "item_id": 4627,
+          "quantity": 10
+        },
+        {
+          "item_id": 4628,
+          "quantity": 10
+        }
+      ]
+    },
+    "9183": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9184": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    },
+    "9187": {
+      "category": "normal",
+      "tame": {
+        "item_id": 103218,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6105,
+        "quantity": 1
+      }
+    },
+    "9190": {
+      "category": "normal",
+      "tame": {
+        "item_id": 103219,
+        "quantity": 1
+      },
+      "food": {
+        "item_id": 6111,
+        "quantity": 1
+      }
+    },
+    "9192": {
+      "category": "evolved",
+      "evolve_from": {
+        "item_id": 9155,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 7163,
+          "quantity": 300
+        },
+        {
+          "item_id": 7121,
+          "quantity": 200
+        },
+        {
+          "item_id": 518,
+          "quantity": 80
+        },
+        {
+          "item_id": 526,
+          "quantity": 50
+        },
+        {
+          "item_id": 4019,
+          "quantity": 10
+        }
+      ]
+    },
+    "9193": {
+      "category": "mvp",
+      "evolve_from": {
+        "item_id": 9192,
+        "quantity": 1
+      },
+      "evolution_materials": [
+        {
+          "item_id": 25375,
+          "quantity": 30
+        },
+        {
+          "item_id": 4079,
+          "quantity": 10
+        },
+        {
+          "item_id": 4117,
+          "quantity": 10
+        },
+        {
+          "item_id": 4180,
+          "quantity": 10
+        }
+      ]
+    },
+    "9194": {
+      "category": "normal",
+      "food": {
+        "item_id": 537,
+        "quantity": 1
+      },
+      "auto_feed": true
+    }
+  }
+}

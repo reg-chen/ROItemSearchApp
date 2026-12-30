@@ -133,6 +133,40 @@ pub fn aspd_interval_ms(aspd: i128) -> u32 {
     (200 - aspd.clamp(0, 193) as u32) * 20
 }
 
+/// Frozen rotation consumes truncated nonnegative native milliseconds.
+pub fn timing_ms(value: f64) -> Option<u32> {
+    (value.is_finite() && value >= 0.0 && value < f64::from(u32::MAX) + 1.0).then_some(value as u32)
+}
+
+fn cycle_interval(cast_ms: u32, gcd_ms: u32, cooldown_ms: u32, aspd_ms: u64) -> u64 {
+    u64::from(cast_ms) + u64::from(gcd_ms).max(u64::from(cooldown_ms)).max(aspd_ms)
+}
+
+/// Sustained rate for repeatedly casting the selected skill with the existing
+/// rotation scheduler's ASPD gate. No hidden server tick or animation model.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillFrequency {
+    pub interval_ms: u64,
+    pub casts_per_second: f64,
+}
+
+pub fn repeated_skill_frequency(
+    timing: &crate::timing::SkillTiming,
+    capped_aspd: i128,
+) -> Option<SkillFrequency> {
+    let interval_ms = cycle_interval(
+        timing_ms(timing.cast_total_ms)?,
+        timing_ms(timing.delays.global_post_ms)?,
+        timing_ms(timing.delays.cooldown_ms)?,
+        u64::from(aspd_interval_ms(capped_aspd)),
+    );
+    (interval_ms > 0).then_some(SkillFrequency {
+        interval_ms,
+        casts_per_second: 1000.0 / interval_ms as f64,
+    })
+}
+
 #[derive(Clone)]
 struct State {
     now: u64,
@@ -303,11 +337,13 @@ impl Schedule<'_> {
     }
     fn cycle(&self, i: usize, cooldown: bool) -> f64 {
         let skill = self.skills[i];
-        let mut gate = u64::from(skill.gcd_ms).max(self.aspd(i));
-        if cooldown {
-            gate = gate.max(u64::from(skill.cooldown_ms));
-        }
-        (u64::from(skill.cast_ms) + gate).max(1) as f64
+        cycle_interval(
+            skill.cast_ms,
+            skill.gcd_ms,
+            if cooldown { skill.cooldown_ms } else { 0 },
+            self.aspd(i),
+        )
+        .max(1) as f64
     }
     fn benefit(&self, i: usize, different_only: bool) -> f64 {
         self.skills[i].damage

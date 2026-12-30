@@ -175,22 +175,57 @@ impl SkillTriggerCatalog {
             {
                 return Err("invalid skill-trigger threshold".into());
             }
-            let effects = row
-                .effect_lines
-                .iter()
-                .map(|line| Effect::parse(line))
-                .collect::<Result<Vec<_>, _>>()?;
-            // The existing rule type owns the condition semantics; the lowered
-            // program uses exactly the same MappedCall, not a second parser.
+            // Accept the existing typed if/elseif/else/end program controls.
+            // Calls retain the original skill-trigger opcode/argument verifier.
+            // Activation thresholds remain Rule fields; conditional effects do
+            // not invent a separate formula engine.
             let mut program = Vec::new();
-            for (i, (line, Effect(mapped))) in row.effect_lines.into_iter().zip(effects).enumerate()
-            {
+            let mut branches = Vec::new();
+            for line in parse_lines(&row.effect_lines.join("\n"), 1) {
+                let instruction = match line.statement {
+                    Statement::Invoke(_) => {
+                        let Effect(mapped) =
+                            Effect::parse(line.source.split("--").next().unwrap_or("").trim())?;
+                        Instruction::Mapped(mapped)
+                    }
+                    statement @ Statement::If(_) => {
+                        branches.push(false);
+                        Instruction::Control(statement)
+                    }
+                    statement @ Statement::ElseIf(_) => {
+                        if branches.last() != Some(&false) {
+                            return Err("skill-trigger elseif without open if".into());
+                        }
+                        Instruction::Control(statement)
+                    }
+                    Statement::Else => {
+                        let seen = branches.last_mut().ok_or("skill-trigger else without if")?;
+                        if *seen {
+                            return Err("duplicate skill-trigger else".into());
+                        }
+                        *seen = true;
+                        Instruction::Control(Statement::Else)
+                    }
+                    Statement::End => {
+                        branches.pop().ok_or("skill-trigger end without if")?;
+                        Instruction::Control(Statement::End)
+                    }
+                    _ => {
+                        return Err(format!(
+                            "unsupported skill-trigger statement at {}",
+                            line.line
+                        ))
+                    }
+                };
                 program.push(EquipmentInstruction {
                     origin: EffectOrigin::SkillTrigger(row.rule_code.0),
-                    line: i + 1,
-                    source: line,
-                    instruction: Instruction::Mapped(mapped),
+                    line: line.line,
+                    source: line.source,
+                    instruction,
                 });
+            }
+            if !branches.is_empty() || program.is_empty() {
+                return Err("unterminated or empty skill-trigger program".into());
             }
             dynamic.extend(
                 row.skill_ids
@@ -781,5 +816,37 @@ impl AttackTriggerCatalog {
         context.grade = GradeInput::Scalar(context.slot_grades[&u32::from(selection.slot)]);
         let scope = Scope::new(context);
         execute_with_scope(&rule.program, context, scope, traced)
+    }
+}
+
+#[cfg(test)]
+mod lua_condition_tests {
+    use super::*;
+
+    #[test]
+    fn step_refine_uses_existing_control_executor() {
+        let code = TriggerId(1);
+        let doc = serde_json::json!({"schema_version":1,"bindings":[],"rules":[{
+            "rule_code":String::from(code),"item_id":1,"skill_ids":[7],
+            "source_skill_codes":["SM_MAGNUM"],"seconds":10,"description":"",
+            "effect_lines":["if {refine} >= 12 then","AddExtParam(0, 41, 10)","end"]
+        }]});
+        let catalog = SkillTriggerCatalog::read(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        let mut context = Context::default();
+        for refine in [11, 12, 13] {
+            let active = [SkillActivation {
+                rule: code,
+                item: 1,
+                refine,
+                partner_refine: 0,
+                seconds: 10,
+            }];
+            let reports = catalog.execute(&active, &mut context, true, false);
+            assert_eq!(reports[0].events.len(), usize::from(refine >= 12));
+        }
+        let mut invalid = doc;
+        invalid["rules"][0]["effect_lines"] =
+            serde_json::json!(["if {refine} > 10 then", "AddExtParam(0, 41, 10)"]);
+        assert!(SkillTriggerCatalog::read(&serde_json::to_vec(&invalid).unwrap()).is_err());
     }
 }

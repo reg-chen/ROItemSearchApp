@@ -117,3 +117,89 @@ fn lapine_group_probability_choices_templates_and_unknown_fields() {
     assert_eq!(encoded["extra"], "keep");
     assert_eq!(encoded["tables"]["BOX"]["rows"][1]["note"], "keep");
 }
+
+#[test]
+fn reverse_item_references_are_derived_and_reopen_exact_routes() {
+    use ro_core::core::tools::related::{RelatedKind, RelatedRole};
+    let c = &*DATA;
+    let assertions =
+        |item: u64, kind: RelatedKind, target: &str, route: &str, role: RelatedRole| {
+            let rows = c.related_items(item).unwrap();
+            let edge = rows
+                .iter()
+                .find(|r| r.kind == kind && r.target_id == target && r.route_id == route)
+                .unwrap_or_else(|| panic!("missing {item} {kind:?} {target} {route} {role:?}"));
+            assert!(edge.roles.contains(&role));
+            assert!(c.has_related_item(item, kind, target.parse().unwrap(), route));
+            assert!(!c.has_related_item(item, kind, target.parse().unwrap(), "unrelated-route"));
+            assert!(c.detail(kind.query().unwrap(), target, route).is_ok());
+        };
+
+    // Use real display projections for exact known IDs, not fixture-driven
+    // name guesses. Every selected relationship must reopen its original route.
+    for (kind, related) in [
+        (QueryKind::Enchant, RelatedKind::Enchant),
+        (QueryKind::Reform, RelatedKind::Reform),
+    ] {
+        let mut tested = 0;
+        for target in c
+            .targets(kind, "", true)
+            .into_iter()
+            .filter(|target| target.id.parse::<u64>().is_ok())
+        {
+            for route in c.routes(kind, &target.id, true) {
+                let detail = c.detail(kind, &target.id, &route.id).unwrap();
+                let id = if kind == QueryKind::Enchant {
+                    detail.rows.iter().find_map(|row| row.item_id)
+                } else {
+                    detail.title_item_id
+                };
+                if let Some(id) = id {
+                    assertions(id, related, &target.id, &route.id, RelatedRole::Output);
+                    assertions(
+                        target.id.parse().unwrap(),
+                        related,
+                        &target.id,
+                        &route.id,
+                        RelatedRole::Target,
+                    );
+                    if let Some(material) = detail.materials.iter().find_map(|m| m.item_id) {
+                        assertions(
+                            material,
+                            related,
+                            &target.id,
+                            &route.id,
+                            RelatedRole::Material,
+                        );
+                    }
+                    tested += 1;
+                    break;
+                }
+            }
+            if tested >= 3 {
+                break;
+            }
+        }
+        assert_eq!(tested, 3);
+    }
+    let b = c.lapine.iter().find(|b| !b.targets.is_empty()).unwrap();
+    let target = b.targets[0].item_id.to_string();
+    assertions(
+        b.item_id,
+        RelatedKind::Lapine,
+        &target,
+        &format!("lapine:{}", b.key),
+        RelatedRole::Tool,
+    );
+
+    let s = c.rune.iter().find(|s| !s.activation.is_empty()).unwrap();
+    let target = s.item_id.to_string();
+    assertions(
+        s.activation[0].item_id,
+        RelatedKind::Rune,
+        &target,
+        &target,
+        RelatedRole::ActivationMaterial,
+    );
+    assert!(c.related_items(0).unwrap().is_empty());
+}

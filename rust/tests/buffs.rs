@@ -77,7 +77,7 @@ fn assert_effect_delta<K: Ord + std::fmt::Debug>(
 fn frozen_buff_stages() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let data = BuffCatalog::load(
-        root.join("data/json/buff_entries.json"),
+        root.join("fixtures/migrated_catalogs/buff_entries.json"),
         root.join("../data/skillbuff.lua"),
     )
     .unwrap();
@@ -276,7 +276,11 @@ fn frozen_buff_stages() {
 
 #[test]
 fn almighty_and_ultimate_food_grant_only_six_base_stats() {
-    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    let data = BuffCatalog::read(
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
+        "",
+    )
+    .unwrap();
     let foods = ALL_STAT_FOODS.map(|id| BuffId::parse(id).unwrap());
     assert_eq!(data.restore_legacy_ids(&[1034]), vec![foods[0]]);
     assert_eq!(data.restore_legacy_ids(&[685]), vec![foods[1]]);
@@ -340,7 +344,11 @@ fn almighty_and_ultimate_food_grant_only_six_base_stats() {
 
 #[test]
 fn combined_consumables_select_existing_statuses_once() {
-    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    let data = BuffCatalog::read(
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
+        "",
+    )
+    .unwrap();
     let presets = data.selection_presets();
     assert_eq!(presets.len(), 2);
     let basic = presets.iter().find(|row| row.item_id == 102128).unwrap();
@@ -451,7 +459,11 @@ fn combined_consumables_select_existing_statuses_once() {
 
 #[test]
 fn stable_buff_identity_and_selection() {
-    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    let data = BuffCatalog::read(
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
+        "",
+    )
+    .unwrap();
     let ids: Vec<_> = data.selected_ids().collect();
     let first = ids[0];
     let second = ids[1];
@@ -471,7 +483,11 @@ fn stable_buff_identity_and_selection() {
 fn source_backed_npc_buffs_are_additive_only_for_matching_target() {
     use ro_core::effects::{DamageKind, SelectorKind};
     use ro_core::execute::ResolvedTarget;
-    let data = BuffCatalog::read(include_bytes!("../data/json/buff_entries.json"), "").unwrap();
+    let data = BuffCatalog::read(
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
+        "",
+    )
+    .unwrap();
     assert_eq!(data.selected_ids().count(), 226);
     assert_eq!(data.displays().filter(|b| b.category == "npc").count(), 12);
     // All seven statuses may be selected together. Both former DAIDAI
@@ -601,8 +617,10 @@ fn diamond_monster_ids_match_frozen_navigation_and_exclude_mvp() {
         .filter(|(_, kind, _)| *kind == 301)
         .map(|(_, _, id)| *id)
         .collect::<HashSet<_>>();
-    let document: serde_json::Value =
-        serde_json::from_str(include_str!("../data/json/buff_entries.json")).unwrap();
+    let document: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/migrated_catalogs/buff_entries.json"
+    ))
+    .unwrap();
     let mut all = HashSet::new();
     for (status, maps, count) in [
         (1483, vec!["cmd_bhole", "moc_akhet", "nif_fild03"], 28),
@@ -632,4 +650,228 @@ fn diamond_monster_ids_match_frozen_navigation_and_exclude_mvp() {
         }
     }
     assert_eq!(all.len(), 76);
+}
+
+#[test]
+fn concentration_focus_excludes_nonintrinsic_equipment_and_other_buffs() {
+    use ro_core::stats::Stat;
+
+    // Synthetic equipment isolates intrinsic fields from regular effect
+    // programs, refinement, attachments and set bonuses.
+    let items = LoadoutCatalog::read(&HashMap::from([
+        (
+            1,
+            r#"Type = "armor"
+Stat = {0,0,0,0,30,20,0,0,0,0,1}
+Combiitem = {5}
+OnStartEquip = function()
+AddExtParam(1, 104, GetRefineLevel(GetLocation()))
+AddExtParam(1, 107, 40)
+end"#
+                .into(),
+        ),
+        (
+            2,
+            r#"Type = "armor"
+OnStartEquip = function()
+end"#
+                .into(),
+        ),
+        (
+            3,
+            r#"OnStartEquip = function()
+AddExtParam(1, 104, 25)
+end"#
+                .into(),
+        ),
+        (
+            4,
+            r#"OnStartEquip = function()
+AddExtParam(1, 107, 30)
+end"#
+                .into(),
+        ),
+        (
+            5,
+            r#"Item = {1, 2}
+OnStartEquip = function()
+AddExtParam(1, 104, 20)
+AddExtParam(1, 107, 20)
+end"#
+                .into(),
+        ),
+    ]))
+    .unwrap();
+    let mut primary = gear()[0].clone();
+    primary.slot = 10;
+    primary.refine = 12;
+    primary.cards = vec![Some(ItemId(Id::Official(NonZeroU64::new(3).unwrap())))];
+    primary.enchants = vec![Some(ItemId(Id::Official(NonZeroU64::new(4).unwrap())))];
+    let secondary = Equipment {
+        slot: 2,
+        item: ItemId(Id::Official(NonZeroU64::new(2).unwrap())),
+        refine: 0,
+        grade: 0,
+        cards: vec![],
+        enchants: vec![],
+    };
+    let equipment = [primary.clone(), secondary];
+    primary.refine = 0;
+    primary.cards.clear();
+    primary.enchants.clear();
+    let intrinsic_only = [primary];
+    let runtime = ro_core::core::io::runtime_catalog::RuntimeCatalog::load_with_embedded_profiles(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"),
+    )
+    .unwrap();
+    let data = &runtime.buffs;
+    let concentration = data.restore_legacy_ids(&[3])[0];
+    let agi_buff = data.restore_legacy_ids(&[10012])[0];
+    let dex_buff = data.restore_legacy_ids(&[10010])[0];
+    let no_death = data.restore_legacy_ids(&[3043071])[0];
+    let jobs = JobCatalog::read(include_str!("../data/json/jobs.json")).unwrap();
+    let base = StatVector([1, 80, 1, 1, 120, 1, 0, 0, 0, 0, 0, 0]);
+    let inputs = ContextInputs {
+        learned_skills: HashMap::from([(43, 10), (45, 10), (29, 10)]),
+        ..Default::default()
+    };
+    let no_owl = ContextInputs {
+        learned_skills: HashMap::from([(45, 10), (29, 10)]),
+        ..Default::default()
+    };
+    let calculate = |gear: &[Equipment],
+                     context_inputs: &ContextInputs,
+                     selected: &[BuffId],
+                     context: &mut Context| {
+        items
+            .evaluate_character_with_buffs(
+                CharacterEvaluation {
+                    gear,
+                    stats: CharacterStatInputs {
+                        job_id: 4307,
+                        base,
+                        include_job_bonus: true,
+                    },
+                    jobs: &jobs,
+                    context_inputs,
+                    learned_skill_order: None,
+                    selected_buffs: selected,
+                    traced: true,
+                },
+                data,
+                context,
+            )
+            .unwrap()
+    };
+    let mut context = Context::default();
+    for gear in [&equipment[..], &intrinsic_only[..], &[]] {
+        for base_buffs in [
+            vec![],
+            vec![agi_buff, dex_buff],
+            vec![no_death],
+            vec![no_death, agi_buff, dex_buff],
+        ] {
+            let mut with_focus = base_buffs.clone();
+            with_focus.push(concentration);
+            let before = calculate(gear, &inputs, &base_buffs, &mut context);
+            let after = calculate(gear, &inputs, &with_focus, &mut context);
+            let mut expected_focus = if gear.is_empty() {
+                [85, 136]
+            } else {
+                [105, 166]
+            };
+            if base_buffs.contains(&no_death) {
+                expected_focus = expected_focus.map(|value| value + 10);
+            }
+            for (stat, expected) in [Stat::Agi, Stat::Dex].into_iter().zip(expected_focus) {
+                let prior = before.character.final_stats;
+                let current = after.character.final_stats;
+                assert_eq!(prior.focus.get(stat), expected);
+                assert_eq!(current.focus.get(stat), expected);
+                assert_eq!(
+                    current.total.get(stat) - prior.total.get(stat),
+                    expected * 12 / 100
+                );
+            }
+            assert_eq!(before.after_equipment, after.after_equipment);
+        }
+    }
+    let with_gear = calculate(&equipment, &inputs, &[], &mut context);
+    assert_eq!(with_gear.after_equipment.equip.get(Stat::Agi), 77);
+    assert_eq!(with_gear.after_equipment.equip.get(Stat::Dex), 120);
+    let switched = calculate(&[], &no_owl, &[concentration], &mut context);
+    let fresh = calculate(&[], &no_owl, &[concentration], &mut Context::default());
+    assert_eq!(switched.character, fresh.character);
+    assert_eq!(switched.buffs, fresh.buffs);
+    assert_eq!(switched.character.final_stats.focus.get(Stat::Dex), 126);
+}
+
+/// Real TWRO observation: Lv.10 Concentration and Owl's Eye, with no-death
+/// reward active. Use a synthetic aggregate-equivalent equipment program,
+/// not the player's private RRF or full loadout. Verify both selection states.
+#[test]
+fn concentration_matches_confirmed_live_panel_delta() {
+    use ro_core::stats::Stat;
+    let items = LoadoutCatalog::read(&HashMap::from([(
+        1,
+        "Type = \"armor\"\nOnStartEquip = function()\nAddExtParam(1, 104, 5)\nAddExtParam(1, 107, 13)\nend".into(),
+    )])).unwrap();
+    let runtime = ro_core::core::io::runtime_catalog::RuntimeCatalog::load_with_embedded_profiles(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"),
+    )
+    .unwrap();
+    let data = &runtime.buffs;
+    let jobs = JobCatalog::read(include_str!("../data/json/jobs.json")).unwrap();
+    let concentration = data.restore_legacy_ids(&[3])[0];
+    let no_death = data.restore_legacy_ids(&[3043071])[0];
+    let inputs = ContextInputs {
+        learned_skills: HashMap::from([(43, 10), (45, 10)]),
+        ..Default::default()
+    };
+    let calculate = |selected: &[BuffId], context: &mut Context| {
+        items
+            .evaluate_character_with_buffs(
+                CharacterEvaluation {
+                    gear: &gear(),
+                    stats: CharacterStatInputs {
+                        job_id: 4307,
+                        base: StatVector([1, 80, 1, 1, 120, 1, 0, 0, 0, 0, 0, 0]),
+                        include_job_bonus: true,
+                    },
+                    jobs: &jobs,
+                    context_inputs: &inputs,
+                    learned_skill_order: None,
+                    selected_buffs: selected,
+                    traced: true,
+                },
+                data,
+                context,
+            )
+            .unwrap()
+    };
+    let mut context = Context::default();
+    let before = calculate(&[no_death], &mut context);
+    let after = calculate(&[no_death, concentration], &mut context);
+    for (stat, prior, next, focus) in [(Stat::Agi, 100, 111, 95), (Stat::Dex, 159, 176, 146)] {
+        assert_eq!(before.character.final_stats.total.get(stat), prior);
+        assert_eq!(after.character.final_stats.total.get(stat), next);
+        assert_eq!(after.character.final_stats.focus.get(stat), focus);
+        let basis = after
+            .character
+            .final_stats
+            .concentration_basis(stat)
+            .unwrap();
+        assert_eq!(basis.intrinsic_equipment, 0);
+        assert_eq!(
+            basis.eligible_permanent_effects,
+            if stat == Stat::Dex { 20 } else { 10 }
+        );
+        assert_eq!(basis.total, focus);
+    }
+    let removed = calculate(&[concentration], &mut context);
+    assert_eq!(removed.character.final_stats.total.get(Stat::Agi), 100);
+    assert_eq!(removed.character.final_stats.total.get(Stat::Dex), 165);
+    let fresh = calculate(&[concentration], &mut Context::default());
+    assert_eq!(removed.character, fresh.character);
+    assert_eq!(removed.buffs, fresh.buffs);
 }

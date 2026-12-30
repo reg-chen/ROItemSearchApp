@@ -1,6 +1,9 @@
 //! Third-party ROCalculator export adapter. No combat formulas or UI state.
 //! The formal Core result is projected without a second character calculation.
 
+mod native;
+pub use native::{export_native, NativeRoc};
+
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};

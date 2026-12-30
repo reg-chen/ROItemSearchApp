@@ -11,8 +11,8 @@ use crate::{
     buffs::BuffId,
     character::CharacterRequest,
     combat::{
-        CombatError, DamageModifiers, ResolvedBattleTarget, ResolvedCombatRequest, SkillUse,
-        SkillWeights,
+        CombatError, CombatScenario, DamageModifiers, ResolvedBattleTarget, ResolvedCombatRequest,
+        SkillUse, SkillWeights,
     },
     damage::SpecialDamage,
     io::{
@@ -77,6 +77,9 @@ fn target(
             "monster_c_matk",
             "monster_base_matk",
             "monster_LUK",
+            "raw_luck",
+            "agility",
+            "flee",
         ],
         "monster",
     )?;
@@ -166,6 +169,7 @@ pub(super) struct PreparedProject<'a> {
     pub(super) extras: CharacterExtras,
     pub(super) target: ResolvedBattleTarget,
     pub(super) target_source: ProjectTargetSource,
+    pub(super) scenario: CombatScenario,
     pub(super) incoming_element: Option<u32>,
     pub(super) base_level: u16,
     pub(super) job_level: u16,
@@ -373,6 +377,70 @@ impl RuntimeCatalog {
         int("betelgeuse_def", 0)?;
         int("betelgeuse_soul", 0)?;
         let incoming_element = u32::try_from(int("monster_attack_element", 0)?).ok();
+        // Only explicit raw target evidence is eligible for probability.
+        // Legacy scaled LUK/default values are never promoted into evidence.
+        let snapshot = c.get("monster").and_then(|v| v.as_object());
+        let observed = |key: &str| {
+            snapshot
+                .and_then(|m| m.get(key))
+                .and_then(|v| v.as_u64())
+                .filter(|n| *n <= 1_000_000)
+                .map(|n| n as u32)
+        };
+        let optional = |key: &str| {
+            c.get(key).and_then(|v| {
+                if v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty()) {
+                    return None;
+                }
+                number(Some(v), 0.0, key)
+                    .ok()
+                    .filter(|n| (0.0..=1_000_000.0).contains(n))
+            })
+        };
+        use crate::core::calculation::accuracy::{EnemyCriticalRequirement, EnemyFlee};
+        let explicit_flee = optional("enemy_flee");
+        let explicit_cri = optional("enemy_required_cri");
+        let raw_luck = if c.contains_key("enemy_luck") {
+            optional("enemy_luck")
+        } else {
+            resolved
+                .and_then(|m| m.raw_luck)
+                .or_else(|| observed("raw_luck"))
+                .map(f64::from)
+        };
+        let enemy_flee = if c.contains_key("enemy_flee") {
+            explicit_flee.map(|flee| EnemyFlee::Explicit { flee })
+        } else {
+            resolved
+                .and_then(|m| m.flee)
+                .or_else(|| observed("flee"))
+                .map(|flee| EnemyFlee::Explicit {
+                    flee: f64::from(flee),
+                })
+                .or_else(|| {
+                    let level = resolved
+                        .and_then(|m| u32::try_from(m.level).ok())
+                        .or_else(|| observed("level"))?;
+                    let agility = resolved
+                        .and_then(|m| m.agility)
+                        .or_else(|| observed("agility"))?;
+                    Some(EnemyFlee::MonsterStats { level, agility })
+                })
+        };
+        let scenario = CombatScenario {
+            enemy_flee,
+            enemy_critical_requirement: explicit_cri
+                .map(|required_cri| EnemyCriticalRequirement::Explicit { required_cri })
+                .or_else(|| raw_luck.map(|luck| EnemyCriticalRequirement::MonsterLuck { luck })),
+            target_conditions: c
+                .get("target_conditions")
+                .filter(|v| !v.is_null())
+                .map(|v| {
+                    serde_json::from_value(v.clone()).map_err(|_| invalid("target_conditions"))
+                })
+                .transpose()?
+                .unwrap_or_default(),
+        };
         // Preserve the original order of validation of character controls.
         Ok(PreparedProject {
             target: ResolvedBattleTarget {
@@ -384,6 +452,7 @@ impl RuntimeCatalog {
             evidence: normalized.evidence,
             extras,
             target_source,
+            scenario,
             incoming_element,
             base_level: level("base_level")?,
             job_level: level("job_level")?,

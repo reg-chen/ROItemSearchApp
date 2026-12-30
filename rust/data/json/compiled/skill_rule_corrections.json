@@ -1,0 +1,14 @@
+{
+  "5215": {
+    "code": "AG_DESTRUCTIVE_HURRICANE",
+    "expected_formula": "(600+Sklv*2850+total_SPL*5)*BaseLv/100",
+    "expected_hits": "1",
+    "expected_element": 4,
+    "hits": "1",
+    "element": 3,
+    "coverage": {
+      "status": "confirmed_correction",
+      "detail": "Original author confirmed single-hit formula and count. Only element changes from earth to wind as explicitly stated by official SkillDescript.lub; no Landgris ten-hit multiplier."
+    }
+  }
+}

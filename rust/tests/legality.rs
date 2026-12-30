@@ -80,8 +80,8 @@ fn sample_rules() -> PlacementCatalog {
 fn programs() -> LoadoutCatalog {
     LoadoutCatalog::read_with_overrides(
         include_str!("../../data/EquipmentProperties.lua"),
-        include_bytes!("../data/json/equipment_overrides.json"),
-        include_str!("../data/lua/custom/equipment_overrides.lua"),
+        include_bytes!("../fixtures/migrated_catalogs/equipment_overrides.json"),
+        include_str!("../fixtures/migrated_catalogs/equipment_overrides.lua"),
     )
     .unwrap()
 }
