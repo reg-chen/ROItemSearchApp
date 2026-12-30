@@ -198,8 +198,14 @@ impl CalculationCatalog<'_> {
                 "invalid character level, stats or pool input",
             )));
         }
-        self.placements
-            .validate_loadout(self.programs, player, &build.equipment)
+        let validated = self
+            .placements
+            .validate_loadout_with_mode(
+                self.programs,
+                player,
+                &build.equipment,
+                extras.placement_mode,
+            )
             .map_err(E::Placement)?;
         let special = self
             .prepare_special(player, &build.equipment, extras)
@@ -339,6 +345,9 @@ impl CalculationCatalog<'_> {
             &context.used_skills,
         );
         let mut special_effects = special.report;
+        special_effects
+            .forced_placement_violations
+            .extend(validated.forced_violations);
         for outcome in &mut special_effects.legacy_attachments {
             if outcome.state == LegacyAttachmentState::Eligible {
                 outcome.state = LegacyAttachmentState::Applied;

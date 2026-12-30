@@ -22,6 +22,7 @@ impl TryFrom<&BuildDetails> for CharacterExtras {
     type Error = String;
     fn try_from(details: &BuildDetails) -> Result<Self, Self::Error> {
         Ok(Self {
+            placement_mode: Default::default(),
             pet: details
                 .pet
                 .as_ref()

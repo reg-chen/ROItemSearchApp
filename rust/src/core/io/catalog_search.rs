@@ -1,7 +1,7 @@
 //! Bounded, read-only search of the existing runtime data and placement rules.
 use super::runtime_catalog::RuntimeCatalog;
 use crate::{
-    legality::{Attachment, Player},
+    legality::{Attachment, CandidateEligibility, LegalityError, PlacementMode, Player, Violation},
     official_placement::SourceKind,
     Id, ItemId,
 };
@@ -133,6 +133,8 @@ pub struct SearchRequest {
     #[serde(default)]
     pub eligible_only: bool,
     #[serde(default)]
+    pub placement_mode: PlacementMode,
+    #[serde(default)]
     pub all_items: bool,
     #[serde(default)]
     pub query: String,
@@ -153,6 +155,11 @@ pub struct SearchRow {
     /// None: source exists, but requested eligibility is not proven.
     pub eligible: Option<bool>,
     pub reason: Option<String>,
+    /// An allowed candidate that is not a native legal placement.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub forced: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub placement_issues: Vec<crate::core::calculation::diagnostics::Issue>,
     pub level: Option<u16>,
 }
 #[derive(Debug, Serialize)]
@@ -177,12 +184,6 @@ fn matches(q: &str, id: u64, name: &str, extra: &str) -> bool {
 }
 fn bounded(text: &str) -> String {
     text.chars().take(320).collect()
-}
-fn eligibility(result: Result<(), crate::legality::Violation>) -> (Option<bool>, Option<String>) {
-    match result {
-        Ok(()) => (Some(true), None),
-        Err(e) => (Some(false), Some(format!("{e:?}"))),
-    }
 }
 impl RuntimeCatalog {
     pub fn search(&self, request: &SearchRequest) -> Result<SearchPage, String> {
@@ -237,6 +238,7 @@ impl RuntimeCatalog {
                     .unwrap_or(SearchKind::Equipment),
                 all_items: true,
                 eligible_only: false,
+                placement_mode: PlacementMode::Strict,
                 query,
                 slot: None,
                 socket: None,
@@ -323,30 +325,34 @@ impl RuntimeCatalog {
             Some(_) => return Err("invalid host ID".into()),
         };
         let mut found: Vec<(u64, SearchRow)> = vec![];
-        let mut push = |kind: SearchKind,
-                        id: u64,
-                        name: String,
-                        description: Vec<String>,
-                        eligible: Option<bool>,
-                        reason: Option<String>,
-                        level: Option<u16>| {
-            found.push((
-                id,
-                SearchRow {
-                    kind,
-                    id: id.to_string(),
-                    name: bounded(&name),
-                    description: description
-                        .into_iter()
-                        .take(32)
-                        .map(|s| bounded(&s))
-                        .collect(),
-                    eligible,
-                    reason,
-                    level,
-                },
-            ));
-        };
+        let mut push =
+            |kind: SearchKind,
+             id: u64,
+             name: String,
+             description: Vec<String>,
+             eligible: Option<bool>,
+             reason: Option<String>,
+             level: Option<u16>,
+             placement_issues: Vec<crate::core::calculation::diagnostics::Issue>| {
+                found.push((
+                    id,
+                    SearchRow {
+                        kind,
+                        id: id.to_string(),
+                        name: bounded(&name),
+                        description: description
+                            .into_iter()
+                            .take(32)
+                            .map(|s| bounded(&s))
+                            .collect(),
+                        eligible,
+                        reason,
+                        forced: eligible == Some(true) && !placement_issues.is_empty(),
+                        placement_issues,
+                        level,
+                    },
+                ));
+            };
         match request.kind {
             SearchKind::Skill => {
                 let mut max = BTreeMap::new();
@@ -392,6 +398,7 @@ impl RuntimeCatalog {
                         eligible,
                         reason,
                         level,
+                        vec![],
                     );
                 }
             }
@@ -410,6 +417,7 @@ impl RuntimeCatalog {
                                 Err(reason) => reason.into(),
                             }),
                             None,
+                            vec![],
                         );
                     }
                 }
@@ -435,6 +443,7 @@ impl RuntimeCatalog {
                             None,
                             None,
                             None,
+                            vec![],
                         );
                     }
                 }
@@ -454,13 +463,14 @@ impl RuntimeCatalog {
                 };
                 let evaluate = |id, candidate_kind| {
                     if !sources.iter().any(|(k, _)| *k == candidate_kind) {
-                        return (Some(false), Some("different item category".into()));
+                        return (Some(false), Some("different item category".into()), vec![]);
                     }
                     let Some(id_t) = item(id) else {
-                        return (None, Some("invalid item identity".into()));
+                        return (None, Some("invalid item identity".into()), vec![]);
                     };
                     let catalog = &self.placements.catalog;
-                    let (mut eligible, mut reason) = match (
+                    let mode = request.placement_mode;
+                    let result: Result<CandidateEligibility, Violation> = match (
                         candidate_kind,
                         player,
                         request.slot,
@@ -468,41 +478,87 @@ impl RuntimeCatalog {
                         host.as_ref(),
                     ) {
                         (SearchKind::Equipment, Some(p), Some(slot), _, _) => {
-                            eligibility(catalog.equipment_candidate(p, slot, &id_t))
+                            catalog.equipment_candidate_with_mode(p, slot, &id_t, mode)
                         }
                         (SearchKind::Card, Some(p), Some(slot), Some(socket), Some(host)) => {
-                            eligibility(catalog.attachment_candidate(
+                            catalog.attachment_candidate_with_mode(
                                 p,
                                 slot,
                                 host,
                                 socket,
                                 Attachment::Card,
                                 &id_t,
-                            ))
+                                mode,
+                            )
                         }
                         (SearchKind::Enchant, Some(p), Some(slot), Some(socket), Some(host)) => {
-                            eligibility(catalog.attachment_candidate(
+                            catalog.attachment_candidate_with_mode(
                                 p,
                                 slot,
                                 host,
                                 socket,
                                 Attachment::Enchant,
                                 &id_t,
-                            ))
+                                mode,
+                            )
                         }
                         (SearchKind::Enchant, Some(p), Some(slot), Some(socket), None) => {
-                            eligibility(catalog.slot_enchant_candidate(p, slot, socket, &id_t))
+                            catalog.slot_enchant_candidate_with_mode(p, slot, socket, &id_t, mode)
                         }
-                        _ => (None, Some("no complete positive placement context".into())),
+                        _ => {
+                            return (
+                                None,
+                                Some("no complete positive placement context".into()),
+                                vec![],
+                            )
+                        }
                     };
-                    if eligible == Some(true) && self.programs.item_metadata(id).is_err() {
-                        eligible = Some(false);
-                        reason = Some("missing executable program metadata".into());
+                    // Candidate access needs an actual executable item and host.
+                    let result = result.and_then(|eligibility| {
+                        self.programs
+                            .item_metadata(id)
+                            .map_err(Violation::MissingProgram)?;
+                        if matches!(candidate_kind, SearchKind::Card | SearchKind::Enchant) {
+                            if let Some(crate::ItemId(Id::Official(host))) = host.as_ref() {
+                                self.programs
+                                    .item_metadata(host.get())
+                                    .map_err(Violation::MissingProgram)?;
+                            }
+                        }
+                        Ok(eligibility)
+                    });
+                    let error = |violation| LegalityError {
+                        slot: request.slot.unwrap_or_default(),
+                        item: Some(id_t.clone()),
+                        socket: if candidate_kind == SearchKind::Equipment {
+                            None
+                        } else {
+                            request.socket
+                        },
+                        violation,
+                    };
+                    match result {
+                        Ok(eligibility) => {
+                            let issues = eligibility
+                                .violations
+                                .into_iter()
+                                .map(|v| error(v).forced_issue())
+                                .collect();
+                            (Some(true), None, issues)
+                        }
+                        Err(v) => {
+                            let reason = format!("{v:?}");
+                            (Some(false), Some(reason), vec![error(v).issue()])
+                        }
                     }
-                    (eligible, reason)
                 };
+                // General all-items browse remains a separate source-only view.
+                // The compact equipment selector never enumerates raw iteminfo.
+                let all_items = request.all_items
+                    && !compact
+                    && request.placement_mode == PlacementMode::Strict;
                 let eligible_only = request.eligible_only
-                    && !request.all_items
+                    && !all_items
                     && matches!(
                         kind,
                         SearchKind::Equipment
@@ -511,7 +567,7 @@ impl RuntimeCatalog {
                             | SearchKind::Attachment
                     );
                 let mut candidates = Vec::new();
-                if request.all_items {
+                if all_items {
                     // Full raw iteminfo browse, not a placement grant. Preserve one
                     // row per identity and prefer an actually eligible typed category.
                     let all_kinds = [
@@ -588,6 +644,13 @@ impl RuntimeCatalog {
                         let Some(info) = self.items.get(*id) else {
                             continue;
                         };
+                        if !self.programs.has_equip_effect_definition(*id)
+                            && !(self.programs.item_metadata(*id).is_ok()
+                                && (self.attacks.references_item(*id)
+                                    || self.skill_triggers.references_item(*id)))
+                        {
+                            continue;
+                        }
                         if !q.split_whitespace().all(|word| {
                             matches(word, *id, &info.base_name, &info.resource)
                                 || info
@@ -626,11 +689,7 @@ impl RuntimeCatalog {
                     );
                 }
                 for (id, info, candidate_kind) in candidates.into_iter().skip(offset).take(limit) {
-                    let (eligible, reason) = if eligible_only {
-                        (Some(true), None)
-                    } else {
-                        evaluate(id, candidate_kind)
-                    };
+                    let (eligible, reason, placement_issues) = evaluate(id, candidate_kind);
                     push(
                         candidate_kind,
                         id,
@@ -643,6 +702,7 @@ impl RuntimeCatalog {
                         eligible,
                         reason,
                         None,
+                        placement_issues,
                     );
                 }
                 let rows = found.into_iter().map(|(_, row)| row).collect::<Vec<_>>();

@@ -228,7 +228,7 @@ impl RuntimeCatalog {
         let normalized = self.normalize_project(project)?;
         let build = normalized.build;
         let d = &project.details;
-        let extras = CharacterExtras::try_from(d).map_err(ProjectCalculationError::Invalid)?;
+        let mut extras = CharacterExtras::try_from(d).map_err(ProjectCalculationError::Invalid)?;
         let rune = d
             .rune
             .as_ref()
@@ -371,10 +371,14 @@ impl RuntimeCatalog {
             betelgeuse_reduction_percent: int("betelgeuse_reduction_percent", 0)? as f64,
             special,
         };
-        // These are presentation/provenance controls, not extra formula
-        // operands. Verify their shape, never execute or double-apply.
+        // Explicit placement policy; it never changes the effect engine.
+        extras.placement_mode = if flag("editor_force_search", false)? {
+            crate::legality::PlacementMode::Forced
+        } else {
+            crate::legality::PlacementMode::Strict
+        };
+        // Presentation/provenance controls are not extra formula operands.
         flag("hpsp_input_widget", false)?;
-        flag("editor_force_search", false)?;
         int("betelgeuse_def", 0)?;
         int("betelgeuse_soul", 0)?;
         let incoming_element = u32::try_from(int("monster_attack_element", 0)?).ok();
