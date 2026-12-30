@@ -13,7 +13,7 @@ export function setNativeSnapshot(project,response,{draft= response.draft,keepDr
   project.name=response.name;
   project.nativeMetadata=projectMetadata(response);
   project.nativeDraft=structuredClone(response.draft);
-  if(!keepDraft)project.draft=structuredClone(draft);
+  if(!keepDraft){project.draft=structuredClone(draft);project.offhandPreview=null;}
   return project;
 }
 export function snapshotMatches(project){
@@ -40,15 +40,15 @@ export function effectiveEnhancement(project,slot){
   const piece=project.draft.equipment[slot];
   if(!piece?.itemId)return null;
   const row=(project.nativeMetadata?.effectiveEnhancements??[]).find(x=>x.slot===slot&&x.itemId===piece.itemId&&x.requestedRefine===piece.refine&&x.requestedGrade===piece.grade);
-  if(!row||project.nativeDraft?.jobId!==project.draft.jobId||project.nativeDraft?.baseLevel!==project.draft.baseLevel)
+  if(!row||project.nativeDraft?.jobId!==project.draft.jobId||project.nativeDraft?.baseLevel!==project.draft.baseLevel||!!project.nativeDraft?.force!==!!project.draft.force)
     return {pending:true};
-  return {pending:false,requestedRefine:row.requestedRefine,requestedGrade:row.requestedGrade,effectiveRefine:row.effectiveRefine,effectiveGrade:row.effectiveGrade};
+  return {pending:false,requestedRefine:row.requestedRefine,requestedGrade:row.requestedGrade,effectiveRefine:row.effectiveRefine,effectiveGrade:row.effectiveGrade,occupiesOffhand:row.occupiesOffhand===true};
 }
 
 export function enhancementRequest(project,slot){
   const piece=project.draft.equipment[slot];
   if(!piece?.itemId||!Number.isInteger(project.draft.jobId)||!Number.isInteger(project.draft.baseLevel))return null;
-  return {slot,itemId:piece.itemId,refine:piece.refine,grade:piece.grade,player:{jobId:project.draft.jobId,baseLevel:project.draft.baseLevel}};
+  return {slot,itemId:piece.itemId,refine:piece.refine,grade:piece.grade,player:{jobId:project.draft.jobId,baseLevel:project.draft.baseLevel},placementMode:project.draft.force?'forced':'strict'};
 }
 export function normalizeEnhancementPreview(request,row){
   if(!row||row.slot!==request.slot||row.itemId!==request.itemId||
@@ -56,10 +56,12 @@ export function normalizeEnhancementPreview(request,row){
     !Number.isInteger(row.effectiveRefine)||row.effectiveRefine<0||row.effectiveRefine>request.refine||
     !Number.isInteger(row.effectiveGrade)||row.effectiveGrade<0||row.effectiveGrade>request.grade)
     throw new TypeError('Mismatched native enhancement preview');
+  if(row.occupiesOffhand!=null&&typeof row.occupiesOffhand!=='boolean')throw new TypeError('Invalid native offhand occupancy');
+  if(row.occupiesOffhand===true&&request.slot!==4)throw new TypeError('Invalid native offhand host');
   const occupiedSlots=row.occupiedSlots??[];
   if(!Array.isArray(occupiedSlots)||occupiedSlots.some(slot=>!Number.isInteger(slot)||!((request.slot>=10&&request.slot<=12&&slot>=10&&slot<=12)||(request.slot>=41&&request.slot<=43&&slot>=41&&slot<=43))||slot===request.slot)||new Set(occupiedSlots).size!==occupiedSlots.length)
     throw new TypeError('Invalid native occupancy preview');
-  return {pending:false,requestedRefine:row.requestedRefine,requestedGrade:row.requestedGrade,effectiveRefine:row.effectiveRefine,effectiveGrade:row.effectiveGrade,occupiedSlots};
+  return {pending:false,requestedRefine:row.requestedRefine,requestedGrade:row.requestedGrade,effectiveRefine:row.effectiveRefine,effectiveGrade:row.effectiveGrade,occupiedSlots,occupiesOffhand:row.occupiesOffhand===true};
 }
 // Keep at most one request per project/slot. Out-of-order responses never
 // replace the current cached request; the renderer checks the exact selection.
@@ -108,4 +110,30 @@ export function occupiedSlot(project,slot,previews=null){
  const row=(project.nativeMetadata?.occupiedSlots??[]).find(x=>x.slot===slot);
  if(!row||row.hostSlot===slot||previews?.result(project,row.hostSlot))return null;
  return project.draft.equipment[row.hostSlot]?.itemId===row.hostId?row:null;
+}
+
+
+// Actual two-handed occupancy is transport evidence, never derived from
+// localized display names, classes, or requested placement mode.
+const offhandKey=draft=>JSON.stringify([draft.equipment?.[4]?.itemId,draft.jobId,draft.baseLevel,!!draft.force]);
+export function rememberOffhand(project,occupiesOffhand){
+ project.offhandPreview=typeof occupiesOffhand==='boolean'?{key:offhandKey(project.draft),occupiesOffhand}:null;
+}
+export function offhandOccupied(project,previews=null){
+ const itemId=project.draft.equipment[4]?.itemId;
+ if(!itemId)return false;
+ const live=previews?.result(project,4);
+ if(live)return live.occupiesOffhand===true;
+ const key=offhandKey(project.draft),candidate=project.offhandPreview;
+ if(candidate?.key===key)return candidate.occupiesOffhand===true;
+ if(!project.nativeDraft||offhandKey(project.nativeDraft)!==key)return false;
+ const row=(project.nativeMetadata?.effectiveEnhancements??[]).find(r=>r.slot===4&&r.itemId===itemId);
+ return row?.occupiesOffhand===true;
+}
+export function hideOffhand(project,previews=null){
+ const piece=project.draft.equipment[3];
+ // Do not conceal or silently erase an imported incompatible occurrence.
+ const existing=piece?.itemId||piece?.cards?.some(Boolean)||piece?.enchants?.some(Boolean)||piece?.note||
+    project.draft.slotEnchants?.some(row=>row.slot===3);
+ return !existing&&offhandOccupied(project,previews);
 }

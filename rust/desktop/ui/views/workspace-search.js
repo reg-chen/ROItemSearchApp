@@ -16,7 +16,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const searchInput=element('input',{type:'search','aria-label':t('searchHint'),placeholder:t('searchHint'),value:session.query,disabled:!ready});
  const searchControls=element('div',{class:'native-inline search-entry'},[searchInput]);
  if(['equipment','card','enchant','attachment'].includes(session.kind)){
-   searchControls.append(element('label',{class:'check'},[element('input',{type:'checkbox',checked:session.includeOther,onchange:e=>{session.includeOther=e.target.checked;onForce(session.includeOther);reset();}}),document.createTextNode(t('workspace.searchAll'))]));
+   searchControls.append(element('label',{class:'check'},[element('input',{type:'checkbox',checked:!!project.draft.force,onchange:e=>onForce(e.target.checked)}),document.createTextNode(t('workspace.searchAll'))]));
  }
  out.push(row(t('workspace.keyword'),searchControls));
  const candidates=element('select',{'aria-label':t('workspace.matches')});
@@ -73,7 +73,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
        if(!isCurrent(project)||!searchInput.isConnected||ticket!==session.revision||currentRow()!==selected||JSON.stringify(project.draft)!==before)return;
      }catch(error){if(searchInput.isConnected&&ticket===session.revision&&currentRow()===selected){state.textContent=t('monster.snapshotUnavailable')+': '+error.message;apply.disabled=false;}return;}
    }
-   try{if(applyCatalogSelection(project,slot,session,selected,level??selected.level,monster)){onSelected(selected);onChanged();}}
+   try{const request=session.request;if(applyCatalogSelection(project,slot,session,selected,level??selected.level,monster)){onSelected(selected);onChanged(selected,request);}}
    catch(error){state.textContent=error.message;apply.disabled=false;}
  }
  function drawDetail(){
@@ -103,7 +103,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    desc.append(element('strong',{text:item.name+'  #'+item.id}),element('p',{class:'native-pre'},[roRichText(item.description)]));
    // Rune descriptions are source text, not per-slot eligibility claims.
    // Build legality is still checked by the Core when applied.
-   if(item.kind!=='rune'||item.eligible!=null||item.reason||!item.description?.length)desc.append(element('p',{class:'muted',text:t(item.eligible===true?'catalog.verified':item.eligible===false?'catalog.rejected':'catalog.unverified')+(item.reason?' · '+item.reason:'')}));
+   if(item.kind!=='rune'||item.eligible!=null||item.reason||!item.description?.length)desc.append(element('p',{class:'muted',text:[t(item.forced?'catalog.forced':item.eligible===true?'catalog.verified':item.eligible===false?'catalog.rejected':'catalog.unverified'),...new Set([item.reason,...(item.placementIssues??[]).map(issue=>issue.message??issue.code)].filter(Boolean))].join(' · ')}));
    if(session.kind==='monster')specific.append(element('p',{class:'muted',text:t('monster.localSource')}));
    if(session.kind==='skill'){
      const learned=learnedLevel(project,item.id);
@@ -113,13 +113,13 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  function draw(){
    const data=session.page,valid=data&&session.request&&matchingContext(project,slot,session,session.request);
    const old=session.selectedId;
-   const fragment=document.createDocumentFragment();fragment.append(element('option',{value:'',text:t('workspace.chooseResult')}));if(valid)for(const r of data.rows)fragment.append(element('option',{value:keyOf(r),text:r.name+' (#'+r.id+')'}));candidates.replaceChildren(fragment);
+   const fragment=document.createDocumentFragment();fragment.append(element('option',{value:'',text:t('workspace.chooseResult')}));if(valid)for(const r of data.rows)fragment.append(element('option',{value:keyOf(r),text:r.name+' (#'+r.id+')'+(r.forced?' · '+t('catalog.forcedShort'):'')}));candidates.replaceChildren(fragment);
    if(valid&&data.rows.length){const selected=data.rows.find(x=>x.id===old&&(!session.selectedKind||session.selectedKind===x.kind))??data.rows.find(x=>x.id===old)??(old?null:data.rows[0]);candidates.value=selected?keyOf(selected):'';}
    candidates.disabled=!valid||!data.rows.length;
    pages.replaceChildren();
    if(valid){pages.append(element('span',{text:t('catalog.count',{total:data.total,from:data.total?1:0,to:data.total})}));}
    state.textContent=!ready?t('catalog.pending'):session.loading?t('catalog.loading'):session.error?session.error:valid&&!data.rows.length?t('catalog.noMatches'):'';
-   if(valid)drawDetail();
+   if(valid)drawDetail();else{desc.replaceChildren();specific.replaceChildren();sets.textContent='';apply.disabled=true;dpLink.disabled=true;if(active)onSelected(null);}
  }
  let timeout;
  const submit=async(offset=0)=>{

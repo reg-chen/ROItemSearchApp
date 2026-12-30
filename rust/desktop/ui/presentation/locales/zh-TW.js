@@ -440,6 +440,8 @@ export default {
   "catalog.loading": "正在查詢原生資料目錄…",
   "catalog.submitQuery": "按 Enter 或查詢，以搜尋更新後的文字。",
   "catalog.count": "第 {from}–{to} 筆，共 {total} 筆",
+  "catalog.forced": "強制套用（非合法放置）",
+  "catalog.forcedShort": "強制",
   "catalog.verified": "已由資料目錄驗證",
   "catalog.rejected": "不適用於目前選擇",
   "catalog.unverified": "已知 ID，適用性尚未驗證",

@@ -84,3 +84,11 @@ test('native preset transport retains requested enhancement values independent o
  assert.equal(calls[0].piece.refine,12);assert.equal(calls[0].piece.grade,4);
  assert.equal(calls[0].piece.effectiveGrade,undefined);
 });
+
+test('native two-handed preset removes offhand in one undoable edit',()=>{
+ const p=current(newWorkspace());p.draft.equipment[3]={itemId:'900',refine:9,grade:0,cards:[null,null,null,null],enchants:[null,null,null,null],note:'shield'};
+ const preset={slot:4,itemId:'501',refine:0,grade:0,cards:[],enchants:[],note:'',occupiesOffhand:true};
+ assert.ok(applyEquipmentPreset(p,4,preset,equipmentBaseline(p,4)));
+ assert.equal(p.draft.equipment[3].itemId,null);assert.equal(p.offhandPreview.occupiesOffhand,true);
+ assert.equal(p.past.length,1);
+});

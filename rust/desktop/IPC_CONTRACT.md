@@ -31,7 +31,18 @@ permission sets.
 - Preserve requested refine/grade independently of effective equipment stats
   to avoid forcing users to refill controls on every equipment swap. Exact
   socket position and physical multi-slot ownership determine active effects.
-  Contextual search and candidate preview never bypass Core placement rules.
+  Contextual search and candidate preview use Core placement policy:
+  `search_choices` receives `placementMode: "strict" | "forced"` and
+  `eligibleOnly: true` for a selected slot. The persisted
+  `editor_force_search` controls the same policy in live computation,
+  native project/preset validation and enhancement tools. Returned `forced`
+  and `placementIssues` distinguish eligible simulations from legal placement;
+  forced mode does not waive identity, structural or non-placement requirements.
+  `occupiesOffhand` in search/preview/preset results is computed by Core;
+  the renderer performs the explicit undoable offhand clear and hides the empty
+  occupied slot. Standalone reference lookups remain unrestricted.
+  Active set effect groups carry stable set IDs, source names and member IDs
+  from the actual Core report indexes, independently of the aggregate effect total.
 - The workspace recovery session contains the unsaved editor state, not a
   silent overwrite of the user's original file. Native windows persist
   geometry separately from projects and share theme/locale presentation. The optional

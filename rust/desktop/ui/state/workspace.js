@@ -24,6 +24,11 @@ export function replaceEquipmentItem(draft,slot,itemId){
   draft.equipment[slot]??=emptyEquipment();
   draft.equipment[slot].itemId=itemId;
 }
+// Explicit two-handed selection is an atomic edit of the real left-hand slot.
+export function clearOffhand(draft){
+  if(draft.equipment[3])draft.equipment[3]=emptyEquipment();
+  draft.slotEnchants=(draft.slotEnchants??[]).filter(row=>row.slot!==3);
+}
 export function replaceEquipmentAttachment(draft,slot,socket,kind,id){
   const piece=draft.equipment[slot]??=emptyEquipment();
   piece.cards[socket]=null;piece.enchants[socket]=null;piece[kind][socket]=id;

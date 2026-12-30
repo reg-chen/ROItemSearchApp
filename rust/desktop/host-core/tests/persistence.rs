@@ -1279,6 +1279,28 @@ fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin
         row_id: row.id.clone(),
         item_id: "310478".into(),
     };
+    // The tool's exact host and route still govern the selection, while
+    // explicit force permits a hypothetical host placement.
+    let mut forced = draft.clone();
+    let forced_piece = forced.equipment.remove(&2).unwrap();
+    forced.equipment.insert(7, forced_piece);
+    let mut forced_context = context.clone();
+    forced_context.slot = 7;
+    assert!(host
+        .apply_enchant(&catalog_service, &forced, &forced_context, &selection)
+        .is_err());
+    forced.force = true;
+    let forced_patch = host
+        .apply_enchant(&catalog_service, &forced, &forced_context, &selection)
+        .unwrap();
+    assert_eq!(
+        forced_patch.draft.equipment[&7].enchants[3].as_deref(),
+        Some("310478")
+    );
+    assert!(host
+        .resolve_draft(Some(&created.id), &forced_patch.draft)
+        .is_ok());
+
     // Wire JSON format used by IPC.
     let context: EnchantApplyContext =
         serde_json::from_value(serde_json::to_value(context).unwrap()).unwrap();
@@ -2311,4 +2333,84 @@ fn native_monster_name_search_and_presets_share_high_id_verified_cache() {
             .map(String::as_str),
         Some("verified high ID")
     );
+}
+
+#[test]
+fn forced_typed_working_project_and_preset_keep_actual_attachment_kinds() {
+    use ro_core::legality::{PlacementMode, Player};
+    use ro_host_core::persistence::EquipmentDraft;
+    let runtime = test_runtime();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let session = host.new_project().unwrap();
+    let mut draft = session.draft.clone();
+    draft.job_id = 4255;
+    draft.base_level = 260;
+    draft.job_level = 60;
+    let piece: EquipmentDraft = serde_json::from_value(json!({
+        "slot": 2, "itemId": "460020", "refine": 0, "grade": 0,
+        "cards": [null, "4005", null, null],
+        "enchants": ["310853", null, null, null],
+        "note": ""
+    }))
+    .unwrap();
+    draft.equipment.insert(2, piece.clone());
+    assert!(host.resolve_draft(Some(&session.id), &draft).is_err());
+    let player = Player {
+        job_id: draft.job_id,
+        base_level: 260,
+    };
+    assert!(host.preview_enhancement(2, "460020", 0, 0, player).is_err());
+    assert!(host
+        .preview_enhancement_with_mode(2, "460020", 0, 0, player, PlacementMode::Forced)
+        .is_ok());
+    draft.force = true;
+    let native = host.resolve_draft(Some(&session.id), &draft).unwrap();
+    assert_eq!(native.combat["editor_force_search"], true);
+    let path = temp.path("forced.json");
+    let saved = host
+        .save_project(&path, Some(&session.id), &draft, None)
+        .unwrap();
+    let opened = host.open_project(&path, None).unwrap();
+    assert_eq!(opened.draft.equipment[&2].cards, piece.cards);
+    assert_eq!(opened.draft.equipment[&2].enchants, piece.enchants);
+    assert!(opened.draft.force);
+    assert_eq!(saved.effective_enhancements.len(), 1);
+    let mut strict = opened.draft.clone();
+    strict.force = false;
+    assert!(host.resolve_draft(Some(&opened.id), &strict).is_err());
+    let mut unknown = opened.draft.clone();
+    unknown.equipment.get_mut(&2).unwrap().enchants[0] = Some("999999999".into());
+    assert!(host.resolve_draft(Some(&opened.id), &unknown).is_err());
+    let preset = temp.path("forced-preset.json");
+    assert!(host
+        .save_equipment_for_player(&preset, 2, &piece, player)
+        .is_err());
+    assert!(!preset.exists());
+    host.save_equipment_for_player_with_mode(&preset, 2, &piece, player, PlacementMode::Forced)
+        .unwrap();
+    assert!(host.open_equipment_for_player(&preset, 2, player).is_err());
+    assert_eq!(
+        host.open_equipment_for_player_with_mode(&preset, 2, player, PlacementMode::Forced)
+            .unwrap(),
+        piece
+    );
+    // A legacy name-only preset is never promoted to forced placement.
+    let legacy = temp.path("legacy.json");
+    let shield = host
+        .runtime()
+        .unwrap()
+        .items
+        .get(460020)
+        .unwrap()
+        .display_name();
+    put(&legacy, &json!({"equip": shield, "cards": []}));
+    assert!(host
+        .open_equipment_for_player_with_mode(&legacy, 2, player, PlacementMode::Forced)
+        .is_err());
+    // Offhand metadata uses actual right-hand source qualification.
+    let view = host.preview_enhancement(4, "640034", 0, 0, player).unwrap();
+    assert!(view.occupies_offhand);
+    assert_eq!(serde_json::to_value(view).unwrap()["occupiesOffhand"], true);
 }

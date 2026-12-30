@@ -438,3 +438,76 @@ fn reference_enchantments_cover_the_entire_official_tool_output_catalog() {
         "tool outputs absent from reference facet: {missing:?}"
     );
 }
+
+#[test]
+fn equipment_selector_shares_forced_policy_and_keeps_raw_reference_separate() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let c = RuntimeCatalog::load_with_embedded_profiles(&root.join("../data")).unwrap();
+    let player = serde_json::json!({"jobId":4255,"baseLevel":260});
+    let req = |kind, query, slot, socket, host: Option<&str>| {
+        serde_json::json!({"kind":kind,"query":query,"slot":slot,"socket":socket,
+            "hostId":host,"player":player,"eligibleOnly":true})
+    };
+    for (kind, id, slot, socket, host, code) in [
+        ("equipment", "491123", 8, None, None, "wrong_equipment_slot"),
+        (
+            "card",
+            "4005",
+            3,
+            Some(1),
+            Some("460020"),
+            "wrong_card_target",
+        ),
+        (
+            "enchant",
+            "310853",
+            3,
+            Some(2),
+            Some("460020"),
+            "unverified_enchant",
+        ),
+    ] {
+        let mut value = req(kind, id, slot, socket, host);
+        let request = |value| serde_json::from_value::<SearchRequest>(value).unwrap();
+        let strict = c.search_choices(&request(value.clone())).unwrap();
+        assert!(!strict.rows.iter().any(|r| r.id == id));
+        value["placementMode"] = serde_json::json!("forced");
+        let forced = c.search_choices(&request(value)).unwrap();
+        let row = forced.rows.iter().find(|r| r.id == id).unwrap();
+        assert_eq!(row.eligible, Some(true));
+        assert!(row.forced);
+        assert!(row.placement_issues.iter().any(|i| i.code == code));
+    }
+    let request: SearchRequest = serde_json::from_value(serde_json::json!({
+        "kind":"equipment","query":"501","allItems":true,"player":player,"slot":7
+    }))
+    .unwrap();
+    assert!(!c
+        .search_choices(&request)
+        .unwrap()
+        .rows
+        .iter()
+        .any(|r| r.id == "501"));
+    assert!(c
+        .item_reference_search("501".into(), 0, None, None, None)
+        .unwrap()
+        .rows
+        .iter()
+        .any(|r| r.id == "501"));
+    let id = ro_core::ItemId(ro_core::Id::Official(
+        std::num::NonZeroU64::new(640034).unwrap(),
+    ));
+    assert!(c.equipment_occupies_offhand(
+        ro_core::legality::Player {
+            job_id: 4255,
+            base_level: 260
+        },
+        &id
+    ));
+    let request: SearchRequest =
+        serde_json::from_value(req("equipment", "640034", 4, None, None)).unwrap();
+    let choices = c.search_choices(&request).unwrap();
+    let row = choices.rows.iter().find(|r| r.id == "640034").unwrap();
+    assert_eq!(row.occupies_offhand, Some(true));
+    assert_eq!(serde_json::to_value(row).unwrap()["occupiesOffhand"], true);
+}

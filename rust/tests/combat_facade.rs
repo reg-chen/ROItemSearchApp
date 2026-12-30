@@ -1547,3 +1547,101 @@ fn mixed_segments_and_optional_accuracy_have_independent_request_state() {
         .iter()
         .any(|issue| issue.code == "missing_enemy_flee" && !issue.blocks_completion()));
 }
+
+#[test]
+fn native_force_flag_preserves_pipeline_and_reports_actual_violations() {
+    use ro_core::io::project_json::{Metadata, NativeProject, StoredEquipment, StoredId};
+    use ro_core::legality::PlacementMode;
+    let piece = |slot, id| StoredEquipment {
+        slot,
+        item: StoredId::Official(id),
+        refine: 0,
+        grade: 0,
+        cards: vec![None; 4],
+        enchants: vec![None; 4],
+    };
+    let mut project = NativeProject {
+        metadata: Metadata::default(),
+        region: "TWRO".into(),
+        job_id: 4255,
+        stats: [
+            ("base_level", 260),
+            ("job_level", 60),
+            ("str", 1),
+            ("agi", 1),
+            ("vit", 1),
+            ("int", 1),
+            ("dex", 1),
+            ("luk", 1),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.into(), v))
+        .collect(),
+        equipment: vec![piece(7, 490508), piece(8, 490976), piece(3, 460020)],
+        skills: vec![],
+        target: None,
+        details: BuildDetails::default(),
+        combat: Default::default(),
+    };
+    let calc = |p: &NativeProject| RUNTIME.calculate_project(p, None, &RUNTIME.skill_rules, true);
+    let legal = calc(&project).unwrap();
+    project
+        .combat
+        .insert("editor_force_search".into(), json!(true));
+    let legal_forced = calc(&project).unwrap();
+    let a = &legal.calculation.character;
+    let b = &legal_forced.calculation.character;
+    assert_eq!(a.status, b.status);
+    assert_eq!(a.effects.character.loadout, b.effects.character.loadout);
+    assert_eq!(b.special_effects.placement_mode, PlacementMode::Forced);
+    assert!(b.special_effects.forced_placement_violations.is_empty());
+    let sources = RUNTIME.active_set_sources(b);
+    let set = sources
+        .iter()
+        .find(|s| s.source.id == "2000004883")
+        .unwrap();
+    assert!(set.source.source_complete && set.source.all_members_present);
+    assert_eq!(set.source.members.len(), 2);
+    assert!(set.source.name.as_deref().unwrap().contains("凱渥寶樂格"));
+    assert!(!set.source.raw_program.is_empty());
+    assert!(b.effects.character.loadout.effects.invocations[set.invocation_index].combo);
+
+    // The same program/effect pass executes the hypothetical host/card/enchant.
+    project.equipment[2].slot = 2;
+    project.equipment[2].cards[1] = Some(StoredId::Official(4005));
+    project.equipment[2].enchants[0] = Some(StoredId::Official(310853));
+    let forced = calc(&project).unwrap();
+    let character = &forced.calculation.character;
+    for item in [460020, 4005, 310853] {
+        assert!(character
+            .effects
+            .character
+            .loadout
+            .effects
+            .invocations
+            .iter()
+            .any(|inv| inv.slot == 2 && inv.item == item && !inv.combo));
+    }
+    let issues = forced.issues();
+    for code in [
+        "wrong_equipment_slot",
+        "wrong_card_target",
+        "wrong_socket",
+        "unverified_enchant",
+    ] {
+        assert!(
+            issues.iter().any(|i| i.code == code
+                && i.impact == ro_core::core::calculation::diagnostics::Impact::None),
+            "{code}: {issues:?}"
+        );
+    }
+    project
+        .combat
+        .insert("editor_force_search".into(), json!(false));
+    assert!(calc(&project).is_err());
+    project
+        .combat
+        .insert("editor_force_search".into(), json!(true));
+    project.equipment[2].enchants[0] = Some(StoredId::Official(999_999_999));
+    assert!(calc(&project).is_err());
+}

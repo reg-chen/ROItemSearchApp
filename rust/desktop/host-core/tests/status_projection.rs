@@ -85,9 +85,10 @@ fn real_job_equipment_and_job_level_input_projection() {
     let invalid = project(&draft).unwrap();
     assert!(
         !invalid.complete
-            && invalid.warnings.iter().any(|w| w.contains("attachment")
-                || w.contains("cards[")
-                || w.contains("wrong card/enchant field")),
+            && invalid
+                .warnings
+                .iter()
+                .any(|w| w.contains("WrongCardTarget(7)")),
         "{:?}",
         invalid.warnings
     );

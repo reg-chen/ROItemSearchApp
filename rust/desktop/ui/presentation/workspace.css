@@ -150,6 +150,8 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .stat-component-legend .stat-projection {font-size:12px;color:var(--muted)}
 .results-text {font-family:inherit;font-size:13px;line-height:1.45}
 .effect-line {margin:0 0 2px}
+.effect-group+.effect-group,.effect-value+.effect-group,.effect-line+.effect-group {margin-top:8px;padding-top:6px;border-top:1px solid var(--border)}
+.effect-group-title {font-weight:600;margin:0 0 3px;overflow-wrap:anywhere}
 .effect-source {font-size:11px;color:var(--muted);margin:0 0 4px 10px;white-space:normal}
 .effect-source summary {cursor:pointer;font-size:11px}
 .effect-source div {padding-left:10px}

@@ -72,8 +72,9 @@ impl Persistence {
         control!(include_job_bonus, "include_job_bonus");
         control!(hp_percent, "hp_percent");
         control!(sp_percent, "sp_percent");
-        // Search preference persists only as editor metadata; never disables placement policy.
+        // Explicit placement mode; Core retains qualification and structural validation.
         control!(force, "editor_force_search");
+        let mode = equipment::placement_mode(draft.force);
         if draft.combat_settings != old.combat_settings {
             for key in old.combat_settings.keys() {
                 if !draft.combat_settings.contains_key(key) {
@@ -326,12 +327,13 @@ impl Persistence {
                 runtime
                     .placements
                     .catalog
-                    .validate_slot_enchant(
+                    .validate_slot_enchant_with_mode(
                         &runtime.programs,
                         player,
                         e.slot,
                         e.socket,
                         &stored_item(&item)?,
+                        mode,
                     )
                     .map_err(|e| e.to_string())?;
                 selected.push(ro_core::core::io::project_json::StoredSlotEnchant {
@@ -445,14 +447,32 @@ impl Persistence {
                 } else {
                     eligibility.ok_or(PENDING)?
                 };
-                // Reuse standalone preset validation (identity/position/eligibility);
-                // discard its envelope only after successful verification.
-                write_equipment(
-                    &EquipmentPreset::new(piece.clone(), String::new()),
-                    slot,
-                    &catalog.items,
-                    gate,
-                )?;
+                // Native drafts carry typed card/enchant fields. Do not
+                // reinterpret them using the legacy positional name-array contract.
+                // The complete loadout below is validated by Core.
+                if self.runtime.is_none() {
+                    write_equipment(
+                        &EquipmentPreset::new(piece.clone(), String::new()),
+                        slot,
+                        &catalog.items,
+                        gate,
+                    )?;
+                } else {
+                    ro_core::core::io::equipment_json::write_equipment_with_native_validation(
+                        &EquipmentPreset::new(piece.clone(), String::new()),
+                        slot,
+                        &catalog.items,
+                        gate,
+                        Some(&|stored| {
+                            equipment::validate_requested_piece(
+                                self.runtime.as_deref().ok_or(PENDING)?,
+                                player,
+                                stored,
+                                mode,
+                            )
+                        }),
+                    )?;
+                }
                 if let Some(existing) = project.equipment.iter_mut().find(|e| e.slot == slot) {
                     *existing = piece;
                 } else {
@@ -473,12 +493,16 @@ impl Persistence {
                     .any(|piece| piece.slot == row.anchor_slot && piece.item == row.item)
             });
         }
-        if gear_changed || draft.job_id != old.job_id || draft.base_level != old.base_level {
+        if gear_changed
+            || draft.job_id != old.job_id
+            || draft.base_level != old.base_level
+            || draft.force != old.force
+        {
             let has_gear =
                 !project.equipment.is_empty() || !project.details.slot_enchants.is_empty();
             if has_gear && self.runtime.is_some() {
-                normalize_requested(self.runtime.as_deref().unwrap(), &mut project)?;
-                validate_project_gear(self.runtime.as_deref().unwrap(), &project)?;
+                normalize_requested(self.runtime.as_deref().unwrap(), &mut project, mode)?;
+                validate_project_gear(self.runtime.as_deref().unwrap(), &project, mode)?;
             } else if has_gear && eligibility.is_none() {
                 return Err(PENDING.into());
             }

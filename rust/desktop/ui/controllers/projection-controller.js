@@ -4,7 +4,7 @@ import {targetConditionBuffRows,selectedTargetConditions,setTargetCondition} fro
 import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
 import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
-import {formatSetRequirements} from '../presentation/set-list.js';
+import {formatSetRequirements,activeSetGroups,activeSetTitle,findItemEffect} from '../presentation/set-list.js';
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {attachEffectTooltip,attackTooltipLines,buffTooltipLines,statBonusTooltipLines} from '../views/effect-tooltip.js';
 import {paintCalculation} from '../views/calculation.js';
@@ -336,7 +336,8 @@ export function createProjectionController({state,ui,controllers}){
    state.catalog.sourceCache.get(key)?.promise.then(callback).catch(()=>{});
   }
   function updateEffectPreview(){
-   if(!document.getElementById('source-current_effect')||state.selection.slot===null||!state.host.status?.catalogReady)return;
+   if(!document.getElementById('source-current_effect')||!state.host.status?.catalogReady)return;
+   if(state.selection.slot===null){state.projection.effectPreview=null;paintEvaluatedEffects();return;}
    const project=current(state.workspace),session=searchSession(state.sessions.search,project);
    const row=session.page?.rows.find(r=>r.id===state.selection.preview?.id&&r.kind===state.selection.preview?.kind);
    if(!row||!['equipment','card','enchant'].includes(row.kind)){state.projection.effectPreview=null;paintEvaluatedEffects();return;}
@@ -354,15 +355,14 @@ export function createProjectionController({state,ui,controllers}){
   function paintEvaluatedEffects(){
    const project=current(state.workspace),entry=visualProjection(state.projection.character.get(project.id),projectionKey(project)),data=entry?.data,effects=data?.effects;
    const currentNode=document.getElementById('source-current_effect'),sets=document.getElementById('source-set_effect'),total=document.getElementById('source-total_effect');
-   function fill(node,rows){
+   function fill(node,rows,groups=null,memberId=null){
      if(!node)return;
      node.setAttribute('aria-busy',String(!!entry?.pending));
-     const signature=JSON.stringify([state.settings.locale,hidePhysicalEffects,hideMagicEffects,showEffectSources,node===total?state.projection.totalEffectQuery:'',entry?.error??'',data?.complete,effects?.truncated]);
-     if(node.effectRows===rows&&node.effectPresentation===signature)return;
-     node.effectRows=rows;node.effectPresentation=signature;
+     const signature=JSON.stringify([state.settings.locale,hidePhysicalEffects,hideMagicEffects,showEffectSources,node===total?state.projection.totalEffectQuery:'',entry?.error??'',data?.complete,effects?.truncated,memberId]);
+     if(node.effectRows===rows&&node.effectGroups===groups&&node.effectPresentation===signature)return;
+     node.effectRows=rows;node.effectGroups=groups;node.effectPresentation=signature;
      const english=state.settings.locale==='en-US';
-     const visibleRows=(rows??[]).filter(row=>!(hidePhysicalEffects&&row.category==='physical')&&!(hideMagicEffects&&row.category==='magical'));
-     const rendered=visibleRows.flatMap(row=>{
+     const renderRows=rows=>(rows??[]).filter(row=>!(hidePhysicalEffects&&row.category==='physical')&&!(hideMagicEffects&&row.category==='magical')).flatMap(row=>{
        const label=english?row.labelEn??row.label:row.label,display=english?row.displayEn??row.display:row.display;
        const sources=showEffectSources&&node!==currentNode?row.sources??[]:[];
        const lines=sources.length?[
@@ -377,6 +377,15 @@ export function createProjectionController({state,ui,controllers}){
          ...(row.sourcesTruncated?[ui.element('div',{class:'muted',text:ui.t('workspace.sourceTruncated')})]:[])
        ])];
      });
+     const rendered=renderRows(rows);
+     for(const set of activeSetGroups(groups,memberId)){
+       const groupRows=renderRows(set.rows);
+       if(!groupRows.length)continue;
+       rendered.push(ui.element('section',{class:'effect-group','data-set-id':set.id},[
+         ui.element('div',{class:'effect-group-title',title:ui.t('workspace.setId',{id:set.id}),text:activeSetTitle(set,ui.t)}),
+         ...groupRows
+       ]));
+     }
      node.replaceChildren(...rendered);
      if(entry?.error)node.append(ui.element('p',{class:'notice',text:ui.t('log.incomplete')}));
      else if(data&&!effects)node.append(ui.element('p',{class:'notice',text:ui.t('calc.unavailable')}));
@@ -384,13 +393,16 @@ export function createProjectionController({state,ui,controllers}){
      if(data&&!data.complete)node.append(ui.element('p',{class:'muted',text:ui.t('log.incomplete')}));
    }
    if(currentNode){
-     const preview=state.projection.effectPreview?.project===project?state.projection.effectPreview:null,shown=preview?.data?.effects??effects;
-     const selectedId=state.selection.preview?.id??(state.selection.socket===null?project.draft.equipment[state.selection.slot]?.itemId:project.draft.equipment[state.selection.slot]?.cards?.[state.selection.socket]??project.draft.equipment[state.selection.slot]?.enchants?.[state.selection.socket]);
-     const selectedItem=shown?.items?.find(s=>Number(s.slot)===state.selection.slot&&String(s.itemId)===String(selectedId)&&(s.socket==null?state.selection.socket===null:s.socket===state.selection.socket))??shown?.items?.find(s=>Number(s.slot)===state.selection.slot&&String(s.itemId)===String(selectedId));
-     fill(currentNode,selectedItem?.rows??(!shown?.items?shown?.slots?.find(s=>Number(s.slot)===state.selection.slot)?.rows:[])??[]);
+     const focus=state.selection.slot===null&&state.selection.effectFocus?.projectId===project.id?state.selection.effectFocus:null;
+     const slot=focus?.slot??state.selection.slot,socket=focus?focus.socket:state.selection.socket;
+     const preview=!focus&&slot!==null&&state.projection.effectPreview?.project===project?state.projection.effectPreview:null,shown=preview?.data?.effects??effects;
+     const selectedId=focus?focus.id:state.selection.preview?.id??(socket===null?project.draft.equipment[slot]?.itemId:project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(record=>record.slot===slot&&record.socket===socket)?.itemId);
+     const kind=focus?.kind??state.selection.preview?.kind;
+     const selectedItem=findItemEffect(shown?.items,{slot,socket,id:selectedId,kind});
+     fill(currentNode,selectedItem?.rows??(!shown?.items?shown?.slots?.find(s=>Number(s.slot)===slot)?.rows:[])??[],selectedItem?shown?.sets:null,selectedId??null);
      if(preview&&!preview.data)currentNode.textContent=preview.error??ui.t('catalog.loading');
    }
-   if(sets)fill(sets,effects?.setTotal??effects?.sets?.flatMap(s=>s.rows)??[]);
+   if(sets)fill(sets,effects?.sets?null:effects?.setTotal,effects?.sets);
    if(total)fill(total,effects?.total??[]);
   }
   function refreshSourceView(){

@@ -440,6 +440,8 @@ export default {
   "catalog.loading": "Searching the native catalog…",
   "catalog.submitQuery": "Press Enter or Search to query the updated text.",
   "catalog.count": "Showing {from}–{to} of {total}",
+  "catalog.forced": "Forced placement (not normally eligible)",
+  "catalog.forcedShort": "Forced",
   "catalog.verified": "Verified by catalog",
   "catalog.rejected": "Not eligible for current selection",
   "catalog.unverified": "Identity known; applicability not verified",

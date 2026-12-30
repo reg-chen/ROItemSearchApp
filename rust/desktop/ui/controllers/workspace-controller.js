@@ -23,7 +23,7 @@ export function createWorkspaceController({state,ui,controllers}){
   function commit(edit,rerender=false) {
     if(applyEdit(current(state.workspace),edit)) {
       state.host.message='';
-      if(rerender) renderPanels();else controllers.equipment.refreshEquipmentFields();
+      if(rerender) renderPanels();else{controllers.equipment.refreshEquipmentFields();controllers.equipment.refreshSearchScope();}
       renderToolbar();renderProjects();renderStatus();controllers.equipment.updateNames();controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();controllers.projection.updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=ui.t(id)+' ('+(id==='buff'?((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+selectedTargetConditions(current(state.workspace).draft).length):current(state.workspace).draft.attackSelections?.length??0)+')';}}
     }
   }
@@ -82,7 +82,7 @@ export function createWorkspaceController({state,ui,controllers}){
     select.value=state.settings.locale;return select;
   }
   function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}
-  function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;renderAll();}
+  function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;state.selection.effectFocus=null;renderAll();}
   async function previewProject(p){
     if(state.host.busy||!state.host.client?.toolWindow||!state.workspace.projects.includes(p))return;
     selectProject(p);

@@ -702,6 +702,7 @@ pub struct EffectiveEnhancementView {
     pub requested_grade: u8,
     pub effective_refine: u8,
     pub effective_grade: u8,
+    pub occupies_offhand: bool,
     pub occupied_slots: Vec<u16>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

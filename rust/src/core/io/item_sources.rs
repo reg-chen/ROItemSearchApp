@@ -46,6 +46,16 @@ pub struct ItemSources {
     pub evaluation_status: &'static str,
     pub truncated: bool,
 }
+/// An actually executed set occurrence, with its original program and the
+/// exact index of its report in CharacterEffectResult. Read-only projection.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveSetSource {
+    pub invocation_index: usize,
+    pub slot: u16,
+    pub source: SetSource,
+}
+
 fn bounded(value: &str) -> String {
     value.chars().take(MAX_LINE_CHARS).collect()
 }
@@ -64,6 +74,81 @@ fn lines<'a>(values: impl Iterator<Item = &'a str>) -> (Vec<String>, bool) {
     (rows, truncated)
 }
 impl RuntimeCatalog {
+    /// No name-based weapon inference: delegate to the canonical placement rule.
+    pub fn equipment_occupies_offhand(
+        &self,
+        player: crate::legality::Player,
+        item: &crate::ItemId,
+    ) -> bool {
+        self.placements.catalog.occupies_offhand(player, item)
+    }
+
+    /// Source label if one exists, otherwise stable member names for display;
+    /// these labels never become an identity or a calculation key.
+    pub fn set_display_name(&self, id: u64) -> Option<String> {
+        let members = self.programs.set_members(id)?;
+        if let Some(info) = self.items.get(id) {
+            return Some(bounded(&info.display_name()));
+        }
+        let ids: BTreeSet<_> = members.iter().copied().collect();
+        Some(bounded(
+            &ids.into_iter()
+                .map(|member| {
+                    self.items
+                        .get(member)
+                        .map(|info| info.display_name())
+                        .unwrap_or_else(|| format!("ID:{member}"))
+                })
+                .collect::<Vec<_>>()
+                .join(" / "),
+        ))
+    }
+
+    /// Enumerate only executed combo reports, not merely a matching set of
+    /// displayed names or IDs. Report events remain in the original calculation.
+    pub fn active_set_sources(
+        &self,
+        character: &crate::character::CharacterCalculation,
+    ) -> Vec<ActiveSetSource> {
+        let pass = &character.effects.character.loadout.effects;
+        pass.invocations
+            .iter()
+            .enumerate()
+            .filter(|(_, inv)| inv.combo)
+            .map(|(index, inv)| {
+                let program = self.programs.item_source(inv.item);
+                let (raw_program, program_truncated) = program
+                    .as_ref()
+                    .map(|p| lines(p.iter().map(|l| l.source.as_str())))
+                    .unwrap_or_default();
+                let required = self.programs.set_members(inv.item);
+                let members: BTreeSet<_> = required.into_iter().flatten().copied().collect();
+                let truncated = program_truncated || members.len() > MAX_MEMBERS;
+                ActiveSetSource {
+                    invocation_index: index,
+                    slot: inv.slot,
+                    source: SetSource {
+                        id: inv.item.to_string(),
+                        name: self.set_display_name(inv.item),
+                        members: members
+                            .into_iter()
+                            .take(MAX_MEMBERS)
+                            .map(|id| SetMember {
+                                id: id.to_string(),
+                                name: self.items.get(id).map(|info| bounded(&info.display_name())),
+                                present: true,
+                            })
+                            .collect(),
+                        raw_program,
+                        source_complete: required.is_some() && program.is_ok(),
+                        all_members_present: required.is_some(),
+                        truncated,
+                    },
+                }
+            })
+            .collect()
+    }
+
     /// Request is a set of displayed item IDs, not a validated Build. Set
     /// membership presence here never means an evaluated active effect.
     pub fn item_sources(&self, ids: &[String]) -> Result<ItemSources, String> {
@@ -152,7 +237,7 @@ impl RuntimeCatalog {
                 .collect();
             sets.push(SetSource {
                 id: id.to_string(),
-                name: name(id),
+                name: self.set_display_name(id).or_else(|| name(id)),
                 members,
                 raw_program,
                 source_complete,

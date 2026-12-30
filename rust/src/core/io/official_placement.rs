@@ -1033,6 +1033,7 @@ impl OfficialPlacements {
         // unique item-code resolver as the reference tools. Supplementary
         // numeric routes then use the identical validation and registration.
         let mut source_routes = Vec::new();
+        let mut table_hosts = HashSet::new();
         let unique = |code: &str| -> Option<u64> {
             crate::enchant_source::resolve_item_code(codes, items.legacy_name_index(), code)
         };
@@ -1040,11 +1041,24 @@ impl OfficialPlacements {
             for target in &table.targets {
                 let Some(host) = unique(target) else {
                     audit.unresolved_enchant_codes.insert(target.clone());
+                    // Ambiguous table targets do not prove an exact route,
+                    // nor do they prove the absence of a dedicated table.
+                    let candidates: Vec<_> = match codes.get(target) {
+                        Some(ids) => ids.iter().copied().collect(),
+                        None => items.legacy_name_index().resource_ids(target).collect(),
+                    };
+                    table_hosts.extend(
+                        candidates
+                            .into_iter()
+                            .filter(|id| hosts.contains_key(id))
+                            .map(official),
+                    );
                     continue;
                 };
                 if !hosts.contains_key(&host) {
                     continue;
                 }
+                table_hosts.insert(official(host));
                 for (&socket, slot) in &table.slots {
                     for code in slot
                         .rows
@@ -1066,6 +1080,9 @@ impl OfficialPlacements {
             .collect();
         for supplement in &rules.profile.supplemental_enchant_routes {
             for &host in &supplement.hosts {
+                if hosts.contains_key(&host) {
+                    table_hosts.insert(official(host));
+                }
                 for &item in &supplement.items {
                     // A newly shipped client route takes precedence even if
                     // its physical socket differs from historical evidence.
@@ -1123,7 +1140,8 @@ impl OfficialPlacements {
         }
         audit.unresolved.retain(|_, ids| !ids.is_empty());
         let catalog = PlacementCatalog::new(rules.jobs.clone(), equipment, cards, enchants)?
-            .with_slot_enchants(slot_enchants)?;
+            .with_slot_enchants(slot_enchants)?
+            .with_enchant_table_hosts(table_hosts);
         Ok(Self {
             catalog,
             audit,

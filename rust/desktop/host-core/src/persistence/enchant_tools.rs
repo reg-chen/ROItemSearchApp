@@ -167,21 +167,23 @@ impl Persistence {
                 .try_into()
                 .map_err(|_| "invalid player level")?,
         };
+        let mode = equipment::placement_mode(draft.force);
         let effective = runtime
             .placements
             .catalog
-            .effective_piece(
+            .effective_piece_with_mode(
                 player,
                 &equipment_core(
                     &row.stored(context.slot)?
                         .ok_or("Lapine origin equipment missing")?,
                 )?,
+                mode,
             )
             .map_err(|e| e.to_string())?;
         runtime
             .placements
             .catalog
-            .validate_piece(&runtime.programs, player, &effective)
+            .validate_piece_with_mode(&runtime.programs, player, &effective, mode)
             .map_err(|e| e.to_string())?;
         let lines: Vec<String> = outcome
             .attempts
@@ -297,6 +299,7 @@ impl Persistence {
         let slot = context.slot;
         let socket = context.socket;
         let index = usize::from(socket);
+        let mode = equipment::placement_mode(draft.force);
         let mut patch = draft.clone();
         let (item_id, storage) = match selection {
             EnchantSelection::Route {
@@ -326,17 +329,25 @@ impl Persistence {
                 let item = stored_item(&StoredId::Official(id))?;
                 let placement = &runtime.placements.catalog;
                 placement
-                    .attachment_candidate(player, slot, &host, socket, Attachment::Enchant, &item)
+                    .attachment_candidate_with_mode(
+                        player,
+                        slot,
+                        &host,
+                        socket,
+                        Attachment::Enchant,
+                        &item,
+                        mode,
+                    )
                     .map_err(|v| format!("ineligible enchant: {v:?}"))?;
                 // Preserve requested enhancements; validate only effective caps.
                 row.enchants.resize(4, None);
                 row.enchants[index] = Some(id.to_string());
                 let requested = equipment_core(&row.stored(slot)?.ok_or("missing enchant host")?)?;
                 let effective = placement
-                    .effective_piece(player, &requested)
+                    .effective_piece_with_mode(player, &requested, mode)
                     .map_err(|e| e.to_string())?;
                 placement
-                    .validate_piece(&runtime.programs, player, &effective)
+                    .validate_piece_with_mode(&runtime.programs, player, &effective, mode)
                     .map_err(|e| e.to_string())?;
                 (id.to_string(), EnchantStorage::EquipmentEnchant)
             }
@@ -350,7 +361,14 @@ impl Persistence {
                 runtime
                     .placements
                     .catalog
-                    .validate_slot_enchant(&runtime.programs, player, slot, socket, &item)
+                    .validate_slot_enchant_with_mode(
+                        &runtime.programs,
+                        player,
+                        slot,
+                        socket,
+                        &item,
+                        mode,
+                    )
                     .map_err(|e| e.to_string())?;
                 patch
                     .slot_enchants

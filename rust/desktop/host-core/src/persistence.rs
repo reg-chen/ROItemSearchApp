@@ -21,7 +21,7 @@ use ro_core::core::io::{
 };
 use ro_core::{
     core::io::runtime_catalog::RuntimeCatalog,
-    legality::{Attachment, Player, Violation},
+    legality::{Attachment, PlacementMode, Player, Violation},
     Equipment, Id, ItemId,
 };
 use serde::{Deserialize, Serialize};

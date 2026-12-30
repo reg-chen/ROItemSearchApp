@@ -189,7 +189,12 @@ impl Persistence {
                             runtime
                                 .placements
                                 .catalog
-                                .validate_piece(&runtime.programs, player, &actual)
+                                .validate_piece_with_mode(
+                                    &runtime.programs,
+                                    player,
+                                    &actual,
+                                    equipment::project_placement_mode(&snapshot.original),
+                                )
                                 .ok()?;
                             let (requested_refine, requested_grade) = snapshot
                                 .original
@@ -206,6 +211,8 @@ impl Persistence {
                                 requested_grade,
                                 effective_refine: piece.refine,
                                 effective_grade: piece.grade,
+                                occupies_offhand: piece.slot == 4
+                                    && runtime.equipment_occupies_offhand(player, &actual.item),
                                 occupied_slots: (10..=12)
                                     .chain(41..=43)
                                     .filter(|slot| {
@@ -297,7 +304,8 @@ impl Persistence {
                         runtime.restore_legacy_selections(&mut project, false)?;
                     }
                     let mut candidate = project.clone();
-                    if normalize_requested(runtime, &mut candidate).is_ok() {
+                    let mode = equipment::project_placement_mode(&candidate);
+                    if normalize_requested(runtime, &mut candidate, mode).is_ok() {
                         project = candidate;
                     }
                 }
@@ -383,8 +391,8 @@ impl Persistence {
                 }
                 if let Some(runtime) = self.runtime.as_deref() {
                     runtime.restore_legacy_selections(&mut migrated, true)?;
-                    normalize_requested(runtime, &mut migrated)?;
-                    validate_project_gear(runtime, &migrated)?;
+                    normalize_requested(runtime, &mut migrated, PlacementMode::Strict)?;
+                    validate_project_gear(runtime, &migrated, PlacementMode::Strict)?;
                 }
                 migrated
             }

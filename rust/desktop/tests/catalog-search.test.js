@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,current,addProject,applyEdit,replaceEquipmentItem} from '../ui/state/workspace.js';
-import {searchSession,clearSearch,catalogRequest,runCatalogSearch,runCatalogChoices,matchingContext,canApplySearchRow,applyCatalogSelection} from '../ui/state/catalog-search.js';
+import {newWorkspace,current,addProject,applyEdit,replaceEquipmentItem,undo} from '../ui/state/workspace.js';
+import {searchSession,clearSearch,catalogRequest,runCatalogSearch,runCatalogChoices,matchingContext,canApplySearchRow,applyCatalogSelection,resetAppliedSearch} from '../ui/state/catalog-search.js';
 const row=(id,eligible=true,level=null)=>({id,name:'name '+id,description:[],eligible,reason:null,level});
 function setup(){const w=newWorkspace(),p=current(w),map=new Map(),s=searchSession(map,p);p.draft.jobId=4252;p.draft.baseLevel=260;return {w,p,s,map};}
 const response=(request,rows)=>({rows,total:rows.length,offset:request.offset,truncated:false});
@@ -10,7 +10,7 @@ test('equipment search applies exact verified ID only and keeps requested +12/A 
  applyEdit(p,d=>{replaceEquipmentItem(d,6,'900');d.equipment[6].refine=12;d.equipment[6].grade=4;});
  s.query='鞋';
  const first=row('100'),second=row('18446744073709551615'),notEligible=row('200',false);
- assert.equal(await runCatalogSearch(p,6,s,async request=>{assert.deepEqual(request,{kind:'equipment',query:'鞋',offset:0,limit:80,slot:6,player:{jobId:4252,baseLevel:260},eligibleOnly:true});return response(request,[first,notEligible,second]);}),true);
+ assert.equal(await runCatalogSearch(p,6,s,async request=>{assert.deepEqual(request,{kind:'equipment',query:'鞋',offset:0,limit:80,slot:6,player:{jobId:4252,baseLevel:260},placementMode:'strict',eligibleOnly:true});return response(request,[first,notEligible,second]);}),true);
  assert.equal(applyCatalogSelection(p,6,s,notEligible),false);
  assert.equal(applyCatalogSelection(p,6,s,first),true);
  assert.equal(applyCatalogSelection(p,6,s,second),true);
@@ -89,4 +89,40 @@ test('filled equipment field browses all applicable IDs, preselect is not search
  assert.equal(await runCatalogChoices(p,6,s,async request=>{assert.equal(request.query,'');assert.equal(request.eligibleOnly,true);return response(request,rows);}),true);
  assert.equal(s.page.rows.length,200);assert.equal(s.selectedId,'100');assert.equal(applyCatalogSelection(p,6,s,rows[150]),true);
  assert.equal(p.draft.equipment[6].itemId,'151');
+});
+
+
+test('forced mode keeps typed eligible-only scope, invalidates pending strict results, and cannot apply unverified rows',async()=>{
+ const {p,s}=setup();
+ let resolve;
+ const strict=runCatalogChoices(p,4,s,request=>new Promise(done=>{assert.equal(request.placementMode,'strict');assert.equal(request.eligibleOnly,true);assert.equal(request.allItems,undefined);resolve=()=>done(response(request,[row('1')]));}));
+ p.draft.force=true;
+ resolve();assert.equal(await strict,false);assert.equal(s.page,null);
+ const forced={...row('2'),kind:'equipment',forced:true,placementIssues:[{code:'forced_job'}]};
+ const raw={...row('3',null),kind:'equipment'};
+ await runCatalogChoices(p,4,s,async request=>{assert.equal(request.placementMode,'forced');assert.equal(request.eligibleOnly,true);assert.equal(request.allItems,undefined);return response(request,[forced,raw]);});
+ assert.equal(canApplySearchRow(p,s.request,raw),false);
+ assert.equal(canApplySearchRow(p,{...s.request,placementMode:'strict'},forced),false);
+ assert.equal(applyCatalogSelection(p,4,s,forced),true);
+ assert.equal(p.draft.equipment[4].itemId,'2');
+ resetAppliedSearch(s);
+ assert.equal(s.query,'');assert.equal(s.page,null);assert.equal(s.selectedId,null);
+ assert.equal(applyCatalogSelection(p,4,s,forced),false);
+ assert.equal(p.draft.force,true);
+ const inspect=catalogRequest(p,null,s);
+ assert.equal(inspect.eligibleOnly,false);assert.equal(inspect.allItems,undefined);
+ assert.equal(canApplySearchRow(p,inspect,forced),false);
+});
+test('native two-handed candidate removes the physical offhand in the same undoable edit, not by weapon label',async()=>{
+ const {p,s}=setup();
+ replaceEquipmentItem(p.draft,3,'999');p.draft.equipment[3].cards[0]='11';p.draft.slotEnchants=[{slot:3,socket:2,itemId:'8'},{slot:42,socket:1,itemId:'9'}];
+ const two={...row('100'),kind:'equipment',occupiesOffhand:true,name:'ordinary label'};
+ const one={...row('101'),kind:'equipment',occupiesOffhand:false,name:'雙手 weapon label'};
+ await runCatalogChoices(p,4,s,async request=>response(request,[two,one]));
+ assert.equal(applyCatalogSelection(p,4,s,one),true);assert.equal(p.draft.equipment[3].itemId,'999');
+ assert.equal(applyCatalogSelection(p,4,s,two),true);assert.equal(p.draft.equipment[3].itemId,null);
+ assert.deepEqual(p.draft.equipment[3].cards,[null,null,null,null]);
+ assert.deepEqual(p.draft.slotEnchants,[{slot:42,socket:1,itemId:'9'}]);
+ assert.equal(p.offhandPreview.occupiesOffhand,true);
+ undo(p);assert.equal(p.draft.equipment[3].itemId,'999');assert.equal(p.draft.equipment[3].cards[0],'11');
 });

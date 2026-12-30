@@ -9,6 +9,42 @@ use std::fmt;
 /// arrays of cards and enchants). This agrees with the v3/preset IO contract.
 pub const PHYSICAL_SOCKETS: usize = 4;
 
+/// Explicit request policy. Forced mode permits known occurrences at hypothetical
+/// locations, never unknown identities, invalid request structure or missing rules.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlacementMode {
+    #[default]
+    Strict,
+    Forced,
+}
+
+fn editor_slot(slot: u16) -> bool {
+    matches!(slot, 2..=8 | 10..=12 | 30..=35 | 41..=44 | 110)
+}
+
+/// The result of an allowed candidate; empty violations means natively legal.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CandidateEligibility {
+    pub violations: Vec<Violation>,
+}
+
+impl CandidateEligibility {
+    fn permit(&mut self, violation: Violation, mode: PlacementMode) -> Result<(), Violation> {
+        if mode == PlacementMode::Strict {
+            Err(violation)
+        } else {
+            if !self.violations.contains(&violation) {
+                self.violations.push(violation);
+            }
+            Ok(())
+        }
+    }
+    pub fn is_forced(&self) -> bool {
+        !self.violations.is_empty()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Player {
     pub job_id: u32,
@@ -146,6 +182,12 @@ pub struct PlacementCatalog {
     cards: HashMap<ItemId, CardRule>,
     enchants: HashMap<(ItemId, u8, ItemId), Requirements>,
     slot_enchants: HashMap<(u16, ItemId), Requirements>,
+    // Explicit host tables suppress fallback even if no usable rows survive.
+    enchant_table_hosts: HashSet<ItemId>,
+    // Positive routes indexed by legal host part and physical socket.
+    fallback_enchants: HashMap<(u16, u8, ItemId), Vec<Requirements>>,
+    known_enchants: HashMap<ItemId, Vec<Requirements>>,
+    known_slot_enchants: HashMap<ItemId, Vec<Requirements>>,
 }
 
 /// Only a successful full-loadout check can create this borrow. The later
@@ -155,6 +197,8 @@ pub struct ValidatedLoadout<'a> {
     player: Player,
     programs: &'a LoadoutCatalog,
     rules: &'a PlacementCatalog,
+    pub mode: PlacementMode,
+    pub forced_violations: Vec<LegalityError>,
 }
 
 impl<'a> ValidatedLoadout<'a> {
@@ -250,12 +294,34 @@ impl PlacementCatalog {
                 return Err("duplicate enchant route".into());
             }
         }
+        let mut enchant_table_hosts = HashSet::new();
+        let mut fallback_enchants = HashMap::<(_, _, _), Vec<_>>::new();
+        let mut known_enchants = HashMap::<_, Vec<_>>::new();
+        for ((host, socket, item), requirements) in &routes {
+            enchant_table_hosts.insert(host.clone());
+            known_enchants
+                .entry(item.clone())
+                .or_default()
+                .push(requirements.clone());
+            for placement in &hosts[host].placements {
+                let row = fallback_enchants
+                    .entry((placement.slot, *socket, item.clone()))
+                    .or_default();
+                if !row.contains(requirements) {
+                    row.push(requirements.clone());
+                }
+            }
+        }
         Ok(Self {
             jobs,
             equipment: hosts,
             cards: card_index,
             enchants: routes,
             slot_enchants: HashMap::new(),
+            enchant_table_hosts,
+            fallback_enchants,
+            known_enchants,
+            known_slot_enchants: HashMap::new(),
         })
     }
 
@@ -269,6 +335,14 @@ impl PlacementCatalog {
             {
                 return Err("invalid slot-scoped enchant rule".into());
             }
+            self.known_slot_enchants
+                .entry(rule.item.clone())
+                .or_default()
+                .push(rule.requirements.clone());
+            self.known_enchants
+                .entry(rule.item.clone())
+                .or_default()
+                .push(rule.requirements.clone());
             if self
                 .slot_enchants
                 .insert((rule.slot, rule.item), rule.requirements)
@@ -278,6 +352,44 @@ impl PlacementCatalog {
             }
         }
         Ok(self)
+    }
+
+    /// Record source table targets even if every individual row was rejected.
+    pub fn with_enchant_table_hosts(mut self, hosts: impl IntoIterator<Item = ItemId>) -> Self {
+        self.enchant_table_hosts.extend(hosts);
+        self
+    }
+
+    fn check_player(&self, player: Player) -> Result<(), Violation> {
+        if !self.jobs.contains(&player.job_id) {
+            return Err(Violation::UnknownJob(player.job_id));
+        }
+        if player.base_level == 0 {
+            return Err(Violation::InvalidBaseLevel);
+        }
+        Ok(())
+    }
+
+    fn any_requirement(requirements: &[Requirements], player: Player) -> Result<(), Violation> {
+        // Deterministic diagnostic even when multiple source hosts differ.
+        if requirements.iter().any(|req| req.check(player).is_ok()) {
+            return Ok(());
+        }
+        let min = requirements
+            .iter()
+            .filter(|req| {
+                matches!(&req.jobs, Jobs::Any)
+                    || matches!(&req.jobs, Jobs::Only(ids) if ids.contains(&player.job_id))
+            })
+            .map(|req| req.minimum_base_level)
+            .min();
+        match min {
+            Some(minimum) => Err(Violation::BaseLevel {
+                actual: player.base_level,
+                minimum,
+            }),
+            None => Err(Violation::WrongJob(player.job_id)),
+        }
     }
 
     pub fn equipment_count(&self) -> usize {
@@ -305,19 +417,36 @@ impl PlacementCatalog {
         socket: u8,
         item: &ItemId,
     ) -> Result<(), Violation> {
-        if !self.jobs.contains(&player.job_id) {
-            return Err(Violation::UnknownJob(player.job_id));
-        }
-        if player.base_level == 0 {
-            return Err(Violation::InvalidBaseLevel);
-        }
+        self.slot_enchant_candidate_with_mode(player, slot, socket, item, PlacementMode::Strict)
+            .map(|_| ())
+    }
+
+    pub fn slot_enchant_candidate_with_mode(
+        &self,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<CandidateEligibility, Violation> {
+        self.check_player(player)?;
         if usize::from(socket) >= PHYSICAL_SOCKETS {
             return Err(Violation::WrongSocket(socket));
         }
-        self.slot_enchants
-            .get(&(slot, item.clone()))
-            .ok_or(Violation::UnverifiedEnchant)?
-            .check(player)
+        let mut result = CandidateEligibility::default();
+        if let Some(req) = self.slot_enchants.get(&(slot, item.clone())) {
+            req.check(player)?;
+        } else if mode == PlacementMode::Forced && editor_slot(slot) {
+            let reqs = self
+                .known_slot_enchants
+                .get(item)
+                .ok_or(Violation::UnverifiedEnchant)?;
+            Self::any_requirement(reqs, player)?;
+            result.permit(Violation::UnverifiedEnchant, mode)?;
+        } else {
+            return Err(Violation::UnverifiedEnchant);
+        }
+        Ok(result)
     }
 
     pub fn validate_slot_enchant(
@@ -328,14 +457,37 @@ impl PlacementCatalog {
         socket: u8,
         item: &ItemId,
     ) -> Result<(), LegalityError> {
-        self.slot_enchant_candidate(player, slot, socket, item)
-            .and_then(|()| Self::program(catalog, item))
-            .map_err(|violation| LegalityError {
-                slot,
-                item: Some(item.clone()),
-                socket: Some(socket),
-                violation,
-            })
+        self.validate_slot_enchant_with_mode(
+            catalog,
+            player,
+            slot,
+            socket,
+            item,
+            PlacementMode::Strict,
+        )
+        .map(|_| ())
+    }
+
+    pub fn validate_slot_enchant_with_mode(
+        &self,
+        catalog: &LoadoutCatalog,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<Vec<LegalityError>, LegalityError> {
+        let error = |violation| LegalityError {
+            slot,
+            item: Some(item.clone()),
+            socket: Some(socket),
+            violation,
+        };
+        let eligibility = self
+            .slot_enchant_candidate_with_mode(player, slot, socket, item, mode)
+            .map_err(error)?;
+        Self::program(catalog, item).map_err(error)?;
+        Ok(eligibility.violations.into_iter().map(error).collect())
     }
 
     fn placement(
@@ -344,23 +496,50 @@ impl PlacementCatalog {
         slot: u16,
         item: &ItemId,
     ) -> Result<(&EquipmentRule, &Placement), Violation> {
-        if !self.jobs.contains(&player.job_id) {
-            return Err(Violation::UnknownJob(player.job_id));
-        }
-        if player.base_level == 0 {
-            return Err(Violation::InvalidBaseLevel);
-        }
+        self.placement_with_mode(player, slot, item, PlacementMode::Strict)
+            .map(|(r, p, _)| (r, p))
+    }
+
+    fn placement_with_mode(
+        &self,
+        player: Player,
+        slot: u16,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<(&EquipmentRule, &Placement, CandidateEligibility), Violation> {
+        self.check_player(player)?;
         let rule = self
             .equipment
             .get(item)
             .ok_or(Violation::UnknownEquipment)?;
-        let placement = rule
-            .placements
-            .iter()
-            .find(|p| p.slot == slot)
-            .ok_or(Violation::WrongSlot(slot))?;
-        placement.requirements.check(player)?;
-        Ok((rule, placement))
+        let mut result = CandidateEligibility::default();
+        let placement = if let Some(p) = rule.placements.iter().find(|p| p.slot == slot) {
+            p.requirements.check(player)?;
+            p
+        } else {
+            if mode == PlacementMode::Strict || !editor_slot(slot) {
+                return Err(Violation::WrongSlot(slot));
+            }
+            // A wrong part does not authorize an otherwise unusable job/level.
+            if let Some(p) = rule
+                .placements
+                .iter()
+                .filter(|p| p.requirements.check(player).is_ok())
+                .min_by_key(|p| p.slot)
+            {
+                result.permit(Violation::WrongSlot(slot), mode)?;
+                p
+            } else {
+                let reqs: Vec<_> = rule
+                    .placements
+                    .iter()
+                    .map(|p| p.requirements.clone())
+                    .collect();
+                Self::any_requirement(&reqs, player)?;
+                unreachable!("requirement match must select a placement")
+            }
+        };
+        Ok((rule, placement, result))
     }
 
     /// Same candidate check for legacy name disambiguation, item search and
@@ -371,7 +550,19 @@ impl PlacementCatalog {
         slot: u16,
         item: &ItemId,
     ) -> Result<(), Violation> {
-        self.placement(player, slot, item).map(|_| ())
+        self.equipment_candidate_with_mode(player, slot, item, PlacementMode::Strict)
+            .map(|_| ())
+    }
+
+    pub fn equipment_candidate_with_mode(
+        &self,
+        player: Player,
+        slot: u16,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<CandidateEligibility, Violation> {
+        self.placement_with_mode(player, slot, item, mode)
+            .map(|(_, _, result)| result)
     }
 
     pub fn attachment_candidate(
@@ -383,33 +574,116 @@ impl PlacementCatalog {
         kind: Attachment,
         item: &ItemId,
     ) -> Result<(), Violation> {
-        let (rule, placement) = self.placement(player, slot, host)?;
+        self.attachment_candidate_with_mode(
+            player,
+            slot,
+            host,
+            socket,
+            kind,
+            item,
+            PlacementMode::Strict,
+        )
+        .map(|_| ())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn attachment_candidate_with_mode(
+        &self,
+        player: Player,
+        slot: u16,
+        host: &ItemId,
+        socket: u8,
+        kind: Attachment,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<CandidateEligibility, Violation> {
+        self.attachment_candidate_with_policy(player, slot, host, socket, kind, item, mode, true)
+    }
+
+    /// Evidence-only import query: an exact host route or explicit slot rule,
+    /// not an inferred route from another item without a dedicated table.
+    /// Uses the same placement and qualification checks as standard selection.
+    pub(crate) fn attachment_candidate_without_fallback(
+        &self,
+        player: Player,
+        slot: u16,
+        host: &ItemId,
+        socket: u8,
+        kind: Attachment,
+        item: &ItemId,
+    ) -> Result<(), Violation> {
+        self.attachment_candidate_with_policy(
+            player,
+            slot,
+            host,
+            socket,
+            kind,
+            item,
+            PlacementMode::Strict,
+            false,
+        )
+        .map(|_| ())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn attachment_candidate_with_policy(
+        &self,
+        player: Player,
+        slot: u16,
+        host: &ItemId,
+        socket: u8,
+        kind: Attachment,
+        item: &ItemId,
+        mode: PlacementMode,
+        allow_generic_fallback: bool,
+    ) -> Result<CandidateEligibility, Violation> {
+        let (rule, placement, mut result) = self.placement_with_mode(player, slot, host, mode)?;
         if usize::from(socket) >= PHYSICAL_SOCKETS {
             return Err(Violation::WrongSocket(socket));
         }
         match kind {
             Attachment::Card => {
                 if socket >= rule.card_sockets {
-                    return Err(Violation::WrongSocket(socket));
+                    result.permit(Violation::WrongSocket(socket), mode)?;
                 }
                 let card = self.cards.get(item).ok_or(Violation::UnknownCard)?;
                 if !card.targets.contains(&placement.card_target) {
-                    return Err(Violation::WrongCardTarget(placement.card_target));
+                    result.permit(Violation::WrongCardTarget(placement.card_target), mode)?;
                 }
-                card.requirements.check(player)
+                card.requirements.check(player)?;
             }
             Attachment::Enchant => {
                 if socket < rule.card_sockets {
-                    return Err(Violation::WrongSocket(socket));
+                    result.permit(Violation::WrongSocket(socket), mode)?;
                 }
-                if let Some(requirements) = self.enchants.get(&(host.clone(), socket, item.clone()))
+                if let Some(req) = self.enchants.get(&(host.clone(), socket, item.clone())) {
+                    req.check(player)?;
+                } else if let Some(req) = self.slot_enchants.get(&(slot, item.clone())) {
+                    req.check(player)?;
+                } else if allow_generic_fallback
+                    && socket >= 1
+                    && !self.enchant_table_hosts.contains(host)
+                    && self
+                        .fallback_enchants
+                        .contains_key(&(slot, socket, item.clone()))
                 {
-                    requirements.check(player)
+                    Self::any_requirement(
+                        &self.fallback_enchants[&(slot, socket, item.clone())],
+                        player,
+                    )?;
+                } else if mode == PlacementMode::Forced {
+                    let reqs = self
+                        .known_enchants
+                        .get(item)
+                        .ok_or(Violation::UnverifiedEnchant)?;
+                    Self::any_requirement(reqs, player)?;
+                    result.permit(Violation::UnverifiedEnchant, mode)?;
                 } else {
-                    self.slot_enchant_candidate(player, slot, socket, item)
+                    return Err(Violation::UnverifiedEnchant);
                 }
             }
         }
+        Ok(result)
     }
 
     fn program(catalog: &LoadoutCatalog, item: &ItemId) -> Result<(), Violation> {
@@ -488,6 +762,15 @@ impl PlacementCatalog {
         player: Player,
         requested: &Equipment,
     ) -> Result<Equipment, LegalityError> {
+        self.effective_piece_with_mode(player, requested, PlacementMode::Strict)
+    }
+
+    pub fn effective_piece_with_mode(
+        &self,
+        player: Player,
+        requested: &Equipment,
+        mode: PlacementMode,
+    ) -> Result<Equipment, LegalityError> {
         let error = |violation| LegalityError {
             slot: requested.slot,
             item: Some(requested.item.clone()),
@@ -506,8 +789,8 @@ impl PlacementCatalog {
                 maximum: 4,
             }));
         }
-        let (rule, _) = self
-            .placement(player, requested.slot, &requested.item)
+        let (rule, _, _) = self
+            .placement_with_mode(player, requested.slot, &requested.item, mode)
             .map_err(error)?;
         let mut effective = requested.clone();
         effective.refine = effective.refine.min(rule.max_refine);
@@ -521,15 +804,31 @@ impl PlacementCatalog {
         player: Player,
         piece: &Equipment,
     ) -> Result<(), LegalityError> {
+        self.validate_piece_with_mode(catalog, player, piece, PlacementMode::Strict)
+            .map(|_| ())
+    }
+
+    pub fn validate_piece_with_mode(
+        &self,
+        catalog: &LoadoutCatalog,
+        player: Player,
+        piece: &Equipment,
+        mode: PlacementMode,
+    ) -> Result<Vec<LegalityError>, LegalityError> {
         let error = |item: &ItemId, socket, violation| LegalityError {
             slot: piece.slot,
             item: Some(item.clone()),
             socket,
             violation,
         };
-        let (rule, _) = self
-            .placement(player, piece.slot, &piece.item)
+        let (rule, _, eligibility) = self
+            .placement_with_mode(player, piece.slot, &piece.item, mode)
             .map_err(|v| error(&piece.item, None, v))?;
+        let mut violations: Vec<_> = eligibility
+            .violations
+            .into_iter()
+            .map(|v| error(&piece.item, None, v))
+            .collect();
         Self::program(catalog, &piece.item).map_err(|v| error(&piece.item, None, v))?;
         if piece.refine > rule.max_refine {
             return Err(error(
@@ -570,11 +869,27 @@ impl PlacementCatalog {
                 }
                 (None, None) => continue,
             };
-            self.attachment_candidate(player, piece.slot, &piece.item, socket, kind, item)
-                .and_then(|()| Self::program(catalog, item))
+            let eligibility = self
+                .attachment_candidate_with_mode(
+                    player,
+                    piece.slot,
+                    &piece.item,
+                    socket,
+                    kind,
+                    item,
+                    mode,
+                )
                 .map_err(|v| error(item, Some(socket), v))?;
+            Self::program(catalog, item).map_err(|v| error(item, Some(socket), v))?;
+            violations.extend(
+                eligibility
+                    .violations
+                    .into_iter()
+                    .filter(|v| !matches!(v, Violation::WrongSlot(_)))
+                    .map(|v| error(item, Some(socket), v)),
+            );
         }
-        Ok(())
+        Ok(violations)
     }
 
     /// A request must have validated equipment, including conflicts between
@@ -584,6 +899,16 @@ impl PlacementCatalog {
         catalog: &'a LoadoutCatalog,
         player: Player,
         gear: &'a [Equipment],
+    ) -> Result<ValidatedLoadout<'a>, LegalityError> {
+        self.validate_loadout_with_mode(catalog, player, gear, PlacementMode::Strict)
+    }
+
+    pub fn validate_loadout_with_mode<'a>(
+        &'a self,
+        catalog: &'a LoadoutCatalog,
+        player: Player,
+        gear: &'a [Equipment],
+        mode: PlacementMode,
     ) -> Result<ValidatedLoadout<'a>, LegalityError> {
         if !self.jobs.contains(&player.job_id) {
             return Err(LegalityError {
@@ -602,8 +927,9 @@ impl PlacementCatalog {
             });
         }
         let mut slots = HashSet::new();
+        let mut forced_violations = Vec::new();
         for piece in gear {
-            self.validate_piece(catalog, player, piece)?;
+            forced_violations.extend(self.validate_piece_with_mode(catalog, player, piece, mode)?);
             if !slots.insert(piece.slot) {
                 return Err(LegalityError {
                     slot: piece.slot,
@@ -614,39 +940,48 @@ impl PlacementCatalog {
             }
         }
         for piece in gear {
-            let (_, placement) =
-                self.placement(player, piece.slot, &piece.item)
-                    .map_err(|violation| LegalityError {
-                        slot: piece.slot,
-                        item: Some(piece.item.clone()),
-                        socket: None,
-                        violation,
-                    })?;
-            if let Some(&slot) = placement
+            let (_, placement, eligibility) = self
+                .placement_with_mode(player, piece.slot, &piece.item, mode)
+                .map_err(|violation| LegalityError {
+                    slot: piece.slot,
+                    item: Some(piece.item.clone()),
+                    socket: None,
+                    violation,
+                })?;
+            // A hypothetical location has no proven occupancy relations; do
+            // not transplant the native part's exclusive/required slots.
+            if eligibility.is_forced() {
+                continue;
+            }
+            let mut conflicts: Vec<_> = placement
                 .exclusive_slots
                 .iter()
                 .filter(|s| slots.contains(s))
-                .min()
-            {
-                return Err(LegalityError {
-                    slot: piece.slot,
-                    item: Some(piece.item.clone()),
-                    socket: None,
-                    violation: Violation::ExclusiveSlot(slot),
-                });
-            }
-            if let Some(&slot) = placement
+                .copied()
+                .collect();
+            conflicts.sort_unstable();
+            let mut missing: Vec<_> = placement
                 .required_slots
                 .iter()
                 .filter(|s| !slots.contains(s))
-                .min()
+                .copied()
+                .collect();
+            missing.sort_unstable();
+            for violation in conflicts
+                .into_iter()
+                .map(Violation::ExclusiveSlot)
+                .chain(missing.into_iter().map(Violation::RequiredSlot))
             {
-                return Err(LegalityError {
+                let error = LegalityError {
                     slot: piece.slot,
                     item: Some(piece.item.clone()),
                     socket: None,
-                    violation: Violation::RequiredSlot(slot),
-                });
+                    violation,
+                };
+                if mode == PlacementMode::Strict {
+                    return Err(error);
+                }
+                forced_violations.push(error);
             }
         }
         Ok(ValidatedLoadout {
@@ -654,6 +989,8 @@ impl PlacementCatalog {
             player,
             programs: catalog,
             rules: self,
+            mode,
+            forced_violations,
         })
     }
 }

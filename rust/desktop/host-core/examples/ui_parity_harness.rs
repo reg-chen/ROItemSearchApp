@@ -1,5 +1,5 @@
 use ro_core::core::io::catalog_search::SearchRequest;
-use ro_core::legality::Player;
+use ro_core::legality::{PlacementMode, Player};
 use ro_host_core::{
     persistence::{
         Draft, EnchantApplyContext, EnchantPatch, EnchantSelection, EquipmentDraft, Persistence,
@@ -423,21 +423,23 @@ fn main() {
                     let r = &a["request"];
                     let player = player(&r["player"])?;
                     let id: String = arg(r, "itemId")?;
-                    value(p.preview_enhancement(
+                    value(p.preview_enhancement_with_mode(
                         arg(r, "slot")?,
                         &id,
                         arg(r, "refine")?,
                         arg(r, "grade")?,
                         player,
+                        mode(r)?,
                     )?)
                 }
                 "equipment_open" => {
                     let slot = arg(a, "slot")?;
-                    value(store.open_equipment(
+                    value(store.open_equipment_with_mode(
                         &p,
                         slot,
                         a["name"].as_str().ok_or("missing name")?,
                         player(&a["player"])?,
+                        mode(&a["player"])?,
                     )?)
                 }
                 "equipment_save" => {
@@ -449,7 +451,13 @@ fn main() {
                         a["replace"].as_bool().unwrap_or(false),
                         a["legacyName"].as_str(),
                         |path| {
-                            p.save_equipment_for_player(path, slot, &piece, player(&a["player"])?)
+                            p.save_equipment_for_player_with_mode(
+                                path,
+                                slot,
+                                &piece,
+                                player(&a["player"])?,
+                                mode(&a["player"])?,
+                            )
                         },
                     )?;
                     Ok(json!(true))
@@ -470,4 +478,12 @@ fn player(a: &Value) -> Result<Player, String> {
         job_id: arg(a, "jobId")?,
         base_level: arg(a, "baseLevel")?,
     })
+}
+
+fn mode(a: &Value) -> Result<PlacementMode, String> {
+    if a.get("placementMode").is_none() {
+        Ok(PlacementMode::Strict)
+    } else {
+        arg(a, "placementMode")
+    }
 }
