@@ -22,6 +22,18 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
     let rules = loaded.skills.rules();
     let mut p = Persistence::new(loaded.persistence_catalogs);
     p.replace_runtime(Some(loaded.runtime));
+    use ro_host_core::persistence::project_save_path;
+    let bare = temp.join("selected");
+    let explicit = temp.join("selected.PNG");
+    assert_eq!(
+        project_save_path(&bare, "png").unwrap(),
+        bare.with_extension("png")
+    );
+    assert_eq!(project_save_path(&explicit, "png").unwrap(), explicit);
+    assert!(project_save_path(&bare.with_extension("json"), "png").is_err());
+    fs::write(bare.with_extension("png"), b"existing").unwrap();
+    assert!(project_save_path(&bare, "png").is_err());
+    assert_eq!(fs::read(bare.with_extension("png")).unwrap(), b"existing");
     let source = temp.join("legacy.json");
     fs::copy(
         root.join("rust/fixtures/real_builds/case-001.json"),
@@ -65,6 +77,7 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
     let image = STANDARD.decode(RASTER).unwrap();
     let saved = p.commit_png_save(prepared, &image).unwrap();
     assert!(saved.can_save);
+    assert!(!saved.replaced_source);
     // Windows can return a canonical extended-length path even when the
     // temporary directory was supplied using an 8.3 short-name alias.
     assert_eq!(
@@ -82,13 +95,89 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
     let reopened = p.open_project(&path, None).unwrap();
     assert_eq!(reopened.draft, saved.draft);
     assert!(reopened.can_save);
+    // Explicitly selecting the same PNG in the native Save As dialog must
+    // behave as Save Current, including the external-change guard.
+    let (prepared, _) = p
+        .prepare_png_save(&path, Some(&reopened.id), &reopened.draft, false, rules)
+        .unwrap();
+    let overwritten = p.commit_png_save(prepared, &image).unwrap();
+    assert!(overwritten.replaced_source);
+    assert_eq!(overwritten.draft, reopened.draft);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let duplicate = p.duplicate(&overwritten.id).unwrap();
+    assert!(p
+        .stage_png_save(&path, Some(&duplicate.id), &duplicate.draft, false)
+        .is_err());
+    let (prepared, _) = p
+        .prepare_png_save(&path, Some(&overwritten.id), &draft, false, rules)
+        .unwrap();
+    let mut changed = bytes.clone();
+    changed.push(0);
+    fs::write(&path, &changed).unwrap();
+    assert!(p
+        .commit_png_save(prepared, &image)
+        .unwrap_err()
+        .contains("changed outside"));
+    assert_eq!(fs::read(&path).unwrap(), changed);
+    fs::write(&path, &bytes).unwrap();
+    p.release(&overwritten.id);
+    p.release(&duplicate.id);
+    // Reproduce a restored workspace whose previously saved PNG is missing.
+    // Save As to that remembered path must create the file rather than fail.
+    let missing_path = temp.join("missing.png");
+    let (prepared, _) = p
+        .prepare_png_save(&missing_path, Some(&reopened.id), &draft, false, rules)
+        .unwrap();
+    let missing = p.commit_png_save(prepared, &image).unwrap();
+    let workspace_path = temp.join("workspace.json");
+    use ro_host_core::persistence::{WorkspaceDraft, WorkspaceRequest};
+    p.save_workspace(
+        &workspace_path,
+        WorkspaceRequest {
+            active: 0,
+            projects: vec![WorkspaceDraft {
+                native_id: Some(missing.id.clone()),
+                name: missing.name.clone(),
+                draft: missing.draft.clone(),
+                past: vec![],
+                future: vec![],
+                cover: None,
+            }],
+        },
+    )
+    .unwrap();
+    fs::remove_file(&missing_path).unwrap();
+    let restored = p.restore_workspace(&workspace_path).unwrap().unwrap();
+    let restored = &restored.projects[0].session;
+    assert!(!restored.can_save);
+    let (prepared, _) = p
+        .prepare_png_save(&missing_path, Some(&restored.id), &draft, false, rules)
+        .unwrap();
+    fs::write(&missing_path, b"external file").unwrap();
+    assert!(p.commit_png_save(prepared, &image).is_err());
+    assert_eq!(fs::read(&missing_path).unwrap(), b"external file");
+    fs::remove_file(&missing_path).unwrap();
+    let (prepared, _) = p
+        .prepare_png_save(&missing_path, Some(&restored.id), &draft, false, rules)
+        .unwrap();
+    let recovered = p.commit_png_save(prepared, &image).unwrap();
+    assert!(recovered.can_save);
+    assert!(recovered.replaced_source);
+    assert_eq!(recovered.draft, missing.draft);
+    assert!(missing_path.is_file());
     let mut invalid = draft.clone();
     invalid.attack_skill = None;
     invalid.attack_level = None;
     invalid.formula_override = None;
-    assert!(p
-        .prepare_png_save(&path, Some(&saved.id), &invalid, true, rules)
-        .is_err());
+    let summary_path = temp.join("without-skill.png");
+    let (prepared, summary) = p
+        .prepare_png_save(&summary_path, Some(&saved.id), &invalid, false, rules)
+        .unwrap();
+    assert!(summary.view.calculation.damage.is_none());
+    let summary_session = p.commit_png_save(prepared, &image).unwrap();
+    let summary_reopened = p.open_project(&summary_path, None).unwrap();
+    assert_eq!(summary_reopened.draft, summary_session.draft);
+    assert_eq!(summary_reopened.draft.attack_skill, None);
     assert_eq!(fs::read(&path).unwrap(), bytes);
     // Custom cover saves the valid V3 draft even without a selected damage
     // skill. The image marker lives in the original version-1 envelope.
@@ -122,6 +211,38 @@ fn png_save_uses_exact_calculated_snapshot_and_source_guards() {
         p.custom_cover_base64(&resaved.id).unwrap().as_deref(),
         Some(selected)
     );
+    let combined_path = temp.join("combined.png");
+    let (prepared, _) = p
+        .prepare_png_save(&combined_path, Some(&saved.id), &draft, false, rules)
+        .unwrap();
+    let combined_session = p
+        .commit_png_base64_mode(prepared, RASTER, None, Some(selected))
+        .unwrap();
+    let combined = fs::read(&combined_path).unwrap();
+    assert_eq!(
+        ro_core::core::io::png::read_project_png(&combined).unwrap(),
+        embedded
+    );
+    let combined_reopened = p.open_project(&combined_path, None).unwrap();
+    assert_eq!(combined_reopened.draft, combined_session.draft);
+    assert_eq!(
+        p.custom_cover_base64(&combined_reopened.id)
+            .unwrap()
+            .as_deref(),
+        Some(selected)
+    );
+    let (prepared, _) = p
+        .prepare_png_save(
+            &combined_path,
+            Some(&combined_reopened.id),
+            &draft,
+            true,
+            rules,
+        )
+        .unwrap();
+    p.commit_png_base64_mode(prepared, RASTER, None, Some(selected))
+        .unwrap();
+    assert_eq!(fs::read(&combined_path).unwrap(), combined);
     // Saving JSON is independent of calculation completeness.
     p.save_project(
         &temp.join("without-skill.json"),

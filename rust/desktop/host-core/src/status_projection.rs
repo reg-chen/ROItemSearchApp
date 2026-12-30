@@ -17,6 +17,7 @@ const LABELS: [&str; 12] = [
 pub struct StatRow {
     pub stat: &'static str,
     pub base: String,
+    pub next_cost: Option<String>,
     pub job: Option<String>,
     pub equipment: Option<String>,
     pub other: Option<String>,
@@ -57,6 +58,7 @@ impl From<ro_core::stat_points::AllocationPoints> for AllocationPointView {
 pub struct CharacterProjection {
     pub rows: Vec<StatRow>,
     pub allocation_points: Option<AllocationPointView>,
+    pub skill_points: Option<crate::skill_allocation_view::SkillPointSummary>,
     pub stage: &'static str,
     pub complete: bool,
     pub warnings: Vec<String>,
@@ -82,6 +84,15 @@ fn rows(
         .map(|(i, s)| StatRow {
             stat: LABELS[i],
             base: base.get(s).to_string(),
+            next_cost: if i < 6 {
+                i64::try_from(base.get(s))
+                    .ok()
+                    .filter(|value| *value < 999)
+                    .and_then(ro_core::stat_points::next_stat_cost)
+                    .map(|cost| cost.to_string())
+            } else {
+                None
+            },
             job: job.map(|j| j.get(s).to_string()),
             equipment: equipment.map(|e| e.get(s).to_string()),
             other: final_stats
@@ -192,9 +203,14 @@ pub fn project_resolved(
         .filter(|s| s.level > 0)
         .filter_map(|s| s.id.parse::<u32>().ok())
         .collect::<Vec<_>>();
+    let skill_points =
+        crate::skill_allocation_view::apply(runtime, draft.job_id, draft.skills.clone(), None)
+            .ok()
+            .map(|allocation| crate::skill_allocation_view::point_summary(&allocation.report));
     let mut view = CharacterProjection {
         rows: rows(base, None, None, None),
         allocation_points,
+        skill_points,
         stage: "unavailable",
         complete: false,
         warnings: Vec::new(),
@@ -273,6 +289,21 @@ pub fn project_resolved(
         Some(stats),
     );
     view.issues.extend(result.issues());
+    // Optional target fields are intentionally silent when not supplied.
+    // Genuine coverage limits remain visible in the diagnostics log without
+    // changing the independent skill damage completeness contract.
+    view.issues.extend(
+        result
+            .calculation
+            .capability_issues()
+            .into_iter()
+            .filter(|i| {
+                !matches!(
+                    i.code,
+                    "missing_enemy_flee" | "missing_enemy_critical_requirement"
+                )
+            }),
+    );
     view.complete = result.complete() && !view.issues.iter().any(Issue::blocks_completion);
     view.stage = "evaluated";
     view.warnings.extend(

@@ -1,9 +1,9 @@
 //! Scoped native replay viewer operations.
-use super::{lock, selected, worker};
+use super::{lock, selected, worker, HostState};
 use crate::standalone_windows::{self, Kind};
 use ro_core::core::tools::replay::viewer::{Metadata, Query, View};
 use serde::Deserialize;
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
@@ -51,10 +51,14 @@ pub async fn replay_refresh(
 #[tauri::command]
 pub async fn replay_query(window: WebviewWindow, request: Query) -> Result<View, String> {
     let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    let app = window.app_handle().clone();
     worker(move || {
+        let state = app.state::<HostState>();
+        let runtime = lock(&state.persistence)?.runtime_snapshot();
         let c = lock(&ctx)?;
         c.check()?;
-        c.replay.query(&request)
+        c.replay
+            .query_with_skills(&request, runtime.as_ref().map(|r| &r.skills))
     })
     .await
 }
@@ -67,9 +71,15 @@ pub struct PacketRequest {
 #[tauri::command]
 pub fn replay_packet(window: WebviewWindow, request: PacketRequest) -> Result<View, String> {
     let ctx = standalone_windows::context(&window, Some(Kind::Replay))?;
+    let state = window.app_handle().state::<HostState>();
+    let runtime = lock(&state.persistence)?.runtime_snapshot();
     let c = lock(&ctx)?;
     c.check()?;
-    c.replay.packet_detail(&request.file, &request.id)
+    c.replay.packet_detail_with_skills(
+        &request.file,
+        &request.id,
+        runtime.as_ref().map(|r| &r.skills),
+    )
 }
 #[tauri::command]
 pub fn replay_close(window: WebviewWindow, id: String) -> Result<(), String> {

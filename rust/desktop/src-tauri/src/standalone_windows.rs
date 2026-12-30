@@ -23,6 +23,7 @@ pub enum Kind {
     Preferences,
     Diagnostic,
     ProjectImage,
+    Pet,
 }
 impl Kind {
     fn label(self) -> &'static str {
@@ -38,6 +39,7 @@ impl Kind {
             Self::Preferences => "tool-preferences",
             Self::Diagnostic => "tool-diagnostic",
             Self::ProjectImage => "tool-project-image",
+            Self::Pet => "tool-pet",
         }
     }
     fn title(self, english: bool) -> &'static str {
@@ -54,6 +56,7 @@ impl Kind {
                 Self::Preferences => "Preferences",
                 Self::Diagnostic => "Legacy project diagnostics",
                 Self::ProjectImage => "Project image preview",
+                Self::Pet => "Pet lookup",
             };
         }
         match self {
@@ -68,6 +71,7 @@ impl Kind {
             Self::Preferences => "偏好設定",
             Self::Diagnostic => "舊版專案診斷",
             Self::ProjectImage => "專案圖片預覽",
+            Self::Pet => "寵物查詢工具",
         }
     }
     fn has_projects(self) -> bool {
@@ -129,6 +133,7 @@ pub struct PublicContext {
     // soon as this projection is produced; no raw legacy project is shared.
     pub diagnostic: Option<serde_json::Value>,
     pub project_image: Option<serde_json::Value>,
+    pub pet_id: Option<String>,
 }
 pub struct Context {
     public: PublicContext,
@@ -251,7 +256,57 @@ pub async fn tool_window_open(
     if window.label() != "main" {
         return Err("main editor only".into());
     }
-    let refresh_only = refresh_only.unwrap_or(false);
+    open_tool_inner(
+        app,
+        window,
+        kind,
+        workspace,
+        player,
+        refresh_only.unwrap_or(false),
+        cover_preview,
+        None,
+    )
+    .await
+}
+/// Internal only: item-reference navigation carries a verified catalog pet ID,
+/// never a new project/session or arbitrary window label.
+pub async fn open_pet_reference(app: AppHandle, target_id: String) -> Result<bool, String> {
+    let id = target_id.parse::<u64>().map_err(|_| "invalid pet ID")?;
+    {
+        let host = app.state::<HostState>();
+        let runtime = lock(&host.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        if !runtime.is_reference_pet(id) {
+            return Err("not a catalog pet".into());
+        }
+    }
+    let main = app
+        .get_webview_window("main")
+        .ok_or("main editor unavailable")?;
+    open_tool_inner(
+        app,
+        main,
+        Kind::Pet,
+        None,
+        None,
+        false,
+        None,
+        Some(target_id),
+    )
+    .await
+}
+#[allow(clippy::too_many_arguments)]
+async fn open_tool_inner(
+    app: AppHandle,
+    window: WebviewWindow,
+    kind: Kind,
+    workspace: Option<WorkspaceInput>,
+    player: Option<PlayerInput>,
+    refresh_only: bool,
+    cover_preview: Option<CoverPreview>,
+    pet_id: Option<String>,
+) -> Result<bool, String> {
     if refresh_only && kind != Kind::Rotation {
         return Err("rotation refresh only".into());
     }
@@ -302,6 +357,16 @@ pub async fn tool_window_open(
         None
     };
     if let Some(child) = app.get_webview_window(id) {
+        if kind == Kind::Pet && pet_id.is_some() {
+            let ctx = context(&child, Some(Kind::Pet))?;
+            let mut c = lock(&ctx)?;
+            c.check()?;
+            c.public.pet_id = pet_id;
+            drop(c);
+            child
+                .emit("ro-tool-context", ())
+                .map_err(|e| e.to_string())?;
+        }
         if let Some(report) = diagnostic {
             let ctx = context(&child, Some(Kind::Diagnostic))?;
             let mut c = lock(&ctx)?;
@@ -382,6 +447,7 @@ pub async fn tool_window_open(
             about,
             diagnostic,
             project_image,
+            pet_id,
         },
         owned,
         closed: false,

@@ -54,6 +54,7 @@ pub enum SaveResult {
     Png {
         token: String,
         report: Option<Box<PngReport>>,
+        report_error: Option<String>,
         custom_cover: bool,
     },
 }
@@ -95,18 +96,19 @@ fn prepare_report(
     let _permit = state.calculation_permit()?;
     let (runtime, skills, staged) =
         state.calculation_input(|p| p.stage_png_save(path, id, draft, current))?;
-    let (save, report) = if custom_cover {
-        (staged?.use_custom_cover(), None)
-    } else {
-        let skills = skills.ok_or("Select runtime catalog first")?;
-        let (save, report) = staged?.calculate(&runtime, skills.rules())?;
-        (save, Some(Box::new(report)))
+    let skills = skills.ok_or("Select runtime catalog first")?;
+    let (save, result) = staged?.try_calculate(&runtime, skills.rules());
+    let (report, report_error) = match result {
+        Ok(report) => (Some(Box::new(report)), None),
+        Err(error) if custom_cover => (None, Some(error)),
+        Err(error) => return Err(error),
     };
     let token = NEXT.fetch_add(1, Ordering::Relaxed);
     *lock(&state.pending_png)? = Some((token, save));
     Ok(SaveResult::Png {
         token: token.to_string(),
         report,
+        report_error,
         custom_cover,
     })
 }
@@ -217,6 +219,8 @@ pub async fn project_finish_png(
     window: WebviewWindow,
     token: String,
     image: Option<String>,
+    custom_only: Option<bool>,
+    original_cover: Option<String>,
 ) -> Result<Option<ProjectSession>, String> {
     if window.label() != "main" {
         return Err("Project save is only available in the main window".into());
@@ -236,7 +240,12 @@ pub async fn project_finish_png(
         let Some(image) = image else {
             return Ok(None);
         };
-        let result = lock(&state.persistence)?.commit_png_base64(pending, &image)?;
+        let result = lock(&state.persistence)?.commit_png_base64_mode(
+            pending,
+            &image,
+            custom_only,
+            original_cover.as_deref(),
+        )?;
         Ok(Some(result))
     })
     .await
@@ -280,36 +289,40 @@ pub async fn project_save(
     draft: Draft,
     preferred_name: Option<String>,
     custom_cover: Option<bool>,
+    format: Option<String>,
 ) -> Result<Option<SaveResult>, String> {
     if window.label() != "main" {
         return Err("Project save is only available in the main window".into());
     }
     worker(move || {
         let filename = ro_host_core::persistence::project_save_filename(preferred_name.as_deref());
-        let filename = filename.strip_suffix(".json").unwrap_or(&filename);
+        let extension = match format.as_deref() {
+            None | Some("json") => "json",
+            Some("png") => "png",
+            Some(_) => return Err("unsupported project format".into()),
+        };
+        let filename = std::path::Path::new(&filename).with_extension(extension);
         let Some(path) = selected(
             app.dialog()
                 .file()
                 .set_parent(&window)
-                .add_filter("RO project JSON", &["json"])
-                .add_filter("RO project PNG", &["png"])
-                .set_file_name(filename)
+                .add_filter(
+                    if extension == "png" {
+                        "RO project PNG"
+                    } else {
+                        "RO project JSON"
+                    },
+                    &[extension],
+                )
+                .set_file_name(filename.to_string_lossy())
                 .blocking_save_file(),
         )?
         else {
             return Ok(None);
         };
         let state = app.state::<HostState>();
-        let path = if path.extension().is_none() {
-            path.with_extension("json")
-        } else {
-            path
-        };
-        if path
-            .extension()
-            .and_then(|s| s.to_str())
-            .is_some_and(|s| s.eq_ignore_ascii_case("png"))
-        {
+        let path = ro_host_core::persistence::project_save_path(&path, extension)?;
+        if extension == "png" {
             return prepare_report(
                 &state,
                 &path,

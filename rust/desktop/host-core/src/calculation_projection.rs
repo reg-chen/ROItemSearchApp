@@ -22,6 +22,8 @@ pub struct DamageSegmentView {
     pub total_max: String,
     pub hits: u32,
     pub steps: Vec<DamageStep>,
+    pub critical_probability:
+        Option<ro_core::core::calculation::accuracy::SkillCriticalProbability>,
 }
 // All integral damage/status values visible in JS remain exact.
 #[derive(Debug, Serialize)]
@@ -53,6 +55,8 @@ pub struct AttackView {
 #[serde(rename_all = "camelCase")]
 pub struct DamageView {
     pub level: u16,
+    pub physical_hit: Option<ro_core::core::calculation::accuracy::PhysicalHitRate>,
+    pub sp_cost: Option<ro_core::core::calculation::resources::SkillSpCost>,
     pub skill_name: Option<String>,
     pub skill_id: String,
     pub decay_hits: Option<u32>,
@@ -87,6 +91,11 @@ impl DamageView {
                 total_max: result.total_damage.to_string(),
                 hits: result.times,
                 steps: result.steps.clone(),
+                critical_probability: value
+                    .segment_critical_probability
+                    .get(i)
+                    .and_then(|r| r.as_ref().ok())
+                    .copied(),
             })
         };
         let segments = value
@@ -184,6 +193,8 @@ impl DamageView {
             .filter(|&hits| hits > 1);
         Self {
             level: value.level,
+            physical_hit: value.physical_hit.as_ref().ok().copied(),
+            sp_cost: value.sp_cost.as_ref().ok().cloned(),
             decay_hits,
             average_damage_per_decay: decay_hits
                 .map(|hits| (value.damage.total_damage / i64::from(hits)).to_string()),
@@ -239,6 +250,11 @@ pub struct CalculationView {
     pub pools: Option<PoolView>,
     pub survival: Option<ro_core::core::calculation::survival::SurvivalProfile>,
     pub target_source: Option<String>,
+    pub accuracy: Option<ro_core::core::calculation::accuracy::AccuracyProfile>,
+    pub critical_probability: Option<ro_core::core::calculation::accuracy::CriticalProbability>,
+    pub normal_hit: Option<ro_core::core::calculation::accuracy::PhysicalHitRate>,
+    pub double_hit: Option<ro_core::core::calculation::accuracy::PhysicalHitRate>,
+    pub capability_issues: Vec<ro_core::core::calculation::diagnostics::Issue>,
 }
 impl CalculationView {
     pub fn from_project(
@@ -268,6 +284,16 @@ impl CalculationView {
                 sp_current: status.sp.current.to_string(),
             }),
             target_source: Some(format!("{:?}", result.target_source)),
+            accuracy: Some(result.calculation.accuracy),
+            critical_probability: result
+                .calculation
+                .critical_probability
+                .as_ref()
+                .ok()
+                .copied(),
+            normal_hit: result.calculation.normal_hit.as_ref().ok().copied(),
+            double_hit: result.calculation.double_hit.as_ref().ok().copied(),
+            capability_issues: result.calculation.capability_issues(),
         }
     }
 }

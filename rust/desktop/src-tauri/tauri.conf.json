@@ -38,7 +38,9 @@
         "about-tool",
         "diagnostic-tool",
         "project-image-tool",
-        "preferences-tool"
+        "preferences-tool",
+        "item-reference-tool",
+        "pet-tool"
       ]
     }
   },

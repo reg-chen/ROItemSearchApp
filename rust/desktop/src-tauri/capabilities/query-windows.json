@@ -17,6 +17,7 @@
     "allow-query-window-close",
     "allow-query-window-submit",
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "allow-item-reference-open"
   ]
 }

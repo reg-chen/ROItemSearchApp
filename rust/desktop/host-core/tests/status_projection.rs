@@ -38,6 +38,8 @@ fn real_job_equipment_and_job_level_input_projection() {
         Some(actual_job.to_string().as_str())
     );
     assert_eq!(str_row(&baseline.rows).equipment.as_deref(), Some("0"));
+    assert_eq!(str_row(&baseline.rows).next_cost.as_deref(), Some("2"));
+    assert!(baseline.rows[6..].iter().all(|row| row.next_cost.is_none()));
     draft.equipment.insert(
         7,
         EquipmentDraft {
@@ -61,6 +63,7 @@ fn real_job_equipment_and_job_level_input_projection() {
         "235"
     );
     assert_eq!(str_row(&gear.rows).equipment.as_deref(), Some("4"));
+    assert_eq!(str_row(&gear.rows).next_cost.as_deref(), Some("2"));
     assert_eq!(
         str_row(&gear.rows).total.as_deref(),
         Some((10 + actual_job + 4).to_string().as_str())
@@ -90,6 +93,7 @@ fn real_job_equipment_and_job_level_input_projection() {
     );
     assert!(invalid.issues.iter().any(|issue| issue.blocks_completion()));
     assert_eq!(str_row(&invalid.rows).equipment, None);
+    assert_eq!(str_row(&invalid.rows).next_cost.as_deref(), Some("2"));
     assert!(invalid.effects.is_none());
     draft.equipment.get_mut(&7).unwrap().cards[0] = None;
     draft.skills.push(LearnedSkillDraft {

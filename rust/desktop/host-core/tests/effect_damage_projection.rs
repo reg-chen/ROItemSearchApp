@@ -158,7 +158,15 @@ fn real_hat_effects_and_damage_menu_source_parity() {
             "label {id}"
         );
     }
-    assert_eq!(p.damage_skills.len(), 25);
+    // The reviewed Core supplement adds exactly these two MG/WL/AG rules;
+    // unrelated learned/non-attacking entries remain excluded above.
+    for id in ["2204", "5214"] {
+        assert!(p
+            .damage_skills
+            .iter()
+            .any(|s| s.id == id && s.formula_available));
+    }
+    assert_eq!(p.damage_skills.len(), 27);
     store.remove("2214").unwrap();
     let mut disabled = ro_host_core::damage_choices::choices(&r, &d);
     store.annotate_damage_choices(&mut disabled);

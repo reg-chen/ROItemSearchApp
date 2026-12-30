@@ -1,4 +1,6 @@
-use ro_host_core::persistence::{Draft, Persistence, WorkspaceDraft, WorkspaceRequest};
+use ro_host_core::persistence::{
+    Draft, Persistence, WorkspaceCover, WorkspaceDraft, WorkspaceRequest,
+};
 use std::path::Path;
 #[test]
 fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source() {
@@ -18,6 +20,10 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     let second = p.new_project().unwrap();
     let mut edited = first.draft.clone();
     edited.stats.insert("STR".into(), 23);
+    let cover = WorkspaceCover::Image {
+        mime: "image/gif".into(),
+        base64: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7".into(),
+    };
     let request = WorkspaceRequest {
         active: 1,
         projects: vec![
@@ -27,6 +33,7 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
                 draft: edited.clone(),
                 past: vec![first.draft.clone()],
                 future: vec![edited.clone()],
+                cover: Some(cover.clone()),
             },
             WorkspaceDraft {
                 native_id: Some(second.id),
@@ -34,12 +41,20 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
                 draft: Draft::default(),
                 past: vec![],
                 future: vec![],
+                cover: Some(WorkspaceCover::Removed),
             },
         ],
     };
     p.save_workspace(&session_file, request.clone()).unwrap();
     assert_eq!(std::fs::read(&project_file).unwrap(), original);
     let saved = std::fs::read(&session_file).unwrap();
+    let mut invalid_image = request.clone();
+    invalid_image.projects[0].cover = Some(WorkspaceCover::Image {
+        mime: "image/svg+xml".into(),
+        base64: "PHN2Zy8+".into(),
+    });
+    assert!(p.save_workspace(&session_file, invalid_image).is_err());
+    assert_eq!(std::fs::read(&session_file).unwrap(), saved);
     let mut invalid = request;
     invalid.active = 20;
     assert!(p.save_workspace(&session_file, invalid).is_err());
@@ -50,6 +65,17 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     assert_eq!(valid.active, 1);
     assert_eq!(valid.projects.len(), 2);
     assert_eq!(valid.projects[0].draft, edited);
+    assert_eq!(valid.projects[0].cover, Some(cover.clone()));
+    assert_eq!(valid.projects[1].cover, Some(WorkspaceCover::Removed));
+    // Older version-1 recovery files did not have the optional image field.
+    let mut old: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    for row in old["projects"].as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().remove("cover");
+    }
+    std::fs::write(&session_file, serde_json::to_vec(&old).unwrap()).unwrap();
+    let old_session = restored.restore_workspace(&session_file).unwrap().unwrap();
+    assert!(old_session.projects.iter().all(|p| p.cover.is_none()));
+    std::fs::write(&session_file, &saved).unwrap();
     assert_eq!(valid.projects[0].past, vec![first.draft.clone()]);
     assert_eq!(valid.projects[0].future, vec![edited.clone()]);
     assert_eq!(valid.projects[0].session.draft, first.draft);
@@ -67,6 +93,7 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     assert!(!row.session.can_save);
     assert!(row.session.save_block_reason.is_some());
     assert_eq!(row.draft, edited);
+    assert_eq!(row.cover, Some(cover));
     assert!(restored
         .save_current(&row.session.id, &row.draft, None)
         .is_err());

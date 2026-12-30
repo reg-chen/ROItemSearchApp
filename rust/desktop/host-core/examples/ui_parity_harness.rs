@@ -66,17 +66,19 @@ fn main() {
                     if args[2].extension().is_some_and(|ext| ext == "png") {
                         let custom = a["customCover"].as_bool().unwrap_or(false);
                         let staged = p.stage_png_save(&args[2], id.as_deref(), &d, false)?;
-                        let (prepared, report) = if custom {
-                            (staged.use_custom_cover(), None)
-                        } else {
-                            let (save, report) =
-                                staged.calculate(p.runtime().unwrap(), skills.rules())?;
-                            (save, Some(report))
+                        let (prepared, result) =
+                            staged.try_calculate(p.runtime().unwrap(), skills.rules());
+                        let (report, report_error) = match result {
+                            Ok(report) => (Some(report), None),
+                            Err(error) if custom => (None, Some(error)),
+                            Err(error) => return Err(error),
                         };
                         let token = next_png.to_string();
                         next_png += 1;
                         pending_png = Some((token.clone(), prepared));
-                        Ok(json!({"token":token,"report":report,"custom_cover":custom}))
+                        Ok(
+                            json!({"token":token,"report":report,"report_error":report_error,"custom_cover":custom}),
+                        )
                     } else {
                         value(p.save_project(&args[2], id.as_deref(), &d, None)?)
                     }
@@ -87,17 +89,19 @@ fn main() {
                     if let Some(path) = p.current_png_path(&id)? {
                         let custom = a["customCover"].as_bool().unwrap_or(false);
                         let staged = p.stage_png_save(&path, Some(&id), &d, true)?;
-                        let (prepared, report) = if custom {
-                            (staged.use_custom_cover(), None)
-                        } else {
-                            let (save, report) =
-                                staged.calculate(p.runtime().unwrap(), skills.rules())?;
-                            (save, Some(report))
+                        let (prepared, result) =
+                            staged.try_calculate(p.runtime().unwrap(), skills.rules());
+                        let (report, report_error) = match result {
+                            Ok(report) => (Some(report), None),
+                            Err(error) if custom => (None, Some(error)),
+                            Err(error) => return Err(error),
                         };
                         let token = next_png.to_string();
                         next_png += 1;
                         pending_png = Some((token.clone(), prepared));
-                        Ok(json!({"token":token,"report":report,"custom_cover":custom}))
+                        Ok(
+                            json!({"token":token,"report":report,"report_error":report_error,"custom_cover":custom}),
+                        )
                     } else {
                         value(p.save_current(&id, &d, None)?)
                     }
@@ -113,7 +117,12 @@ fn main() {
                     let (_, prepared) = pending_png.take().unwrap();
                     let image: Option<String> = arg(a, "image")?;
                     match image {
-                        Some(image) => value(p.commit_png_base64(prepared, &image)?),
+                        Some(image) => value(p.commit_png_base64_mode(
+                            prepared,
+                            &image,
+                            a["customOnly"].as_bool(),
+                            a["originalCover"].as_str(),
+                        )?),
                         None => Ok(Value::Null),
                     }
                 }

@@ -33,12 +33,12 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 use std::{num::NonZeroU64, sync::Arc};
-mod png_report;
+pub(crate) mod png_report;
 pub use png_report::{
     validate_cover_preview, PngReport, PreparedPngSave, StagedImagePreview, StagedPngSave,
 };
 mod workspace_session;
-pub use workspace_session::{WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
+pub use workspace_session::{WorkspaceCover, WorkspaceDraft, WorkspaceRequest, WorkspaceRestored};
 const CATALOG_FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const CATALOG_TOTAL_LIMIT: usize = 128 * 1024 * 1024;
 /// A user-visible project title is only a filename suggestion, not a path.
@@ -94,6 +94,37 @@ pub fn project_save_filename(name: Option<&str>) -> String {
         safe.push_str(".json");
     }
     safe
+}
+
+/// Resolve an explicitly selected save format against the native dialog path.
+/// Do not silently overwrite a different, existing path when adding a suffix.
+pub fn project_save_path(path: &Path, extension: &str) -> Result<PathBuf, String> {
+    if !matches!(extension, "json" | "png") {
+        return Err("unsupported project format".into());
+    }
+    if !path.is_absolute() {
+        return Err("file path must originate from an absolute native dialog selection".into());
+    }
+    if path.extension().is_none() {
+        let resolved = path.with_extension(extension);
+        if fs::symlink_metadata(&resolved).is_ok() {
+            return Err(format!(
+                "Choose the existing .{extension} file explicitly to overwrite it"
+            ));
+        }
+        return Ok(resolved);
+    }
+    if path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case(extension))
+    {
+        Ok(path.to_owned())
+    } else {
+        Err(format!(
+            "Selected project filename must end in .{extension}"
+        ))
+    }
 }
 
 const PROJECT_LIMIT: usize = 32 * 1024 * 1024;
@@ -294,6 +325,7 @@ use equipment::{normalize_requested, player_from_project, stored_item, validate_
 use legacy::{placement_candidate, prepare_legacy, validate_legacy_source};
 pub use legacy::{LegacyDiagnostic, MigrationBlocker};
 use replay_import::{rrf_review_pending, rrf_warnings};
+pub(crate) use selected_file::write_selected_guarded;
 use selected_file::{check_selected, display_name, write_selected_checked};
 pub(crate) use selected_file::{read_selected, write_selected};
 

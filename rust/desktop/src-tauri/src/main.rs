@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod item_window;
 mod monster_api;
 mod monster_window;
 mod query_windows;
@@ -16,6 +17,7 @@ fn main() {
         .manage(commands::HostState::default())
         .manage(window_geometry::WindowGeometry::default())
         .manage(monster_window::MonsterWindow::default())
+        .manage(item_window::ItemReference::default())
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
         .manage(skill_tree_window::SkillTreeWindow::default())
@@ -46,13 +48,25 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::catalog::pet_catalog,
+            item_window::item_reference_open,
+            item_window::item_reference_context,
+            item_window::item_reference_search,
+            item_window::item_reference_detail,
+            item_window::item_reference_link,
+            item_window::item_reference_related,
+            item_window::item_reference_related_open,
+            item_window::item_reference_ready,
             standalone_windows::tool_window_open,
             monster_window::monster_window_open,
             monster_window::monster_window_context,
+            monster_window::monster_window_mode,
             monster_window::monster_window_search,
             monster_window::monster_window_locations,
             monster_window::monster_window_presets,
             monster_window::monster_window_lookup,
+            monster_window::monster_window_drops,
+            monster_window::monster_window_save,
             monster_window::monster_window_link,
             monster_window::monster_window_submit,
             monster_window::monster_window_pending,
@@ -64,6 +78,7 @@ fn main() {
             skill_tree_window::skill_tree_window_icons,
             skill_tree_window::skill_tree_window_edit,
             skill_tree_window::skill_tree_window_export,
+            skill_tree_window::skill_tree_window_finish_export,
             skill_tree_window::skill_tree_window_import,
             skill_tree_window::skill_tree_window_apply_import,
             skill_tree_window::skill_tree_window_pending,

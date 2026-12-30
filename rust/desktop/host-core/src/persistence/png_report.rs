@@ -23,6 +23,8 @@ pub struct PreparedPngSave {
     id: Option<String>,
     path: PathBuf,
     expected: Option<Arc<[u8]>>,
+    expected_absent: bool,
+    same_source: bool,
     image: ProjectImageInput,
     custom_cover: bool,
 }
@@ -51,8 +53,8 @@ impl StagedImagePreview {
     }
 }
 
-/// Reports require a complete calculation; an explicitly selected independent
-/// cover needs only a valid canonical project snapshot.
+/// PNG persistence requires only a valid canonical project snapshot.
+/// An incomplete calculation is rendered as a configuration summary.
 pub struct StagedPngSave(PreparedPngSave);
 impl StagedPngSave {
     pub fn use_custom_cover(self) -> PreparedPngSave {
@@ -65,11 +67,21 @@ impl StagedPngSave {
         runtime: &RuntimeCatalog,
         rules: &SkillRuleCatalog,
     ) -> Result<(PreparedPngSave, PngReport), String> {
+        let (prepared, report) = self.try_calculate(runtime, rules);
+        Ok((prepared, report?))
+    }
+
+    /// Custom-only saving remains possible if a valid snapshot cannot be
+    /// projected. Report modes must still surface the actual error.
+    pub fn try_calculate(
+        self,
+        runtime: &RuntimeCatalog,
+        rules: &SkillRuleCatalog,
+    ) -> (PreparedPngSave, Result<PngReport, String>) {
         let prepared = self.0;
-        let report = prepared
-            .image
-            .calculate(runtime, rules, display_name(&prepared.path)?)?;
-        Ok((prepared, report))
+        let report = display_name(&prepared.path)
+            .and_then(|title| prepared.image.calculate(runtime, rules, title));
+        (prepared, report)
     }
 }
 
@@ -86,19 +98,6 @@ impl ProjectImageInput {
             &self.draft,
             rules,
         )?;
-        if !view.complete || view.calculation.damage.is_none() {
-            return Err(format!(
-                "Damage calculation incomplete; cannot produce a project image: {}",
-                view.calculation
-                    .damage_error
-                    .as_deref()
-                    .unwrap_or_else(|| view
-                        .warnings
-                        .first()
-                        .map(String::as_str)
-                        .unwrap_or("No complete damage result"))
-            ));
-        }
         Ok(PngReport {
             title,
             job_name: self.job_name.clone(),
@@ -151,10 +150,32 @@ impl Persistence {
             .map(|id| self.sessions.get(id).ok_or("unknown project session"))
             .transpose()?;
         let source = previous.and_then(|s| s.source.as_ref());
-        let expected = if current {
+        // The native Save As dialog explicitly confirms replacing an existing
+        // destination. If that destination is our own writable PNG, use the
+        // same source-byte guard as Save Current instead of rejecting it.
+        // Duplicate/read-only sessions must still never replace their source.
+        let same_source = source.is_some_and(|s| {
+            s.path == path
+                || match (s.path.canonicalize(), path.canonicalize()) {
+                    (Ok(a), Ok(b)) => a == b,
+                    _ => false,
+                }
+        });
+        // Recovery may remember a PNG path even after the actual file was
+        // deleted. An explicit Save As to that empty location is a new file,
+        // not an overwrite. Refuse if a file appears before the commit.
+        let expected_absent = !current
+            && matches!(fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        let expected = if (current || same_source) && !expected_absent {
             let source = source
-                .filter(|s| s.writable && s.path == path)
-                .ok_or("Save As required")?;
+                .filter(|s| s.writable && same_source && is_png(&s.path))
+                .ok_or_else(|| {
+                    if current {
+                        "Save As required".to_owned()
+                    } else {
+                        "Save As requires a different destination from the opened source".to_owned()
+                    }
+                })?;
             Some(
                 source
                     .bytes
@@ -162,24 +183,14 @@ impl Persistence {
                     .ok_or("missing selected source snapshot")?,
             )
         } else {
-            if source.is_some_and(|s| {
-                s.protect_save_as_destination
-                    && (s.path == path
-                        || path
-                            .canonicalize()
-                            .ok()
-                            .is_some_and(|p| s.path.canonicalize().ok() == Some(p)))
-            }) {
-                return Err(
-                    "Save As requires a different destination from the opened source".into(),
-                );
-            }
             None
         };
         Ok(StagedPngSave(PreparedPngSave {
             id: id.map(str::to_owned),
             path,
             expected,
+            expected_absent,
+            same_source,
             image: self.image_input(id, draft)?,
             custom_cover: false,
         }))
@@ -233,6 +244,14 @@ impl Persistence {
         }
         if let Some(rune) = &canonical.rune {
             name_item(&rune.item_id);
+            if let Some(name) = rune
+                .item_id
+                .parse::<std::num::NonZeroU64>()
+                .ok()
+                .and_then(|id| runtime.runes.display_names().get(&id))
+            {
+                names.insert(rune.item_id.clone(), name.clone());
+            }
         }
         let job_name = self
             .catalogs
@@ -286,20 +305,40 @@ impl Persistence {
         prepared: PreparedPngSave,
         encoded: &str,
     ) -> Result<ProjectSession, String> {
-        use base64::{engine::general_purpose::STANDARD, Engine};
-        if encoded.len() > 22_369_624 {
-            return Err("rendered project PNG exceeds size limit".into());
+        self.commit_png_base64_mode(prepared, encoded, None, None)
+    }
+
+    pub fn commit_png_base64_mode(
+        &mut self,
+        mut prepared: PreparedPngSave,
+        encoded: &str,
+        custom_only: Option<bool>,
+        original_cover: Option<&str>,
+    ) -> Result<ProjectSession, String> {
+        if let Some(custom) = custom_only {
+            prepared.custom_cover = custom;
         }
-        let image = STANDARD
-            .decode(encoded)
-            .map_err(|_| "invalid rendered PNG encoding")?;
-        self.commit_png_save(prepared, &image)
+        if prepared.custom_cover && original_cover.is_some() {
+            return Err("conflicting project image modes".into());
+        }
+        let image = decode_rendered_png(encoded)?;
+        let original = original_cover.map(decode_rendered_png).transpose()?;
+        self.commit_png_image(prepared, &image, original.as_deref())
     }
 
     pub fn commit_png_save(
         &mut self,
         prepared: PreparedPngSave,
         image: &[u8],
+    ) -> Result<ProjectSession, String> {
+        self.commit_png_image(prepared, image, None)
+    }
+
+    fn commit_png_image(
+        &mut self,
+        prepared: PreparedPngSave,
+        image: &[u8],
+        original: Option<&[u8]>,
     ) -> Result<ProjectSession, String> {
         self.reserve_session()?;
         if prepared
@@ -312,20 +351,26 @@ impl Persistence {
         validate_rendered_png(image, prepared.custom_cover)?;
         let project: serde_json::Value =
             serde_json::from_slice(&prepared.image.project.encode()?).map_err(|e| e.to_string())?;
-        let bytes = ro_core::core::io::png::embed_project_png_with_cover(
-            image,
-            &project,
-            prepared.custom_cover,
-        )?;
+        let bytes = if let Some(original) = original {
+            validate_rendered_png(original, true)?;
+            ro_core::core::io::png::embed_project_png_combined(image, &project, original)?
+        } else {
+            ro_core::core::io::png::embed_project_png_with_cover(
+                image,
+                &project,
+                prepared.custom_cover,
+            )?
+        };
         let name = display_name(&prepared.path)?;
-        write_selected_checked(
+        write_selected_guarded(
             &prepared.path,
             &["png"],
             &bytes,
             PROJECT_LIMIT,
             prepared.expected.as_deref(),
+            prepared.expected_absent,
         )?;
-        Ok(self.insert(Snapshot {
+        let mut session = self.insert(Snapshot {
             source: Some(SourceFile {
                 path: prepared.path,
                 writable: true,
@@ -336,7 +381,9 @@ impl Persistence {
             name,
             original: prepared.image.project,
             draft: prepared.image.draft,
-        }))
+        });
+        session.replaced_source = prepared.same_source;
+        Ok(session)
     }
 }
 
@@ -377,7 +424,31 @@ pub fn validate_cover_preview(mime: &str, encoded: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn decode_rendered_png(encoded: &str) -> Result<Vec<u8>, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    if encoded.len() > 22_369_624 {
+        return Err("rendered project PNG exceeds size limit".into());
+    }
+    STANDARD
+        .decode(encoded)
+        .map_err(|_| "invalid rendered PNG encoding".into())
+}
+
 fn validate_rendered_png(image: &[u8], custom: bool) -> Result<(), String> {
+    validate_png_raster(image, |w, h| {
+        if custom {
+            (1..=4096).contains(&w) && (1..=4096).contains(&h)
+        } else {
+            matches!(w, 1320 | 2160 | 2560 | 3200) && (200..=12000).contains(&h)
+        }
+    })
+}
+
+pub(crate) fn validate_skill_raster(image: &[u8]) -> Result<(), String> {
+    validate_png_raster(image, |w, h| w == 2240 && (200..=12000).contains(&h))
+}
+
+fn validate_png_raster(image: &[u8], valid_size: impl Fn(u32, u32) -> bool) -> Result<(), String> {
     if image.len() > 16 * 1024 * 1024 || !image.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err("invalid or oversized rendered project PNG".into());
     }
@@ -396,12 +467,7 @@ fn validate_rendered_png(image: &[u8], custom: bool) -> Result<(), String> {
             b"IHDR" if first => {
                 let w = u32::from_be_bytes(chunk[8..12].try_into().unwrap());
                 let h = u32::from_be_bytes(chunk[12..16].try_into().unwrap());
-                let valid_size = if custom {
-                    (1..=4096).contains(&w) && (1..=4096).contains(&h)
-                } else {
-                    w == 1320 && (200..=12000).contains(&h)
-                };
-                if !valid_size
+                if !valid_size(w, h)
                     || chunk[16] != 8
                     || !matches!(chunk[17], 2 | 6)
                     || chunk[18..21] != [0, 0, 0]
@@ -422,4 +488,41 @@ fn validate_rendered_png(image: &[u8], custom: bool) -> Result<(), String> {
         chunks = &chunks[end..];
     }
     Err("incomplete rendered PNG".into())
+}
+
+#[cfg(test)]
+mod rendered_dimensions_tests {
+    use super::validate_rendered_png;
+
+    // The dimension gate runs before Core's independent CRC/structure check.
+    // Minimal chunks exercise only that gate; no raster allocation is needed.
+    fn header_fixture(w: u32, h: u32) -> Vec<u8> {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            out.extend_from_slice(kind);
+            out.extend_from_slice(data);
+            out.extend_from_slice(&[0; 4]);
+        }
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        chunk(&mut png, b"IHDR", &ihdr);
+        chunk(&mut png, b"IDAT", &[0]);
+        chunk(&mut png, b"IEND", &[]);
+        png
+    }
+
+    #[test]
+    fn accepts_only_bounded_classic_or_compact_render_dimensions() {
+        assert!(validate_rendered_png(&header_fixture(1320, 200), false).is_ok());
+        assert!(validate_rendered_png(&header_fixture(2160, 12000), false).is_ok());
+        assert!(validate_rendered_png(&header_fixture(2560, 1600), false).is_ok());
+        assert!(validate_rendered_png(&header_fixture(3200, 1600), false).is_ok());
+        assert!(validate_rendered_png(&header_fixture(3201, 1600), false).is_err());
+        assert!(validate_rendered_png(&header_fixture(2161, 200), false).is_err());
+        assert!(validate_rendered_png(&header_fixture(2160, 12001), false).is_err());
+        assert!(validate_rendered_png(&header_fixture(2160, 7194), true).is_err());
+    }
 }

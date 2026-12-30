@@ -19,6 +19,10 @@ pub struct AspdView {
     pub rounded: f64,
     pub capped_int: String,
     pub attacks_per_second: f64,
+    pub early_rate_percent: f64,
+    pub early_flat: f64,
+    pub general_rate_percent: f64,
+    pub general_flat: f64,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +43,7 @@ pub struct TimingView {
     pub cooldown_flat_delta_ms: f64,
     pub cooldown_ms: f64,
     pub cast_total_ms: f64,
+    pub frequency: Option<ro_core::rotation::SkillFrequency>,
 }
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,6 +130,10 @@ pub fn from_calculation(
                 rounded: aspd.rounded,
                 capped_int: aspd.capped_int.to_string(),
                 attacks_per_second: aspd.attacks_per_second,
+                early_rate_percent: aspd.cat1_rate * 100.0,
+                early_flat: aspd.cat1_flat,
+                general_rate_percent: aspd.cat2_rate * 100.0,
+                general_flat: aspd.cat2_flat,
             })
         }
         Err(e) => view.aspd_error = Some(aspd_code(e).into()),
@@ -149,6 +158,9 @@ pub fn from_calculation(
                     cooldown_flat_delta_ms: t.delays.cooldown_flat_delta_ms,
                     cooldown_ms: t.delays.cooldown_ms,
                     cast_total_ms: t.cast_total_ms,
+                    frequency: status.aspd.ok().and_then(|aspd| {
+                        ro_core::rotation::repeated_skill_frequency(t, aspd.capped_int)
+                    }),
                 })
             }
             Err(e) => view.timing_error = Some(e.issue(&skill.id).code.into()),

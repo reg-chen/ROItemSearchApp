@@ -80,7 +80,7 @@ pub async fn divine_pride_monster(
     app: AppHandle,
     id: String,
     fresh: bool,
-) -> Result<ro_host_core::monster_api::MonsterLookup, String> {
+) -> Result<ro_host_core::monster_api::MonsterLookupOutcome, String> {
     worker(move || {
         let id = ro_host_core::monster_api::canonical_id(&id)?;
         let state = app.state::<HostState>();
@@ -94,17 +94,29 @@ pub async fn divine_pride_monster(
         let local = lock(&state.persistence)?
             .runtime_snapshot()
             .and_then(|runtime| runtime.monster_snapshot(id).ok().cloned());
+        let root = lock(&state.data_root)?.clone();
+        let saved = if provider == ro_host_core::monster_api::Provider::DivinePride && !fresh {
+            root.as_deref()
+                .and_then(|root| ro_host_core::monster_api::read_local_monster(root, id).ok())
+        } else {
+            None
+        };
         let result = if !fresh {
-            if let Ok(cached) = provider.read_cache(&dir, id) {
-                cached
+            if let Some(saved) = saved {
+                ro_host_core::monster_api::MonsterLookupOutcome::Full(Box::new(saved))
+            } else if let Ok(cached) = provider.read_cache(&dir, id) {
+                ro_host_core::monster_api::MonsterLookupOutcome::Full(Box::new(cached))
             } else {
                 if let Some(monster) = local.clone() {
-                    return Ok(ro_host_core::monster_api::MonsterLookup {
-                        monster,
-                        source: "local",
-                        fetched_at: None,
-                        class_source: None,
-                    });
+                    return Ok(ro_host_core::monster_api::MonsterLookupOutcome::Full(
+                        Box::new(ro_host_core::monster_api::MonsterLookup {
+                            monster,
+                            source: "local",
+                            fetched_at: None,
+                            class_source: None,
+                            native_data: None,
+                        }),
+                    ));
                 }
                 service.lookup(&dir, id, false, local.as_ref())?
             }
@@ -112,7 +124,9 @@ pub async fn divine_pride_monster(
             service.lookup(&dir, id, true, local.as_ref())?
         };
         drop(service);
-        lock(&state.persistence)?.register_verified_monster(result.monster.clone())?;
+        if let ro_host_core::monster_api::MonsterLookupOutcome::Full(ref full) = result {
+            lock(&state.persistence)?.register_verified_monster(full.monster.clone())?;
+        }
         Ok(result)
     })
     .await

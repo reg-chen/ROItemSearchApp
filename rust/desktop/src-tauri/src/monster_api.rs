@@ -1,6 +1,6 @@
 //! User-initiated HTTPS monster providers. Neither URLs nor stored credentials
 //! are caller-controlled or returned to a renderer.
-use ro_host_core::monster_api::{MonsterLookup, Provider, RateLimit};
+use ro_host_core::monster_api::{MonsterLookupOutcome, Provider, RateLimit};
 use std::path::Path;
 
 #[derive(Default)]
@@ -67,12 +67,18 @@ impl CredentialSession {
         id: u32,
         fresh: bool,
         local: Option<&ro_core::monster::Monster>,
-    ) -> Result<MonsterLookup, String> {
+    ) -> Result<MonsterLookupOutcome, String> {
         if !fresh {
             if let Ok(value) = self.provider.read_cache(dir, id) {
-                return Ok(value);
+                return Ok(MonsterLookupOutcome::Full(Box::new(value)));
             }
         }
+        let body = self.fetch(id)?;
+        self.provider
+            .inspect_response(id, &body, self.key.as_deref().unwrap_or_default(), local)
+    }
+    /// Both ordinary and drop lookups share the same rate limiter/credential.
+    fn fetch(&mut self, id: u32) -> Result<Vec<u8>, String> {
         let key = self.key.as_deref().ok_or_else(|| {
             format!(
                 "{} API key not configured for this session",
@@ -84,7 +90,7 @@ impl CredentialSession {
             .map_err(|e| format!("{} {e}", self.provider.name()))?;
         let (status, retry, body) = network::get(self.provider, id, key)?;
         match status {
-            200 => self.provider.validate_and_cache(dir, id, &body, key, local),
+            200 => Ok(body),
             429 => Err(format!(
                 "{} {}",
                 self.provider.name(),
@@ -97,6 +103,20 @@ impl CredentialSession {
             404 => Err(format!("{} monster ID not found", self.provider.name())),
             _ => Err(format!("{} API HTTP {status}", self.provider.name())),
         }
+    }
+    fn fetch_drops(
+        &mut self,
+        root: &Path,
+        id: u32,
+    ) -> Result<ro_host_core::monster_api::DropLookup, String> {
+        let body = self.fetch(id)?;
+        ro_host_core::monster_api::validate_and_cache_drops(
+            root,
+            id,
+            self.provider,
+            &body,
+            self.key.as_deref().unwrap_or_default(),
+        )
     }
 }
 
@@ -162,8 +182,27 @@ impl MonsterApis {
         id: u32,
         fresh: bool,
         local: Option<&ro_core::monster::Monster>,
-    ) -> Result<MonsterLookup, String> {
+    ) -> Result<MonsterLookupOutcome, String> {
         self.session(self.active).lookup(root, id, fresh, local)
+    }
+    pub fn drops(
+        &mut self,
+        root: &Path,
+        data: Option<&Path>,
+        id: u32,
+        fresh: bool,
+    ) -> Result<ro_host_core::monster_api::DropLookup, String> {
+        if !fresh {
+            if let Ok(cached) = ro_host_core::monster_api::read_drop_cache(root, id, self.active) {
+                return Ok(cached);
+            }
+            if let Some(local) =
+                data.and_then(|path| ro_host_core::monster_api::read_local_drops(path, id).ok())
+            {
+                return Ok(local);
+            }
+        }
+        self.session(self.active).fetch_drops(root, id)
     }
 }
 pub fn open_entry(provider: Provider, kind: &str, id: &str) -> Result<(), String> {

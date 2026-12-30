@@ -1,5 +1,6 @@
 //! One bounded native replay session, no arbitrary path command and no duplicated RRF analytics.
 use crate::files::read_regular_bounded;
+use ro_core::core::entities::skills::SkillIndex;
 use ro_core::core::tools::replay::viewer::{Metadata, Query, ReplayViewer, View};
 use std::{
     fs,
@@ -115,6 +116,13 @@ impl ReplayService {
         Ok(metadata)
     }
     pub fn query(&self, query: &Query) -> Result<View, String> {
+        self.query_with_skills(query, None)
+    }
+    pub fn query_with_skills(
+        &self,
+        query: &Query,
+        skills: Option<&SkillIndex>,
+    ) -> Result<View, String> {
         if query.page_size == 0
             || query.page_size > MAX_PAGE_SIZE
             || query
@@ -134,16 +142,24 @@ impl ReplayService {
             return Err("invalid replay query bounds".into());
         }
         self.current(&query.file)?
-            .query(query)
+            .query_with_skills(query, skills)
             .map_err(|e| e.to_string())
     }
     pub fn packet_detail(&self, file: &str, index: &str) -> Result<View, String> {
+        self.packet_detail_with_skills(file, index, None)
+    }
+    pub fn packet_detail_with_skills(
+        &self,
+        file: &str,
+        index: &str,
+        skills: Option<&SkillIndex>,
+    ) -> Result<View, String> {
         if index.len() > 20 {
             return Err("invalid packet index".into());
         }
         let index = index.parse().map_err(|_| "invalid packet index")?;
         self.current(file)?
-            .packet_detail(index)
+            .packet_detail_with_skills(index, skills)
             .ok_or_else(|| "packet not found".into())
     }
     pub fn close(&mut self, file: &str) -> Result<(), String> {
