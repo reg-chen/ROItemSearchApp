@@ -59,7 +59,12 @@ fn live_draft_projects_same_core_result_with_native_preservation() {
         actual.segments[0].steps,
         expected.damage.raw_segments[expected.damage.display_indices[0]].steps
     );
-    assert_eq!(view.calculation.defense, core.defense.ok());
+    assert_eq!(
+        view.calculation.defense,
+        core.defense
+            .ok()
+            .map(ro_host_core::defense_projection::DefenseView::from)
+    );
     assert_eq!(
         view.calculation.pools.unwrap().hp_max,
         core.calculation.character.status.hp.maximum.to_string()

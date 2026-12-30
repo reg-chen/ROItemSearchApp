@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defenseText,defenseReport} from '../ui/views/calculation.js';
+import {defenseText,defenseReport,survivalRows} from '../ui/views/calculation.js';
 import {createNativeHost} from '../ui/adapters/native-host.js';
 import {createDamageController} from '../ui/controllers/damage-controller.js';
 import {createWorkspaceState} from '../ui/controllers/workspace-state.js';
@@ -23,6 +23,14 @@ test('defense text and semantic UI rows display the same native deltas and exact
  assert.deepEqual(magic.comparison,{before:'100.00%',after:'75.00%',detail:'(-25 百分點)'});
  assert.equal(magic.value,'100.00% → 75.00%  (-25 百分點)');
  assert.doesNotMatch(defenseText(profile,t),/→|百分點/);
+});
+test('live defense and survival render exact wire integers without comparison',()=>{
+ const report=defenseReport(profile,t);
+ assert.match(defenseText(profile,t),/DEF: 9,007,199,254,740,994 \+ 0/);
+ assert.equal(report.find(row=>row.label==='DEF').value,'9,007,199,254,740,994 + 0');
+ const survival=survivalRows({...profile,survival:{}});
+ assert.equal(survival.find(([label])=>label==='DEF')[1],'9,007,199,254,740,994 + 0');
+ assert.equal(survival.find(([label])=>label==='魔法承傷')[1],'75.00%');
 });
 test('defense IPC is fixed-purpose and leaves the outgoing baseline intact',async()=>{
  const calls=[];

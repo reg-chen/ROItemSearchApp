@@ -86,7 +86,7 @@ export function createDamageController({state,ui,controllers}){
    const source=comparisonSource(project);
    try{
      c.baseline=await host.damageBaseline.save(source);
-     c.shown=new WeakMap();c.observed=new WeakSet();
+     c.shown=new WeakMap();
      state.host.message=ui.t('workspace.compareSaved');
      c.continuous=true;
      const active=current(state.workspace);state.projection.character.delete(active.id);controllers.projection.updateCharacterProjection();

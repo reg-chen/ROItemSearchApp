@@ -4,7 +4,9 @@ import {confirmMessage} from './presentation/confirmation.js';
 import {renderSkillAllocationImage,skillAllocationImageTheme} from './presentation/skill-allocation-image.js';
 import {attachPreparedTooltip,hideTooltip,installTitleTooltips,skillTooltipDescription} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element} from './presentation/dom.js';
 import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
@@ -13,19 +15,8 @@ installTitleTooltips();
 installScopedSelection();
 
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
-const element=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
- for(const [key,val] of Object.entries(props)){
-  if(key==='text')node.textContent=val;
-  else if(key==='class')node.className=val;
-  else if(key.startsWith('on'))node.addEventListener(key.slice(2),val);
-  else if(key==='disabled')node[key]=val;
-  else if(val!==null&&val!==undefined)node.setAttribute(key,val);
- }
- node.append(...children);return node;
-};
 if(typeof tauri?.core?.invoke==='function'){
  const adapter=createNativeHost(tauri.core.invoke).skillTreeWindow;
  const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);

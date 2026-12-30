@@ -1,44 +1,13 @@
 //! The frozen desktop's project-image container: uncompressed PNG iTXt with
 //! the ROItemSearchProject keyword and a version-1 JSON envelope.
 //! This module does not decode pixels or evaluate project contents.
+use super::png_chunks::{crc32, visit_chunks};
 use serde_json::{json, Value};
-
-const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const KEY: &[u8] = b"ROItemSearchProject";
 const SKILL_KEY: &[u8] = b"ROItemSearchSkillAllocation";
-const MAX_CHUNK: usize = 64 * 1024 * 1024;
 const MAX_PROJECT: usize = 16 * 1024 * 1024;
 // Private ancillary chunk, unsafe to copy after changes to the raster.
 const COVER_CHUNK: &[u8; 4] = b"roCV";
-
-const fn crc_table() -> [u32; 256] {
-    let mut table = [0; 256];
-    let mut index = 0;
-    while index < 256 {
-        let mut value = index as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            value = if value & 1 == 1 {
-                (value >> 1) ^ 0xedb88320
-            } else {
-                value >> 1
-            };
-            bit += 1;
-        }
-        table[index] = value;
-        index += 1;
-    }
-    table
-}
-const CRC_TABLE: [u32; 256] = crc_table();
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for &byte in bytes {
-        crc = (crc >> 8) ^ CRC_TABLE[((crc ^ u32::from(byte)) & 255) as usize];
-    }
-    !crc
-}
 
 struct Inspection<'a> {
     insert_at: usize,
@@ -49,54 +18,19 @@ struct Inspection<'a> {
 }
 
 fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
-    if !bytes.starts_with(SIGNATURE) {
-        return Err("invalid PNG signature".into());
-    }
-    let mut offset = SIGNATURE.len();
-    let mut insert_at = None;
+    let mut insert_at = 0;
     let mut project = None;
     let mut skill_allocation = None;
     let mut project_chunk = None;
     let mut original_cover = None;
-    let mut saw_idat = false;
-    loop {
-        let header = bytes
-            .get(offset..offset.saturating_add(8))
-            .ok_or("truncated PNG chunk header")?;
-        let length = u32::from_be_bytes(header[..4].try_into().unwrap()) as usize;
-        if length > MAX_CHUNK {
-            return Err("PNG chunk exceeds 64 MiB".into());
-        }
-        let kind = &header[4..];
-        if !kind.iter().all(u8::is_ascii_alphabetic) {
-            return Err("invalid PNG chunk type".into());
-        }
-        let data_start = offset + 8;
-        let data_end = data_start
-            .checked_add(length)
-            .ok_or("PNG length overflow")?;
-        let end = data_end.checked_add(4).ok_or("PNG length overflow")?;
-        let data = bytes
-            .get(data_start..data_end)
-            .ok_or("truncated PNG chunk")?;
-        let stored_crc = bytes.get(data_end..end).ok_or("missing PNG CRC")?;
-        if crc32(&bytes[offset + 4..data_end]) != u32::from_be_bytes(stored_crc.try_into().unwrap())
-        {
-            return Err("PNG CRC mismatch".into());
-        }
-        if insert_at.is_none() {
-            if kind != b"IHDR" || length != 13 {
-                return Err("PNG must begin with a 13-byte IHDR".into());
-            }
-            insert_at = Some(end);
-        } else if kind == b"IHDR" {
-            return Err("duplicate PNG IHDR".into());
-        }
-        if kind == b"IDAT" {
-            saw_idat = true;
+    visit_chunks(bytes, |chunk| {
+        let kind = chunk.kind;
+        let data = chunk.data;
+        if kind == b"IHDR" {
+            insert_at = chunk.range.end;
         }
         if kind == COVER_CHUNK {
-            if original_cover.is_some() || length > MAX_PROJECT {
+            if original_cover.is_some() || data.len() > MAX_PROJECT {
                 return Err("duplicate or oversized original cover".into());
             }
             original_cover = Some(data);
@@ -126,28 +60,23 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
                     }
                     *target = Some(payload);
                     if keyword == KEY {
-                        project_chunk = Some(offset..end);
+                        project_chunk = Some(chunk.range);
                     }
                 }
             }
         }
-        if kind == b"IEND" {
-            if length != 0 || !saw_idat || end != bytes.len() {
-                return Err("invalid PNG IEND or trailing data".into());
-            }
-            if skill_allocation.is_some() && (project.is_some() || original_cover.is_some()) {
-                return Err("mixed RO PNG metadata schemas".into());
-            }
-            return Ok(Inspection {
-                insert_at: insert_at.unwrap(),
-                project,
-                skill_allocation,
-                project_chunk,
-                original_cover,
-            });
-        }
-        offset = end;
+        Ok(())
+    })?;
+    if skill_allocation.is_some() && (project.is_some() || original_cover.is_some()) {
+        return Err("mixed RO PNG metadata schemas".into());
     }
+    Ok(Inspection {
+        insert_at,
+        project,
+        skill_allocation,
+        project_chunk,
+        original_cover,
+    })
 }
 
 fn split_zero(data: &[u8]) -> Option<(&[u8], &[u8])> {

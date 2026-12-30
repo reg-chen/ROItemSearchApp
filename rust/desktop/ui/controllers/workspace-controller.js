@@ -5,14 +5,15 @@ import {openContextMenu} from '../presentation/context-menu.js';
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {openPreferences} from '../views/preferences.js';
 import {snapshotMatches} from '../state/native-project.js';
-import {locales,normalizeLocale} from '../presentation/strings.js';
+import {locales} from '../presentation/strings.js';
+import {writeLocale} from '../presentation/locale-preference.js';
 import {applyEdit,current,redo,undo} from '../state/workspace.js';
 import {COLUMN_IDS,defaultLayout,moveTab,resizeDivider,tabColumn} from '../state/layout.js';
 import {appearanceControls} from '../views/appearance.js';
 import {bindToolbarMenus} from '../state/toolbar-menus.js';
 import {TAB_ICONS,addWorkspaceIcon} from '../presentation/workspace-icons.js';
 import {visualProjection} from '../state/projection-view.js';
-import {LAYOUT_KEY,LOCALE_KEY} from './workspace-state.js';
+import {LAYOUT_KEY} from './workspace-state.js';
 
 export function createWorkspaceController({state,ui,controllers}){
   const persistLayout=()=>{try{localStorage.setItem(LAYOUT_KEY,JSON.stringify({version:1,...state.settings.layout}));}catch{/* Layout preferences only; no project data. */}};
@@ -77,7 +78,7 @@ export function createWorkspaceController({state,ui,controllers}){
     box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();
   }
   function languageControl(){
-    const select=ui.element('select',{'aria-label':ui.t('language'),onchange:e=>{state.settings.locale=normalizeLocale(e.target.value);try{localStorage.setItem(LOCALE_KEY,state.settings.locale);}catch{/* Optional browser preferences. */}controllers.project.syncNativeTitle();renderAll();}},Object.entries(locales).map(([id,spec])=>ui.element('option',{value:id,text:spec.name})));
+    const select=ui.element('select',{'aria-label':ui.t('language'),onchange:e=>{state.settings.locale=writeLocale(e.target.value);controllers.project.syncNativeTitle();renderAll();}},Object.entries(locales).map(([id,spec])=>ui.element('option',{value:id,text:spec.name})));
     select.value=state.settings.locale;return select;
   }
   function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}

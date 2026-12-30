@@ -36,6 +36,22 @@ pub fn window_geometry(root: &Path, label: &str) -> Option<PathBuf> {
     Some(root.join("window-geometry").join(format!("{label}.json")))
 }
 
+/// Optional user-supplied images live under the selected official data root.
+pub const SKILL_ICON_DIR: &str = "skill-icons";
+pub fn skill_icon_directory(data_root: &Path) -> PathBuf {
+    data_root.join(SKILL_ICON_DIR)
+}
+pub fn skill_icon_path(directory: &Path, id: u32) -> PathBuf {
+    directory.join(format!("{id}.png"))
+}
+/// Third-party notices travel alongside the executable, not the data directory.
+pub fn third_party_notices(executable: &Path) -> Result<PathBuf, String> {
+    Ok(executable
+        .parent()
+        .ok_or("executable parent unavailable")?
+        .join("THIRD_PARTY_LICENSES.txt"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

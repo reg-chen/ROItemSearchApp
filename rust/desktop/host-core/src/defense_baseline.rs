@@ -2,14 +2,12 @@
 //! only the evaluated Core defense profile, not a mutable build or skill.
 use crate::{
     analysis::Source,
+    defense_projection::{worksheet, DefenseView},
     files::read_regular_bounded,
     persistence::{write_selected, Persistence},
 };
 use ro_core::{
-    core::{
-        calculation::comparison::NumericDelta,
-        io::{project_json::NativeProject, runtime_catalog::RuntimeCatalog},
-    },
+    core::io::{project_json::NativeProject, runtime_catalog::RuntimeCatalog},
     defense::DefenseProfile,
     skill_rules::SkillRuleCatalog,
 };
@@ -80,29 +78,14 @@ mod exact_profile {
 }
 
 impl Baseline {
-    fn calculation(&self) -> Result<Value, String> {
-        // The Core profile's integral fields stay exact at the IPC boundary.
-        let mut defense = serde_json::to_value(self.defense).map_err(|e| e.to_string())?;
-        for key in [
-            "front_def",
-            "after_def",
-            "front_mdef",
-            "stat_res",
-            "stat_mres",
-            "total_res",
-            "total_mres",
-        ] {
-            let value = defense[key]
-                .as_i64()
-                .ok_or("invalid integral defense field")?;
-            defense[key] = json!(value.to_string());
-        }
-        Ok(json!({"defense":defense,"targetSource":self.target_source}))
+    fn calculation(&self) -> Value {
+        json!({
+            "defense": DefenseView::from(self.defense),
+            "targetSource": self.target_source
+        })
     }
-    fn view(&self) -> Result<Value, String> {
-        Ok(
-            json!({"version":self.version,"calculation":self.calculation()?,"complete":self.complete}),
-        )
+    fn view(&self) -> Value {
+        json!({"version":self.version,"calculation":self.calculation(),"complete":self.complete})
     }
 }
 
@@ -145,7 +128,7 @@ fn evaluate(
 }
 
 pub fn restore(path: &Path) -> Result<Option<Value>, String> {
-    load(path)?.map(|b| b.view()).transpose()
+    Ok(load(path)?.map(|b| b.view()))
 }
 
 pub fn save(
@@ -172,55 +155,7 @@ pub fn save_resolved(
     }
     // Same bounded, atomic application-owned storage as damage baseline.
     write_selected(path, &["json"], &bytes, LIMIT)?;
-    baseline.view()
-}
-
-fn worksheet(a: DefenseProfile, b: DefenseProfile) -> Value {
-    let mut rows = serde_json::Map::new();
-    macro_rules! integers {
-        ($($field:ident),* $(,)?) => {
-            $(rows.insert(stringify!($field).into(), json!({
-                "baseline":a.$field.to_string(),
-                "current":b.$field.to_string(),
-                "delta":NumericDelta::between_integer(a.$field,b.$field)
-            }));)*
-        };
-    }
-    macro_rules! decimals {
-        ($($field:ident),* $(,)?) => {
-            $(rows.insert(stringify!($field).into(), json!({
-                "baseline":a.$field,
-                "current":b.$field,
-                "delta":NumericDelta::between_decimal(a.$field,b.$field)
-            }));)*
-        };
-    }
-    integers!(front_def, after_def, front_mdef, stat_res, stat_mres, total_res, total_mres);
-    decimals!(
-        body_size_phys,
-        body_size_magic,
-        body_element_phys,
-        body_element_magic,
-        body_race_phys,
-        body_class_phys,
-        body_class_magic,
-        body_attr_resist,
-        body_melee_phys,
-        body_range_phys,
-        body_def,
-        body_mdef,
-        body_res,
-        body_mres,
-        back_physical_multiplier,
-        res_multiplier,
-        def_multiplier,
-        mres_multiplier,
-        mdef_multiplier,
-        full_melee_multiplier,
-        full_range_multiplier,
-        full_magic_multiplier
-    );
-    Value::Object(rows)
+    Ok(baseline.view())
 }
 
 pub fn compare(
@@ -243,9 +178,9 @@ pub fn compare_resolved(
     let baseline = load(path)?.ok_or("Save defense comparison baseline first")?;
     let current = evaluate(runtime, rules, project)?;
     Ok(json!({
-        "baseline":baseline.calculation()?,
-        "current":current.calculation()?,
-        "worksheet":worksheet(baseline.defense,current.defense),
+        "baseline":baseline.calculation(),
+        "current":current.calculation(),
+        "worksheet":worksheet(baseline.defense.into(),current.defense.into()),
         "complete":baseline.complete&&current.complete,
     }))
 }
@@ -254,10 +189,9 @@ pub fn compare_resolved(
 mod tests {
     use super::*;
 
-    #[test]
-    fn typed_worksheet_preserves_large_integer_and_decimal_deltas() {
-        // Use a real typed profile rather than interpreting formatted values.
-        let mut base: DefenseProfile = serde_json::from_value(json!({
+    // Use a real typed profile rather than interpreting formatted values.
+    fn profile() -> DefenseProfile {
+        serde_json::from_value(json!({
             "body_size_phys":0.0,"body_size_magic":0.0,
             "body_element_phys":0.0,"body_element_magic":0.0,
             "body_race_phys":0.0,"body_class_phys":0.0,"body_class_magic":0.0,
@@ -269,18 +203,66 @@ mod tests {
             "mres_multiplier":1.0,"mdef_multiplier":1.0,"full_melee_multiplier":1.0,
             "full_range_multiplier":1.0,"full_magic_multiplier":1.0
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn live_baseline_and_worksheet_share_the_exact_wire_contract() {
+        let mut defense = profile();
+        defense.after_def = i64::MIN;
+        defense.total_res = i64::MAX;
+        defense.full_magic_multiplier = f64::from_bits(0x3fe123456789abcd);
+        let baseline = Baseline {
+            version: 1,
+            defense,
+            target_source: "Manual".into(),
+            complete: true,
+        };
+
+        // Existing v1 private file must preserve exact JSON integers and
+        // round-trip decimal strings independently of the public DTO.
+        let saved = serde_json::to_vec(&baseline).unwrap();
+        let disk: Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(disk["version"], 1);
+        assert_eq!(disk["defense"]["after_def"].as_i64(), Some(i64::MIN));
+        assert_eq!(disk["defense"]["total_res"].as_i64(), Some(i64::MAX));
+        assert_eq!(
+            disk["defense"]["full_magic_multiplier"],
+            defense.full_magic_multiplier.to_string()
+        );
+        let restored: Baseline = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(restored.defense, defense);
+
+        // Live and comparison share the same conversion; every worksheet
+        // row has the exact wire value from that same typed field.
+        let live = serde_json::to_value(DefenseView::from(defense)).unwrap();
+        assert_eq!(live, restored.view()["calculation"]["defense"]);
+        assert_eq!(live["after_def"], i64::MIN.to_string());
+        assert_eq!(live["total_res"], i64::MAX.to_string());
+        assert!(live["full_magic_multiplier"].is_f64());
+        let rows = worksheet(defense.into(), restored.defense.into());
+        let fields = live.as_object().unwrap();
+        assert_eq!(fields.len(), rows.as_object().unwrap().len());
+        for (key, value) in fields {
+            assert_eq!(rows[key]["baseline"], *value);
+            assert_eq!(rows[key]["current"], *value);
+        }
+    }
+
+    #[test]
+    fn typed_worksheet_preserves_large_integer_and_decimal_deltas() {
+        let mut base = profile();
         let mut current = base;
         current.front_def += 1;
         current.full_magic_multiplier = 0.75;
-        let rows = worksheet(base, current);
+        let rows = worksheet(base.into(), current.into());
         assert_eq!(rows["front_def"]["baseline"], "9007199254740993");
         assert_eq!(rows["front_def"]["current"], "9007199254740994");
         assert_eq!(rows["front_def"]["delta"]["absolute"], "1");
         assert_eq!(rows["full_magic_multiplier"]["delta"]["absolute"], -0.25);
         base.front_def = 0;
         assert_eq!(
-            worksheet(base, current)["front_def"]["delta"]["relative_status"],
+            worksheet(base.into(), current.into())["front_def"]["delta"]["relative_status"],
             "zero_baseline"
         );
     }

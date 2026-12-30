@@ -6,24 +6,16 @@ import {itemReference} from './views/item-reference.js';
 import {sourceProvider,monsterSourceText} from './views/monster-source.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element as el,button} from './presentation/dom.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 installTitleTooltips();
 installScopedSelection();
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
-function el(tag,props={},children=[]){
- const n=document.createElement(tag);
- for(const [k,v] of Object.entries(props)){
-  if(k==='text')n.textContent=v;else if(k==='class')n.className=v;
-  else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);
-  else if(k==='disabled')n.disabled=v;else if(v!==null&&v!==undefined)n.setAttribute(k,v);
- }
- n.append(...children);return n;
-}
-const button=(text,fn,disabled=false)=>el('button',{type:'button',text,onclick:fn,disabled});
 const validId=id=>/^[1-9][0-9]{0,9}$/.test(id)&&Number(id)<=4294967295;
 if(typeof tauri?.core?.invoke==='function'){
  const host=createNativeHost(tauri.core.invoke),adapter=host.monsterWindow,names=createDisplayNameResolver();

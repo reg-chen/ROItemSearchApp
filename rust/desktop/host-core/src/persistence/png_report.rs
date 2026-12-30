@@ -3,7 +3,10 @@
 //! metadata or destination is used when completing the save.
 use super::*;
 use crate::status_projection::CharacterProjection;
-use ro_core::skill_rules::SkillRuleCatalog;
+use ro_core::{
+    core::io::png_chunks::{visit_chunks, SIGNATURE},
+    skill_rules::SkillRuleCatalog,
+};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -290,7 +293,7 @@ impl Persistence {
         let Some(bytes) = snapshot.source.as_ref().and_then(|s| s.bytes.as_deref()) else {
             return Ok(None);
         };
-        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        if !bytes.starts_with(SIGNATURE) {
             return Ok(None);
         }
         let Some(image) = ro_core::core::io::png::custom_project_cover(bytes)? else {
@@ -394,9 +397,6 @@ pub(super) fn is_png(path: &Path) -> bool {
 }
 
 /// Accept only the bounded, opaque raster format produced by the report
-/// canvas. Core embed verifies every chunk CRC, structure, and trailing data.
-/// Reject metadata/unknown chunks before embedding the native project. The
-/// renderer cannot add paths, project metadata or opaque ancillary payloads.
 /// Read-only modeless preview accepts original raster bytes, including GIF.
 /// The eventual PNG save has its own stricter normalized-raster validator.
 pub fn validate_cover_preview(mime: &str, encoded: &str) -> Result<(), String> {
@@ -411,7 +411,7 @@ pub fn validate_cover_preview(mime: &str, encoded: &str) -> Result<(), String> {
         return Err("custom cover exceeds size limit".into());
     }
     let matches = match mime {
-        "image/png" => image.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/png" => image.starts_with(SIGNATURE),
         "image/jpeg" => image.starts_with(&[0xff, 0xd8, 0xff]),
         "image/gif" => image.starts_with(b"GIF87a") || image.starts_with(b"GIF89a"),
         "image/bmp" | "image/x-ms-bmp" => image.starts_with(b"BM"),
@@ -450,35 +450,28 @@ pub(crate) fn validate_skill_raster(image: &[u8]) -> Result<(), String> {
     validate_png_raster(image, |w, h| w == 2240 && (200..=12000).contains(&h))
 }
 
+/// Canvas output uses the shared chunk parser, then a stricter raster policy:
+/// only known color/density chunks before IDAT, and no renderer metadata.
 fn validate_png_raster(image: &[u8], valid_size: impl Fn(u32, u32) -> bool) -> Result<(), String> {
-    if image.len() > 16 * 1024 * 1024 || !image.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if image.len() > 16 * 1024 * 1024 || !image.starts_with(SIGNATURE) {
         return Err("invalid or oversized rendered project PNG".into());
     }
-    let mut chunks = image.get(8..).unwrap();
-    let mut first = true;
     let mut data = false;
-    while !chunks.is_empty() {
-        let header = chunks.get(..8).ok_or("truncated rendered PNG")?;
-        let size = u32::from_be_bytes(header[..4].try_into().unwrap()) as usize;
-        let end = size.checked_add(12).ok_or("rendered PNG overflow")?;
-        let chunk = chunks.get(..end).ok_or("truncated rendered PNG chunk")?;
-        if first && (&header[4..] != b"IHDR" || size != 13) {
-            return Err("invalid rendered PNG header".into());
-        }
-        match &header[4..] {
-            b"IHDR" if first => {
-                let w = u32::from_be_bytes(chunk[8..12].try_into().unwrap());
-                let h = u32::from_be_bytes(chunk[12..16].try_into().unwrap());
+    visit_chunks(image, |chunk| {
+        let size = chunk.data.len();
+        match chunk.kind {
+            b"IHDR" => {
+                let (w, h) = chunk.dimensions().ok_or("invalid rendered PNG header")?;
                 if !valid_size(w, h)
-                    || chunk[16] != 8
-                    || !matches!(chunk[17], 2 | 6)
-                    || chunk[18..21] != [0, 0, 0]
+                    || chunk.data[8] != 8
+                    || !matches!(chunk.data[9], 2 | 6)
+                    || chunk.data[10..13] != [0, 0, 0]
                 {
                     return Err("unsupported rendered project PNG dimensions or format".into());
                 }
             }
             b"IDAT" => data = true,
-            b"IEND" if size == 0 && data && end == chunks.len() => return Ok(()),
+            b"IEND" => {}
             // Canvas may include color/density metadata, never arbitrary text.
             b"sRGB" if !data && size == 1 => {}
             b"pHYs" if !data && size == 9 => {}
@@ -486,26 +479,34 @@ fn validate_png_raster(image: &[u8], valid_size: impl Fn(u32, u32) -> bool) -> R
             b"cHRM" if !data && size == 32 => {}
             _ => return Err("unsupported rendered PNG chunk".into()),
         }
-        first = false;
-        chunks = &chunks[end..];
-    }
-    Err("incomplete rendered PNG".into())
+        Ok(())
+    })
 }
 
 #[cfg(test)]
 mod rendered_dimensions_tests {
-    use super::validate_rendered_png;
+    use super::{validate_rendered_png, validate_skill_raster};
 
-    // The dimension gate runs before Core's independent CRC/structure check.
-    // Minimal chunks exercise only that gate; no raster allocation is needed.
+    // Minimal chunks exercise framing and the format/size policy; no large
+    // decoded raster allocation is required. CRC is produced independently
+    // of the shared parser using the bit-by-bit reference algorithm.
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let crc_start = out.len();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut crc = u32::MAX;
+        for byte in &out[crc_start..] {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ if crc & 1 != 0 { 0xedb88320 } else { 0 };
+            }
+        }
+        out.extend_from_slice(&(!crc).to_be_bytes());
+    }
+
     fn header_fixture(w: u32, h: u32) -> Vec<u8> {
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-            out.extend_from_slice(kind);
-            out.extend_from_slice(data);
-            out.extend_from_slice(&[0; 4]);
-        }
         let mut ihdr = Vec::new();
         ihdr.extend_from_slice(&w.to_be_bytes());
         ihdr.extend_from_slice(&h.to_be_bytes());
@@ -529,5 +530,36 @@ mod rendered_dimensions_tests {
         assert!(validate_rendered_png(&header_fixture(2161, 200), false).is_ok());
         assert!(validate_rendered_png(&header_fixture(2160, 12001), false).is_err());
         assert!(validate_rendered_png(&header_fixture(2160, 7194), true).is_err());
+    }
+
+    #[test]
+    fn canvas_policy_and_shared_framing_remain_independent() {
+        let valid = header_fixture(2240, 200);
+        assert!(validate_skill_raster(&valid).is_ok());
+        assert!(validate_skill_raster(&header_fixture(2239, 200)).is_err());
+        assert!(validate_rendered_png(&header_fixture(1, 1), true).is_ok());
+        assert!(validate_rendered_png(&header_fixture(1, 1), false).is_err());
+
+        let mut ancillary = valid[..33].to_vec();
+        chunk(&mut ancillary, b"pHYs", &[0; 9]);
+        ancillary.extend_from_slice(&valid[33..]);
+        assert!(validate_rendered_png(&ancillary, false).is_ok());
+
+        let mut text = valid[..33].to_vec();
+        chunk(&mut text, b"tEXt", b"comment\0example");
+        text.extend_from_slice(&valid[33..]);
+        assert!(ro_core::core::io::png_chunks::visit_chunks(&text, |_| Ok(())).is_ok());
+        assert!(validate_rendered_png(&text, false).is_err());
+
+        let mut after_idat = valid[..valid.len() - 12].to_vec();
+        chunk(&mut after_idat, b"pHYs", &[0; 9]);
+        after_idat.extend_from_slice(&valid[valid.len() - 12..]);
+        assert!(validate_skill_raster(&after_idat).is_err());
+
+        let mut corrupt = valid;
+        let end = corrupt.len() - 1;
+        corrupt[end] ^= 1;
+        assert!(validate_rendered_png(&corrupt, false).is_err());
+        assert!(validate_skill_raster(&corrupt).is_err());
     }
 }

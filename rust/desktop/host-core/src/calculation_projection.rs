@@ -1,5 +1,6 @@
 //! Lossless desktop display projection over a single canonical Core calculation.
 //! Never calculates effects, damage, or timing independently.
+use crate::defense_projection::DefenseView;
 use ro_core::{
     combat::SkillCalculation,
     core::io::adapters::project_calculation::ProjectCalculation,
@@ -245,7 +246,7 @@ pub struct PoolView {
 pub struct CalculationView {
     pub damage: Option<DamageView>,
     pub damage_error: Option<String>,
-    pub defense: Option<ro_core::defense::DefenseProfile>,
+    pub defense: Option<DefenseView>,
     pub defense_error: Option<String>,
     pub pools: Option<PoolView>,
     pub survival: Option<ro_core::core::calculation::survival::SurvivalProfile>,
@@ -274,7 +275,7 @@ impl CalculationView {
                 )
             }),
             damage_error,
-            defense: result.defense.ok(),
+            defense: result.defense.ok().map(DefenseView::from),
             defense_error: result.defense.err().map(str::to_owned),
             survival: result.calculation.character.survival,
             pools: Some(PoolView {

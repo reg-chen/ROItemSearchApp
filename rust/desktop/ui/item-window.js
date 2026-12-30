@@ -1,25 +1,16 @@
 import {createDisplayNameResolver} from './state/display-names.js';
 import {createNativeHost} from './adapters/native-host.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element as el} from './presentation/dom.js';
 import {renderRoRichText} from './presentation/ro-rich-text.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import './views/appearance.js';
 const root=document.getElementById('item-reference-root'),tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 document.documentElement.lang=locale;
 const t=(key,params)=>translate(locale,key,params);
-const el=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
- for(const [key,value] of Object.entries(props)){
-  if(key==='text')node.textContent=value;
-  else if(key==='class')node.className=value;
-  else if(key.startsWith('on'))node.addEventListener(key.slice(2),value);
-  else if(key==='disabled')node.disabled=value;
-  else node.setAttribute(key,value);
- }
- node.append(...children);return node;
-};
 installScopedSelection();
 if(typeof tauri?.core?.invoke==='function'){
  const host=createNativeHost(tauri.core.invoke),api=host.itemReference,names=createDisplayNameResolver();

@@ -27,3 +27,31 @@ test('titles and labels switch without changing identifiers',()=>{
     for(const id of Object.values(defaultLayout().tabs).flat())assert.ok(strings[id]);
   }
 });
+
+test('all renderers use one backwards-compatible locale storage preference',async()=>{
+ const {LOCALE_KEY,readLocale,writeLocale}=await import('../ui/presentation/locale-preference.js');
+ const data=new Map([['ro-desktop-locale-v1','en-US']]);
+ const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
+ assert.equal(LOCALE_KEY,'ro-desktop-locale-v1');
+ assert.equal(readLocale(storage),'en-US');
+ assert.equal(writeLocale('zh-TW',storage),'zh-TW');
+ assert.equal(data.get(LOCALE_KEY),'zh-TW');
+ assert.equal(writeLocale('toString',storage),DEFAULT_LOCALE);
+ assert.equal(data.get(LOCALE_KEY),DEFAULT_LOCALE);
+ data.set(LOCALE_KEY,'bad_locale');
+ assert.equal(readLocale(storage),DEFAULT_LOCALE);
+ assert.equal(readLocale(null),DEFAULT_LOCALE);
+ const blocked={getItem(){throw Error('unavailable');},setItem(){throw Error('unavailable');}};
+ assert.equal(readLocale(blocked),DEFAULT_LOCALE);
+ assert.equal(writeLocale('en-US',blocked),'en-US');
+ // Accessing the browser's localStorage getter itself may be rejected.
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ Object.defineProperty(globalThis,'localStorage',{get(){throw Error('unavailable');},configurable:true});
+ try{
+  assert.equal(readLocale(),DEFAULT_LOCALE);
+  assert.equal(writeLocale('en-US'),'en-US');
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'localStorage',previous);
+  else delete globalThis.localStorage;
+ }
+});

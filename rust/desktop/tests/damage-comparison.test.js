@@ -1,22 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newDamageComparison,readComparison,saveComparison,maximizeComparison,worksheetLine,compareVisible,MAXIMUM_BUFFS} from '../ui/state/damage-comparison.js';
+import {newDamageComparison,maximizeComparison,worksheetLine,compareVisible,MAXIMUM_BUFFS} from '../ui/state/damage-comparison.js';
 
-test('save enables exact maximum buffs, stores an immutable evaluated report globally',()=>{
+test('save selects exact maximum buffs; startup ignores unusable browser-only baselines',()=>{
  const draft={selectedBuffs:['other',MAXIMUM_BUFFS[0]]};maximizeComparison(draft);
  assert.deepEqual(draft.selectedBuffs,['other',...MAXIMUM_BUFFS]);
- const memory=new Map(),store={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
- const actual={damage:{segments:[{totalMax:'90071992547409935'}],totalMax:'90071992547409935'}};
- const baseline=saveComparison(store,actual,true);actual.damage.totalMax='1';
- assert.equal(baseline.calculation.damage.totalMax,'90071992547409935');
- assert.deepEqual(readComparison(store),baseline);
- assert.throws(()=>saveComparison(store,{},false));assert.deepEqual(readComparison(store),baseline);
+ // Older snapshots stored report values but never a NativeProject; native
+ // restore is the only way to obtain a usable immutable benchmark.
+ assert.equal(newDamageComparison().baseline,null);
 });
-
+test('workspace cannot claim a legacy localStorage report is a usable native baseline',async()=>{
+ const previous=globalThis.localStorage,key='ro-damage-comparison-v1';
+ const legacy=JSON.stringify({version:1,calculation:{damage:{segments:[{totalMax:'90071992547409935'}]}}});
+ const memory=new Map([[key,legacy]]);
+ globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+ try{
+   const {createWorkspaceState}=await import('../ui/controllers/workspace-state.js');
+   assert.equal(createWorkspaceState().comparison.baseline,null);
+   assert.equal(memory.get(key),legacy); // never destroy a historical snapshot
+ }finally{if(previous===undefined)delete globalThis.localStorage;else globalThis.localStorage=previous;}
+});
 test('manual and continuous projections cannot display an unevaluated baseline',()=>{
- const c=newDamageComparison({calculation:{damage:{segments:[{}]}}});
+ const c=newDamageComparison();c.baseline={calculation:{damage:{segments:[{}]}},syncAvailable:true};
  const data={calculation:{damage:{}}},entry={data};
- assert.equal(compareVisible(c,entry,true),null);
+ assert.equal(compareVisible(c,entry),null);
  c.continuous=true;assert.equal(compareVisible(c,entry),null);
  const pair={current:{},worksheet:{totalMax:{}}};c.shown.set(data,pair);
  assert.equal(compareVisible(c,entry),pair);
