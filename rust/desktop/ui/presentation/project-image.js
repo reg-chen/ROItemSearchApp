@@ -74,8 +74,6 @@ export function reportSections(report,locale='zh-TW'){
     ]},
     {title:pair('減傷','Defense'),rows:v.calculation.defense?displayRows(defenseText(v.calculation,tr,locale==='en-US')): [row(pair('不可用','Unavailable'),v.calculation.defenseError)]},
     {title:pair('攻擊數值及各乘區','Attack values and damage stages'),rows:bonuses},
-    {title:pair('總體效果','Evaluated effects'),rows:(v.effects?.total??[]).map(e=>row(locale==='en-US'?e.labelEn:e.label,locale==='en-US'?e.displayEn:e.display)).concat(v.effects?.truncated?[row('…',pair('效果顯示超過上限','Effect presentation truncated'))]:[])},
-    ...(v.warnings?.length?[{title:pair('計算診斷','Calculation diagnostics'),rows:v.warnings.map(w=>row('•',w))}]:[])
   ];
   return {title,header:'RO ITEM SEARCH APP  |  '+pair('角色傷害報告','Character damage report'),subtitle:d.region+'  ·  '+jobName+'  ·  Base Lv.'+d.baseLevel+' / Job Lv.'+d.jobLevel,left,right};
 }
@@ -98,24 +96,13 @@ function summarySections(report,locale){
     ]};
 }
 
-export function paintReport(canvas,report,locale,style='classic'){
-  paintReportLayout(canvas,report,reportSections(report,locale),locale,style);
+export function paintReport(canvas,report,locale,style='classic',portrait=null){
+  paintReportLayout(canvas,report,reportSections(report,locale),locale,style,portrait);
 }
-// Insert the portrait immediately below the report header without clipping
-// or scaling the report itself. The source image is separately persisted.
+// Classic/compact insert a portrait after the header. The wide renderer
+// integrates the portrait directly into its summary. Native preserves the original.
 export function combineReportCover(reportCanvas,bitmap,canvas,style){
-  if(style==='wide'){
-    // An optional vertical portrait uses a side panel, not more image height.
-    const side=640,gap=22,width=reportCanvas.width+side,height=reportCanvas.height;
-    if(!bitmap.width||!bitmap.height||height<=gap*2)throw Error('Invalid custom PNG');
-    const scale=Math.min((side-gap*2)/bitmap.width,(height-gap*2)/bitmap.height,1);
-    const w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
-    canvas.width=width;canvas.height=height;
-    const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#050e20';ctx.fillRect(0,0,width,height);
-    ctx.drawImage(reportCanvas,side,0);
-    ctx.drawImage(bitmap,Math.round((side-w)/2),Math.round((height-h)/2),w,h);
-    return canvas;
-  }
+  if(!['classic','compact'].includes(style))throw Error('Unsupported cover composition layout');
   const width=reportCanvas.width,header=style==='compact'?216:108;
   const margin=style==='compact'?40:22,gap=style==='compact'?28:14;
   const availableHeight=Math.min(Math.round(width*.48),12000-reportCanvas.height-gap*2);
@@ -133,12 +120,15 @@ export function combineReportCover(reportCanvas,bitmap,canvas,style){
 }
 export async function renderProjectImage(report,locale,style='classic',cover=null){
   let canvas=document.createElement('canvas');
-  paintReport(canvas,report,locale,style);
+  if(!cover)paintReport(canvas,report,locale,style);
   if(cover){
     const {coverDataUrl}=await import('./project-cover.js');
     if(!coverDataUrl(cover))throw Error('Invalid custom PNG');
     const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(cover),c=>c.charCodeAt(0))],{type:'image/png'}));
-    try{canvas=combineReportCover(canvas,bitmap,document.createElement('canvas'),style);}
+    try{
+      if(style==='wide')paintReport(canvas,report,locale,style,bitmap);
+      else{paintReport(canvas,report,locale,style);canvas=combineReportCover(canvas,bitmap,document.createElement('canvas'),style);}
+    }
     finally{bitmap.close?.();}
   }
   return encodeCanvasPng(canvas);
