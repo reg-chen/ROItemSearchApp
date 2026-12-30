@@ -133,7 +133,7 @@ pub(crate) fn write_selected_guarded(
         drop(guard);
         #[cfg(unix)]
         {
-            let _ = File::open(parent).and_then(|d| d.sync_all());
+            let _ = fs::File::open(parent).and_then(|d| d.sync_all());
         }
         return Ok(());
     }
