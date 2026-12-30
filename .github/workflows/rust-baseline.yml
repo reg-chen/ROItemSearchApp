@@ -464,6 +464,7 @@ jobs:
 
   prune-artifacts:
     # A separate, scoped maintenance job, not part of the compile/test gate.
+    name: Prune artifacts and caches
     # Do not remove run records or logs and never delete another workflow's artifacts.
     needs: [rust, desktop, reference, evaluation, loadout-fuzz]
     if: ${{ !cancelled() }}
@@ -480,4 +481,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CURRENT_VALIDATED: ${{ needs.rust.result == 'success' && needs.desktop.result == 'success' && needs.reference.result == 'success' && needs.evaluation.result == 'success' && needs.loadout-fuzz.result == 'success' }}
-        run: python3 .github/scripts/prune-rust-artifacts.py
+        run: python3 .github/scripts/prune-rust-storage.py
+      - name: Prune stale branch and compiler caches
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/prune-rust-storage.py --caches
