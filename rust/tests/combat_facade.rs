@@ -693,11 +693,39 @@ fn special_inputs_are_scoped_and_removable() {
             1
         );
     }
-    // Confirmation does not become ordinary item eligibility.
-    let selected = &extras.confirmed_legacy_attachments[0];
+    // These previously confirmed attachments now have positive, shared
+    // placement evidence. Native selection must give the same result without
+    // legacy confirmation, and still reject a socket with no legal route.
     build.equipment[0].enchants.resize(4, None);
-    build.equipment[0].enchants[usize::from(selected.socket)] =
-        Some(ItemId(Id::Official(selected.item)));
+    for selected in &extras.confirmed_legacy_attachments {
+        build.equipment[0].enchants[usize::from(selected.socket)] =
+            Some(ItemId(Id::Official(selected.item)));
+    }
+    let native = calc(&build, &CharacterExtras::default()).unwrap();
+    assert_eq!(native.skills[0].damage, first.skills[0].damage);
+    assert_eq!(native.skills[0].attack, first.skills[0].attack);
+    assert_eq!(
+        native.character.effects.character.final_stats,
+        first.character.effects.character.final_stats
+    );
+    for selected in &extras.confirmed_legacy_attachments {
+        assert_eq!(
+            native
+                .character
+                .effects
+                .character
+                .loadout
+                .effects
+                .invocations
+                .iter()
+                .filter(|i| i.slot == selected.slot && i.item == selected.item.get())
+                .count(),
+            1
+        );
+    }
+    let selected = &extras.confirmed_legacy_attachments[0];
+    build.equipment[0].enchants[usize::from(selected.socket)] = None;
+    build.equipment[0].enchants[0] = Some(ItemId(Id::Official(selected.item)));
     assert!(calc(&build, &CharacterExtras::default()).is_err());
     build.equipment[0].enchants.clear();
     extras.confirmed_legacy_attachments[0].ledger_id.push('x');
