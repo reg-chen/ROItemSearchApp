@@ -81,7 +81,7 @@ test('wide layout preserves long equipment lists without duplicating total effec
  assert.ok(canvas.height<12000);
  for(let i=0;i<21;i++)assert.ok(painted.some(({t})=>t.includes(`裝備測試${i}`)));
  assert.ok(!painted.some(({t})=>t==='總體效果'||t.startsWith('效果測試')));
- assert.ok(painted.some(({t})=>t==='種族')&&painted.some(({t})=>t==='敵方屬性'));
+ assert.ok(painted.some(({t})=>t==='種族')&&painted.some(({t})=>t==='對屬性'));
  assert.ok(painted.some(({t})=>t.includes('90,071,992,547,409,937')));
  assert.equal(draws.length,0);
  src.view.warnings=['internal_diagnostic'];

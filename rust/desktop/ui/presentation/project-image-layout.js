@@ -121,7 +121,7 @@ function effectGroups(report,locale){
  const races=[['無形','Formless'],['不死','Undead'],['動物','Brute'],['植物','Plant'],['昆蟲','Insect'],['魚貝','Fish'],['惡魔','Demon'],['人形','Demi-human'],['天使','Angel'],['龍族','Dragon'],['全種族','All races']];
  const groups=[
   ['race',pair('種族','Race'),races,target.race,9999],
-  ['element',pair('敵方屬性','Target element'),elements,target.element,10],
+  ['element',pair('對屬性','Target element'),elements,target.element,10],
   ['size',pair('體型','Size'),[['小型','Small'],['中型','Medium'],['大型','Large']],target.size,null],
   ['class',pair('階級','Class'),[['一般','Normal'],['首領','Boss']],target.class,null],
   ['attack',pair('攻擊屬性','Attack element'),elements,attackElement,10]
