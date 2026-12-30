@@ -3,14 +3,23 @@ import {paintCompactReport} from './project-image-compact.js';
 // Shared image painter; both layouts consume the same immutable report DTO.
 // Layout, text wrapping and exact value formatting only; no domain formulas.
 const LIMIT=12000;
-const CLASSIC={bg:'#050e20',light:'#194370',card:['#10233d','#09172a','#060f1e'],head:['#285388','#18375f','#0d203b'],edge:'#376bab',accent:'#62d0ff',text:'#e2edf9',muted:'#b6d5ef',line:'#2b4564',stripe:'#182b42',active:'#12463c',activeText:'#89e2ad',hero:['#f3fbff','#a5cdec']};
-const WIDE={...CLASSIC,editorial:true,bg:'#0b1320',light:'#142b42',card:['#142234','#142234'],edge:'#2b3c52',accent:'#6cc9ee',text:'#edf3fa',muted:'#b3c4d7',line:'#26394c',stripe:'#17283b',active:'#193d36',activeText:'#93e3b0',hero:['#edf9ff','#65c8f0']};
+const CLASSIC={bg:'#050e20',light:'#194370',card:['#10233d','#09172a','#060f1e'],head:['#285388','#18375f','#0d203b'],edge:'#376bab',accent:'#62d0ff',text:'#e2edf9',muted:'#b6d5ef',line:'#2b4564',stripe:'#182b42',hero:['#f3fbff','#a5cdec']};
+const WIDE={...CLASSIC,editorial:true,bg:'#0b1320',light:'#142b42',card:['#142234','#142234'],edge:'#2b3c52',accent:'#6cc9ee',text:'#edf3fa',muted:'#b3c4d7',line:'#26394c',stripe:'#17283b',hero:['#edf9ff','#65c8f0']};
 const font=(size,bold=false)=>`${bold?'600':'400'} ${size}px "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif`;
-const row=(label,value,active=false)=>({label:String(label),value:String(value??'—'),active});
+const row=(label,value)=>({label:String(label),value:String(value??'—')});
 const words=(ctx,text,width)=>{
  const lines=[];let line='';
  for(const c of String(text??'')){if(c==='\n'||(line&&ctx.measureText(line+c).width>width)){lines.push(line);line=c==='\n'?'':c;}else line+=c;if(lines.length>LIMIT/18)throw Error('Project image content is too long');}
  lines.push(line);return lines;
+};
+// Keep formatted numeric expressions intact; only split long ranges at
+// their separator. The painter can reduce the font to fit each complete value.
+const valueLines=(ctx,value,width)=>{
+ const s=String(value??'—');
+ const numeric=/^[+−-]?\d[\d,.]*(?:%| ms| s)?(?: (?:[+\/–~−-]) [+−-]?\d[\d,.]*(?:%| ms| s)?)*$/;
+ if(!numeric.test(s))return words(ctx,s,width);
+ const range=s.split(' – ');
+ return range.length===2&&ctx.measureText(s).width>width?[range[0],'– '+range[1]]:[s];
 };
 function gradient(ctx,x,y,w,h,colors){
  if(!ctx.createLinearGradient)return colors[0];const g=ctx.createLinearGradient(x,y,x+w,y+h);colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1||1),c));return g;
@@ -34,7 +43,7 @@ function renderEngine(canvas,theme,width,scale){
   ctx.font=font(size);
   const rows=(section.rows??[]).map(r=>{
    if(r.cells){return {...r,height:modern?31:25};}
-   const label=words(ctx,r.label,inner*fit-8),value=words(ctx,r.value,inner*(1-fit)-8);
+   const label=words(ctx,r.label,inner*fit-8),value=section.layout==='list'?words(ctx,r.value,inner*(1-fit)-8):valueLines(ctx,r.value,inner*(1-fit)-8);
    return {...r,label,value,height:section.hero&&!modern?Math.max(section.compact?60:83,Math.max(label.length,value.length)*30+14):Math.max(label.length,value.length)*lineH+7};
   });
   let heroLines=section.hero?[String(section.hero)]:[];
@@ -69,7 +78,7 @@ function renderEngine(canvas,theme,width,scale){
   }
   const extra=s.hero&&!s.compact?Math.max(0,forcedHeight-s.h)/Math.max(1,s.rows.length):0;
   for(let i=0;i<s.rows.length;i++){
-   const r=s.rows[i],active=r.active,color=active?theme.activeText:theme.text;
+   const r=s.rows[i],color=theme.text;
    if(s.hero&&!s.compact){
     const height=r.height+extra;
     r.label.forEach((l,j)=>text(l,x+23,cursor+j*18,w-46,17,false,theme.muted));
@@ -78,15 +87,15 @@ function renderEngine(canvas,theme,width,scale){
     if(i<s.rows.length-1){ctx.fillStyle=theme.line;ctx.fillRect(x+23,cursor-7,w-46,1);}
     continue;
    }
-   if(active||(!modern&&i%2===0)){ctx.fillStyle=active?theme.active:theme.stripe;ctx.fillRect(x+12,cursor-1,cw-24,r.height-1);}
-   if(modern&&i>0&&!active){ctx.fillStyle=theme.line;ctx.fillRect(x+17,cursor-3,cw-34,1);}
+   if(!modern&&i%2===0){ctx.fillStyle=theme.stripe;ctx.fillRect(x+12,cursor-1,cw-24,r.height-1);}
+   if(modern&&i>0){ctx.fillStyle=theme.line;ctx.fillRect(x+17,cursor-3,cw-34,1);}
    if(r.cells){
     const labelWidth=inner*(modern&&r.cells.length===1?.65:(r.cells.length<=2?.48:.25)),cell=(inner-labelWidth)/Math.max(1,r.cells.length);
     text(r.label,x+17,cursor,labelWidth-8,modern?19:15,i===0,theme.muted);
     r.cells.forEach((v,j)=>text(v,x+17+labelWidth+j*cell,cursor,cell-5,modern?19:15,i===0,color,true));
    }else{
     const size=modern?s.size:s.hero?24:s.small?15:17;
-    r.label.forEach((l,j)=>text(l,x+17,cursor+j*s.lineH,inner*s.fit-8,size,false,active?color:theme.muted));
+    r.label.forEach((l,j)=>text(l,x+17,cursor+j*s.lineH,inner*s.fit-8,size,false,theme.muted));
     r.value.forEach((l,j)=>text(l,x+17+inner*s.fit,cursor+j*s.lineH,inner*(1-s.fit)-8,size,modern&&(s.layout!=='list'||j===0),modern&&s.layout==='list'&&j>0?theme.muted:color,s.alignRight===true));
    }
    cursor+=r.height;
@@ -222,7 +231,7 @@ function paintWideReport(canvas,report,spec,locale,portrait){
 export function paintReportLayout(canvas,report,spec,locale,style='classic',portrait=null){
  if(!['classic','compact','wide'].includes(style))throw Error('Unknown project image layout');
  if(style==='wide')return paintWideReport(canvas,report,spec,locale,portrait);
- if(style==='compact')return paintCompactReport(canvas,report,spec,locale,effectGroups(report,locale),{font,words,gradient,round});
+ if(style==='compact')return paintCompactReport(canvas,report,spec,locale,effectGroups(report,locale),{font,words,valueLines,gradient,round});
  const en=locale==='en-US',pair=(zh,eng)=>en?eng:zh;
  const width=1320,scale=1,m=22,g=14,inner=width-m*2;
  const engine=renderEngine(canvas,CLASSIC,width,scale);

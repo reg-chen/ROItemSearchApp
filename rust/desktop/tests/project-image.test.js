@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {paintReport,reportSections,combineReportCover} from '../ui/presentation/project-image.js';
+import {paintReportLayout} from '../ui/presentation/project-image-layout.js';
 
 function report(){
   const damage={skillId:'123',skillName:'測試技能',level:5,totalMin:'90071992547409931',totalMax:'90071992547409937',segments:[{hitMin:'90071992547409931',hitMax:'90071992547409937',totalMin:'90071992547409931',totalMax:'90071992547409937',hits:1,skillResult:'500',input:{kind:'magic',attack_element:8},steps:[]}],attack:{target:{race:9,class:1,size:2,element:8,element_level:4,def:10,mdef:0,res:0,mres:0,luk:5,defc:0}}};
@@ -119,4 +120,26 @@ test('wide report supports dual damage types, English long text, and incomplete 
  assert.equal(draws.length,1);
  assert.match(painted.map(r=>r.t).join(''),/Calculation incomplete/);
  assert.ok(!painted.some(r=>r.t.includes('90,071,992,547,409,937')));
+});
+
+
+test('target multiplier matrices use neutral colors and split no numeric value mid-digit',()=>{
+ const src=report(),spec=reportSections(src);
+ spec.right[1].rows=[{label:'DEF',value:'217 + 1,688'},{label:'MDEF',value:'282 + 135'}];
+ src.view.effects.total=[
+  {id:'damage:magical/race:9/outgoing/percent',display:'+18%',displayEn:'+18%'},
+  {id:'damage:magical/race:9999/outgoing/percent',display:'+41%',displayEn:'+41%'},
+ ];
+ // Deliberately wide glyphs reproduce narrow value columns without a real font.
+ const painted=[],fills=[],ctx={measureText:t=>({width:[...String(t)].length*12}),fillRect(){fills.push(this.fillStyle);},fillText(t){painted.push({t,color:this.fillStyle});},scale(){}};
+ const canvas={getContext:()=>ctx};
+ for(const style of ['wide','classic','compact']){
+  painted.length=0;fills.length=0;
+  paintReportLayout(canvas,src,spec,'zh-TW',style);
+  const values=painted.filter(r=>['+18%','+41%'].includes(r.t));
+  assert.equal(values.length,2);
+  assert.ok(values.every(r=>!['#89e2ad','#93e3b0','#80c99b'].includes(r.color)));
+  assert.ok(!fills.some(c=>['#12463c','#193d36'].includes(c)));
+  if(style!=='compact')assert.ok(painted.some(r=>r.t==='217 + 1,688'),'DEF stays on one line');
+ }
 });
