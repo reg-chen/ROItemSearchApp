@@ -50,3 +50,35 @@ Official `data/iteminfo_new.lua` descriptions identify 29144 (縮小效果; expl
 The source priority is the local `EnchantList.lua`, `ItemDBNameTbl.lua`, ItemInfo and executable equipment programs; the lookup, import and placement catalog share the unique code resolver (only when DBName has no entry may a unique resource identity be used). Missing source routes are supplemented by versioned numeric data, not per-case code. GNJOY [enchant guide 216543](https://ro.gnjoy.com.tw/notice/Guide_View?id=216543) confirms physical 4→1 numbering and named equipment families; [85036](https://ro.gnjoy.com.tw/notice/notice_view.aspx?id=85036) confirms the Time Circlet special second-slot group and gemstone identities; [125158](https://ro.gnjoy.com.tw/notice/notice_view.aspx?id=125158) confirms the costume garment casting stones; [3306](https://ro.gnjoy.com.tw/notice/notice_view.aspx?id=3306) confirms the battle helmet enchant system. Where the official page does not publish an exact socket/result, the supplemental route records the owner-confirmed historical observation (2026-12-30), not a claimed official table or complete family. For the LT cape, the client table fixes the other two enchant slots, so the owner-confirmed INT+3 has a unique remaining non-card socket. The Time Circlet LUK gemstone similarly occupies the remaining third slot after the verified second-slot special and confirmed fourth-slot stat. All are still subject to current executable program and positive host/card-hole validation.
 
 Legacy equipment row relocation is independent of item ID: attempt unique vacant destinations, reciprocal swaps, and unambiguous closed cycles; whole rows follow the item. Collapse an exact duplicate only when the wrong row has no independent attachments/note, matching controls and a unique legal destination. Unknown, competing or ambiguous rows remain unresolved. Ordinary attachment migration enumerates the four physical sockets, keeps non-card assignments and identity unambiguous, and preserves relative card order where equivalent. Logical costume row attachments are not forced into another row or first socket. Old V3 ledger records remain readable; newly imported 55 true legacy projects use no numeric exact M tuple, versus 50 distinct tuples/102 occurrences before recovery. No frozen Python calculation result changed. The runtime pending list for M099–109 is now empty; a source-backed hostless regression checks all 11 pairs without explicit ID suffixes.
+
+
+### Crimson Arrow controlled TWRO observations (2026-12-30)
+
+- IDs 5235 (initial hit) and 5236 (two-hit explosion) are distinct recorded
+  damage events. The original skill CSV contains the ordinary and doubled
+  combo formulas with activation ID 5232; commit 2170610 evaluates the combo
+  trigger independently of a main special formula. Enchant 311290 explicitly
+  lists +10% at +0 for each of 5235 and 5236 in EquipmentProperties.lua. The current
+  frozen equipment source contains 18 programs with these selectors, all
+  80 calls forming adjacent identical-value ID pairs. The controlled
+  recording establishes that the pair does not stack across a single
+  damage segment; it does not independently measure an unequal or
+  one-ID-only custom effect.
+  [Anonymous numerical observations](fixtures/crimson_arrow_rrf.json)
+  confirm those independent effects, and specifically support the known
+  legacy differences in 002/035. Both damage stages gain 10%, never 20% or
+  21%, and climax doubles only the explosion. No formula or frozen oracle
+  was changed. The source-proven initial/imported state does not include
+  the rune monument; the player-supplied ice glacier rune (1260024), six
+  groups, +10 matches both recorded trait-attack panel values and the
+  initial and explosion damage with the recorded target. Do not infer
+  unidentified rune selections from observed panel differences.
+
+
+- Independent Comet recording (2213): the target's EFST 1142 is explicitly
+  applied after the initial hit. The first recorded total 646721290 and
+  repeated poisoned total 970085500 are both reproduced exactly with the
+  same manually supplied rune and confirmed target. The anonymous
+  [damage projection](fixtures/twro_skill_damage_projection.json)
+  contains only numerical Core inputs, applicable effect terms and
+  observed/expected damage; the private replay/gear IDs are not included.

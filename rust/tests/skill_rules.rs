@@ -450,3 +450,78 @@ fn incomplete_source_rows_cannot_be_compiled_or_executed_until_explicit_override
     )
     .is_err());
 }
+
+/// Actual observations are independent of the frozen Python oracle. Compare
+/// normalized damage ratios only: the recording does not encode every
+/// calculation input. The exact source formulas and trigger behavior retain
+/// their existing strict contract; tiny observed rounding is not an oracle
+/// tolerance and is never used to modify a formula.
+#[test]
+fn crimson_arrow_real_recording_ratios_and_formula() {
+    let observed: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/crimson_arrow_rrf.json")).unwrap();
+    let cases = observed["cases"].as_array().unwrap();
+    let catalog = SkillRuleCatalog::read_csv(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let skill = id(observed["skill_id"].as_u64().unwrap() as u32);
+    let trigger = observed["trigger_id"].as_u64().unwrap() as u32;
+    let rule = catalog.get(&skill).unwrap();
+    let base_initial = cases[0]["initial"].as_i64().unwrap() as i128;
+    let base_explosion = cases[0]["explosion_total"].as_i64().unwrap() as i128;
+    for row in cases {
+        let climax = row["climax_level"].as_u64().unwrap();
+        let learned = HashMap::from([(5235, 5), (trigger, 5)]);
+        let used = if climax != 0 {
+            HashSet::from([trigger])
+        } else {
+            HashSet::new()
+        };
+        let ctx = FormulaContext {
+            variables: HashMap::from([
+                (
+                    "Sklv".into(),
+                    Value::Int(observed["skill_level"].as_i64().unwrap() as i128),
+                ),
+                (
+                    "BaseLv".into(),
+                    Value::Int(observed["base_level"].as_i64().unwrap() as i128),
+                ),
+                (
+                    "total_SPL".into(),
+                    Value::Int(observed["total_spl"].as_i64().unwrap() as i128),
+                ),
+            ]),
+            learned: &learned,
+            used: &used,
+            weapon_class: 23,
+            target_size: 1,
+        };
+        let plan = rule.plan(&skill, &ctx, 7, 3, None).unwrap();
+        assert_eq!(plan.segments.len(), 3);
+        assert_eq!(plan.segments[0].input.skill_hits, 1);
+        assert_eq!(plan.segments[0].input.formula_result.floor(), 6835.0);
+        let expected = if climax > 0 { 24968.0 } else { 12484.0 };
+        for segment in &plan.segments[1..] {
+            assert_eq!(segment.label, SegmentLabel::SplitCombo);
+            assert_eq!(segment.input.skill_hits, -2);
+            assert_eq!(segment.input.formula_result.floor(), expected);
+            assert_eq!(
+                segment.source,
+                if climax > 0 {
+                    FormulaSource::SpecialCombo
+                } else {
+                    FormulaSource::Combo
+                }
+            );
+        }
+        let factor = 100 + row["enchant_percent"].as_i64().unwrap() as i128;
+        let initial = row["initial"].as_i64().unwrap() as i128;
+        let explosion = row["explosion_total"].as_i64().unwrap() as i128;
+        // Exact measured integer ratios; observed rounding differs by only
+        // a few points. Bounds here are specific to this measured fixture,
+        // not a threshold for existing deterministic calculations.
+        assert!((initial * 100 - base_initial * factor).abs() <= 100);
+        let double = if climax > 0 { 2 } else { 1 };
+        assert!((explosion * 100 - base_explosion * factor * double).abs() <= 400);
+        assert!((base_initial * 12484 - base_explosion * 6835).abs() < base_explosion);
+    }
+}

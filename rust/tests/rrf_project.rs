@@ -71,3 +71,40 @@ fn observed_build_maps_to_v3_without_inventing_simulator_scenario() {
     );
     project.validate().unwrap();
 }
+
+#[test]
+fn identical_two_handed_replay_rows_are_one_physical_weapon() {
+    let runtime = RuntimeCatalog::load_with_embedded_profiles(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"),
+    )
+    .unwrap();
+    let gear = |slot, refine| ObservedGear {
+        slot,
+        item: 640034,
+        cards: [0; 4],
+        refine,
+        grade: 0,
+        random_options: vec![],
+        unparsed_options: vec![],
+    };
+    let make = |off_refine| ObservedBuild {
+        job: Some(4255),
+        base_level: Some(262),
+        job_level: Some(60),
+        gear: vec![gear(3, off_refine), gear(4, 0)],
+        ..Default::default()
+    };
+    let imported = from_observations(&runtime, make(0)).unwrap();
+    assert_eq!(imported.project.equipment.len(), 1);
+    assert_eq!(imported.project.equipment[0].slot, 4);
+    assert!(!imported.warnings.iter().any(|w| w.contains("Slot 3 item")));
+    let raw = &imported.project.combat["rrf_import_evidence"]["observations"]["gear"];
+    assert_eq!(raw.as_array().unwrap().len(), 2);
+    let conflicting = from_observations(&runtime, make(1)).unwrap();
+    assert_eq!(conflicting.project.equipment.len(), 1);
+    assert_eq!(conflicting.project.equipment[0].slot, 4);
+    assert!(conflicting
+        .warnings
+        .iter()
+        .any(|w| w.contains("Slot 3 item")));
+}

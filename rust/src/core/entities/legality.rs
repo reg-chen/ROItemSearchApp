@@ -470,6 +470,19 @@ impl PlacementCatalog {
         a.exclusive_slots.contains(&second) && b.exclusive_slots.contains(&first)
     }
 
+    /// The canonical right-hand placement explicitly occupies the offhand,
+    /// and the same item cannot independently occupy that offhand. This
+    /// evidence allows a replay adapter to collapse identical wire rows,
+    /// never two independently legal one-handed weapons.
+    pub fn occupies_offhand(&self, player: Player, item: &ItemId) -> bool {
+        self.placement(player, 4, item)
+            .is_ok_and(|(_, p)| p.exclusive_slots.contains(&3))
+            && matches!(
+                self.placement(player, 3, item),
+                Err(Violation::WrongSlot(3))
+            )
+    }
+
     pub fn effective_piece(
         &self,
         player: Player,
