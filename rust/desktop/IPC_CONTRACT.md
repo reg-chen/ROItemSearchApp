@@ -19,11 +19,14 @@ permission sets.
   Save validates, merges changes with the source snapshot and uses a safe file
   commit. Check the originally opened bytes before replacement. Do not modify
   a source merely by reading, closing or previewing it. Explicit Save As
-  uses a selected new path. PNG Save As / Save Current uses the same immutable
+  uses an explicitly selected path. PNG export leaves the active source and dirty
+  state intact; Ctrl+S continues to save the original JSON. PNG export may replace its own writable
+  source after native overwrite confirmation, in which case the host marks
+  `replacedSource` and the editor refreshes the source snapshot. PNG export / Save Current uses the same immutable
   calculation snapshot; a one-use native token retains destination and V3 data
   while the local renderer paints a bounded PNG raster. Native checks its
   container and embeds canonical metadata, then atomically saves. Incomplete
-  damage cannot produce an image. See [native project compatibility](../COMPATIBILITY.md)
+  damage is identified as incomplete in the report. See [native project compatibility](../COMPATIBILITY.md)
   and [equipment presets](../EQUIPMENT_PRESETS.md).
 - Preserve requested refine/grade independently of effective equipment stats
   to avoid forcing users to refill controls on every equipment swap. Exact
@@ -31,7 +34,10 @@ permission sets.
   Contextual search and candidate preview never bypass Core placement rules.
 - The workspace recovery session contains the unsaved editor state, not a
   silent overwrite of the user's original file. Native windows persist
-  geometry separately from projects and share theme/locale presentation.
+  geometry separately from projects and share theme/locale presentation. The optional
+  per-tab cover snapshot retains the bounded original image MIME/base64 (including GIF)
+  or explicit removal, atomically with recovery; it never alters the V3 Build. Older
+  recovery files without this optional field still inherit the source PNG cover.
 
 ## Calculations, rules and tools
 
@@ -82,6 +88,13 @@ permission sets.
   [RagnaPlace API reference](https://ragnaplace.com/en/api/reference),
   [OpenAPI](https://api.ragnaplace.com/v1/openapi.json), and
   [terms](https://ragnaplace.com/en/terms).
+  Query result cells can be edited in place and are validated using the same
+  manual target contract as the editor. Complete snapshots remain untouched;
+  manual overrides are applied to the project only, and incomplete snapshots
+  become a manual target only after the required fields have been supplied.
+  The editor and lookup tabs use separate native geometry profiles with
+  remembered dimensions, not renderer-supplied window sizes.
+
 
 ## Replay transport
 
@@ -112,6 +125,44 @@ data updater is implemented yet.
 
 ### Optional project image cover
 
-- Main-window `project_custom_cover(id)` returns the bounded raster from the exact open PNG session only when the version-1 envelope has `cover: "custom"`. The v3 object is unchanged.
-- `project_save` / `project_save_current` accept an optional `customCover` flag. Only a native-selected PNG destination returns a custom-cover token; JSON saving does not request raster conversion. `project_finish_png` commits the normalized PNG against the same canonical snapshot and source guard. Report mode continues to require successful calculation.
+- Main-window `project_custom_cover(id)` returns the bounded raster from the exact open PNG session when the version-1 envelope has `cover: "custom"` or `cover: "combined"`. The v3 object is unchanged.
+- `project_save` / `project_save_current` accept an optional `customCover` flag. PNG Save As displays the content/layout chooser before the native destination dialog; explicit native overwrite confirmation may save to the same writable PNG, guarded by original bytes as in Save Current. A missing recovered source can be explicitly recreated without overwriting a destination that appears during save. PNG destinations offer report-only, combined report and custom-only when a local image is present; JSON does not request raster conversion. `project_finish_png` accepts the normalized PNG, optional `customOnly` or `originalCover`, and commits against the same canonical snapshot and source guard. Combined exports retain the original normalized image in bounded private PNG ancillary chunk `roCV`, outside V3, so reopening cannot recursively embed the report. Report modes use the actual projection (or existing incomplete-result summary), and custom-only stays available if projection fails.
 - The original local PNG/JPEG/GIF/BMP/WebP stays in renderer presentation state; the original is neither written into the draft nor sent to Core. Modeless project preview may receive a bounded `coverPreview` MIME/base64 object; the host verifies the image signature and size. PNG conversion takes place only for a selected PNG save.
+
+- `skill_tree_window_export` provides native JSON and PNG file filters. JSON saves the existing allocation schema directly. PNG returns a one-use, scope-bound token; `skill_tree_window_finish_export` accepts only its bounded local raster and embeds the exact same authoritative `ROItemSearchApp.SkillAllocation` JSON under the separate `ROItemSearchSkillAllocation` iTXt keyword. The renderer draws all occupation stages and their actual levels; no screenshot of only the active tab or second allocation engine. PNG and JSON import both use the existing Core occupation, stable-ID, level and planning validation, never replace the user’s outside-tree observations. Full project PNG and allocation PNG are mutually exclusive schemas.
+- The optional wide project PNG layout distributes intact report cards into four columns and places the selected portrait beside the report, preserving report height and canonical V3 metadata.
+
+- Main character status includes the aggregate skill-point budget from the same Core allocation report used by the skill tree; it does not count outside observations or implement allocation mathematics in JS. HP/SP gauges display exact native current/max values with only a bounded visual ratio and shared theme colors. Attribute-name hints describe effects rather than repeating visible point values. Trait descriptions align with the Core calculations and the [publisher mechanics note](https://ro.gnjoy.com/news/devnote/View.asp?category=1&seq=4064142).
+
+### Enemy editor and provider snapshots
+
+Damage and survival use the same existing modeless monster window. Its editor
+submits only validated target fields through a one-use project/target token,
+with a single undoable main-project edit. A partial API response is a separate
+view: unknown fields are absent, editing it creates a manual target without
+reusing a previous official monster identity. Only native verified complete
+snapshots can be attached as official targets.
+
+A successful complete Divine Pride lookup writes the selected data root's
+`monster/<id>.json` in the existing source field format, excluding credentials
+and unrelated response fields. RagnaPlace snapshots remain in the provider's
+separate 24-hour cache. An existing destination requires themed confirmation;
+the native staged write checks its original bytes, refuses links or a changed
+destination, and performs atomic replacement. Partial/incomplete responses are
+not stored as complete monster JSON. Newly saved snapshots join the preset/name
+search without reloading the calculation catalog. ID 22371 (被侵蝕的坦)
+is a name-only preset verified against
+https://ragnaplace.com/zh-t/ro/tw/mob/22371/22371; no combat values or class are inferred.
+
+Ordinary character stat rows additionally expose `nextCost` as a decimal
+string from the existing Core cumulative allocation rule, independent of
+equipment, job bonus and other buffs. Trait rows have no next cost. The UI
+uses the same aligned columns and displays no stale cost for an earlier base
+stat snapshot.
+
+The selected skill's `timing.frequency` reports the repeated-skill interval
+and casts per second from the existing rotation scheduler (cast duration plus
+the maximum of global delay, skill cooldown and the capped ASPD interval;
+same millisecond truncation). No timing data means no frequency. ASPD exposes
+both original reduction/flat modifier categories separately for tooltip
+presentation; the UI does not combine unlike modifiers.
