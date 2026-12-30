@@ -241,9 +241,7 @@ export function createProjectionController({state,ui,controllers}){
      }
      // Reuse the same row identities when a new Core object has identical
      // content: linked movement exclusivity also relies on that identity.
-     const cachedSkills=state.projection.damageChoice.get(project.id);
-     const damageRows=activeProjection(project)?.data?.damageSkills??(cachedSkills?.key===controllers.damage.damageChoicesKey(project)?cachedSkills.rows:[]);
-     const conditions=targetConditionBuffRows(damageRows,state.catalog.customSkillRows);
+     const conditions=targetConditionBuffRows(state.catalog.customSkillRows);
      const signature=[orderSignature,query,regularBuffCategory,state.settings.locale,JSON.stringify(conditions)];
      // Typical Buff edits only affect selection. Pending and resolved Core
      // projections both preserve the DOM, focus, scroll, and active tooltip.
@@ -265,7 +263,7 @@ export function createProjectionController({state,ui,controllers}){
        for(const row of conditions){
          const label=ui.t('workspace.buffCondition.'+row.key),skills=row.skills.map(skill=>skill.name).join('、');
          if(![label,skills,categoryName('skill')].join(' ').toLocaleLowerCase().includes(query))continue;
-         regular.push(describe({key:'target-condition:'+row.key,kind:'target-condition',condition:row.key,label,category:'skill',details:[{kind:'muted',text:ui.t('workspace.buffCondition.skills',{skills})}]}));
+         regular.push(describe({key:'target-condition:'+row.key,kind:'target-condition',condition:row.key,label,category:'skill',details:[{kind:'muted',text:skills?ui.t('workspace.buffCondition.skills',{skills}):ui.t('workspace.buffCondition.applies')}]}));
        }
      }
      if(regularBuffCategory==='all'||regularBuffCategory==='food'){

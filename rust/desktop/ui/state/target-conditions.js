@@ -1,19 +1,16 @@
-// Core scenario conditions are selected in the Buff panel. Eligibility comes
-// from the current profession's damage choices and the effective rule catalog,
-// never from job numbers, translated names, or duplicated damage formulas.
+// Scenario conditions are always selectable in the Buff panel. The complete
+// effective rule catalog describes affected skills; Core decides applicability.
 export const TARGET_CONDITIONS=Object.freeze(['frost','cloud_poison','crimson_marker']);
-export function targetConditionBuffRows(damageRows,ruleRows){
- const rules=new Map((ruleRows??[]).map(row=>[String(row.id),row]));
+export function targetConditionBuffRows(ruleRows){
  const skills=new Map(TARGET_CONDITIONS.map(key=>[key,[]]));
- for(const choice of damageRows??[]){
-  if(!choice.formulaAvailable)continue;
-  const spec=rules.get(String(choice.id))?.spec;
+ for(const row of ruleRows??[]){
+  const spec=row.spec;
   if(!spec?.special_formula&&!spec?.combo?.special_formula)continue;
   for(const key of new Set(spec.special_target_conditions??[])){
-   if(skills.has(key))skills.get(key).push({id:String(choice.id),name:choice.name??String(choice.id)});
+   if(skills.has(key))skills.get(key).push({id:String(row.id),name:row.name??String(row.id)});
   }
  }
- return TARGET_CONDITIONS.filter(key=>skills.get(key).length).map(key=>({key,skills:skills.get(key)}));
+ return TARGET_CONDITIONS.map(key=>({key,skills:skills.get(key)}));
 }
 export function selectedTargetConditions(draft){
  const values=draft.combatSettings?.target_conditions;
