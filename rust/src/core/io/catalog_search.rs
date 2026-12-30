@@ -540,8 +540,21 @@ impl RuntimeCatalog {
                             .or_else(|| all_kinds.iter().find(|(_, source)| known(*source)))
                             .map(|(k, _)| *k)
                             .unwrap_or(SearchKind::Unknown);
-                        let candidate = if reference_mode && self.is_reference_pet(id) {
-                            SearchKind::Pet
+                        let candidate = if reference_mode {
+                            if self.is_reference_pet(id) {
+                                SearchKind::Pet
+                            } else {
+                                // Reference facets must never change the primary
+                                // category of the same raw item.
+                                self.placements
+                                    .reference_kinds
+                                    .get(&id)
+                                    .and_then(|source| {
+                                        all_kinds.iter().find(|(_, kind)| kind == source)
+                                    })
+                                    .map(|(kind, _)| *kind)
+                                    .unwrap_or(SearchKind::Unknown)
+                            }
                         } else {
                             candidate
                         };

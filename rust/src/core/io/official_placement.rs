@@ -796,6 +796,9 @@ pub struct OfficialPlacements {
     pub(crate) pets: BTreeMap<u64, Requirements>,
     /// Source categories captured during the same item classification pass.
     pub search_kinds: BTreeMap<u64, BTreeSet<SourceKind>>,
+    /// One primary browse category per item, independent of the requested
+    /// search facet. Keep compatibility attachment candidates separate.
+    pub(crate) reference_kinds: BTreeMap<u64, SourceKind>,
     /// Read-only placement evidence, including items without executable effects.
     pub(crate) reference_slots: BTreeMap<u64, BTreeSet<u16>>,
     pub(crate) consumable_references: BTreeSet<u64>,
@@ -838,6 +841,7 @@ impl OfficialPlacements {
         let mut hosts = HashMap::new();
         let mut attachments = HashMap::new();
         let mut reference_slots = BTreeMap::new();
+        let mut reference_kinds = BTreeMap::new();
         let mut consumable_references = BTreeSet::new();
         let mut search_kinds: BTreeMap<u64, BTreeSet<SourceKind>> = BTreeMap::new();
         for item in items.iter() {
@@ -847,6 +851,32 @@ impl OfficialPlacements {
             }
             if facts.consumable_reference {
                 consumable_references.insert(item.id);
+            }
+            // Structured iteminfo kind is primary. The legacy costume keyword
+            // policy describes possible attachments, not the kind of the item.
+            // In particular, a wearable containing 貪婪 in its name is still
+            // equipment, not an enchantment. Unknown rows need positive evidence.
+            let reference_kind = if facts.pet {
+                SourceKind::Pet
+            } else if facts.kind == SourceKind::Card
+                && facts.excluded_ordinary_card
+                && !facts.costume_targets.is_empty()
+            {
+                SourceKind::Enchant
+            } else if facts.kind != SourceKind::Unknown {
+                facts.kind
+            } else if !facts.costume_targets.is_empty()
+                && item.description.iter().any(|line| {
+                    let text = clean(line);
+                    text.contains("服飾") && text.contains("欄位") && text.contains("賦予")
+                })
+            {
+                SourceKind::Enchant
+            } else {
+                SourceKind::Unknown
+            };
+            if reference_kind != SourceKind::Unknown {
+                reference_kinds.insert(item.id, reference_kind);
             }
             if facts.pet {
                 search_kinds
@@ -871,6 +901,16 @@ impl OfficialPlacements {
                     continue;
                 }
             };
+            if facts.kind == SourceKind::Unknown
+                && !facts.costume_targets.is_empty()
+                && meta.kind == ItemKind::Card
+            {
+                // A typed executable attachment plus its compatible costume
+                // target is positive evidence even without an iteminfo series.
+                reference_kinds
+                    .entry(item.id)
+                    .or_insert(SourceKind::Enchant);
+            }
             if facts.pet {
                 // Preserve the ordinary-placement exclusion for existing
                 // clients; separately register executable, typed pet inputs.
@@ -939,6 +979,18 @@ impl OfficialPlacements {
                 audit.record(UnresolvedReason::MissingEnchantRoute, item.id);
             }
         }
+        // Browse the same official enchant result identities as the enchant
+        // tool, including those whose program or host placement is unavailable.
+        // Keep the stricter executable route construction below unchanged.
+        for id in crate::enchant_source::reference_enchantment_ids(
+            tables,
+            codes,
+            items.legacy_name_index(),
+        ) {
+            if items.get(id).is_some() {
+                reference_kinds.entry(id).or_insert(SourceKind::Enchant);
+            }
+        }
         let mut routes = HashSet::new();
         let mut enchants = Vec::new();
         let unique = |code: &str| -> Option<u64> {
@@ -973,6 +1025,7 @@ impl OfficialPlacements {
                             continue;
                         }
                         if routes.insert((host, socket, item)) {
+                            reference_kinds.entry(item).or_insert(SourceKind::Enchant);
                             search_kinds
                                 .entry(item)
                                 .or_default()
@@ -1019,6 +1072,7 @@ impl OfficialPlacements {
             audit,
             pets,
             search_kinds,
+            reference_kinds,
             reference_slots,
             consumable_references,
         })

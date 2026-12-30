@@ -208,19 +208,7 @@ impl Catalog {
         Ok(c)
     }
     fn item_id(&self, code: &str) -> Option<u64> {
-        if let Some(ids) = self.db.get(code) {
-            if ids.len() == 1 {
-                return ids.first().copied();
-            }
-            return None;
-        }
-        let mut ids = self.names.resource_ids(code);
-        let first = ids.next()?;
-        if ids.next().is_none() {
-            Some(first)
-        } else {
-            None
-        }
+        crate::enchant_source::resolve_item_code(&self.db, &self.names, code)
     }
     fn key(&self, code: &str) -> String {
         self.item_id(code)

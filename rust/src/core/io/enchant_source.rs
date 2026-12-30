@@ -1,8 +1,9 @@
 //! Data-only enchant occurrence parser shared with Dot's Tools.
 //! Preserve occurrence boundaries even if table IDs repeat.
+use crate::core::io::adapters::names::NameIndex;
 use regex::Regex;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -54,6 +55,42 @@ pub struct EnchantTable {
     pub slots: BTreeMap<u8, Slot>,
     pub reset: Option<Reset>,
 }
+/// Resolve official item codes exactly as the query tools do. An ambiguous
+/// DB mapping cannot be overridden by a resource-name fallback.
+pub fn resolve_item_code(
+    db: &BTreeMap<String, BTreeSet<u64>>,
+    names: &NameIndex,
+    code: &str,
+) -> Option<u64> {
+    if let Some(ids) = db.get(code) {
+        return if ids.len() == 1 {
+            ids.first().copied()
+        } else {
+            None
+        };
+    }
+    let mut ids = names.resource_ids(code);
+    let first = ids.next()?;
+    ids.next().is_none().then_some(first)
+}
+
+/// All concrete enchant outputs and upgrade inputs in the source tables.
+/// Tool materials/targets are deliberately excluded. This reference index does
+/// not attest that a host can equip the result or that its formula is known.
+pub fn reference_enchantment_ids(
+    tables: &[EnchantTable],
+    db: &BTreeMap<String, BTreeSet<u64>>,
+    names: &NameIndex,
+) -> BTreeSet<u64> {
+    tables
+        .iter()
+        .flat_map(|table| table.slots.values())
+        .flat_map(|slot| &slot.rows)
+        .flat_map(|row| std::iter::once(row.output.as_str()).chain(row.from.as_deref()))
+        .filter_map(|code| resolve_item_code(db, names, code))
+        .collect()
+}
+
 static CREATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"Table\[(\d+)\]\s*=\s*CreateEnchantInfo\(\s*\)").unwrap());
 static METHOD: LazyLock<Regex> = LazyLock::new(|| {
@@ -211,8 +248,6 @@ pub fn parse_occurrences(source: &str) -> Result<Vec<EnchantTable>, String> {
     }
     Ok(tables)
 }
-
-use std::collections::BTreeSet;
 
 static DB: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?:\["([^"]+)"\]|([A-Za-z0-9_]+))\s*=\s*(\d+)"#).unwrap());

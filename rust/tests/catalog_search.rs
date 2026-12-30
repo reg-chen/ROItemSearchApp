@@ -202,6 +202,7 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
     let all = catalog
         .item_reference_search(String::new(), 0, None, None, None)
         .unwrap();
+    let mut primary_total = 0;
     for kind in [
         C::Equipment,
         C::Weapon,
@@ -219,6 +220,9 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
             .unwrap();
         assert!(first.total > 0, "{kind:?}");
         assert!(first.total < all.total);
+        if !matches!(kind, C::Weapon | C::Armor) {
+            primary_total += first.total;
+        }
         if first.truncated {
             let second = catalog
                 .item_reference_search(String::new(), 100, Some(kind), None, None)
@@ -231,6 +235,10 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
                 .any(|row| first.rows.iter().any(|item| item.id == row.id)));
         }
     }
+    assert_eq!(
+        primary_total, all.total,
+        "primary facets partition the catalog"
+    );
     let find = |id: &str, cat: C, slot: Option<u16>, weapon: Option<u32>| {
         catalog
             .item_reference_search(id.into(), 0, Some(cat), slot, weapon)
@@ -240,6 +248,27 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
             .any(|r| r.id == id)
     };
     assert!(find("501", C::Consumable, None, None));
+    // Real shadow MATK and classic stat enchantments, whether or not a
+    // currently supported executable host/socket route exists.
+    for id in [
+        "310988", "310989", "4700", "4701", "4710", "4720", "4730", "4740", "4750",
+    ] {
+        assert!(find(id, C::Enchant, None, None), "missing enchant {id}");
+    }
+    // Real accessory names match the legacy costume attachment keyword
+    // 貪婪, but their iteminfo series is equipment. Do not reclassify them
+    // when the user chooses the enchantment facet.
+    for id in ["2829", "2983"] {
+        assert!(find(id, C::Armor, None, None), "{id}");
+        assert!(!find(id, C::Enchant, None, None), "{id}");
+    }
+    for id in ["16341", "14726"] {
+        assert!(!find(id, C::Enchant, None, None), "non-enchant box {id}");
+    }
+    assert!(find("29046", C::Enchant, None, None)); // Actual Greed costume effect
+    assert!(find("25062", C::Enchant, None, None)); // Greed stone (source description)
+    assert!(!find("25062", C::Armor, None, None));
+
     assert!(find("4058", C::Card, None, None));
     assert!(find("4058", C::Card, Some(3), None));
     assert!(!find("4058", C::Card, Some(2), None));
@@ -347,4 +376,65 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
             Some(1)
         );
     }
+}
+
+#[test]
+fn reference_enchantments_cover_the_entire_official_tool_output_catalog() {
+    use ro_core::core::io::{
+        catalog_search::ReferenceCategory as C,
+        enchant_source::{item_db, reference_enchantment_ids},
+        item_info::ItemInfoCatalog,
+        source_snapshot::SourceSnapshot,
+    };
+    use ro_core::core::tools::Catalog;
+    use std::collections::BTreeSet;
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let snapshot = SourceSnapshot::capture(&path).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&snapshot).unwrap();
+    let tools = Catalog::load_with_snapshot(&snapshot, &runtime).unwrap();
+    let items = ItemInfoCatalog::read(
+        snapshot.text("iteminfo_new.lua").unwrap(),
+        snapshot.text("USER_iteminfo_new.lua").unwrap(),
+    )
+    .unwrap();
+    let db = item_db(snapshot.text("ItemDBNameTbl.lua").unwrap()).unwrap();
+    let expected = reference_enchantment_ids(&tools.enchant, &db, items.legacy_name_index());
+    let mut actual = BTreeSet::new();
+    let mut offset = 0;
+    loop {
+        let page = runtime
+            .item_reference_search(String::new(), offset, Some(C::Enchant), None, None)
+            .unwrap();
+        let count = page.rows.len();
+        actual.extend(
+            page.rows
+                .into_iter()
+                .map(|row| row.id.parse::<u64>().unwrap()),
+        );
+        if !page.truncated {
+            break;
+        }
+        assert!(count > 0);
+        offset += count as u32;
+    }
+    let missing_info = expected
+        .iter()
+        .filter(|&&id| items.get(id).is_none())
+        .count();
+    let missing: Vec<_> = expected
+        .iter()
+        .filter(|&&id| items.get(id).is_some() && !actual.contains(&id))
+        .collect();
+    println!(
+        "Enchant tool: {} exact output/upgrade IDs, {} missing iteminfo, {} reference results",
+        expected.len(),
+        missing_info,
+        actual.len()
+    );
+    assert!(expected.len() > 2000);
+    assert!(
+        missing.is_empty(),
+        "tool outputs absent from reference facet: {missing:?}"
+    );
 }
