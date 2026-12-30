@@ -33,7 +33,7 @@ export const monsterWindowZhTW={
   "monster.targetConditions":"敵方狀態",
   "monster.condition.frost":"結霜",
   "monster.condition.cloud_poison":"雲毒",
-  "monster.condition.crimson_marker":"猩紅標記",
+  "monster.condition.crimson_marker":"血色烙印",
   "monster.condition.below_half_hp":"HP 低於 50%",
   "monster.rawLuck":"怪物 LUK（選填）",
   "monster.requiredCri":"必爆 CRI（選填）",
