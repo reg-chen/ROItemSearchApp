@@ -134,11 +134,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item target/release/ro-desktop.exe portable-test/ROItemSearchApp.exe
           (Get-FileHash -Algorithm SHA256 portable-test/ROItemSearchApp.exe).Hash | Set-Content portable-test/EXE-SHA256.txt
+      - name: Package desktop ZIP with absolute timestamps
+        shell: pwsh
+        run: |
+          python -m unittest discover -s scripts -p test_package_portable.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/package-portable.py portable-test windows-desktop-x64-test.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-desktop-x64-test
+          archive: false
           retention-days: 90
-          path: rust/desktop/portable-test
+          path: rust/desktop/windows-desktop-x64-test.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:

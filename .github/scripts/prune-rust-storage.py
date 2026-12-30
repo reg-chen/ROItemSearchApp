@@ -10,6 +10,7 @@ import urllib.request
 
 BRANCH = "refactor/rust-baseline"
 DESKTOP = "windows-desktop-x64-test"
+DESKTOP_NAMES = {DESKTOP, DESKTOP + ".zip"}
 GENERATED = {"windows-core", "twro-ruleset", "python-reference",
              "execution-reference", "loadout-fuzz"}
 MAX_PAGES = 20
@@ -33,7 +34,7 @@ def select_artifacts(artifacts, runs, current_id, current_validated, now):
               if not a.get("expired")
               and (a.get("workflow_run") or {}).get("id") in completed
               and (a.get("workflow_run") or {}).get("head_branch") == BRANCH]
-    desktop = sorted((a for a in scoped if a["name"] == DESKTOP
+    desktop = sorted((a for a in scoped if a["name"] in DESKTOP_NAMES
                       and completed[a["workflow_run"]["id"]] == "success"),
                      key=lambda a: (date(a["created_at"]), a["id"]), reverse=True)
     # Only prune old success packages once three actual packages are available.
@@ -43,10 +44,10 @@ def select_artifacts(artifacts, runs, current_id, current_validated, now):
     for a in scoped:
         if a["workflow_run"]["id"] == current_id or a["id"] in keep:
             continue
-        if (a["name"] == DESKTOP and len(keep) == 3
+        if (a["name"] in DESKTOP_NAMES and len(keep) == 3
                 and completed[a["workflow_run"]["id"]] == "success"):
             selected.append(a)
-        elif (a["name"] in GENERATED or (a["name"] == DESKTOP and completed[a["workflow_run"]["id"]] != "success")) and date(a["created_at"]) < cutoff:
+        elif (a["name"] in GENERATED or (a["name"] in DESKTOP_NAMES and completed[a["workflow_run"]["id"]] != "success")) and date(a["created_at"]) < cutoff:
             selected.append(a)
     return sorted(selected, key=lambda a: (date(a["created_at"]), a["id"]))[:MAX_DELETIONS]
 
@@ -140,7 +141,7 @@ def self_test():
                   sample(14, 100, "loadout-fuzz", 90), sample(15, 5, DESKTOP, 9)]
     assert {a["id"] for a in select_artifacts(artifacts, runs, 6, False, now)} == {1, 10, 15}
     # Current validated package can become one of the three; it is never deleted.
-    artifacts.append(sample(16, 6, DESKTOP, 0))
+    artifacts.append(sample(16, 6, DESKTOP + ".zip", 0))
     assert {a["id"] for a in select_artifacts(artifacts, runs, 6, True, now)} == {1, 2, 10, 15}
     # If no three successful packages exist, preserve the available successful ones
     # until normal retention expires; never accelerate deletion of the only one.
