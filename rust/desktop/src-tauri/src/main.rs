@@ -21,6 +21,10 @@ fn main() {
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
         .manage(skill_tree_window::SkillTreeWindow::default())
+        .setup(|app| {
+            commands::startup::start_background(app.handle().clone());
+            Ok(())
+        })
         .on_window_event(|window, event| {
             window_geometry::event(window, event);
             if window.label() == "main" {

@@ -67,27 +67,45 @@ fn load_data(
     Ok(())
 }
 
+// Both setup and the first renderer request enter this same serialized gate.
+fn with_initialized<T>(
+    app: &AppHandle,
+    state: &HostState,
+    after: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let mut attempted = lock(&state.startup_attempted)?;
+    if !*attempted {
+        lock(&state.monster_apis)?
+            .restore_remembered(app.path().app_local_data_dir().ok().as_deref());
+        *attempted = true;
+        let result = std::env::current_exe()
+            .map_err(|e| e.to_string())
+            .and_then(|exe| portable_data_dir(&exe))
+            .and_then(|path| match path {
+                Some(path) => load_data(app, state, &path, true),
+                None => Ok(()),
+            });
+        if let Err(e) = result {
+            *lock(&state.startup_error)? = Some(e);
+        }
+    }
+    after()
+}
+
+/// Start native data preparation while the renderer initializes. Never block
+/// the UI thread; host_status waits for this same gate before reporting ready.
+pub(crate) fn start_background(app: AppHandle) {
+    std::mem::drop(tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<HostState>();
+        with_initialized(&app, &state, || Ok(()))
+    }));
+}
+
 #[tauri::command]
 pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
     worker(move || {
         let state = app.state::<HostState>();
-        let mut attempted = lock(&state.startup_attempted)?;
-        if !*attempted {
-            *attempted = true;
-            lock(&state.monster_apis)?
-                .restore_remembered(app.path().app_local_data_dir().ok().as_deref());
-            let result = std::env::current_exe()
-                .map_err(|e| e.to_string())
-                .and_then(|exe| portable_data_dir(&exe))
-                .and_then(|path| match path {
-                    Some(path) => load_data(&app, &state, &path, true),
-                    None => Ok(()),
-                });
-            if let Err(e) = result {
-                *lock(&state.startup_error)? = Some(e);
-            }
-        }
-        status(&state)
+        with_initialized(&app, &state, || status(&state))
     })
     .await
 }

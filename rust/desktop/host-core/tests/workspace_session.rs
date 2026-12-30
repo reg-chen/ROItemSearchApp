@@ -103,3 +103,33 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     assert_eq!(std::fs::read(&session_file).unwrap(), b"corrupt");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn startup_benchmark_recovery_has_exact_damage() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let dir = std::env::temp_dir().join(format!("ro-startup-fixture-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let loaded =
+        ro_host_core::startup::LoadedData::load(&root.join("data"), dir.join("overlay.json"))
+            .unwrap();
+    let mut persistence = Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(loaded.runtime));
+    let workspace = persistence
+        .restore_workspace(&root.join("rust/fixtures/startup_workspace.json"))
+        .unwrap()
+        .unwrap();
+    let project = &workspace.projects[workspace.active];
+    let view = ro_host_core::status_projection::project_live(
+        &persistence,
+        Some(&project.session.id),
+        &project.draft,
+        loaded.skills.rules(),
+    )
+    .unwrap();
+    assert!(view.complete);
+    let damage = view.calculation.damage.unwrap();
+    assert_eq!(damage.skill_id, "14");
+    assert_eq!(damage.total_min, "13165940");
+    assert_eq!(damage.total_max, "13165940");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

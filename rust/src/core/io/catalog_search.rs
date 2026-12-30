@@ -531,15 +531,6 @@ impl RuntimeCatalog {
                         }) {
                             continue;
                         }
-                        let kinds = self.placements.search_kinds.get(&id);
-                        let known = |source| kinds.is_some_and(|k| k.contains(&source));
-                        let candidate = sources
-                            .iter()
-                            .find(|(k, source)| known(*source) && evaluate(id, *k).0 == Some(true))
-                            .or_else(|| sources.iter().find(|(_, source)| known(*source)))
-                            .or_else(|| all_kinds.iter().find(|(_, source)| known(*source)))
-                            .map(|(k, _)| *k)
-                            .unwrap_or(SearchKind::Unknown);
                         let candidate = if reference_mode {
                             if self.is_reference_pet(id) {
                                 SearchKind::Pet
@@ -556,7 +547,17 @@ impl RuntimeCatalog {
                                     .unwrap_or(SearchKind::Unknown)
                             }
                         } else {
-                            candidate
+                            let kinds = self.placements.search_kinds.get(&id);
+                            let known = |source| kinds.is_some_and(|k| k.contains(&source));
+                            sources
+                                .iter()
+                                .find(|(k, source)| {
+                                    known(*source) && evaluate(id, *k).0 == Some(true)
+                                })
+                                .or_else(|| sources.iter().find(|(_, source)| known(*source)))
+                                .or_else(|| all_kinds.iter().find(|(_, source)| known(*source)))
+                                .map(|(k, _)| *k)
+                                .unwrap_or(SearchKind::Unknown)
                         };
                         if reference_mode {
                             use ReferenceCategory as C;
@@ -605,7 +606,9 @@ impl RuntimeCatalog {
                         }
                     }
                 }
-                candidates.sort_by_key(|(id, info, candidate_kind)| {
+                // The raw item catalog is hash-indexed, so sorting may compare
+                // the same row many times. Normalize ranking keys once.
+                candidates.sort_by_cached_key(|(id, info, candidate_kind)| {
                     (
                         if id.to_string() == q || info.base_name.to_lowercase() == q {
                             0
@@ -651,7 +654,7 @@ impl RuntimeCatalog {
                 });
             }
         }
-        found.sort_by_key(|(id, row)| {
+        found.sort_by_cached_key(|(id, row)| {
             (
                 if id.to_string() == q || row.name.to_lowercase() == q {
                     0
