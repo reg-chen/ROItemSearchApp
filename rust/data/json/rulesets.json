@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 1,
   "default_ruleset_id": "twro-frozen-699d06cb",
   "profiles": [
     {
@@ -54,6 +54,26 @@
         "damage_job_prefixes": {
           "path": "damage_job_prefixes.json",
           "sha256": "8d26222eb98432946970e0f45c3efe7f1105cd730075885c8b3852c785cf5f8b"
+        },
+        "movement_rules": {
+          "path": "movement_rules.json",
+          "sha256": "64f429d24d8964cc7b14b84fe710858d951faa40a55583ddf510a76261707316"
+        },
+        "physical_hit_rules": {
+          "path": "physical_hit_rules.json",
+          "sha256": "b29322e7e63a618288b08de8a03f315045461cd679486afbe5134e89e53d5359"
+        },
+        "skill_critical_rules": {
+          "path": "skill_critical_rules.json",
+          "sha256": "2361ffa9199e28b15fe3a73a1f329644302a60ebf49587991686eef10f8af5bf"
+        },
+        "skill_rule_corrections": {
+          "path": "skill_rule_corrections.json",
+          "sha256": "ebad18d6ddb84dafe9a5778404488cd2c31d28cefae7c627b64031fc72735e9b"
+        },
+        "skill_rule_supplements": {
+          "path": "skill_rule_supplements.json",
+          "sha256": "c1c84da8110b9c56ffb18cddaccd28d361a50a85696b35eeb59d9ea03dcdb910"
         }
       },
       "migration_sources": [
@@ -92,20 +112,20 @@
       ],
       "custom_lua": [
         {
-          "path": "lua/custom/attack_triggers.lua",
-          "sha256": "c0bef7d39283efbb0ea10584c89b776663405ae0843b62218d5280ee8eb65542"
+          "path": "lua/custom/USER_AttackTriggers.lua",
+          "sha256": "5cdadd251b7b973416a7fd0acc24dc2d23a6aa916731e4533e3f638ba7a1af3b"
         },
         {
-          "path": "lua/custom/equipment_overrides.lua",
+          "path": "lua/custom/USER_EquipmentProperties.lua",
           "sha256": "90631280b3d5456654d51ae74b599c064103d2c183a69d1c936e8f6634fa0fa3"
+        },
+        {
+          "path": "lua/custom/USER_SkillTriggers.lua",
+          "sha256": "4f3907acdda95c038203cf0f25df8cca3cace18b4695908010bea79cb97cac7a"
         },
         {
           "path": "lua/custom/skill_buffs.lua",
           "sha256": "4eb051f2a0c450fa51311d75b1f5c82e95dd8fabb0e54e6e6142e39d8c1b14fb"
-        },
-        {
-          "path": "lua/custom/skill_triggers.lua",
-          "sha256": "5bc71a2724f36b158425fdd10e0224326ff2c7d861725555bb795ec598ccb837"
         }
       ],
       "original_client_sources": [

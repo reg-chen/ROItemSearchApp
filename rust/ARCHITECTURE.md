@@ -49,8 +49,11 @@ an incomplete optional source is explicitly unavailable, not guessed.
 
 `rust/data/json` contains numeric calculation profiles, structured custom
 static food/NPC buff declarations, stable mappings and the ruleset registry;
-`rust/data/lua/custom` is the canonical editable source for custom equipment,
-skill buffs, skill triggers and attack triggers. IO normalizes declarations
+the repository-root `data/USER_EquipmentProperties.lua`,
+`data/USER_AttackTriggers.lua`, and `data/USER_SkillTriggers.lua` are the single
+authored sources of equipment and triggers; skill buffs retain
+`rust/data/lua/custom/skill_buffs.lua`. The IO layer prefers stable IDs and
+accepts unique legacy Chinese bindings only as fallback. IO normalizes declarations
 into the existing typed catalogs once; there is no Lua runtime or second rule engine. `data/binary` stores portable replay name tables.
 Original official decoded client tables are currently single-source in the
 repository-root `data/` directory; the ruleset manifest records logical
@@ -58,8 +61,10 @@ source locations rather than duplicating the client catalog. A later data
 updater must switch loader, paths and verified manifest together without
 altering the frozen reference or loading both old and new copies of a rule.
 
-External ruleset assets are bounded, contained and checked against registered
-version/hash metadata. `monster_aliases.json` is the common embedded transport-name normalization table; its external manifest asset must match the executable rather than silently ignoring a replacement. Older v1 manifests without this entry use the identical embedded mapping. Only the verified TWRO profile is currently provided.
+External ruleset assets (formal schema v1) are bounded, contained and checked
+against registered version/hash metadata. Movement, hit, critical, skill
+corrections and supplements are validated external profiles owned by the
+immutable catalog, not process-global mutable settings. `monster_aliases.json` is the common embedded transport-name normalization table; its external manifest asset must match the executable rather than silently ignoring a replacement. Only the verified TWRO profile is currently provided.
 Regional/time-version differences should select compatible data tables
 (element, size, refinement, job statistics, skill rules) without adding
 localized keys or duplicating formulas. Unknown, ambiguous and explicitly

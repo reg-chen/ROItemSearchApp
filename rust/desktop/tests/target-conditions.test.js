@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {TARGET_CONDITIONS,targetConditionBuffRows,selectedTargetConditions,setTargetCondition} from '../ui/state/target-conditions.js';
 
 test('all target conditions are visible regardless of profession or catalog readiness',async()=>{
- const supplement=JSON.parse(await readFile(new URL('../../data/json/compiled/skill_rule_supplements.json',import.meta.url),'utf8'));
+ const supplement=JSON.parse(await readFile(new URL('../../data/json/skill_rule_supplements.json',import.meta.url),'utf8'));
  const names={'2204':'凍僵術','2448':'劇毒猛擊','2566':'魔獸擺尾'};
  const rules=Object.entries(supplement).map(([id,spec])=>({id,name:names[id]??id,spec}));
  assert.deepEqual(TARGET_CONDITIONS,['frost','cloud_poison','crimson_marker']);

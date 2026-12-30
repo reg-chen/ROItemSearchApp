@@ -307,13 +307,28 @@ impl Catalog {
                 return Err("unexpected trailing input".into());
             }
             let mut rules = Vec::new();
+            let mut rule_ids = HashSet::new();
             for (index, row) in data
                 .as_array()
                 .ok_or("expected trigger array")?
                 .iter()
                 .enumerate()
             {
-                let rule: Rule = serde_json::from_value(row.clone())
+                // This historical syntax reader verifies the optional stable ID
+                // but does not put it in the old condition object. The formal
+                // ruleset IO reader retains it as the trigger identity.
+                let mut row = row.clone();
+                if let Some(id) = row.as_object_mut().and_then(|row| row.remove("RuleId")) {
+                    if !id
+                        .as_str()
+                        .and_then(crate::core::entities::build::parse_custom_id)
+                        .filter(|value| *value != 0)
+                        .is_some_and(|value| rule_ids.insert(value))
+                    {
+                        return Err(format!("invalid or duplicate RuleId at {}", index + 1));
+                    }
+                }
+                let rule: Rule = serde_json::from_value(row)
                     .map_err(|e| format!("Triggers[{}]: {e}", index + 1))?;
                 if rule.skills.is_empty() || rule.effects.is_empty() {
                     return Err(format!("empty rule at {}", index + 1));

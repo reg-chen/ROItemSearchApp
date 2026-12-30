@@ -67,8 +67,7 @@ impl RuntimeCatalog {
         source: &SourceSnapshot,
         json: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
         custom_lua: &str,
-        lua_equipment: bool,
-        preloaded_skills: Option<SkillIndex>,
+        skills: SkillIndex,
     ) -> Result<Self, String> {
         let raw = |name: &str| source.text(name);
         let rrf_random_options = raw("enumvar.lua").and_then(|enums| {
@@ -81,18 +80,8 @@ impl RuntimeCatalog {
         // Result propagation and compose placement only after dependencies exist.
         let read_items =
             || ItemInfoCatalog::read(raw("iteminfo_new.lua")?, raw("USER_iteminfo_new.lua")?);
-        let read_programs = || {
-            let equipment = raw("EquipmentProperties.lua")?;
-            if lua_equipment {
-                LoadoutCatalog::read_with_lua(equipment, custom_lua)
-            } else {
-                LoadoutCatalog::read_with_overrides(
-                    equipment,
-                    &json("equipment_overrides.json")?,
-                    custom_lua,
-                )
-            }
-        };
+        let read_programs =
+            || LoadoutCatalog::read_with_lua(raw("EquipmentProperties.lua")?, custom_lua);
         let read_enchants = || parse_occurrences(raw("EnchantList.lua")?);
         let budget = std::thread::available_parallelism().map_or(1, |n| n.get().min(3));
         let (items, programs, tables) = std::thread::scope(|scope| {
@@ -139,14 +128,16 @@ impl RuntimeCatalog {
         let skill_triggers = SkillTriggerCatalog::read(&json("skill_triggers.json")?)?;
         skill_triggers.validate_bindings(buffs.selected_ids())?;
         let skill_csv = source.bytes("skillneme.csv")?;
-        let skills = match preloaded_skills {
-            Some(index) => index,
-            None => SkillIndex::read(skill_csv)?,
-        };
         let skill_descriptions = raw("SkillDescript.lub").and_then(read_skill_descriptions);
         let skill_rules = SkillRuleCatalog::read_csv(skill_csv)?
-            .with_reviewed_supplements(&skills)?
-            .with_reviewed_corrections(&skills)?;
+            .with_reviewed_supplements_from(&skills, &json("skill_rule_supplements.json")?)?
+            .with_reviewed_corrections_from(&skills, &json("skill_rule_corrections.json")?)?;
+        let accuracy_rules = crate::core::calculation::accuracy::AccuracyRules::read(
+            &json("physical_hit_rules.json")?,
+            &json("skill_critical_rules.json")?,
+        )?;
+        let movement_rules =
+            crate::core::calculation::movement::MovementRules::read(&json("movement_rules.json")?)?;
         let roc_codes = json("roc_job_codes.json").and_then(|bytes| {
             let source = String::from_utf8(bytes).map_err(|e| e.to_string())?;
             crate::io::roc::RocCodes::read(&source, skill_csv)
@@ -389,6 +380,8 @@ impl RuntimeCatalog {
             rrf_random_options,
             legacy_attachments,
             combat_tables,
+            accuracy_rules,
+            movement_rules,
             skill_timing,
             skill_costs,
             monsters,

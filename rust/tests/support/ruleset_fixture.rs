@@ -20,7 +20,25 @@ pub fn copy_packaged_ruleset(source: &Path, destination: &Path) {
         )
         .chain(std::iter::once(PathBuf::from("json/rulesets.json")));
     for relative in assets {
-        let input = source.join(&relative);
+        let input = if relative.parent() == Some(Path::new("lua/custom"))
+            && matches!(
+                relative.file_name().and_then(|n| n.to_str()),
+                Some(
+                    "USER_EquipmentProperties.lua"
+                        | "USER_SkillTriggers.lua"
+                        | "USER_AttackTriggers.lua"
+                )
+            ) {
+            source
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("data")
+                .join(relative.file_name().unwrap())
+        } else {
+            source.join(&relative)
+        };
         let output = destination.join(&relative);
         assert!(
             fs::symlink_metadata(&input).unwrap().file_type().is_file(),
@@ -29,5 +47,31 @@ pub fn copy_packaged_ruleset(source: &Path, destination: &Path) {
         );
         fs::create_dir_all(output.parent().unwrap()).unwrap();
         fs::copy(input, output).unwrap();
+    }
+}
+
+/// Development callers explicitly stage the matching portable inventory instead
+/// of asking the runtime to probe outside its approved profile directory.
+#[allow(dead_code)]
+pub struct TempRuleset(pub PathBuf);
+impl TempRuleset {
+    #[allow(dead_code)]
+    pub fn staged(source: &Path, label: &str) -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "ro-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let temp = Self(path);
+        copy_packaged_ruleset(source, &temp.0);
+        temp
+    }
+}
+impl Drop for TempRuleset {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
     }
 }

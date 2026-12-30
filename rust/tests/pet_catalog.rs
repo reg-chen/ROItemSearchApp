@@ -1,3 +1,6 @@
+#[path = "support/ruleset_fixture.rs"]
+mod ruleset_fixture;
+
 use ro_core::core::{
     io::{catalog_search::ReferenceCategory, runtime_catalog::RuntimeCatalog},
     tools::related::RelatedRole,
@@ -6,7 +9,8 @@ use std::path::Path;
 #[test]
 fn current_pet_sources_and_reverse_relations_remain_display_only() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let c = RuntimeCatalog::load(&root.join("../data"), &root.join("data")).unwrap();
+    let profile = ruleset_fixture::TempRuleset::staged(&root.join("data"), "pet-catalog");
+    let c = RuntimeCatalog::load(&root.join("../data"), &profile.0).unwrap();
     let view = serde_json::to_value(c.pet_catalog()).unwrap();
     assert!(
         view["relationWarning"].is_null(),

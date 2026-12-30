@@ -89,7 +89,7 @@ struct SkillPreset {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Rules {
+pub struct MovementRules {
     schema_version: u32,
     region: String,
     source: String,
@@ -114,22 +114,81 @@ struct Rules {
     unknown_skill_effects: Vec<u32>,
     unverified_activation_items: Vec<u64>,
 }
-fn rules() -> &'static Rules {
-    static RULES: OnceLock<Rules> = OnceLock::new();
-    RULES.get_or_init(|| {
-        let rules: Rules = serde_json::from_str(include_str!(
-            "../../../data/json/compiled/movement_rules.json"
-        ))
-        .expect("embedded reviewed movement rules");
-        assert_eq!(rules.schema_version, 1);
-        assert!(!rules.source.is_empty());
-        rules
-    })
+impl MovementRules {
+    pub fn read(bytes: &[u8]) -> Result<Self, String> {
+        let rules: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        let r = &rules;
+        // Required keys are indexed by the fixed movement algorithm. Reject
+        // impossible dimensions/rates before any calculation can see them.
+        if r.schema_version != 1
+            || r.region.trim().is_empty()
+            || r.source.trim().is_empty()
+            || r.base_delay == 0
+            || r.minimum_delay == 0
+            || r.minimum_delay > r.base_delay
+            || [29, 383, 387]
+                .iter()
+                .any(|id| !r.buff_delay_reductions.contains_key(id))
+            || ["standard", "wolf"]
+                .iter()
+                .any(|id| !r.mount_delay_reductions.contains_key(*id))
+            || ["mado", "mado_acceleration"]
+                .iter()
+                .any(|id| !r.mado_delay_reductions.contains_key(*id))
+            || ["decrease_agility", "quagmire"]
+                .iter()
+                .any(|id| !r.debuff_delay_increases.contains_key(*id))
+            || r.buff_delay_reductions
+                .values()
+                .chain(r.genetic_cart_delay_reductions.iter())
+                .chain(r.mount_delay_reductions.values())
+                .any(|&v| v > 100)
+            || r.mado_delay_reductions
+                .values()
+                .any(|&v| v >= 100 || u32::from(r.base_delay) * (100 - u32::from(v)) / 100 == 0)
+        {
+            return Err("invalid movement rules schema, required key, or delay".into());
+        }
+        let max_debuff = u64::from(
+            r.debuff_delay_increases
+                .values()
+                .copied()
+                .max()
+                .unwrap_or_default(),
+        );
+        let max_penalty = 10 * u64::from(r.cart_penalty_per_missing_level);
+        let max_delay = u64::from(r.base_delay) * (100 + max_debuff);
+        let final_delay = (max_delay / 100).max(u64::from(r.minimum_delay)) * (100 + max_penalty);
+        if max_penalty > u64::from(u16::MAX)
+            || max_delay > i32::MAX as u64
+            || final_delay > i32::MAX as u64
+            || final_delay / 100 > u64::from(u16::MAX)
+        {
+            return Err("movement rules exceed supported delay bounds".into());
+        }
+        Ok(rules)
+    }
+
+    /// Stable trigger identity; adapter also verifies the source item.
+    pub fn trigger_item(&self, id: crate::trigger_rules::TriggerId) -> Option<u64> {
+        self.movement_trigger_items.get(&id).copied()
+    }
+    pub fn calculate(&self, req: MovementRequest<'_>) -> MovementReport {
+        calculate_with_rules(self, req)
+    }
 }
 
-/// Stable trigger identity; the runtime adapter also checks the source item.
+// Legacy direct API uses the reviewed default; RuntimeCatalog uses its own
+// validated ruleset instead and never reads this fallback during a request.
+fn legacy_rules() -> &'static MovementRules {
+    static RULES: OnceLock<MovementRules> = OnceLock::new();
+    RULES.get_or_init(|| {
+        MovementRules::read(include_bytes!("../../../data/json/movement_rules.json"))
+            .expect("validated legacy movement rules")
+    })
+}
 pub fn movement_trigger_item(id: crate::trigger_rules::TriggerId) -> Option<u64> {
-    rules().movement_trigger_items.get(&id).copied()
+    legacy_rules().trigger_item(id)
 }
 
 /// Typed movement effects carried by the same catalog entry as other Buffs.
@@ -381,7 +440,11 @@ fn skill(
     }
     row
 }
-fn equipment_sources(req: &MovementRequest<'_>, output: &mut Vec<MovementSource>) {
+fn equipment_sources(
+    r: &MovementRules,
+    req: &MovementRequest<'_>,
+    output: &mut Vec<MovementSource>,
+) {
     let mut refs = HashMap::<u64, u8>::new();
     let mut items = BTreeSet::<u64>::new();
     for gear in req.effective_equipment {
@@ -403,7 +466,6 @@ fn equipment_sources(req: &MovementRequest<'_>, output: &mut Vec<MovementSource>
     let has = |id| items.contains(&id);
     let refine = |id| refs.get(&id).copied().unwrap_or(0);
     let eq = |id, reduction, reason| source(SourceKind::Equipment, Some(id), reduction, reason);
-    let r = rules();
     let agi = r.buff_delay_reductions[&29];
     for &id in &r.agility_effect_items {
         if has(id) {
@@ -456,7 +518,7 @@ fn equipment_sources(req: &MovementRequest<'_>, output: &mut Vec<MovementSource>
     }
     // Event-only descriptions cannot establish that the event is still active.
     // Armor conditions involve item stacks/map/ownership not in the current input.
-    for &id in &rules().unverified_activation_items {
+    for &id in &r.unverified_activation_items {
         if has(id) {
             output.push(eq(id, None, "activation_unconfirmed"));
         }
@@ -464,7 +526,10 @@ fn equipment_sources(req: &MovementRequest<'_>, output: &mut Vec<MovementSource>
 }
 
 pub fn calculate_movement(req: MovementRequest<'_>) -> MovementReport {
-    let r = rules();
+    legacy_rules().calculate(req)
+}
+
+fn calculate_with_rules(r: &MovementRules, req: MovementRequest<'_>) -> MovementReport {
     let mut out = MovementReport::default();
     if req.region != r.region {
         out.reason = Some("unsupported_region");
@@ -472,7 +537,7 @@ pub fn calculate_movement(req: MovementRequest<'_>) -> MovementReport {
     }
     let state = &req.state;
     let mut sources = Vec::new();
-    equipment_sources(&req, &mut sources);
+    equipment_sources(r, &req, &mut sources);
     for id in [29, 383] {
         if !state.debuff.cancels_skill_buff(id)
             && (req.buff_skills.contains(&id) || (id == 383 && state.wind_walk))

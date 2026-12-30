@@ -45,5 +45,6 @@ pub struct CalculationCatalog<'a> {
     pub skill_triggers: &'a SkillTriggerCatalog,
     pub skill_rules: &'a SkillRuleCatalog,
     pub combat_tables: &'a CombatTables,
+    pub accuracy_rules: &'a super::accuracy::AccuracyRules,
     pub source: &'a dyn LoadedCalculationSources,
 }

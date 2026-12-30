@@ -45,7 +45,13 @@ fn migrated_skill_triggers_preserve_every_field_and_effect_ast() {
             buff_entries[row["buff_entry_id"].as_str().unwrap()]["skill_ids"],
             row["skill_ids"]
         );
-        assert!(bindings.insert(label.to_owned(), codes).is_none());
+        assert!(bindings
+            .insert(row["buff_entry_id"].as_str().unwrap().to_owned(), codes)
+            .is_none());
+        assert_eq!(
+            buff_entries[row["buff_entry_id"].as_str().unwrap()]["legacy_label"],
+            label
+        );
     }
     assert_eq!(bindings, old.bindings);
     let mut unique = HashSet::new();
@@ -145,6 +151,17 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
     let typed = ro_core::core::io::rulesets::RulesetRegistry::read(registry_text).unwrap();
     assert_eq!(typed.select(None).unwrap().region, "TWRO");
     assert!(typed.select(Some("unknown")).is_err());
+    for key in ro_core::io::rulesets::REQUIRED_CATALOGS {
+        let mut missing = registry.clone();
+        missing["profiles"][0]["catalogs"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(
+            ro_core::core::io::rulesets::RulesetRegistry::read(&missing.to_string()).is_err(),
+            "{key}"
+        );
+    }
     let mut invalid = registry.clone();
     invalid["profiles"][0]["catalogs"]["jobs"]["path"] = json!("../jobs.json");
     assert!(ro_core::core::io::rulesets::RulesetRegistry::read(&invalid.to_string()).is_err());
@@ -165,6 +182,11 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "legacy_confirmed_attachments",
         "roc_job_codes",
         "damage_job_prefixes",
+        "movement_rules",
+        "physical_hit_rules",
+        "skill_critical_rules",
+        "skill_rule_corrections",
+        "skill_rule_supplements",
     ];
     assert_eq!(catalogs.len(), expected.len());
     for key in expected {
@@ -283,14 +305,13 @@ fn external_ruleset_replacement_uses_manifest_and_keeps_snapshot_immutable() {
         .unwrap()
         .contains("monster aliases are embedded transport data"));
 
-    // Older valid v1 packages omitted the alias asset because the identical
-    // mapping was embedded from fixtures. Preserve that compatibility.
+    // Every formal v1 asset is mandatory, including transport aliases.
     manifest["profiles"][0]["catalogs"]
         .as_object_mut()
         .unwrap()
         .remove("monster_aliases");
     fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
-    assert!(RulesetAssets::load(&dir).is_ok());
+    assert!(RulesetAssets::load(&dir).is_err());
 }
 
 #[test]
@@ -300,9 +321,12 @@ fn canonical_lua_catalogs_normalize_to_exact_frozen_values() {
     let index = SkillIndex::read(include_bytes!("../../data/skillneme.csv")).unwrap();
     let expected = |source: &[u8]| serde_json::from_slice::<Value>(source).unwrap();
     assert_eq!(
-        custom_catalogs::skill_triggers(
-            include_str!("../data/lua/custom/skill_triggers.lua"),
-            &index
+        custom_catalogs::original_skill_triggers(
+            include_str!("../../data/USER_SkillTriggers.lua"),
+            &index,
+            &expected(include_bytes!(
+                "../fixtures/migrated_catalogs/buff_entries.json"
+            ))
         )
         .unwrap(),
         expected(include_bytes!(
@@ -310,8 +334,10 @@ fn canonical_lua_catalogs_normalize_to_exact_frozen_values() {
         ))
     );
     assert_eq!(
-        custom_catalogs::attack_triggers(include_str!("../data/lua/custom/attack_triggers.lua"))
-            .unwrap(),
+        custom_catalogs::original_attack_triggers(include_str!(
+            "../../data/USER_AttackTriggers.lua"
+        ))
+        .unwrap(),
         expected(include_bytes!(
             "../fixtures/migrated_catalogs/attack_triggers.json"
         ))
@@ -339,7 +365,7 @@ fn custom_lua_literal_reader_rejects_ambiguous_or_executable_data() {
         "UserAttackTriggers = {{Item=1, Unknown=2}}",
     ] {
         assert!(
-            custom_catalogs::attack_triggers(malicious).is_err(),
+            custom_catalogs::original_attack_triggers(malicious).is_err(),
             "{malicious}"
         );
     }

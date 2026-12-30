@@ -3,6 +3,7 @@ UserAttackTriggers = {
   [1181] = { Name = "太九連 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "JobLevel為70時,或三轉職業JOBLevel為50以上時,物理攻擊時有較低機率在10秒內ATK+50",
+      RuleId = "custom:67467b8426c55228a7e5d95d322480aa",
       OnTrigger = function()
         AddExtParam(0, 41, 50)
       end },
@@ -10,6 +11,7 @@ UserAttackTriggers = {
   [1185] = { Name = "湛紫魔劍 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率在5秒內無視一般階級對象的防禦力",
+      RuleId = "custom:7247c722f3d35701a1846ed8f4a87f8a",
       OnTrigger = function()
         SetIgnoreDEFClass(0)
       end },
@@ -17,6 +19,7 @@ UserAttackTriggers = {
   [1281] = { Name = "勇士血拳刃", Kind = "equipment",
     { Attack = "物理攻擊", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "當物理攻擊且有機率為武器覺醒時,3秒內攻擊速度+100%",
+      RuleId = "custom:6654f01569ef58cba935901c7851a09c",
       OnTrigger = function()
         AddExtParam(0, 167, 100)
       end },
@@ -24,6 +27,7 @@ UserAttackTriggers = {
   [1282] = { Name = "勇士秘刃 闇嘯", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "物理攻擊時有機率武器覺醒時,在3秒內攻擊速度+100%",
+      RuleId = "custom:084276c8b58a52b6bef78a101c0f66c4",
       OnTrigger = function()
         AddExtParam(0, 167, 100)
       end },
@@ -32,6 +36,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:aafd910dc8b751419cef5d14dd6202af",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -39,6 +44,7 @@ UserAttackTriggers = {
   [1541] = { Name = "納米西斯錘", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 20,
       Source = "物理攻擊時有較低機率20秒內ATK+50",
+      RuleId = "custom:775db7036ba45a628f60a5358a0131d4",
       OnTrigger = function()
         AddExtParam(0, 41, 50)
       end },
@@ -46,6 +52,7 @@ UserAttackTriggers = {
   [1576] = { Name = "勇士智慧石碑", Kind = "equipment",
     { Attack = "物理攻擊", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "當物理攻擊且有機率為武器覺醒時,3秒內ATK+200",
+      RuleId = "custom:1ae507b653555e2a8085eb361626e112",
       OnTrigger = function()
         AddExtParam(0, 41, 200)
       end },
@@ -53,6 +60,7 @@ UserAttackTriggers = {
   [1587] = { Name = "戰神大百科全書", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "精煉+9以上時,物理攻擊時,以一定機率3秒內ATK+200",
+      RuleId = "custom:8065725ded2750549bee08744cbf0a65",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 9 then
           AddExtParam(0, 41, 200)
@@ -62,6 +70,7 @@ UserAttackTriggers = {
   [1737] = { Name = "伊克希恩的羽翼 [1]", Kind = "equipment",
     { Attack = "攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "攻擊時有較低機率7秒鐘攻擊速度會+7%,依精煉的程度,觸發機率增加",
+      RuleId = "custom:8b1522707e8c5d3eabf0e2924ce7eb44",
       OnTrigger = function()
         AddExtParam(0, 167, 7)
       end },
@@ -70,6 +79,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴時,物理攻擊時有機率7秒內STR+20,ATK+15%",
       Requires = "22171",
+      RuleId = "custom:dffd53d7751458e382a7c33218a30538",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -78,6 +88,7 @@ UserAttackTriggers = {
   [1867] = { Name = "庇佑拳套 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:273676eda5255f9389df4fa2fde06684",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -88,6 +99,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:274a9eb5d9805b34a67f056f91d04ea6",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -95,6 +107,7 @@ UserAttackTriggers = {
   [2004] = { Name = "克羅納斯魔杖", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "精煉值每2INT+1,MHP+50,魔法攻擊時以較低機率5秒鐘MATK+12%,SP消耗量+20%",
+      RuleId = "custom:f85a43b213ce50a99ec6be47b080555a",
       OnTrigger = function()
         AddExtParam(0, 140, 12)
       end },
@@ -103,6 +116,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:a4614563550c5402a5148ac5927080a2",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -111,6 +125,7 @@ UserAttackTriggers = {
   [2058] = { Name = "感測魔杖 [2]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,有機率10秒內對全體型對象的魔法傷害+20%",
+      RuleId = "custom:ec990a5d89c459d8b65466505f906a21",
       OnTrigger = function()
         AddMDamage_Size(1, 0, 20)
         AddMDamage_Size(1, 1, 20)
@@ -121,6 +136,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內風屬性、地屬性魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:5c142a52089b5c06a2b84df05516abdc",
       OnTrigger = function()
         AddSkillMDamage(4, 10)
         AddSkillMDamage(2, 10)
@@ -129,6 +145,7 @@ UserAttackTriggers = {
   [2172] = { Name = "野狼圖騰護腕 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內ATK+100,FLEE-50",
+      RuleId = "custom:d89976c3b7cc562a81b6d59abafe75f8",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
         SubExtParam(0, 50, 50)
@@ -137,6 +154,7 @@ UserAttackTriggers = {
   [2193] = { Name = "墮落天使神盾 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "魔法攻擊時,有機率觸發技能後延遲-10%",
+      RuleId = "custom:a2a44d5b17525a51bb58574314d8b203",
       OnTrigger = function()
         SubSpellDelay(10)
       end },
@@ -144,6 +162,7 @@ UserAttackTriggers = {
   [2389] = { Name = "那迦鱗片鎧甲 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "有機率在物理攻擊時,10秒鐘有ATK+20的效果",
+      RuleId = "custom:8606b337aa75587bb6b84c7f5997e5bb",
       OnTrigger = function()
         AddExtParam(0, 41, 20)
       end },
@@ -151,6 +170,7 @@ UserAttackTriggers = {
   [2580] = { Name = "天使羽翼斗篷", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "AGI+2,FLEE+10,物理攻擊時有機率7秒內FLEE+20",
+      RuleId = "custom:129f24b94fd35607baff622ac34f5ba6",
       OnTrigger = function()
         AddExtParam(0, 50, 20)
       end },
@@ -158,6 +178,7 @@ UserAttackTriggers = {
   [4411] = { Name = "潘貝勒克卡片", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "STR+2.物理攻擊時以一定比率5秒鐘CRI+100",
+      RuleId = "custom:77404b172918527896d718324e997fe7",
       OnTrigger = function()
         AddExtParam(0, 52, 1000)
       end },
@@ -165,6 +186,7 @@ UserAttackTriggers = {
   [4412] = { Name = "伊西拉卡片", Kind = "card",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "INT+2,魔法攻擊時以一定機率5秒內,變動詠唱-50%,FLEE+30",
+      RuleId = "custom:3aaf5dd3bd425411bc90206579901ed6",
       OnTrigger = function()
         SubSpellCastTime(50)
         AddExtParam(0, 50, 30)
@@ -173,6 +195,7 @@ UserAttackTriggers = {
   [4425] = { Name = "阿特羅斯卡片", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "ATK+25,物理攻擊時有機率10秒鐘攻擊速度+100%",
+      RuleId = "custom:b70b4e0861315e2b9a402bf58301b95c",
       OnTrigger = function()
         AddExtParam(0, 167, 100)
       end },
@@ -180,6 +203,7 @@ UserAttackTriggers = {
   [4458] = { Name = "杜尼爾卡片", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 4,
       Source = "物理攻擊時有機率4秒內攻擊速度增加100%",
+      RuleId = "custom:2028328d8ac150f2987a99cdfeac24d9",
       OnTrigger = function()
         AddExtParam(0, 167, 100)
       end },
@@ -187,6 +211,7 @@ UserAttackTriggers = {
   [4459] = { Name = "刷尾負鼠卡片", Kind = "card",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 4,
       Source = "魔法攻擊時有機率4秒內固定詠唱-50%",
+      RuleId = "custom:1b274822b4905b9195a55763200ab67a",
       OnTrigger = function()
         SubSFCTEquipPermill(0, 500, 0)
       end },
@@ -194,6 +219,7 @@ UserAttackTriggers = {
   [4461] = { Name = "妣拉卡片", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 4,
       Source = "物理攻擊時有機率4秒內CRI+20",
+      RuleId = "custom:5d522eaa862158e98f74cb41ef9254b9",
       OnTrigger = function()
         AddExtParam(0, 52, 200)
       end },
@@ -201,11 +227,13 @@ UserAttackTriggers = {
   [4536] = { Name = "封印阿特羅斯卡片", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時有機率10秒鐘攻擊速度+50%",
+      RuleId = "custom:3204f6369a865932b355f75bccb69b07",
       OnTrigger = function()
         AddExtParam(0, 167, 50)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "當精煉+15以上時,ATK+25,物理攻擊時有機率10秒鐘攻擊速度增加75%",
+      RuleId = "custom:cd8a64df014453c086d4203e14c1024f",
       OnTrigger = function()
         AddExtParam(0, 167, 75)
       end },
@@ -214,6 +242,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "闇●智者", ChancePct = 3, Seconds = nil,
       Source = "搭配真●妖術師卡片時,魔法攻擊時,以3%的機率變身為闇●智者 變身期間,MATK+100。",
       Requires = "4692",
+      RuleId = "custom:c992b205605a50e1892eb2a7f1ca8be2",
       OnTrigger = function()
         AddExtParam(0, 200, 100)
       end },
@@ -222,6 +251,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●武術宗師", ChancePct = 3, Seconds = nil,
       Source = "搭配真●修羅卡片時,物理攻擊時,以3%的機率變身為闇●武術宗師 變身期間,ATK+100。",
       Requires = "4693",
+      RuleId = "custom:79d0610fd98c5172af2d35e56afd9ecd",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -230,6 +260,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●搞笑藝人", ChancePct = 3, Seconds = nil,
       Source = "搭配真●宮廷樂師卡片時,物理攻擊時,以3%的機率變身為闇●搞笑藝人 變身期間,ATK+100。",
       Requires = "4696",
+      RuleId = "custom:4f2da2bdc49f5495b2c0eb6b8dbd0f7d",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -238,6 +269,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●十字刺客", ChancePct = 3, Seconds = nil,
       Source = "搭配真●十字斬首者卡片時,物理攻擊時,以3%的機率變身為闇●十字刺客 變身期間,ATK+100。",
       Requires = "4684",
+      RuleId = "custom:9c3921cbc7645875983a147090753d07",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -246,6 +278,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "闇●神官", ChancePct = 3, Seconds = nil,
       Source = "搭配真●大主教卡片時,魔法攻擊時,以3%的機率變身為闇●神官 變身期間,MATK+100。",
       Requires = "4685",
+      RuleId = "custom:80ff0a756cc0591690b408bd2ac0041f",
       OnTrigger = function()
         AddExtParam(0, 200, 100)
       end },
@@ -254,6 +287,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●神射手", ChancePct = 3, Seconds = nil,
       Source = "搭配真●遊俠卡片時,物理攻擊時,以3%的機率變身為闇●神射手 變身期間,ATK+100。",
       Requires = "4687",
+      RuleId = "custom:d4d2915a7d955113944d9262209e9fce",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -262,6 +296,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●神工匠", ChancePct = 3, Seconds = nil,
       Source = "搭配真●機械工匠卡片時,物理攻擊時,以3%的機率變身為闇●神工匠 變身期間,ATK+100。",
       Requires = "4688",
+      RuleId = "custom:b6e0d78054095f3f83a9677025378b1c",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -270,6 +305,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "闇●超魔導師", ChancePct = 3, Seconds = nil,
       Source = "搭配真●咒術士卡片時,魔法攻擊時,以3%的機率變身為闇●超魔導師 變身期間,MATK+100。",
       Requires = "4686",
+      RuleId = "custom:444326c6acef56168ce4997861bfdcf6",
       OnTrigger = function()
         AddExtParam(0, 200, 100)
       end },
@@ -278,6 +314,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●騎士領主", ChancePct = 3, Seconds = nil,
       Source = "搭配真●盧恩騎士卡片時,物理攻擊時,以3%的機率變身為闇●騎士領主 變身期間,ATK+100。",
       Requires = "4689",
+      RuleId = "custom:7c0bfdc505465e7e9ad3fd3270686024",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -286,6 +323,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●聖殿十字軍", ChancePct = 3, Seconds = nil,
       Source = "搭配真●皇家禁衛隊卡片時,物理攻擊時,以3%的機率變身為闇●聖殿十字軍 變身期間,ATK+100。",
       Requires = "4690",
+      RuleId = "custom:ffc1d0631ebb5ace8bd0acfa9b96ca05",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -294,6 +332,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●創造者", ChancePct = 3, Seconds = nil,
       Source = "搭配真●基因學者卡片時,物理攻擊時,以3%的機率變身為闇●創造者 變身期間,ATK+100。",
       Requires = "4691",
+      RuleId = "custom:7fa28ad274025eeb9d3f5b3094666096",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -302,6 +341,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●神行太保", ChancePct = 3, Seconds = nil,
       Source = "搭配真●魅影追蹤者卡片時,物理攻擊時,以3%的機率變身為闇●神行太保 變身期間,ATK+100。",
       Requires = "4694",
+      RuleId = "custom:b09b14ff28635a24a096995803092cf2",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -310,6 +350,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "闇●冷豔舞姬", ChancePct = 3, Seconds = nil,
       Source = "搭配真●浪姬舞者卡片時,物理攻擊時,以3%的機率變身為闇●冷豔舞姬 變身期間,ATK+100。",
       Requires = "4695",
+      RuleId = "custom:0f0e129885d6525d9cbc9cd0bf1ac84b",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
       end },
@@ -317,6 +358,7 @@ UserAttackTriggers = {
   [5342] = { Name = "繡靈娃娃帽子", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內ATK+50",
+      RuleId = "custom:1e39a707c52558fabf3a3902483adc1c",
       OnTrigger = function()
         AddExtParam(0, 41, 50)
       end },
@@ -324,6 +366,7 @@ UserAttackTriggers = {
   [5344] = { Name = "妣妮人偶帽 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 30,
       Source = "受到玩家人類型、人類型的傷害-5%,物理攻擊時有機率在30秒內攻擊速度增加(攻擊後延遲-5%),不可精煉",
+      RuleId = "custom:d490e9bf1aa1517198a891c9f5e666a1",
       OnTrigger = function()
         AddExtParam(0, 167, 5)
       end },
@@ -331,6 +374,7 @@ UserAttackTriggers = {
   [5360] = { Name = "修咖巴殷的黑貓耳朵", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "魔法攻擊時以極高的機率持續5秒無視魔法防禦,FLEE+10",
+      RuleId = "custom:191fee32ab2e5283856d6e6fc0e9f168",
       OnTrigger = function()
         AddExtParam(0, 50, 10)
       end },
@@ -338,6 +382,7 @@ UserAttackTriggers = {
   [5384] = { Name = "雙絨球聖誕帽 [1]", Kind = "equipment",
     { Attack = "攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "近距離+遠距離物裡攻擊時以較低機率10秒鐘時間CRI+50",
+      RuleId = "custom:ac78109435a8566781676f5238227126",
       OnTrigger = function()
         AddExtParam(0, 52, 500)
       end },
@@ -346,6 +391,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "虎王", ChancePct = nil, Seconds = nil,
       Source = "物理攻擊或受到物理攻擊時,以較低機率變身為虎王,變身期間每秒SP-5,可暫時得到猛獸的力量",
       Requires = "",
+      RuleId = "custom:5e1dcc8a6e7d5c6581cf19d4fa6f1e2d",
       OnTrigger = function()
         AddExtParam(0, 41, 25 * GetRefineLevel(GetLocation()))
       end },
@@ -353,6 +399,7 @@ UserAttackTriggers = {
   [5567] = { Name = "光輝之怒 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "非技能物理攻擊時,有機率持續10秒ATK+30",
+      RuleId = "custom:d5c76fb0a76050d89e157d6e8c73b487",
       OnTrigger = function()
         AddExtParam(0, 41, 30)
       end },
@@ -360,6 +407,7 @@ UserAttackTriggers = {
   [5655] = { Name = "墨蛇君帽子", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "魔法攻擊時,有機率來在5秒鐘-50%的變動詠唱,FLEE+30",
+      RuleId = "custom:8a4bbce47a4d5895a62000d229c637b3",
       OnTrigger = function()
         SubSpellCastTime(50)
         AddExtParam(0, 50, 30)
@@ -368,6 +416,7 @@ UserAttackTriggers = {
   [5739] = { Name = "射手宮神冠 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "當精煉值為9以上進行物理攻擊時,會以較低機率10秒內DEX+3,AGI+3",
+      RuleId = "custom:c47c9228f296583294e6eecf930350bd",
       OnTrigger = function()
         AddExtParam(0, 107, 3)
         AddExtParam(0, 104, 3)
@@ -376,6 +425,7 @@ UserAttackTriggers = {
   [5778] = { Name = "青色鸚哥帽 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時有機率在10秒內之內增加攻速5%",
+      RuleId = "custom:8737c5495c575ad28d2813f4bb9e4b2b",
       OnTrigger = function()
         AddExtParam(0, 167, 5)
       end },
@@ -383,6 +433,7 @@ UserAttackTriggers = {
   [5856] = { Name = "熱情足球帽 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時有較低機率10秒鐘內近距離、遠距離的攻擊力+5%、FLEE-15",
+      RuleId = "custom:d220de01b0be5a2e83ebef9af5918079",
       OnTrigger = function()
         SubExtParam(0, 50, 15)
       end },
@@ -390,6 +441,7 @@ UserAttackTriggers = {
   [5858] = { Name = "勝利足球帽 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時有機率10秒鐘內MATK+5%、DEF-30",
+      RuleId = "custom:16e95d12277c5288afd4182e9a6255ac",
       OnTrigger = function()
         AddExtParam(0, 140, 5)
         SubExtParam(0, 45, 30)
@@ -398,6 +450,7 @@ UserAttackTriggers = {
   [13047] = { Name = "毒鋸短劍 [2]", Kind = "equipment",
     { Attack = "近距離物理攻擊時", Transform = "", ChancePct = 10, Seconds = 5,
       Source = "使用潛擊時以10%機率中毒,近距離物理攻擊時有較低機率5秒內,對全階級的物理傷害+10%",
+      RuleId = "custom:f1ca9a02383f53dc913887972e78a474",
       OnTrigger = function()
         ClassAddDamage(0, 1, 10)
         ClassAddDamage(1, 1, 10)
@@ -406,11 +459,13 @@ UserAttackTriggers = {
   [13068] = { Name = "竹莢魚劍", Kind = "equipment",
     { Attack = "近距離物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "近距離物理攻擊時有機率7秒內ATK+30",
+      RuleId = "custom:8d8d3a69f539577ab2cd2a185306b102",
       OnTrigger = function()
         AddExtParam(0, 41, 30)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "魔法攻擊時有機率7秒內MATK+20",
+      RuleId = "custom:cd29fdb0f7895830a5c1b99f6cb7ef93",
       OnTrigger = function()
         AddExtParam(0, 200, 20)
       end },
@@ -418,6 +473,7 @@ UserAttackTriggers = {
   [13108] = { Name = "破壞性的左輪手槍", Kind = "equipment",
     { Attack = "攻擊時", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "當攻擊時有機率為武器覺醒時,在3秒內攻擊速度+100%",
+      RuleId = "custom:050e3d69976b5be59a9ae36008cd9208",
       OnTrigger = function()
         AddExtParam(0, 167, 100)
       end },
@@ -425,6 +481,7 @@ UserAttackTriggers = {
   [13179] = { Name = "勇士榴彈槍", Kind = "equipment",
     { Attack = "一般攻擊", Transform = "", ChancePct = nil, Seconds = 20,
       Source = "當一般攻擊且有機率為武器覺醒時,20秒內攻擊速度+20%",
+      RuleId = "custom:881d547df78f5d889c76f1c9f8aad24f",
       OnTrigger = function()
         AddExtParam(0, 167, 20)
       end },
@@ -433,6 +490,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後進行物理攻擊時,有機率7秒內STR+20,遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:0d7d55fd950d5d579e147627d8591451",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddRangeAttackDamage(1, 10)
@@ -441,6 +499,7 @@ UserAttackTriggers = {
   [13346] = { Name = "砂輪風魔飛鏢 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+20%",
+      RuleId = "custom:60bc924783d5589cad97dc7d92120ab4",
       OnTrigger = function()
         AddDamage_Size(1, 0, 20)
         AddDamage_Size(1, 1, 20)
@@ -451,6 +510,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:22c233d610a65baba5e54eb310108f69",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -458,6 +518,7 @@ UserAttackTriggers = {
   [13412] = { Name = "夜勝魔的雙子銳劍(B) [3]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率在5秒內無視一般階級對象的防禦力",
+      RuleId = "custom:25bf951628505d5aa858a6757da2436b",
       OnTrigger = function()
         SetIgnoreDEFClass(0)
       end },
@@ -465,6 +526,7 @@ UserAttackTriggers = {
   [13413] = { Name = "夜勝魔的雙子銳劍(R) [3]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率在5秒內無視一般階級對象的防禦力",
+      RuleId = "custom:bdf298f016995252a8b8b34673a31cf8",
       OnTrigger = function()
         SetIgnoreDEFClass(0)
       end },
@@ -473,6 +535,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內DEX+20、遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:dc6bd0f0fa9758538f81de5207cd1a6c",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
         AddRangeAttackDamage(1, 10)
@@ -481,6 +544,7 @@ UserAttackTriggers = {
   [15097] = { Name = "勇士十字彩衣 [1]", Kind = "equipment",
     { Attack = "物理攻擊命中時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊命中時,有機率10秒內CRI+20、FLEE+20、對全階級的物理傷害+10%、MATK+10%",
+      RuleId = "custom:125a57adbac85ccaba8eba5e91609eab",
       OnTrigger = function()
         AddExtParam(0, 52, 200)
         AddExtParam(0, 50, 20)
@@ -492,6 +556,7 @@ UserAttackTriggers = {
   [15121] = { Name = "莎拉的戰鬥外袍 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時有機率10秒內MATK增加至精煉值的8倍",
+      RuleId = "custom:ebb9432cbda5599ab55253d007ea5f64",
       OnTrigger = function()
         AddExtParam(0, 200, 8 * GetRefineLevel(GetLocation()))
       end },
@@ -500,6 +565,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "YSF01", ChancePct = nil, Seconds = 5,
       Source = "搭配YSF01斗篷、YSF01重靴時,三件精煉值總和達39以上,物理攻擊時有機率5秒內變身為YSF01 變身時忽視所有種族(玩家除外)的物理防禦。",
       Requires = "20856+22141",
+      RuleId = "custom:5801e396f8155b1494e829c50a9791d0",
       OnTrigger = function()
         if GetRefineLevel(2) + GetRefineLevel(5) + GetRefineLevel(6) >= 39 then
           SetIgnoreDEFRace(0)
@@ -518,6 +584,7 @@ UserAttackTriggers = {
   [15430] = { Name = "狄安娜外套 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內DEX+80",
+      RuleId = "custom:47dd97bae0de59c7a8554bf6688e9a12",
       OnTrigger = function()
         AddExtParam(0, 107, 80)
       end },
@@ -525,6 +592,7 @@ UserAttackTriggers = {
   [16099] = { Name = "木柄橡膠鎚 [2]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,有機率10秒內對全體型對象的魔法傷害+15%",
+      RuleId = "custom:ae307142df285a24afbaecf40bc47346",
       OnTrigger = function()
         AddMDamage_Size(1, 0, 15)
         AddMDamage_Size(1, 1, 15)
@@ -534,6 +602,7 @@ UserAttackTriggers = {
   [18108] = { Name = "斑紋鰻魚弓", Kind = "equipment",
     { Attack = "遠距離物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "AGI+3,遠距離物理攻擊時有機率5秒內ASPD+2",
+      RuleId = "custom:b0ed7bd5f8095e69a57e24cddd8fb913",
       OnTrigger = function()
         AddExtParam(0, 54, 2)
       end },
@@ -542,6 +611,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴時,物理攻擊時有機率7秒內DEX+20,弓攻擊力+20%",
       Requires = "22171",
+      RuleId = "custom:84d5155cbb5551ffaa46952c58f33d03",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
       end },
@@ -550,6 +620,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內DEX+20、弓攻擊力+20%",
       Requires = "22171",
+      RuleId = "custom:dec5da906b39525ab73112cfdfeebfad",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
       end },
@@ -558,6 +629,7 @@ UserAttackTriggers = {
     { Attack = "一般遠距離物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配幻影戰士長靴時,精煉值總合為22以上時,一般遠距離物理攻擊時,有機率10秒內觸發[獵人視線] ATK+100,暴擊傷害+15%。 對昆蟲型、動物型對象的物理傷害+50%。",
       Requires = "22190",
+      RuleId = "custom:4d53fbfcd7d0599cbee6983f6809f45e",
       OnTrigger = function()
         AddExtParam(0, 41, 100)
         AddDamage_CRI(1, 15)
@@ -566,6 +638,7 @@ UserAttackTriggers = {
   [18190] = { Name = "霹靂十字弓 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+20%",
+      RuleId = "custom:635fea40b9305d9d94be69b2486429d9",
       OnTrigger = function()
         AddDamage_Size(1, 0, 20)
         AddDamage_Size(1, 1, 20)
@@ -576,6 +649,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:539186a1d2ef59c9acfbc5aafc4e200a",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -584,6 +658,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:7edba20095a15624b6730b959f8d59fe",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -591,11 +666,13 @@ UserAttackTriggers = {
   [18514] = { Name = "伊甸園圓帽Ⅱ [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時以高機率於5秒內ATK+10",
+      RuleId = "custom:2eef419a4cb0567e9c236e5e537f48bd",
       OnTrigger = function()
         AddExtParam(0, 41, 10)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "魔法攻擊時以高機率於5秒內MATK+10",
+      RuleId = "custom:59a9a8842d9c5bb9910612d7ad304296",
       OnTrigger = function()
         AddExtParam(0, 200, 10)
       end },
@@ -603,6 +680,7 @@ UserAttackTriggers = {
   [18651] = { Name = "伊格尼斯之帽 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "物理攻擊時,有機率7秒內無視一般階級對象的防禦力",
+      RuleId = "custom:df155e722c7f5fcab70b040217d6c0d5",
       OnTrigger = function()
         SetIgnoreDEFClass(0)
       end },
@@ -611,17 +689,20 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "阿特羅斯", ChancePct = nil, Seconds = nil,
       Source = "與忠誠項鍊一起裝備時,若進行物理攻擊或受到物理攻擊時有機率變身為'阿特羅斯',變身期間SP每秒消耗5",
       Requires = "2959",
+      RuleId = "custom:17ba2899e80d5757b76f530fae3af82a",
       OnTrigger = function()
       end },
   },
   [18826] = { Name = "小樹椿帽 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "魔法攻擊時有機率5秒內變動詠唱-15%",
+      RuleId = "custom:3b780e0b2f2757db96260c049cf859ba",
       OnTrigger = function()
         SubSpellCastTime(15)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時有機率5秒內ASPD+2",
+      RuleId = "custom:0a64a7643c075444935501733211d09c",
       OnTrigger = function()
         AddExtParam(0, 54, 2)
       end },
@@ -629,15 +710,18 @@ UserAttackTriggers = {
   [18838] = { Name = "天波毛帽 [1]", Kind = "equipment",
     { Attack = "魔法、物理攻擊時", Transform = "天使波利", ChancePct = nil, Seconds = 5,
       Source = "魔法、物理攻擊時,有機率5秒內變身為天使波利",
+      RuleId = "custom:9fc351f8f6d754c9bf5dacfc7836d98c",
       OnTrigger = function()
       end },
     { Attack = "物理攻擊而變身時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "因物理攻擊而變身時,5秒內ASPD+2",
+      RuleId = "custom:be77d47870cc5db7a6142c14360d6508",
       OnTrigger = function()
         AddExtParam(0, 54, 2)
       end },
     { Attack = "魔法攻擊而變身時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "因魔法攻擊而變身時,5秒內變動詠唱-50%",
+      RuleId = "custom:06685607140c51deb98cefcc530df928",
       OnTrigger = function()
         SubSpellCastTime(50)
       end },
@@ -645,6 +729,7 @@ UserAttackTriggers = {
   [18934] = { Name = "狐狸耳朵鈴鐺髮帶 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "月夜貓", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時有機率在5秒內變身為月夜貓 變身時CRI+100、遠距離物理傷害+5%。",
+      RuleId = "custom:87199ac3bc1a5eff915a27c2f0f5d7fd",
       OnTrigger = function()
         AddExtParam(0, 52, 1000)
         AddRangeAttackDamage(1, 5)
@@ -654,6 +739,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "狂暴野貓", ChancePct = nil, Seconds = nil,
       Source = "和'修咖巴殷的黑尾巴'一起裝備後物理攻擊時,有機率變身為'狂暴野貓',變身中AllState+8",
       Requires = "28351",
+      RuleId = "custom:356c449242be5989b5d3e0dad291ee9e",
       OnTrigger = function()
         AddExtParam(0, 103, 8)
         AddExtParam(0, 104, 8)
@@ -667,6 +753,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "搭配高等生存的魔杖[1]時,精煉+10時,魔法攻擊時有機率5秒內變動詠唱-50%",
       Requires = "1620",
+      RuleId = "custom:e927901275e6505b89d67d01b40faf48",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 10 then
           SubSpellCastTime(50)
@@ -675,6 +762,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "搭配生存的魔杖[1]時,精煉+10時,魔法攻擊時有機率5秒內變動詠唱-50%",
       Requires = "1618",
+      RuleId = "custom:c07be52b9f045471ae8a619dcd151e10",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 10 then
           SubSpellCastTime(50)
@@ -685,12 +773,14 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "匹阿漫特", ChancePct = nil, Seconds = nil,
       Source = "搭配瘋狂兔寶寶或被詛咒的瘋狂兔寶寶後,物理和魔法攻擊時,偶而會變身為'匹阿漫特' 變身時HP每秒-50,並暫時得到匹阿漫特的力量。",
       Requires = "28902|28901",
+      RuleId = "custom:6a844bf0adda57fc8891fc2212ee624f",
       OnTrigger = function()
       end },
   },
   [19111] = { Name = "鷹之激光 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "闇●神射手", ChancePct = 0.3, Seconds = 5,
       Source = "物理攻擊時,有機率(0.3%)5秒內變身為闇●神射手 變身為闇●神射手後,技能後延遲-100%。",
+      RuleId = "custom:c8b8dbe24dfd50cbb42543e0dcc9987e",
       OnTrigger = function()
         SubSpellDelay(100)
       end },
@@ -698,6 +788,7 @@ UserAttackTriggers = {
   [19136] = { Name = "小青的幽魂 [1]", Kind = "equipment",
     { Attack = "物理和魔法攻擊時", Transform = "小青", ChancePct = nil, Seconds = 5,
       Source = "物理和魔法攻擊時,有機率5秒內變身為小青 變身時MATK+30%,暴擊傷害+30%。",
+      RuleId = "custom:969d718d1fee55d6bdb1df326858d16b",
       OnTrigger = function()
         AddExtParam(0, 140, 30)
         AddDamage_CRI(1, 30)
@@ -706,11 +797,13 @@ UserAttackTriggers = {
   [19164] = { Name = "覺醒伊甸園圓帽Ⅰ [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,以高機率5秒內ATK+15",
+      RuleId = "custom:1dc11ebb89c2550d8bc5981fce8e8227",
       OnTrigger = function()
         AddExtParam(0, 41, 15)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "魔法攻擊時,以高機率5秒內MATK+15",
+      RuleId = "custom:9a3004b00b325d2da5180dd6d50805ab",
       OnTrigger = function()
         AddExtParam(0, 200, 15)
       end },
@@ -718,11 +811,13 @@ UserAttackTriggers = {
   [19165] = { Name = "覺醒伊甸園圓帽Ⅱ [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,以高機率5秒內ATK+30",
+      RuleId = "custom:ec65604eaac156c18079794204b30ab2",
       OnTrigger = function()
         AddExtParam(0, 41, 30)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "魔法攻擊時,以高機率5秒內MATK+30",
+      RuleId = "custom:a250580b7c9e599088ae473a668e949b",
       OnTrigger = function()
         AddExtParam(0, 200, 30)
       end },
@@ -730,18 +825,21 @@ UserAttackTriggers = {
   [19238] = { Name = "波利村大蔥", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "狸貓", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時有機率5秒內變身為狸貓,且變身期間移動速度增加(不會與加速術堆疊)",
+      RuleId = "custom:0a7374117cd75dd1a200c050b91c2d05",
       OnTrigger = function()
       end },
   },
   [19239] = { Name = "波利村紅蘿蔔", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "瘋兔", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時有機率5秒內變身為瘋兔,且變身期間移動速度增加(不會與加速術堆疊)",
+      RuleId = "custom:776fa68e8d2852a7bda918cf2dc5b78b",
       OnTrigger = function()
       end },
   },
   [19264] = { Name = "金色鮭魚帽 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 60,
       Source = "魔法攻擊時,有機率60秒內聖屬性魔法傷害+10%",
+      RuleId = "custom:7b61d143528a579ca6564205efc7e15c",
       OnTrigger = function()
         AddSkillMDamage(6, 10)
       end },
@@ -749,12 +847,14 @@ UserAttackTriggers = {
   [19265] = { Name = "貍貓變身樹葉 [1]", Kind = "equipment",
     { Attack = "近距離一般物理攻擊時", Transform = "貍貓", ChancePct = nil, Seconds = 5,
       Source = "近距離一般物理攻擊時,有機率5秒內變身為貍貓 變身為貍貓時,會觸發以下效果:",
+      RuleId = "custom:bc2137e011825204a140688d1ab03b69",
       OnTrigger = function()
       end },
   },
   [20955] = { Name = "聖誕展翅之翼 [1]", Kind = "equipment",
     { Attack = "一般近距離物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,一般近距離物理攻擊時,有機率10秒內聖屬性、無屬性魔法傷害+20%",
+      RuleId = "custom:bc9e1f94273451fa8f85dbb9d3753826",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddSkillMDamage(6, 20)
@@ -766,6 +866,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:1125dbbcb1565d66be5750d65d4f1391",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -774,6 +875,7 @@ UserAttackTriggers = {
   [21054] = { Name = "戰神巨劍 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+9時,物理攻擊時,有機率10秒內對全體型對象的物理傷害+20%",
+      RuleId = "custom:80e626c7074c573ca38d407a941266ba",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 9 then
           AddDamage_Size(1, 0, 20)
@@ -786,6 +888,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內暴擊傷害+20%",
       Requires = "15388+15389",
+      RuleId = "custom:5fc635968c625bb89bf23b313a4beadc",
       OnTrigger = function()
         AddDamage_CRI(1, 20)
       end },
@@ -793,6 +896,7 @@ UserAttackTriggers = {
   [24216] = { Name = "影子攻擊鎧甲", Kind = "equipment",
     { Attack = "近距離物理攻擊時", Transform = "", ChancePct = 1, Seconds = 3,
       Source = "近距離物理攻擊時,以1%機率3秒內ATK增加為精煉值的5倍",
+      RuleId = "custom:3ddce5d7e4fc5ebaa7e7029426414ea8",
       OnTrigger = function()
         AddExtParam(0, 41, 5 * GetRefineLevel(GetLocation()))
       end },
@@ -800,6 +904,7 @@ UserAttackTriggers = {
   [24539] = { Name = "影子拳刃手套", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內暴擊傷害+10%,對全體型對象的物理傷害+10%",
+      RuleId = "custom:e3934304db1b5cebbb7cbdfe365c6a16",
       OnTrigger = function()
         AddDamage_CRI(1, 10)
         AddDamage_Size(1, 0, 10)
@@ -811,12 +916,14 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = 1, Seconds = 5,
       Source = "搭配影子潛力突破手套時,物理攻擊時,以1%機率觸發5秒內,對一般階級對象的物理傷害+20%",
       Requires = "24769",
+      RuleId = "custom:6ae048102e79535ea9e1727bee929cbb",
       OnTrigger = function()
         ClassAddDamage(0, 1, 20)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 1, Seconds = 5,
       Source = "搭配影子潛力突破手套時,魔法攻擊時,以1%機率觸發5秒內,對一般階級對象的魔法傷害+20%",
       Requires = "24769",
+      RuleId = "custom:6a7c34869e3451fba0fc208ce838eef7",
       OnTrigger = function()
         AddMdamage_Class(0, 20)
       end },
@@ -825,6 +932,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴時,魔法攻擊時有機率7秒內INT+20,MATK+15%",
       Requires = "22171",
+      RuleId = "custom:12107e8fc17a53b785e19ed9c1618fce",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -833,6 +941,7 @@ UserAttackTriggers = {
   [26151] = { Name = "紅魔鬼法杖-OS [2]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+9時,魔法攻擊時,有機率10秒內火屬性魔法傷害+30%",
+      RuleId = "custom:903d920bdb495d5b9a7fd19be2f2af87",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 9 then
           AddSkillMDamage(3, 30)
@@ -843,6 +952,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後,魔法攻擊時有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:f3a76cd0c0345e6396636a188dfe2e51",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -852,6 +962,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理和魔法攻擊時,有機率7秒內LUK+20、ATK和MATK+15%",
       Requires = "22171",
+      RuleId = "custom:85facb25da075e29b989530c5405e729",
       OnTrigger = function()
         AddExtParam(0, 108, 20)
         AddExtParam(0, 207, 15)
@@ -861,6 +972,7 @@ UserAttackTriggers = {
   [26162] = { Name = "焊接魔杖 [2]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,有機率10秒內對全體型對象的魔法傷害+15%",
+      RuleId = "custom:178c77e3684650d5a96140dc3fe84d8f",
       OnTrigger = function()
         AddMDamage_Size(1, 0, 15)
         AddMDamage_Size(1, 1, 15)
@@ -871,6 +983,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內聖屬性魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:3a55db23373352a3b04d64fdeacfd945",
       OnTrigger = function()
         AddSkillMDamage(6, 10)
       end },
@@ -879,6 +992,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內火屬性,暗屬性魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:453c02adaf735038ae2ee70b3e739614",
       OnTrigger = function()
         AddSkillMDamage(7, 10)
       end },
@@ -887,12 +1001,14 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30、MATK+30,物理攻擊時有機率10秒內遠距離物理傷害增加10%",
       Requires = "15388+15389",
+      RuleId = "custom:793d13232b755a6082c59d4529b2274e",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,魔法攻擊時有機率10秒內MATK+10%",
       Requires = "15388+15389",
+      RuleId = "custom:08f0af4f2cba5cbfb431267e0f9b02b5",
       OnTrigger = function()
         AddExtParam(0, 140, 10)
       end },
@@ -900,6 +1016,7 @@ UserAttackTriggers = {
   [26215] = { Name = "庇佑鞭子 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:41d723314a125d88b95e11d21faeeaf7",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -910,6 +1027,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內無屬性魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:e7168289d5fc5d9594c2e8e437462c66",
       OnTrigger = function()
         AddSkillMDamage(0, 10)
       end },
@@ -918,6 +1036,7 @@ UserAttackTriggers = {
     { Attack = "近距離物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "搭配GC109卡片時,近距離物理攻擊時有機率5秒內ASPD+5",
       Requires = "27018",
+      RuleId = "custom:ab8700164de7561a9dbd424f0a5a5137",
       OnTrigger = function()
         AddExtParam(0, 54, 5)
       end },
@@ -926,6 +1045,7 @@ UserAttackTriggers = {
     { Attack = "近距離物理攻擊時", Transform = "月夜貓", ChancePct = nil, Seconds = 5,
       Source = "搭配月夜貓卡片後,近距離物理攻擊時,有機率5秒內變身為月夜貓(變身時完全迴避+10)",
       Requires = "4131",
+      RuleId = "custom:19fd63066e0f58b08e0e560182041909",
       OnTrigger = function()
         AddExtParam(0, 51, 100)
       end },
@@ -934,6 +1054,7 @@ UserAttackTriggers = {
     { Attack = "近距離物理攻擊時", Transform = "九尾狐", ChancePct = nil, Seconds = 5,
       Source = "搭配九尾狐卡片後,近距離物理攻擊時,有機率5秒內變身為九尾狐(變身時FLEE+10)",
       Requires = "4159",
+      RuleId = "custom:8c25bd7d0ed45d53b9a050717f8ea421",
       OnTrigger = function()
         AddExtParam(0, 50, 10)
       end },
@@ -942,6 +1063,7 @@ UserAttackTriggers = {
     { Attack = "近距離物理攻擊時", Transform = "妖道", ChancePct = nil, Seconds = 5,
       Source = "搭配妖道卡片後,近距離物理攻擊時,有機率5秒內變身為妖道(變身時受到殭屍的物理傷害再+100%)",
       Requires = "4212",
+      RuleId = "custom:d944df5523bc52aeb19ec017d2508456",
       OnTrigger = function()
       end },
   },
@@ -949,6 +1071,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "鬼女", ChancePct = nil, Seconds = 5,
       Source = "搭配鬼女卡片後,魔法攻擊時,有機率5秒內變身為鬼女(變身時SP恢復力+100%",
       Requires = "4100",
+      RuleId = "custom:4d24cd71df8751b98180b12c430db5fd",
       OnTrigger = function()
         AddExtParam(0, 114, 100)
       end },
@@ -957,6 +1080,7 @@ UserAttackTriggers = {
     { Attack = "近距離物理攻擊時", Transform = "殭屍", ChancePct = nil, Seconds = 5,
       Source = "搭配殭屍卡片後,近距離物理攻擊時,有機率5秒內變身為殭屍(變身時對敵人物理攻擊有50%發生暈眩)",
       Requires = "4090",
+      RuleId = "custom:f0ee34d421185f4191767befac22aa1e",
       OnTrigger = function()
       end },
   },
@@ -964,6 +1088,7 @@ UserAttackTriggers = {
     { Attack = "攻擊時", Transform = "邪骸弓箭手", ChancePct = nil, Seconds = 5,
       Source = "搭配邪骸弓箭手卡片後,攻擊時有機率5秒內變身為邪骸弓箭手(變身時ASPD+1)",
       Requires = "4094",
+      RuleId = "custom:3899fb42c6845ccb87e4aace03dcfc82",
       OnTrigger = function()
         AddExtParam(0, 54, 1)
       end },
@@ -972,6 +1097,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "覺醒貝爾", ChancePct = nil, Seconds = 6,
       Source = "搭配唱歌貝爾、演奏貝爾卡片時,物理和魔法攻擊時有機率6秒內變身為覺醒貝爾 變身為覺醒貝爾時,HP+2000,對無屬性對象的物理和魔法傷害+200%。",
       Requires = "27108+27107",
+      RuleId = "custom:8f7e408a2b8c59ceb6dd61926507be38",
       OnTrigger = function()
         AddExtParam(0, 109, 2000)
         AddDamage_Property(1, 0, 200)
@@ -982,12 +1108,14 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "艾琳", ChancePct = nil, Seconds = 60,
       Source = "搭配莎拉卡片時,物理攻擊時以較高機率60秒內變身為艾琳",
       Requires = "4610",
+      RuleId = "custom:168195e3af8652948380de63c6a049b2",
       OnTrigger = function()
       end },
   },
   [27263] = { Name = "培坎納比恩卡片", Kind = "card",
     { Attack = "近距離物理攻擊時", Transform = "巨石怪", ChancePct = nil, Seconds = 10,
       Source = "近距離物理攻擊時。以較低機率10秒內變身為巨石怪 變身為巨石怪時,持續時間內DEF+300。",
+      RuleId = "custom:b75d05ea986d53449f482fcee1a72fd6",
       OnTrigger = function()
         AddExtParam(0, 45, 300)
       end },
@@ -995,6 +1123,7 @@ UserAttackTriggers = {
   [28023] = { Name = "幻影骸靈拳刃 [2]", Kind = "equipment",
     { Attack = "近距離物理攻擊時", Transform = "綠腐屍", ChancePct = nil, Seconds = 6,
       Source = "近距離物理攻擊時,有機率6秒內變身為綠腐屍。變成綠腐屍時,屬性變為不死屬性及霸體狀態",
+      RuleId = "custom:b530868609eb57559dac69b6659c7623",
       OnTrigger = function()
       end },
   },
@@ -1002,6 +1131,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理攻擊時,有機率7秒內LUK+20,暴擊傷害+10%",
       Requires = "22171",
+      RuleId = "custom:fec7db4418b356988d6ee688f903c6ea",
       OnTrigger = function()
         AddExtParam(0, 108, 20)
         AddDamage_CRI(1, 10)
@@ -1010,6 +1140,7 @@ UserAttackTriggers = {
   [28045] = { Name = "霹靂夾碎器 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+20%",
+      RuleId = "custom:edcd472d4c095ceda5f983394e435ce2",
       OnTrigger = function()
         AddDamage_Size(1, 0, 20)
         AddDamage_Size(1, 1, 20)
@@ -1020,6 +1151,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:28bf1f9bd7e9565eb328d0dfce0bb369",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1027,6 +1159,7 @@ UserAttackTriggers = {
   [28116] = { Name = "礦工十字鎬 [2]", Kind = "equipment",
     { Attack = "近距離物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "近距離物理攻擊時,有機率7秒內CRI+20",
+      RuleId = "custom:37d4d80bf8c35a2d8cd14396b2078dbd",
       OnTrigger = function()
         AddExtParam(0, 52, 200)
       end },
@@ -1035,6 +1168,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下,物理和魔法攻擊時有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:ef2c404ab71c59a1b5a163eff08a2d33",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -1043,6 +1177,7 @@ UserAttackTriggers = {
   [28140] = { Name = "顫慄鉅斧 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:6da2d4d4f28d570abd7980ab20268ae5",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -1053,6 +1188,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:5a32cf63ae7f5f529023d26e307e4253",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1061,6 +1197,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內INT+20,念屬性魔法傷害+10%",
       Requires = "22171",
+      RuleId = "custom:8329f4dda0c75228b884571a4d6dba39",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddSkillMDamage(8, 10)
@@ -1070,6 +1207,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內DEX+20,遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:977ccbfb43aa580d895b014d598448e0",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
         AddRangeAttackDamage(1, 10)
@@ -1079,6 +1217,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內DEX+20,遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:400ac93276c057ab8efe321ec496a929",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
         AddRangeAttackDamage(1, 10)
@@ -1088,6 +1227,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內DEX+20,遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:ea87660b4947534db4fad484566157a7",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
         AddRangeAttackDamage(1, 10)
@@ -1097,6 +1237,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後,魔法攻擊時有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:54202e7201a759d1ad973ddc9b2c8df5",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -1106,6 +1247,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後,物理攻擊時有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:b8571fea9e275b0bb4cb7da7b8796584",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -1114,6 +1256,7 @@ UserAttackTriggers = {
   [28635] = { Name = "庇佑指南 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:f41cd7c774765818954c222410680085",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -1124,6 +1267,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內水屬性、風屬性魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:50331f5e6d66581aab987bac9a86f34c",
       OnTrigger = function()
         AddSkillMDamage(1, 10)
         AddSkillMDamage(4, 10)
@@ -1133,6 +1277,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:e02f528169205fc4943ceacd0bf8db56",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -1142,6 +1287,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配幻影花朵頭飾時,精煉值總合為22以上時,魔法攻擊時有機率10秒內MATK+50,火屬性魔法傷害+20%",
       Requires = "19247",
+      RuleId = "custom:74021c0195155f2592d73da1a900eb2a",
       OnTrigger = function()
         AddExtParam(0, 200, 50)
         AddSkillMDamage(3, 20)
@@ -1151,6 +1297,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配霧露劍、古代英雄戰靴後進行物理攻擊時,有機率7秒內STR+20、ATK+10%",
       Requires = "28764+22171",
+      RuleId = "custom:64b4b18f91a35d05a15afb4cfd0cade6",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 10)
@@ -1159,6 +1306,7 @@ UserAttackTriggers = {
   [28768] = { Name = "白金短劍 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,物理攻擊時有機率10秒內MATK+100,對全體型對象的魔法傷害+30%",
+      RuleId = "custom:26fc56490f0f5e9ba5a98bd1e554b36d",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 200, 100)
@@ -1171,6 +1319,7 @@ UserAttackTriggers = {
   [28771] = { Name = "金屬探測器Mk47 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:be9f15d9554c5a83be6c08f7d9feefb0",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -1180,6 +1329,7 @@ UserAttackTriggers = {
   [28772] = { Name = "寶石探測器Mk47 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的魔法傷害+15%",
+      RuleId = "custom:eb3cfd62f6895993834144a8e0d849d7",
       OnTrigger = function()
         AddMDamage_Size(1, 0, 15)
         AddMDamage_Size(1, 1, 15)
@@ -1190,6 +1340,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內ATK+10%",
       Requires = "15388+15389",
+      RuleId = "custom:bbcd8ec2ff055ee3b7a7da03fd30dd39",
       OnTrigger = function()
         AddExtParam(0, 207, 10)
       end },
@@ -1198,6 +1349,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內火屬性、無屬性、魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:11baf9b372c85931a4ed677b57fbdc1f",
       OnTrigger = function()
         AddSkillMDamage(3, 10)
         AddSkillMDamage(0, 10)
@@ -1206,6 +1358,7 @@ UserAttackTriggers = {
   [29548] = { Name = "特殊改造晶體(L_INT)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,有機率10秒內觸發[魔力風暴] 10秒內INT+50,MATK+15%,ATK-15%。",
+      RuleId = "custom:71447089e25d5e87bc3ea09607bed15f",
       OnTrigger = function()
         AddExtParam(0, 106, 50)
         AddExtParam(0, 140, 15)
@@ -1215,6 +1368,7 @@ UserAttackTriggers = {
   [29549] = { Name = "特殊改造晶體(L_DEX)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內觸發[砲火中的神射手] 10秒內DEX+50,遠距離物理傷害+10%,每1秒SP-20。",
+      RuleId = "custom:b1087ba71998529c8d711d236b2b4c44",
       OnTrigger = function()
         AddExtParam(0, 107, 50)
         AddRangeAttackDamage(1, 10)
@@ -1223,6 +1377,7 @@ UserAttackTriggers = {
   [29550] = { Name = "特殊改造晶體(L_STR)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內觸發[激昂的鬥志] 10秒內STR+50,ATK+15%,MATK-15%。",
+      RuleId = "custom:166ab386742c55498789f07c47f6e605",
       OnTrigger = function()
         AddExtParam(0, 103, 50)
         AddExtParam(0, 207, 15)
@@ -1232,6 +1387,7 @@ UserAttackTriggers = {
   [29551] = { Name = "特殊改造晶體(L_AGI)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內觸發[致命速度狂] 10秒內AGI+50,暴擊傷害+10%,每1秒HP-300。",
+      RuleId = "custom:0c01c12822905f38a01a8be48a499086",
       OnTrigger = function()
         AddExtParam(0, 104, 50)
         AddDamage_CRI(1, 10)
@@ -1240,6 +1396,7 @@ UserAttackTriggers = {
   [29552] = { Name = "特殊改造晶體(L_LUK)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,有機率10秒內觸發[大吉大利] 10秒內LUK+50,對全屬性魔法傷害+10%,每1秒HP-300。",
+      RuleId = "custom:809c8623c22d5a418239459fbca85428",
       OnTrigger = function()
         AddExtParam(0, 108, 50)
         AddMDamage_Property(1, 10, 10)
@@ -1248,6 +1405,7 @@ UserAttackTriggers = {
   [31026] = { Name = "歐內斯特 斯特凡˙傑克卡片", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時有機率10秒內FLEE+200",
+      RuleId = "custom:8e29ee3435385e2c91a2e1f6558649bd",
       OnTrigger = function()
         AddExtParam(0, 50, 200)
       end },
@@ -1256,6 +1414,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:2f18500b87fc5d5ea386fdfd5024692a",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -1264,6 +1423,7 @@ UserAttackTriggers = {
   [32026] = { Name = "防禦槍矛 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:da29e137dcea5c3693a866423f0f2c54",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -1274,6 +1434,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:88b3439e90785e8fb80a8ce7f650272a",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1281,6 +1442,7 @@ UserAttackTriggers = {
   [32110] = { Name = "庇佑魯特琴 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+15%",
+      RuleId = "custom:510a41104cab552789ebd15218635d0f",
       OnTrigger = function()
         AddDamage_Size(1, 0, 15)
         AddDamage_Size(1, 1, 15)
@@ -1291,6 +1453,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,MATK+30,魔法攻擊時有機率10秒內無屬性魔法傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:8ff72584f84650a997adba43d86baf52",
       OnTrigger = function()
         AddSkillMDamage(0, 10)
       end },
@@ -1299,6 +1462,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內DEX+20,遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:2c010c216ba65bce958b9fa9efe017e5",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
         AddRangeAttackDamage(1, 10)
@@ -1307,6 +1471,7 @@ UserAttackTriggers = {
   [32303] = { Name = "霹靂手槍 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+20%",
+      RuleId = "custom:be91390cb87259d8b1098dd9043788f4",
       OnTrigger = function()
         AddDamage_Size(1, 0, 20)
         AddDamage_Size(1, 1, 20)
@@ -1317,6 +1482,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:ee1f760933cc5cd39560fcb541356703",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1325,6 +1491,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,物理和魔法攻擊時有機率10秒內ATK+7%、MATK+7%",
       Requires = "15388+15389",
+      RuleId = "custom:b5e1231470b75f7a972aef20da34dc0c",
       OnTrigger = function()
         AddExtParam(0, 207, 7)
         AddExtParam(0, 140, 7)
@@ -1334,6 +1501,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:eba0935c7eee527ba99d185801015bd0",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1342,6 +1510,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:76114b2dcf9d5a8695eec783403337fa",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1350,6 +1519,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配施密特國王新衣、施密特國王斗篷時,ATK+30,物理攻擊時有機率10秒內遠距離物理傷害+10%",
       Requires = "15388+15389",
+      RuleId = "custom:9e9abce87018572c9f45c70b18bbd94a",
       OnTrigger = function()
         AddRangeAttackDamage(1, 10)
       end },
@@ -1357,6 +1527,7 @@ UserAttackTriggers = {
   [300023] = { Name = "戰魂(盧恩騎士)Lv.2", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "物理攻擊時,以較低機率3秒內刪除體型懲罰",
+      RuleId = "custom:0e6d1bf1b84b562aaf297a1e1cf30d28",
       OnTrigger = function()
         PerfectDamage(1)
       end },
@@ -1364,6 +1535,7 @@ UserAttackTriggers = {
   [300024] = { Name = "戰魂(盧恩騎士)Lv.3", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內刪除體型懲罰",
+      RuleId = "custom:23335da431b1523ea6f7ad7a05ec1622",
       OnTrigger = function()
         PerfectDamage(1)
       end },
@@ -1371,6 +1543,7 @@ UserAttackTriggers = {
   [300029] = { Name = "戰魂(機械工匠)Lv.2", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,以較低機率5秒內對全體型對象的物理傷害+10%",
+      RuleId = "custom:199c9154a88f58f4a057e7e9e1d31c2c",
       OnTrigger = function()
         AddDamage_Size(1, 0, 10)
         AddDamage_Size(1, 1, 10)
@@ -1380,6 +1553,7 @@ UserAttackTriggers = {
   [300030] = { Name = "戰魂(機械工匠)Lv.3", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內對全體型對象的物理傷害+20%",
+      RuleId = "custom:0b38550bfd61582286f0c59ad5ba7d64",
       OnTrigger = function()
         AddDamage_Size(1, 0, 20)
         AddDamage_Size(1, 1, 20)
@@ -1389,6 +1563,7 @@ UserAttackTriggers = {
   [300062] = { Name = "戰魂(日/月影忍者)Lv.2", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 3,
       Source = "物理攻擊時,以較低機率3秒內刪除體型懲罰",
+      RuleId = "custom:e53d9a443ea0541e9d0d9119ecaa196a",
       OnTrigger = function()
         PerfectDamage(1)
       end },
@@ -1396,6 +1571,7 @@ UserAttackTriggers = {
   [300063] = { Name = "戰魂(日/月影忍者)Lv.3", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內刪除體型懲罰",
+      RuleId = "custom:9b5fd1b8bbb556e094bd15654af81de2",
       OnTrigger = function()
         PerfectDamage(1)
       end },
@@ -1403,6 +1579,7 @@ UserAttackTriggers = {
   [300190] = { Name = "鬥技場培坎納比恩卡片", Kind = "card",
     { Attack = "近距離物理攻擊時", Transform = "巨石怪", ChancePct = nil, Seconds = 5,
       Source = "近距離物理攻擊時,以較低機率5秒內變身成巨石怪 變身成巨石怪時,持續時間內DEF+500。",
+      RuleId = "custom:8ad239a16fd451c8a92dc746a33d304a",
       OnTrigger = function()
         AddExtParam(0, 45, 500)
       end },
@@ -1411,6 +1588,7 @@ UserAttackTriggers = {
     { Attack = "近距離物理攻擊時", Transform = "月夜", ChancePct = nil, Seconds = 5,
       Source = "搭配封印月夜貓卡片時,近距離物理攻擊時,有機率5秒內變身為月夜(變身時完全迴避+5)",
       Requires = "4490",
+      RuleId = "custom:e50c8a5c8b9d529cb4d5fc0d942b1187",
       OnTrigger = function()
         AddExtParam(0, 51, 50)
       end },
@@ -1419,6 +1597,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配伽利略南瓜魂,且初學者或超級初學者下進行物理攻擊時,有機率7秒內刪除體型懲罰",
       Requires = "300243",
+      RuleId = "custom:0a0a9c8ad79d5820a3915ef088676a9e",
       OnTrigger = function()
         PerfectDamage(1)
       end },
@@ -1427,6 +1606,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配幽靈魔方卡片、且初學者或超級初學者下進行魔法攻擊時,有機率7秒內水/火屬性魔法傷害+40%",
       Requires = "300242",
+      RuleId = "custom:37ac717e1abb5719bcb2fa994eef5283",
       OnTrigger = function()
         AddSkillMDamage(1, 40)
         AddSkillMDamage(3, 40)
@@ -1435,6 +1615,7 @@ UserAttackTriggers = {
   [310122] = { Name = "全自動強化結晶體(L_INT)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有機率(3%)10秒內觸發 強化魔力風暴:10秒內INT+50,MATK+25%。",
+      RuleId = "custom:7eb627a818255b0d995fc2c68e5dca63",
       OnTrigger = function()
         AddExtParam(0, 106, 50)
         AddExtParam(0, 140, 25)
@@ -1443,6 +1624,7 @@ UserAttackTriggers = {
   [310123] = { Name = "全自動強化結晶體(L_DEX)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內觸發 強化砲火中的神射手:10秒內DEX+50,遠距離物理傷害+15%。",
+      RuleId = "custom:981a1e97b2a95858abc1103e0b4b82eb",
       OnTrigger = function()
         AddExtParam(0, 107, 50)
         AddRangeAttackDamage(1, 15)
@@ -1451,6 +1633,7 @@ UserAttackTriggers = {
   [310124] = { Name = "全自動強化結晶體(L_STR)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內觸發 強化激昂的鬥志:10秒內STR+50,ATK+15%,近距離物理傷害+10%。",
+      RuleId = "custom:075e17ca8b8a527ca2e1757a527da5bd",
       OnTrigger = function()
         AddExtParam(0, 103, 50)
         AddExtParam(0, 207, 15)
@@ -1460,6 +1643,7 @@ UserAttackTriggers = {
   [310125] = { Name = "全自動強化結晶體(L_AGI)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內觸發 強化致命速度狂:10秒內AGI+50,暴擊傷害+15%。",
+      RuleId = "custom:324a28bfba8a57e88a80f6fca2bc417d",
       OnTrigger = function()
         AddExtParam(0, 104, 50)
         AddDamage_CRI(1, 15)
@@ -1468,6 +1652,7 @@ UserAttackTriggers = {
   [310126] = { Name = "全自動強化結晶體(L_LUK)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有機率(3%)10秒內觸發 強化大吉大利:10秒內LUK+50,對全屬性的魔法傷害+15%。",
+      RuleId = "custom:5f8b723349625172839abbbe9bd555c0",
       OnTrigger = function()
         AddExtParam(0, 108, 50)
         AddMDamage_Property(1, 10, 15)
@@ -1476,6 +1661,7 @@ UserAttackTriggers = {
   [310609] = { Name = "戰狼結晶體(L_VIT)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內VIT+50、ATK+25%",
+      RuleId = "custom:2a30c2df968f5f409265e31b9bf4b7e5",
       OnTrigger = function()
         AddExtParam(0, 105, 50)
         AddExtParam(0, 207, 25)
@@ -1484,6 +1670,7 @@ UserAttackTriggers = {
   [310610] = { Name = "戰狼結晶體(L_INT)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有機率(3%)10秒內INT+50、MATK+25%",
+      RuleId = "custom:9dfeb04c538f53d4a8496f56214e1f65",
       OnTrigger = function()
         AddExtParam(0, 106, 50)
         AddExtParam(0, 140, 25)
@@ -1492,6 +1679,7 @@ UserAttackTriggers = {
   [310611] = { Name = "戰狼結晶體(L_DEX)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內DEX+50,遠距離物理傷害+15%",
+      RuleId = "custom:a5c8abf8cd4a5f36926da0f02f636ae4",
       OnTrigger = function()
         AddExtParam(0, 107, 50)
         AddRangeAttackDamage(1, 15)
@@ -1500,6 +1688,7 @@ UserAttackTriggers = {
   [310612] = { Name = "戰狼結晶體(L_STR)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內STR+50,近距離物理傷害+15%",
+      RuleId = "custom:6d5541605739508890ea9d228490abe8",
       OnTrigger = function()
         AddExtParam(0, 103, 50)
         AddMeleeAttackDamage(1, 15)
@@ -1508,6 +1697,7 @@ UserAttackTriggers = {
   [310613] = { Name = "戰狼結晶體(L_AGI)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內AGI+50,暴擊傷害+25%",
+      RuleId = "custom:2e08825232e25f5b9a21b986dc204184",
       OnTrigger = function()
         AddExtParam(0, 104, 50)
         AddDamage_CRI(1, 25)
@@ -1516,6 +1706,7 @@ UserAttackTriggers = {
   [310614] = { Name = "戰狼結晶體(L_LUK)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有機率(3%)10秒內LUK+50,全屬性魔法傷害+15%",
+      RuleId = "custom:730f4c5c4f115c55bd847c59900b5767",
       OnTrigger = function()
         AddExtParam(0, 108, 50)
         AddSkillMDamage(10, 15)
@@ -1524,6 +1715,7 @@ UserAttackTriggers = {
   [310908] = { Name = "英雄的勇氣", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,低機率獲得英雄的勇氣 10秒內,STR+100,近距離物理傷害+10%。",
+      RuleId = "custom:ccbe21bb208a5d61801ce5901da22af4",
       OnTrigger = function()
         AddExtParam(0, 103, 100)
         AddMeleeAttackDamage(1, 10)
@@ -1532,6 +1724,7 @@ UserAttackTriggers = {
   [310909] = { Name = "劍客的敏銳", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,低機率獲得劍客的敏銳 10秒內,LUK+100,暴擊傷害+20%。",
+      RuleId = "custom:c9d05d783c005849b294d4ab786f69cd",
       OnTrigger = function()
         AddExtParam(0, 108, 100)
         AddDamage_CRI(1, 20)
@@ -1540,6 +1733,7 @@ UserAttackTriggers = {
   [310910] = { Name = "射手的洞察", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,低機率獲得射手的洞察 10秒內,DEX+100,遠距離物理傷害+10%。",
+      RuleId = "custom:a74ff0d8e1e15ad89e5e26b5b515170e",
       OnTrigger = function()
         AddExtParam(0, 107, 100)
         AddRangeAttackDamage(1, 10)
@@ -1548,6 +1742,7 @@ UserAttackTriggers = {
   [310911] = { Name = "智者的意識", Kind = "card",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,低機率獲得智者的意識 10秒內,INT+100,全屬性魔法傷害+10%。",
+      RuleId = "custom:45133772ea125069b9962fa53f7f1db7",
       OnTrigger = function()
         AddExtParam(0, 106, 100)
         AddSkillMDamage(10, 10)
@@ -1556,6 +1751,7 @@ UserAttackTriggers = {
   [310913] = { Name = "刺客的敏銳", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,低機率獲得刺客的敏銳 10秒內,AGI+100,ATK+10%。",
+      RuleId = "custom:11a71a0b6b64539fbacf0830f4aefe11",
       OnTrigger = function()
         AddExtParam(0, 104, 100)
         AddExtParam(0, 207, 10)
@@ -1564,6 +1760,7 @@ UserAttackTriggers = {
   [311120] = { Name = "冰花魔力(L_VIT)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內VIT+50,ATK+25%",
+      RuleId = "custom:711a81f52e0354aebd2204bbc10c854a",
       OnTrigger = function()
         AddExtParam(0, 105, 50)
         AddExtParam(0, 207, 25)
@@ -1572,6 +1769,7 @@ UserAttackTriggers = {
   [311121] = { Name = "冰花魔力(L_INT)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有機率(3%)10秒內INT+50,MATK+25%",
+      RuleId = "custom:db1dc7cb7dae5cc889f1a63c9579acd7",
       OnTrigger = function()
         AddExtParam(0, 106, 50)
         AddExtParam(0, 140, 25)
@@ -1580,6 +1778,7 @@ UserAttackTriggers = {
   [311122] = { Name = "冰花魔力(L_DEX)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內DEX+50,遠距離物理傷害+15%",
+      RuleId = "custom:34af2da8a4b858faaabc69d2f90c85b4",
       OnTrigger = function()
         AddExtParam(0, 107, 50)
         AddRangeAttackDamage(1, 15)
@@ -1588,6 +1787,7 @@ UserAttackTriggers = {
   [311123] = { Name = "冰花魔力(L_STR)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內STR+50,近距離物理傷害+15%",
+      RuleId = "custom:94f1b818f14950dea4a6e552d164f18a",
       OnTrigger = function()
         AddExtParam(0, 103, 50)
         AddMeleeAttackDamage(1, 15)
@@ -1596,6 +1796,7 @@ UserAttackTriggers = {
   [311124] = { Name = "冰花魔力(L_AGI)", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有機率(3%)10秒內AGI+50,暴擊傷害+25%",
+      RuleId = "custom:82e7408e0c545937b63ac31d4baa7253",
       OnTrigger = function()
         AddExtParam(0, 104, 50)
         AddDamage_CRI(1, 25)
@@ -1604,6 +1805,7 @@ UserAttackTriggers = {
   [311125] = { Name = "冰花魔力(L_LUK)", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有機率(3%)10秒內LUK+50,全屬性魔法傷害+15%",
+      RuleId = "custom:214eb05ad91b58d39df0de15c4b9fd7a",
       OnTrigger = function()
         AddExtParam(0, 108, 50)
         AddSkillMDamage(10, 15)
@@ -1612,6 +1814,7 @@ UserAttackTriggers = {
   [312080] = { Name = "雪花妙力(L_INT)", Kind = "card",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "魔法攻擊時,有一定機率(3%)10秒內INT+50,SPL+15,WIS+15",
+      RuleId = "custom:b3316ebbdfda51bb8dcf507bc2dfb26e",
       OnTrigger = function()
         AddExtParam(0, 106, 50)
         AddExtParam(0, 237, 15)
@@ -1621,6 +1824,7 @@ UserAttackTriggers = {
   [312081] = { Name = "雪花妙力(L_DEX)", Kind = "card",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理攻擊時,有一定機率(3%)10秒內DEX+50,CON+15,CRT+15",
+      RuleId = "custom:149819e9ff165bc1ad91bc27d80e63e5",
       OnTrigger = function()
         AddExtParam(0, 107, 50)
         AddExtParam(0, 238, 15)
@@ -1630,6 +1834,7 @@ UserAttackTriggers = {
   [313426] = { Name = "審判官的權能", Kind = "enchant",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有一定機率10秒內發動[審判官的權能] 對全種族對象的物理傷害+20%(玩家除外)。 對全體型對象的物理傷害+20%。 對全屬性對象的物理傷害+20%。 對全階級對象的物理傷害+20%。",
+      RuleId = "custom:50c01984b00150ddb397f259c16222c2",
       OnTrigger = function()
         RaceAddDamage(0, 20)
         RaceAddDamage(1, 20)
@@ -1652,6 +1857,7 @@ UserAttackTriggers = {
   [313427] = { Name = "執行官的權能", Kind = "enchant",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "魔法攻擊時,有一定機率10秒內發動[執行官的權能] 對全種族對象的魔法傷害+20%(玩家除外)。 對全體型對象的魔法傷害+20%。 對全屬性對象的魔法傷害+20%。 對全階級對象的魔法傷害+20%。",
+      RuleId = "custom:1d8db7315566526296c2b48bccba82ed",
       OnTrigger = function()
         AddMdamage_Race(0, 20)
         AddMdamage_Race(1, 20)
@@ -1674,6 +1880,7 @@ UserAttackTriggers = {
   [400026] = { Name = "戰魂頭盔(十字斬首者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理攻擊時,有機率5秒內暴擊傷害+20%",
+      RuleId = "custom:3aa986be8ab752caa96c2f029bce9018",
       OnTrigger = function()
         AddDamage_CRI(1, 20)
       end },
@@ -1681,6 +1888,7 @@ UserAttackTriggers = {
   [400152] = { Name = "貍貓變身樹葉-LT [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "貍貓", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒變身為貍貓 變身為貍貓時,會觸發以下效果。 MATK+100、HIT+50。 精煉+7時,MATK再+50、HIT再+25。",
+      RuleId = "custom:d981e78f03ae50b0bbdba73362589e0f",
       OnTrigger = function()
         AddExtParam(0, 200, 100)
         AddExtParam(0, 49, 50)
@@ -1693,6 +1901,7 @@ UserAttackTriggers = {
   [400153] = { Name = "修咖巴殷的黑貓耳朵-LT [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內CRI+30",
+      RuleId = "custom:c08c0dbb3d545fe59a4165d398c021e2",
       OnTrigger = function()
         AddExtParam(0, 52, 300)
       end },
@@ -1700,6 +1909,7 @@ UserAttackTriggers = {
   [400155] = { Name = "金色鮭魚帽-LT [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 60,
       Source = "魔法攻擊時,以高機率60秒內聖屬性魔法傷害+20%",
+      RuleId = "custom:3e70cac15331511887deeb461ba6cf78",
       OnTrigger = function()
         AddSkillMDamage(6, 20)
       end },
@@ -1707,6 +1917,7 @@ UserAttackTriggers = {
   [400156] = { Name = "炙燄魔帽子-LT [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 60,
       Source = "魔法攻擊時,以高機率60秒內火屬性魔法傷害+20%",
+      RuleId = "custom:87f335f82e7756a7845f9831efcca965",
       OnTrigger = function()
         AddSkillMDamage(3, 20)
       end },
@@ -1714,6 +1925,7 @@ UserAttackTriggers = {
   [400245] = { Name = "虎王娃娃帽子-LT [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "物理攻擊時,以一定機率發動7秒的[猛獸的力量] 精煉每+1時,ATK+35。 精煉+10時,P.ATK+20。",
+      RuleId = "custom:895e940d7ec25da7b06cb61924e665b7",
       OnTrigger = function()
         AddExtParam(0, 41, 35 * GetRefineLevel(GetLocation()))
         if GetRefineLevel(GetLocation()) >= 10 then
@@ -1724,6 +1936,7 @@ UserAttackTriggers = {
   [400246] = { Name = "素貞娃娃頭飾-LT [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "魔法攻擊時,以一定機率發動7秒的[不朽的魔力] 精煉每+1時,MATK+35。 精煉+10時,S.MATK+20。",
+      RuleId = "custom:e6475c4f11a8513cbcc12b458e46f267",
       OnTrigger = function()
         AddExtParam(0, 200, 35 * GetRefineLevel(GetLocation()))
         if GetRefineLevel(GetLocation()) >= 10 then
@@ -1734,6 +1947,7 @@ UserAttackTriggers = {
   [400400] = { Name = "寶貝紅龍帽-LT [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "紅貝勒斯", ChancePct = 2, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以2%機率變身為紅貝勒斯10秒,變身期間遠距離物理傷害+25%",
+      RuleId = "custom:4a31f7f528b351ac93db77a6ce30e6c0",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddRangeAttackDamage(1, 25)
@@ -1743,6 +1957,7 @@ UserAttackTriggers = {
   [400433] = { Name = "墮落羽翼髮夾-LT [1]", Kind = "equipment",
     { Attack = "物理或魔法攻擊時", Transform = "", ChancePct = 2, Seconds = 10,
       Source = "[B階級]物理或魔法攻擊時,以2%機率10秒內,全屬性魔法傷害、近距離/遠距離物理傷害+20%",
+      RuleId = "custom:63a46b2522805b308dfdff2a40f1a4aa",
       OnTrigger = function()
         AddSkillMDamage(10, 20)
         AddMeleeAttackDamage(1, 20)
@@ -1753,6 +1968,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 5, Seconds = 10,
       Source = "搭配「邊界雙手魔杖」時,與邊界符文冠冕的精煉值總和為+24以上、各為A階級以上時,魔法攻擊時,有5%機率10秒內賦予額外效果 地、火屬性魔法傷害+15%、對風、水屬性對象的魔法傷害+15%、無視全種族對象(玩家除外)的魔法抵抗力15%。",
       Requires = "640064",
+      RuleId = "custom:61d322c0937a502badab032b79e18f2a",
       OnTrigger = function()
         AddIgnore_MRES_RacePercent(0, 15)
         AddIgnore_MRES_RacePercent(1, 15)
@@ -1773,6 +1989,7 @@ UserAttackTriggers = {
   [410197] = { Name = "約定紅暈", Kind = "equipment",
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "物理和魔法攻擊時,有機率5秒內技能後延遲再-15%",
+      RuleId = "custom:1a38549df9ea5fbb95daf7f8a51b8b04",
       OnTrigger = function()
         SubSpellDelay(15)
       end },
@@ -1781,6 +1998,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "席琳基米", ChancePct = nil, Seconds = 5,
       Source = "搭配「席琳基米卡片」時,魔法攻擊時有機率5秒內變身為「席琳基米」 變身期間,技能後延遲-50%,MATK+25%。",
       Requires = "31023",
+      RuleId = "custom:bb97a8727cf358c1867d3da03e7bbd28",
       OnTrigger = function()
         SubSpellDelay(50)
         AddExtParam(0, 140, 25)
@@ -1790,6 +2008,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配邪靈手套時,物理攻擊時,有機率10秒內對全種族對象的魔法傷害+15%(玩家型除外)",
       Requires = "2980",
+      RuleId = "custom:227d0755596e5c5a9006a68804b60911",
       OnTrigger = function()
         AddMdamage_Race(0, 15)
         AddMdamage_Race(1, 15)
@@ -1806,6 +2025,7 @@ UserAttackTriggers = {
   [450192] = { Name = "烙印那迦鱗片鎧甲 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "迦鱗", ChancePct = nil, Seconds = 7,
       Source = "精煉+11且物理攻擊時,有機率7秒內變身為迦鱗,變身後P.ATK+15",
+      RuleId = "custom:6b35cd57e8c558a5b951a55e1a4292c7",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 242, 15)
@@ -1816,6 +2036,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "席琳基米", ChancePct = 2, Seconds = 10,
       Source = "搭配「席琳基米卡片」時,魔法攻擊時有2%機率10秒內變身為「席琳基米」 變身期間,技能後延遲-50%、MATK+25%。",
       Requires = "31023",
+      RuleId = "custom:0763991a74f0515baf66b04f43f3f99f",
       OnTrigger = function()
         SubSpellDelay(50)
         AddExtParam(0, 140, 25)
@@ -1824,6 +2045,7 @@ UserAttackTriggers = {
   [470033] = { Name = "四大元素魔靴 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 5,
       Source = "精煉+9時,物理攻擊時有機率5秒內INT+70、MATK+10%",
+      RuleId = "custom:f9602d4be06958618f2caa600c5e1cb2",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 9 then
           AddExtParam(0, 106, 70)
@@ -1835,12 +2057,14 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配幻影急速衝刺戒時,每1秒HP-500,物理攻擊時以較低機率10秒內STR+150",
       Requires = "490120",
+      RuleId = "custom:0a2145ef1a735e36b41f2df447bf79b3",
       OnTrigger = function()
         AddExtParam(0, 103, 150)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "搭配幻影急速衝刺手套時,每1秒SP-50,物理攻擊時以較低機率10秒內AGI+150",
       Requires = "490121",
+      RuleId = "custom:f4412d3318705c0aaea423581831da3d",
       OnTrigger = function()
         AddExtParam(0, 104, 150)
       end },
@@ -1848,6 +2072,7 @@ UserAttackTriggers = {
   [470071] = { Name = "不朽力量戰靴 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,物理攻擊時以較低機率10秒內STR+175",
+      RuleId = "custom:440519e346655026ab2b826e9420ee04",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 103, 175)
@@ -1855,11 +2080,13 @@ UserAttackTriggers = {
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[D階級]精煉+11且物理攻擊時,以較低機率10秒內STR再+25(共200)",
+      RuleId = "custom:46f1527212cc5b3ea6a030aa62d61362",
       OnTrigger = function()
         AddExtParam(0, 103, 25)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[C階級]精煉+11且物理攻擊時,以較低機率10秒內STR再+25(共225)",
+      RuleId = "custom:ab383c659e95504cb60057560981f70d",
       OnTrigger = function()
         AddExtParam(0, 103, 25)
       end },
@@ -1867,6 +2094,7 @@ UserAttackTriggers = {
   [470072] = { Name = "不朽靈巧戰靴 [1]", Kind = "equipment",
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,物理和魔法攻擊時,以較低機率10秒內DEX+175",
+      RuleId = "custom:f53fee04e30a522aabaea65be18a25a8",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 107, 175)
@@ -1874,11 +2102,13 @@ UserAttackTriggers = {
       end },
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[D階級]精煉+11且物理和魔法攻擊時,以較低機率10秒內DEX再+25(共200)",
+      RuleId = "custom:cce925ddcc3451589e91a48e928db9a0",
       OnTrigger = function()
         AddExtParam(0, 107, 25)
       end },
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[C階級]精煉+11且物理和魔法攻擊時,以較低機率10秒內DEX再+25(共225)",
+      RuleId = "custom:db6987d75a205f6095bf85e24ac1c15d",
       OnTrigger = function()
         AddExtParam(0, 107, 25)
       end },
@@ -1886,6 +2116,7 @@ UserAttackTriggers = {
   [470073] = { Name = "不朽生命力戰靴 [1]", Kind = "equipment",
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,物理和魔法攻擊時,以較低機率10秒內VIT+175",
+      RuleId = "custom:bd8d39ca4ac75134b24464bd0625a053",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 105, 175)
@@ -1893,11 +2124,13 @@ UserAttackTriggers = {
       end },
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[D階級]精煉+11且物理和魔法攻擊時,以較低機率10秒內VIT再+25(共200)",
+      RuleId = "custom:9a0718187fea5acc9d855b3600eb1959",
       OnTrigger = function()
         AddExtParam(0, 105, 25)
       end },
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[C階級]精煉+11且物理和魔法攻擊時,以較低機率10秒內VIT再+25(共225)",
+      RuleId = "custom:f3dda5e49b3859ad920b102ce32c3482",
       OnTrigger = function()
         AddExtParam(0, 105, 25)
       end },
@@ -1905,6 +2138,7 @@ UserAttackTriggers = {
   [470074] = { Name = "不朽魔力戰靴 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,魔法攻擊時,以較低機率10秒內INT+175",
+      RuleId = "custom:af184172d577573ebaabc545a9cbb9b0",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 106, 175)
@@ -1912,11 +2146,13 @@ UserAttackTriggers = {
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[D階級]精煉+11且魔法攻擊時,以較低機率10秒內INT再+25(共200)",
+      RuleId = "custom:0ad7f6f02f905c8ab411636df2c2b8e3",
       OnTrigger = function()
         AddExtParam(0, 106, 25)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[C階級]精煉+11且魔法攻擊時,以較低機率10秒內INT再+25(共225)",
+      RuleId = "custom:108da1594c9d574b8106ffe63edb44e2",
       OnTrigger = function()
         AddExtParam(0, 106, 25)
       end },
@@ -1924,6 +2160,7 @@ UserAttackTriggers = {
   [470076] = { Name = "不朽敏捷戰靴 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,物理攻擊時以較低機率10秒內AGI+175",
+      RuleId = "custom:65d7650c5eb457c59553707f2c2fba44",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 104, 175)
@@ -1931,11 +2168,13 @@ UserAttackTriggers = {
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[D階級]精煉+11且物理攻擊時,以較低機率10秒內AGI再+25(共200)",
+      RuleId = "custom:f7eb6a3028d3587197a76bdf74906789",
       OnTrigger = function()
         AddExtParam(0, 104, 25)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[C階級]精煉+11且物理攻擊時,以較低機率10秒內AGI再+25(共225)",
+      RuleId = "custom:e958443bd76e5d13ad79875b20f45126",
       OnTrigger = function()
         AddExtParam(0, 104, 25)
       end },
@@ -1943,6 +2182,7 @@ UserAttackTriggers = {
   [470077] = { Name = "不朽幸運戰靴 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11時,物理攻擊時以較低機率10秒內LUK+175",
+      RuleId = "custom:2f18c0c4a94a5734bd2c6bb97c5a1ddb",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 108, 175)
@@ -1950,11 +2190,13 @@ UserAttackTriggers = {
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[D階級]精煉+11且物理攻擊時,以較低機率10秒內LUK再+25(共200)",
+      RuleId = "custom:29cd4f522b5c5e2e9a7f8036f613a234",
       OnTrigger = function()
         AddExtParam(0, 108, 25)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "[C階級]精煉+11且物理攻擊時,以較低機率10秒內LUK再+25(共225)",
+      RuleId = "custom:951c7971265f52e6a30a55bd0cba610b",
       OnTrigger = function()
         AddExtParam(0, 108, 25)
       end },
@@ -1963,6 +2205,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "當搭配「神木嫩葉」時,魔法攻擊時,以低機率10秒內INT+150,且每秒損失100SP",
       Requires = "19299",
+      RuleId = "custom:f2b1f46adb2a5b73b08b4a912731a33c",
       OnTrigger = function()
         AddExtParam(0, 106, 150)
       end },
@@ -1971,6 +2214,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "當搭配「黑暗之王卡片」時,魔法攻擊時有機率10秒內INT+30、MATK+20%",
       Requires = "4168",
+      RuleId = "custom:3bc7a59d21c15e368a3d4295c43e13cb",
       OnTrigger = function()
         AddExtParam(0, 106, 30)
         AddExtParam(0, 140, 20)
@@ -1979,6 +2223,7 @@ UserAttackTriggers = {
   [470129] = { Name = "墮落的神吟魔靴 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時以3%機率10秒內Spl+10、MATK+15%",
+      RuleId = "custom:d1059b3b41035c4594ad0c3611467cfe",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 10)
@@ -1989,6 +2234,7 @@ UserAttackTriggers = {
   [470182] = { Name = "審判決議長靴-LT [1]", Kind = "equipment",
     { Attack = "物理或魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "[C階級]物理或魔法攻擊時,以3%機率持續10秒內ATK、MATK+25%",
+      RuleId = "custom:e1c3fb9d44105aafbad0e0b2faa478cd",
       OnTrigger = function()
         AddExtParam(0, 207, 25)
         AddExtParam(0, 140, 25)
@@ -1997,6 +2243,7 @@ UserAttackTriggers = {
   [470187] = { Name = "猛獸領地戰靴 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時以3%機率10秒內Pow+10、ATK+15%",
+      RuleId = "custom:ff6947053a8b513995ae0fa4d623eb68",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 10)
@@ -2006,6 +2253,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "當搭配「虎王卡片」時,物理攻擊時以3%機率觸發10秒內STR+30、ATK+20%",
       Requires = "4123",
+      RuleId = "custom:a162212cef6b5724bcfeb1c37834772a",
       OnTrigger = function()
         AddExtParam(0, 103, 30)
         AddExtParam(0, 207, 20)
@@ -2015,6 +2263,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = 5, Seconds = 10,
       Source = "搭配「血腥騎士盾牌或詛咒騎士盾牌」時,靴子精煉+13時,物理和魔法攻擊時時,以5%機率10秒內STR、INT、DEX+150",
       Requires = "28945|28942",
+      RuleId = "custom:54464bde336b52e687f4747612202a6b",
       OnTrigger = function()
         AddExtParam(0, 103, 150)
         AddExtParam(0, 106, 150)
@@ -2023,6 +2272,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = 5, Seconds = 10,
       Source = "搭配「神聖騎士盾牌」時,靴子精煉+13時,物理和魔法攻擊時時,以5%機率10秒內STR、INT、DEX+200",
       Requires = "28946",
+      RuleId = "custom:3ec831a7f02d5849b16729d6436454d1",
       OnTrigger = function()
         AddExtParam(0, 103, 200)
         AddExtParam(0, 106, 200)
@@ -2032,6 +2282,7 @@ UserAttackTriggers = {
   [470269] = { Name = "翡翠玉結晶戰靴-LT [1]", Kind = "equipment",
     { Attack = "物理或魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+11時,物理或魔法攻擊時以3%的機率10秒內,INT、DEX+200",
+      RuleId = "custom:19031c86d783551f9d240b9ae77792a9",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 11 then
           AddExtParam(0, 106, 200)
@@ -2043,72 +2294,84 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「威力星團Lv.2」時,物理攻擊時,以3%機率10秒內STR+100",
       Requires = "310675",
+      RuleId = "custom:4d761147439c5c69b4dd4b04a874f185",
       OnTrigger = function()
         AddExtParam(0, 103, 100)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「耐力星團Lv.2」時,物理攻擊時,以3%機率10秒內VIT+120",
       Requires = "310678",
+      RuleId = "custom:9e53ea0bbdc352aeb70d29ffca57efac",
       OnTrigger = function()
         AddExtParam(0, 105, 120)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「智慧星團Lv.2」時,魔法攻擊時,以3%機率10秒內MATK+30%",
       Requires = "310690",
+      RuleId = "custom:9c6348e9314c5af0a216b36c53663117",
       OnTrigger = function()
         AddExtParam(0, 140, 30)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「咒術星團Lv.2」時,魔法攻擊時,以3%機率10秒內INT+120",
       Requires = "310687",
+      RuleId = "custom:f236644026485ec59435ea4a4b90a4b8",
       OnTrigger = function()
         AddExtParam(0, 106, 120)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「專注星團Lv.2」時,物理攻擊時,以3%機率10秒內DEX+150",
       Requires = "310681",
+      RuleId = "custom:503ac7a4c8df5d60a7c0c777b27e513a",
       OnTrigger = function()
         AddExtParam(0, 107, 150)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「創造星團Lv.2」時,物理攻擊時,以3%機率10秒內ATK+20%",
       Requires = "310684",
+      RuleId = "custom:29d5e5583fc852998ad10a66d4abb2d7",
       OnTrigger = function()
         AddExtParam(0, 207, 20)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「威力星團Lv.3」時,物理攻擊時,以3%機率10秒內STR+120",
       Requires = "310676",
+      RuleId = "custom:1e123fb54d7954d585c4f1ae6ecbc17a",
       OnTrigger = function()
         AddExtParam(0, 103, 120)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「耐力星團Lv.3」時,物理攻擊時,以3%機率10秒內VIT+150",
       Requires = "310679",
+      RuleId = "custom:06a38b5af9a351c7ad989431b9771ee9",
       OnTrigger = function()
         AddExtParam(0, 105, 150)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「智慧星團Lv.3」時,魔法攻擊時,以3%機率10秒內MATK+35%",
       Requires = "310691",
+      RuleId = "custom:46068c619f4c591bbea855c086937e0a",
       OnTrigger = function()
         AddExtParam(0, 140, 35)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「咒術星團Lv.3」時,魔法攻擊時,以3%機率10秒內INT+150",
       Requires = "310688",
+      RuleId = "custom:0854cb81098155fe9c329d0d31af36be",
       OnTrigger = function()
         AddExtParam(0, 106, 150)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「專注星團Lv.3」時,物理攻擊時,以3%機率10秒內DEX+200",
       Requires = "310682",
+      RuleId = "custom:6d1375cc3e9358d8b5fcdf01ee71bd4e",
       OnTrigger = function()
         AddExtParam(0, 107, 200)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "搭配「創造星團Lv.3」時,物理攻擊時,以3%機率10秒內ATK+25%",
       Requires = "310685",
+      RuleId = "custom:f66882c3b1e0541ea0de79e5c2d76af1",
       OnTrigger = function()
         AddExtParam(0, 207, 25)
       end },
@@ -2116,6 +2379,7 @@ UserAttackTriggers = {
   [470330] = { Name = "聖誕老人長靴 [1]", Kind = "equipment",
     { Attack = "物理或魔法攻擊命中時", Transform = "邪惡老公公", ChancePct = 1, Seconds = 5,
       Source = "精煉+13時,物理或魔法攻擊命中時,以低機率(1%)持續5秒變為邪惡老公公,變身期間LUK+200、掉寶率+10%、擊殺魔物獲得的經驗值+10%",
+      RuleId = "custom:29525ad7e63c59159c1c5244fdc9912b",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 108, 200)
@@ -2125,6 +2389,7 @@ UserAttackTriggers = {
   [470341] = { Name = "守護精靈祈禱之鞋-LT [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 2, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以2%機率10秒內SPL+15、INT+150、MATK+10%,每秒消耗SP100",
+      RuleId = "custom:cfdbd81da5c45d3b9c27f49ba5e27e19",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2136,6 +2401,7 @@ UserAttackTriggers = {
   [470353] = { Name = "審判決議長靴●改-LT [1]", Kind = "equipment",
     { Attack = "物理/魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "[C階級]物理/魔法攻擊時,以3%機率持續10秒內POW+15,SPL+15,ATK、MATK+25%",
+      RuleId = "custom:30e56b669aee5e4a9985cbba35f13915",
       OnTrigger = function()
         AddExtParam(0, 234, 15)
         AddExtParam(0, 237, 15)
@@ -2146,6 +2412,7 @@ UserAttackTriggers = {
   [470364] = { Name = "生命循環戰靴(十字影武) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、暴擊傷害+10%",
+      RuleId = "custom:9b0f47f114245a3d81e4acd9a2c59425",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2156,6 +2423,7 @@ UserAttackTriggers = {
   [470365] = { Name = "生命循環戰靴II(十字影武) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、遠距離物理傷害+10%",
+      RuleId = "custom:d04b703560795958b3b8013fe476c848",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2166,6 +2434,7 @@ UserAttackTriggers = {
   [470366] = { Name = "生命循環戰靴(深淵追跡者) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:1a36aeaa8b9b595aa8f747567622eb63",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2176,6 +2445,7 @@ UserAttackTriggers = {
   [470367] = { Name = "生命循環戰靴II(深淵追跡者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、近距離物理傷害+10%",
+      RuleId = "custom:5565695f1764554d8517e9503c11154f",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2186,6 +2456,7 @@ UserAttackTriggers = {
   [470368] = { Name = "生命循環戰靴(天帝) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、近距離物理傷害+10%",
+      RuleId = "custom:0a35d985348650aa9e67aef6cb67c83a",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2196,6 +2467,7 @@ UserAttackTriggers = {
   [470369] = { Name = "生命循環戰靴II(天帝) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、暴擊傷害+10%",
+      RuleId = "custom:c074efa57c6a523a8b8272692bb803aa",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2206,6 +2478,7 @@ UserAttackTriggers = {
   [470370] = { Name = "生命循環戰靴(契靈士) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:e59bfabcb07654c78cbbe1ebf1de004a",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2216,6 +2489,7 @@ UserAttackTriggers = {
   [470371] = { Name = "生命循環戰靴II(契靈士) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:91fa41d2f4db5c328ec5a54f5e7287ea",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2226,6 +2500,7 @@ UserAttackTriggers = {
   [470374] = { Name = "生命循環戰靴(樞機主教) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:db28604e0da152c2b8d8e86e3c0f02e8",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2236,6 +2511,7 @@ UserAttackTriggers = {
   [470375] = { Name = "生命循環戰靴II(樞機主教) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、暴擊傷害+15%",
+      RuleId = "custom:286ae05f738357fca94561f27c15166f",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2246,6 +2522,7 @@ UserAttackTriggers = {
   [470376] = { Name = "生命循環戰靴(聖裁者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、近距離物理傷害+10%",
+      RuleId = "custom:da1e41632e5a5e25b68b3c28d2be7ac8",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2256,6 +2533,7 @@ UserAttackTriggers = {
   [470377] = { Name = "生命循環戰靴II(聖裁者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、MHP+10%",
+      RuleId = "custom:bc7d3e13e205562ca7d32c97893526e0",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2266,6 +2544,7 @@ UserAttackTriggers = {
   [470378] = { Name = "生命循環戰靴(盧恩龍爵) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、近距離物理傷害+10%",
+      RuleId = "custom:16f2e508303d531695f8081310807395",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2276,6 +2555,7 @@ UserAttackTriggers = {
   [470379] = { Name = "生命循環戰靴II(盧恩龍爵) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、遠距離物理傷害+10%",
+      RuleId = "custom:ad76ac22604056f69e20772c7b772deb",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2286,6 +2566,7 @@ UserAttackTriggers = {
   [470380] = { Name = "生命循環戰靴(帝國聖衛軍) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、近距離物理傷害+10%",
+      RuleId = "custom:f5ee808742185db8a97f1898cf69a386",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2296,6 +2577,7 @@ UserAttackTriggers = {
   [470381] = { Name = "生命循環戰靴II(帝國聖衛軍) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:57209c42694b5c1385e12408901ec4e6",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2306,6 +2588,7 @@ UserAttackTriggers = {
   [470383] = { Name = "生命循環戰靴(機甲神匠) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、近距離物理傷害+10%",
+      RuleId = "custom:8cab375dd71658d68a888cf2a9ba2455",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2316,6 +2599,7 @@ UserAttackTriggers = {
   [470384] = { Name = "生命循環戰靴II(機甲神匠) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、暴擊傷害+15%",
+      RuleId = "custom:17d765a0f5545d7a869bd03737d149c8",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2326,6 +2610,7 @@ UserAttackTriggers = {
   [470385] = { Name = "生命循環戰靴(生命締造者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、暴擊傷害+15%",
+      RuleId = "custom:341224571589527abb194f722d44a02e",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2336,6 +2621,7 @@ UserAttackTriggers = {
   [470386] = { Name = "生命循環戰靴II(生命締造者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15、遠距離物理傷害+15%",
+      RuleId = "custom:710abf46457f5609b462fdd7bcd13b37",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2346,6 +2632,7 @@ UserAttackTriggers = {
   [470392] = { Name = "生命循環戰靴(夜行使) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,CON+15,遠距離物理傷害+10%",
+      RuleId = "custom:fb4490329f75547d9e3751269c881d2d",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 238, 15)
@@ -2356,6 +2643,7 @@ UserAttackTriggers = {
   [470393] = { Name = "生命循環戰靴II(夜行使) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,CON+15,遠距離物理傷害+10%",
+      RuleId = "custom:4ce8aa4ede1b5c46aab7011145c4db47",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 238, 15)
@@ -2366,6 +2654,7 @@ UserAttackTriggers = {
   [470394] = { Name = "生命循環戰靴(疾風忍者&流浪忍者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,POW+15,近距離物理傷害+10%",
+      RuleId = "custom:64f9ed5df74a59a7a935ab2024521d22",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2376,6 +2665,7 @@ UserAttackTriggers = {
   [470395] = { Name = "生命循環戰靴II(疾風忍者&流浪忍者) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15,全屬性魔法傷害+10%",
+      RuleId = "custom:1e9e7e5474da57138608be638eaec8bb",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2386,6 +2676,7 @@ UserAttackTriggers = {
   [470396] = { Name = "生命循環戰靴(天籟頌者&樂之舞靈) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,CON+15、遠距離物理傷害+10%",
+      RuleId = "custom:8eea320f67cb5ff08ecaef8294d99460",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 238, 15)
@@ -2396,6 +2687,7 @@ UserAttackTriggers = {
   [470397] = { Name = "生命循環戰靴II(天籟頌者&樂之舞靈) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、全屬性魔法傷害+10%",
+      RuleId = "custom:ffb6e20810ac5c68aee2009163319310",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2406,6 +2698,7 @@ UserAttackTriggers = {
   [470398] = { Name = "生命循環戰靴(風鷹狩獵者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,CON+15、遠距離物理傷害+10%",
+      RuleId = "custom:c0b8301392045f208e5c1317c1519bb7",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 238, 15)
@@ -2416,6 +2709,7 @@ UserAttackTriggers = {
   [470399] = { Name = "生命循環戰靴II(風鷹狩獵者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內,CON+15、遠距離物理傷害+10%",
+      RuleId = "custom:40040b5c877756dda0bde1217ca3f019",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 238, 15)
@@ -2426,6 +2720,7 @@ UserAttackTriggers = {
   [470400] = { Name = "生命循環戰靴(終極初學者) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率在10秒以內,POW+15,近距離物理傷害+10%",
+      RuleId = "custom:d32c022cd24a57c1ae658988fe362f04",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2436,6 +2731,7 @@ UserAttackTriggers = {
   [470401] = { Name = "生命循環戰靴II(終極初學者) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率在10秒以內,SPL+15,MATK+10%",
+      RuleId = "custom:b7e819e5e22c51fea30a759052e013dc",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2446,6 +2742,7 @@ UserAttackTriggers = {
   [470402] = { Name = "生命循環戰靴(魂靈師) [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率在10秒以內,POW+15,遠距離物理傷害+10%",
+      RuleId = "custom:394532f4a1705a52b61442e18c27f278",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 15)
@@ -2456,6 +2753,7 @@ UserAttackTriggers = {
   [470403] = { Name = "生命循環戰靴II(魂靈師) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率在10秒以內,SPL+15,MATK+10%",
+      RuleId = "custom:aad51ab5d83d5a4b9a21c0710ce4f2fe",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2466,6 +2764,7 @@ UserAttackTriggers = {
   [470405] = { Name = "生命循環戰靴(禁咒魔導士) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:0f8d2d55cf085857b0672c2e7454b30c",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2476,6 +2775,7 @@ UserAttackTriggers = {
   [470406] = { Name = "生命循環戰靴II(禁咒魔導士) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:70a6d45d05e659a99c1e28e1bf56cb61",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2486,6 +2786,7 @@ UserAttackTriggers = {
   [470407] = { Name = "生命循環戰靴(元素支配者) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:021dbdaed6ef590599cd1539e36befb8",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2496,6 +2797,7 @@ UserAttackTriggers = {
   [470408] = { Name = "生命循環戰靴II(元素支配者) [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,魔法攻擊時,以3%機率10秒內,SPL+15、MATK+10%",
+      RuleId = "custom:52a709c429e5586cbfafa7a28e2bd1fe",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 237, 15)
@@ -2506,6 +2808,7 @@ UserAttackTriggers = {
   [470417] = { Name = "烈蹄踏破戰靴 [1]", Kind = "equipment",
     { Attack = "物理或魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "物理或魔法攻擊時,有3%機率觸發[馬蹄覺醒] 10秒內取消武器大小懲罰、近/遠距離物理傷害+15%、 對全體型對象的魔法傷害+15%、全屬性魔法傷害+15%。",
+      RuleId = "custom:e707e5a6dc57599096a8899a83b94ff1",
       OnTrigger = function()
         PerfectDamage(1)
         AddMeleeAttackDamage(1, 15)
@@ -2519,6 +2822,7 @@ UserAttackTriggers = {
   [470440] = { Name = "神龍戰靴 [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內近/遠距離物理傷害+15%",
+      RuleId = "custom:9db11cd14c9855718f41488f851b43cf",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddMeleeAttackDamage(1, 15)
@@ -2529,6 +2833,7 @@ UserAttackTriggers = {
   [470441] = { Name = "神龍戰靴-LT [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "精煉+13時,物理攻擊時,以3%機率10秒內POW、CON+10、近/遠距離物理傷害+15%",
+      RuleId = "custom:33322db8632552a6b30715efc3965e39",
       OnTrigger = function()
         if GetRefineLevel(GetLocation()) >= 13 then
           AddExtParam(0, 234, 10)
@@ -2542,6 +2847,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "夜勝魔", ChancePct = 2, Seconds = 10,
       Source = "當搭配「夜勝魔卡片」時,物理攻擊時,以2%機率持續10秒變身為夜勝魔,變身期間,對首領階級對象的物理傷害再+20%,對參宿四的物理傷害+40%",
       Requires = "4457",
+      RuleId = "custom:5c13f6eea80d5ab9b89a98c44fd743ea",
       OnTrigger = function()
         ClassAddDamage(1, 1, 20)
       end },
@@ -2550,6 +2856,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "夜勝魔", ChancePct = 2, Seconds = 10,
       Source = "當搭配「夜勝魔卡片」時,魔法攻擊時,以2%機率持續10秒變身為夜勝魔,變身期間,對首領階級對象的魔法傷害再+20%,水/火/念屬性魔法傷害+30%",
       Requires = "4457",
+      RuleId = "custom:4b155556ccc75d58bcce71829058b541",
       OnTrigger = function()
         AddMdamage_Class(1, 20)
         AddSkillMDamage(1, 30)
@@ -2561,6 +2868,7 @@ UserAttackTriggers = {
     { Attack = "物理或魔法攻擊時", Transform = "匹阿漫特", ChancePct = 1, Seconds = 7,
       Source = "搭配「瘋狂兔寶寶或被詛咒的瘋狂兔寶寶」時,物理或魔法攻擊時,以1%的機率變身為匹阿漫特7秒 變身期間依照披肩、盾牌精煉值總和每精煉+2,ATK、MATK+20。",
       Requires = "28902|28901",
+      RuleId = "custom:5c2572c5592053e5bdec36ce543ab82d",
       OnTrigger = function()
         shield = GetRefineLevel(3)
         shawl = GetRefineLevel(5)
@@ -2571,6 +2879,7 @@ UserAttackTriggers = {
     { Attack = "物理或魔法攻擊時", Transform = "匹阿漫特", ChancePct = 2, Seconds = 7,
       Source = "搭配「瘋狂兔寶寶-LT」時,物理或魔法攻擊時,以2%的機率變身為匹阿漫特7秒 變身期間依照披肩、盾牌精煉值總和每精煉+3,ATK、MATK+30,對首領階級對象的物理和魔法傷害+2%,",
       Requires = "460020",
+      RuleId = "custom:5a06e23232725965a807ac5a65d52100",
       OnTrigger = function()
         shield = GetRefineLevel(3)
         shawl = GetRefineLevel(5)
@@ -2585,6 +2894,7 @@ UserAttackTriggers = {
     { Attack = "魔法/物理攻擊時", Transform = "匹阿漫特", ChancePct = 1, Seconds = 7,
       Source = "搭配「瘋狂兔寶寶」或「被詛咒的瘋狂兔寶寶」時,魔法/物理攻擊時,以1%的機率變身為匹阿漫特7秒 變身期間依照披肩、盾牌精煉值總和每精煉+2,ATK、MATK+15,對首領階級對象的魔法/物理傷害+1%。",
       Requires = "28902|28901",
+      RuleId = "custom:960f36baf1fc590c8e417254de0df754",
       OnTrigger = function()
         shield = GetRefineLevel(3)
         shawl = GetRefineLevel(5)
@@ -2597,6 +2907,7 @@ UserAttackTriggers = {
     { Attack = "魔法/物理攻擊時", Transform = "匹阿漫特", ChancePct = 2, Seconds = 10,
       Source = "搭配「瘋狂兔寶寶-LT」時,魔法/物理攻擊時,以2%的機率變身為匹阿漫特10秒 變身期間依照披肩、盾牌精煉值總和每精煉+3,ATK、MATK+30,對首領階級對象的魔法/物理傷害+2%,",
       Requires = "460020",
+      RuleId = "custom:856b2129f335517d980ddad34fa4eda6",
       OnTrigger = function()
         shield = GetRefineLevel(3)
         shawl = GetRefineLevel(5)
@@ -2611,6 +2922,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "夜勝魔", ChancePct = 2, Seconds = 10,
       Source = "當搭配「夜勝魔卡片」時,物理攻擊時,以2%機率持續10秒變身為夜勝魔,變身期間,無視全種族的物理抵抗力20%",
       Requires = "4457",
+      RuleId = "custom:f3a660beb65351ffb6c21094a0477b6c",
       OnTrigger = function()
         AddIgnore_RES_RacePercent(9999, 20)
       end },
@@ -2619,6 +2931,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "夜勝魔", ChancePct = 2, Seconds = 10,
       Source = "當搭配「夜勝魔卡片」時,魔法攻擊時,以2%機率持續10秒變身為夜勝魔,變身期間,無視全種族的魔法抵抗力20%",
       Requires = "4457",
+      RuleId = "custom:3307e7139d095c8488d544c8419adbaf",
       OnTrigger = function()
         AddIgnore_MRES_RacePercent(9999, 20)
       end },
@@ -2626,6 +2939,7 @@ UserAttackTriggers = {
   [480686] = { Name = "英雄恩惠斗篷-LT [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 2, Seconds = 10,
       Source = "[A階級]精煉+13時,魔法攻擊時,以2%機率,持續10秒無視全種族的魔法抵抗力10%",
+      RuleId = "custom:54a7f72602f85ac69c8567be6f86d322",
       OnTrigger = function()
         AddIgnore_MRES_RacePercent(9999, 10)
       end },
@@ -2633,6 +2947,7 @@ UserAttackTriggers = {
   [480687] = { Name = "英雄英勇斗篷-LT [1]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = 2, Seconds = 10,
       Source = "[A階級]精煉+13時,物理攻擊時,以2%機率,持續10秒無視全種族的物理抵抗力10%",
+      RuleId = "custom:96c4b598f6d755cd8235286ffa5e5247",
       OnTrigger = function()
         AddIgnore_RES_RacePercent(9999, 10)
       end },
@@ -2640,6 +2955,7 @@ UserAttackTriggers = {
   [481004] = { Name = "火焰漩渦 [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 1, Seconds = 10,
       Source = "魔法攻擊時以1%機率觸發10秒內技能後延遲-15%、Matk+30%",
+      RuleId = "custom:c04740ae04ec5e19a583cce7d70716cf",
       OnTrigger = function()
         SubSpellDelay(15)
         AddExtParam(0, 140, 30)
@@ -2649,12 +2965,14 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "當搭配「歐內斯特斯特凡̇傑克卡片」時,物理攻擊時有機率(3%)持續10秒內ATK+200",
       Requires = "31026",
+      RuleId = "custom:991be543a06e5459b7e652f7a0ac10a9",
       OnTrigger = function()
         AddExtParam(0, 41, 200)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 3, Seconds = 10,
       Source = "當搭配「歐內斯特斯特凡̇傑克卡片」時,魔法攻擊時有機率(3%)持續10秒內MATK+200",
       Requires = "31026",
+      RuleId = "custom:efb2b7966c8c5dac8d832a7423ea8a6f",
       OnTrigger = function()
         AddExtParam(0, 200, 200)
       end },
@@ -2663,6 +2981,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 5, Seconds = 5,
       Source = "搭配「四大元素魔靴」時,並進行魔法攻擊時,以5%機率忽視全階級對象100%魔法防禦、SPL+10、S.MATK+10,持續5秒",
       Requires = "470033",
+      RuleId = "custom:2bc2c57483d856b794d0d6f73c170a88",
       OnTrigger = function()
         AddExtParam(0, 237, 10)
         AddExtParam(0, 243, 10)
@@ -2671,11 +2990,13 @@ UserAttackTriggers = {
   [490619] = { Name = "魔力星環-LT [1]", Kind = "equipment",
     { Attack = "魔法攻擊時", Transform = "", ChancePct = 5, Seconds = 5,
       Source = "魔法攻擊時,有(5%)機率5秒內S.MATK+10",
+      RuleId = "custom:fd57b303a32b57669804b8377c326078",
       OnTrigger = function()
         AddExtParam(0, 243, 10)
       end },
     { Attack = "物理攻擊時", Transform = "", ChancePct = 5, Seconds = 5,
       Source = "物理攻擊時,有(5%)機率5秒內S.MATK+10",
+      RuleId = "custom:3022748b7c865250bee0897490d52eaa",
       OnTrigger = function()
         AddExtParam(0, 243, 10)
       end },
@@ -2684,6 +3005,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:8d0c5ab7c82a5f85b60b91fcc9633703",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2693,6 +3015,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理和魔法攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:a8154d5d868b5679a3e494371141d093",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -2702,6 +3025,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理攻擊,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:7df0f633ecfb5b749f97e3502e454ddd",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -2710,12 +3034,14 @@ UserAttackTriggers = {
   [510034] = { Name = "幻影遠古短劍 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理攻擊時,有機率10秒內MATK+10%、MATK+70",
+      RuleId = "custom:a7a0e25e9f5953f492bd17e3b920a6f9",
       OnTrigger = function()
         AddExtParam(0, 140, 10)
         AddExtParam(0, 200, 70)
       end },
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "精煉+11,且魔法攻擊時,有較低機率10秒內對全種族對象的魔法傷害+15%",
+      RuleId = "custom:85ebf663c7ac52a393b1de66e0c0c0d1",
       OnTrigger = function()
         AddMdamage_Race(9999, 15)
       end },
@@ -2723,6 +3049,7 @@ UserAttackTriggers = {
   [510049] = { Name = "腐蝕的庭院刀 [2]", Kind = "equipment",
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "物理攻擊時有機率毒屬性魔法傷害+15%",
+      RuleId = "custom:d832ffa7c8ba5dd8be4dc179ec9f8217",
       OnTrigger = function()
         AddSkillMDamage(5, 15)
       end },
@@ -2731,6 +3058,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下物理攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:d11099f5258e516381cafd383b66a983",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -2739,6 +3067,7 @@ UserAttackTriggers = {
   [550006] = { Name = "庇佑狐尾杖 [2]", Kind = "equipment",
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 10,
       Source = "物理和魔法攻擊時,有機率10秒內對全體型對象的物理和魔法傷害+10%",
+      RuleId = "custom:5515bafd54ba542cac948606570c8e15",
       OnTrigger = function()
         AddDamage_Size(1, 0, 10)
         AddDamage_Size(1, 1, 10)
@@ -2752,6 +3081,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:b98100e3f36757adb0184dbe6c151ac2",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2761,6 +3091,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:72a8a95c4ee05e46a058f0eeb75e6f12",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2770,6 +3101,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:782fe0b2d2df5809a34bf4b492bc0f9c",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -2779,6 +3111,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理和魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:710d8c6ab02f5e74a9b2e7a12fa6f589",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2788,6 +3121,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理和魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:54917f21b90158358d0449e613ea91d0",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2797,6 +3131,7 @@ UserAttackTriggers = {
     { Attack = "物理和魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理和魔法攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:22fbb09df5395b2a9e650812e28a293d",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -2806,6 +3141,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:5767094d94465671bc281486660b3401",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2815,6 +3151,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理攻擊時,有機率7秒內VIT+20、遠距離物理傷害+10%",
       Requires = "22171",
+      RuleId = "custom:e1f7d0e51cbe5fcb8b9132654e1020cf",
       OnTrigger = function()
         AddExtParam(0, 105, 20)
         AddRangeAttackDamage(1, 10)
@@ -2824,6 +3161,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理攻擊時,有機率7秒內STR+20、ATK+15%",
       Requires = "22171",
+      RuleId = "custom:989239aa378e544ba445ec4d83bf90fe",
       OnTrigger = function()
         AddExtParam(0, 103, 20)
         AddExtParam(0, 207, 15)
@@ -2833,6 +3171,7 @@ UserAttackTriggers = {
     { Attack = "魔法攻擊時", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴下魔法攻擊時,有機率7秒內INT+20、MATK+15%",
       Requires = "22171",
+      RuleId = "custom:e82507c19ac25331aa4364cb38a557e6",
       OnTrigger = function()
         AddExtParam(0, 106, 20)
         AddExtParam(0, 140, 15)
@@ -2842,6 +3181,7 @@ UserAttackTriggers = {
     { Attack = "物理攻擊", Transform = "", ChancePct = nil, Seconds = 7,
       Source = "搭配古代英雄戰靴後物理攻擊,有機率7秒內DEX+20、弓攻擊力+20%",
       Requires = "22171",
+      RuleId = "custom:b1439724c04c5f1694da5904b1f0b8c5",
       OnTrigger = function()
         AddExtParam(0, 107, 20)
       end },
@@ -2850,6 +3190,7 @@ UserAttackTriggers = {
     { Attack = "手動新增", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "STR+200",
       Requires = "",
+      RuleId = "custom:d6b42ce7fcf358eab33f9bb958d1b541",
       OnTrigger = function()
         AddExtParam(1, 103, 200)
       end },
@@ -2858,6 +3199,7 @@ UserAttackTriggers = {
     { Attack = "手動新增", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "INT+200",
       Requires = "",
+      RuleId = "custom:6d4e875e9a045b2ab3059dfd3ae0b54c",
       OnTrigger = function()
         AddExtParam(1, 200, 200)
       end },
@@ -2866,6 +3208,7 @@ UserAttackTriggers = {
     { Attack = "手動新增", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "AGI+200",
       Requires = "",
+      RuleId = "custom:58fd65a7668b587bb9d8a258afd67b06",
       OnTrigger = function()
         AddExtParam(1, 104, 200)
       end },
@@ -2874,6 +3217,7 @@ UserAttackTriggers = {
     { Attack = "手動新增", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "VIT+200",
       Requires = "",
+      RuleId = "custom:04646eb3604e5c63a8d1eaa9cdf91fd3",
       OnTrigger = function()
         AddExtParam(1, 105, 200)
       end },
@@ -2882,6 +3226,7 @@ UserAttackTriggers = {
     { Attack = "手動新增", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "DEX+200",
       Requires = "",
+      RuleId = "custom:2337cf3507d45ee8ae24c94a0d81204a",
       OnTrigger = function()
         AddExtParam(1, 107, 200)
       end },
@@ -2890,6 +3235,7 @@ UserAttackTriggers = {
     { Attack = "手動新增", Transform = "", ChancePct = nil, Seconds = nil,
       Source = "LUK+200",
       Requires = "",
+      RuleId = "custom:e1603c9c65d9572bb586dfbc57eb9155",
       OnTrigger = function()
         AddExtParam(1, 108, 200)
       end },

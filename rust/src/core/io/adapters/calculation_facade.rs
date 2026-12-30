@@ -68,6 +68,7 @@ impl RuntimeCatalog {
             skill_triggers: &self.skill_triggers,
             skill_rules: &self.skill_rules,
             combat_tables: &self.combat_tables,
+            accuracy_rules: &self.accuracy_rules,
             source: self,
         }
     }
