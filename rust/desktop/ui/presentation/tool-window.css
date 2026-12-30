@@ -20,3 +20,20 @@ body {display:block}
 .skill-stage-page[hidden]{display:none}
 .project-image-preview {display:block;width:100%;height:auto;object-fit:contain;margin:auto}
 #native-tool-root:has(>.project-image-preview) {overflow:auto}
+
+/* Pet browser reuses the item lookup pane, buttons and theme. */
+.native-tool-surface .pet-tool-body{display:flex;flex-direction:column;overflow:hidden;gap:8px}
+.pet-tool-grid{display:grid;grid-template-columns:minmax(220px,2fr) minmax(280px,3fr);gap:10px;min-height:0;flex:1}
+.pet-tool-list select[size]{flex:1;min-height:90px}
+.pet-tool-detail{overflow:auto;gap:9px}
+.pet-tool-detail h3{margin:0 0 5px;font-size:14px}
+.pet-detail-heading{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.pet-detail-heading .item-reference-link{min-width:0;overflow-wrap:anywhere}
+.pet-category-badge{font-size:12px;color:var(--muted);white-space:nowrap}
+.pet-description-section,.pet-relations-section{border:1px solid var(--border);border-radius:6px;padding:9px;min-width:0}
+.pet-relations-section{display:flex;flex-direction:column;gap:7px}
+.pet-relation-row{display:grid;grid-template-columns:minmax(72px,auto) minmax(0,1fr);align-items:baseline;gap:8px;padding:3px 0}
+.pet-relation-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:3px 14px}
+.pet-material-list{display:flex;flex-wrap:wrap;gap:4px 12px}
+.pet-tool-detail .query-description{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.pet-tool-grid{grid-template-columns:1fr;grid-template-rows:minmax(130px,40%) minmax(0,1fr)}}

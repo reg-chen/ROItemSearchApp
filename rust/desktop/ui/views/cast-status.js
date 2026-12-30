@@ -39,7 +39,7 @@ export function paintCastStatus(node,entry,mode,{element,t}){
  const no=info.noCast,aspd=info.aspd,timing=info.timing;
  const uninterrupted=info.uninterruptibleCast===true?' '+t('cast.uninterruptible'):'';
  const gapText=no&&(no.reached?t('cast.excess',{value:exact(no.excess)}):t('cast.gap',{dex:exact(no.neededDex),int:exact(no.neededInt)}));
- if(no&&mode==='text'){
+ if(no){
   content.push(element('div',{class:'cast-text-no-cast'},[
    element('div',{class:'cast-text-no-cast-heading'},[
     element('span',{class:'cast-text-label',text:t('cast.noCastLabel')+uninterrupted}),
@@ -52,9 +52,6 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    ]),
    element('div',{class:'cast-text-gap',text:gapText})
   ]));
- }else if(no){
-  content.push(element('p',{class:'cast-no-cast',text:t('cast.noCast',{dex:exact(no.totalDex),int:exact(no.intPart),score:exact(no.score),target:exact(no.target),status:t(no.reached?'cast.reached':'cast.notReached')})+uninterrupted}),
-   element('p',{class:'cast-no-cast-detail',text:gapText}));
  }else content.push(element('p',{class:'muted',text:t('cast.noCastUnavailable')+uninterrupted+': '+reason(t,info.statusError)}));
  const signed=(value,suffix)=>Number.isFinite(value)?(value>0?'+':'')+n(value,3)+suffix:'—';
  const detailLine=(label,value)=>({kind:'detail',text:t(label)+': '+value});
@@ -77,28 +74,36 @@ export function paintCastStatus(node,entry,mode,{element,t}){
  }
  const pair=(label,final,base)=>t(label)+': '+secs(final)+' ('+secs(base)+')';
  const aspdText=aspd?t('cast.aspdText',{aspd:n(aspd.rounded),hits:n(aspd.attacksPerSecond,2)}):t('cast.aspdUnavailable')+(info.aspdError?': '+reason(t,info.aspdError):'');
+ const frequency=timing?.frequency;
+ const frequencyText=frequency&&Number.isFinite(frequency.castsPerSecond)?t('cast.skillFrequency',{rate:n(frequency.castsPerSecond,2)}):null;
+ const aspdMod=(rate,flat)=>signed(rate,'%')+' / '+signed(flat,' ASPD');
+ const aspdModifiers=[];
+ if(aspd){
+   if(Number.isFinite(aspd.earlyRatePercent)&&Number.isFinite(aspd.earlyFlat))aspdModifiers.push(detailLine('cast.aspdEarly',aspdMod(aspd.earlyRatePercent,aspd.earlyFlat)));
+   if(Number.isFinite(aspd.generalRatePercent)&&Number.isFinite(aspd.generalFlat))aspdModifiers.push(detailLine('cast.aspdGeneral',aspdMod(aspd.generalRatePercent,aspd.generalFlat)));
+   if(aspd.cappedInt!=null&&Number(aspd.cappedInt)!==Math.trunc(aspd.rounded))aspdModifiers.push(detailLine('cast.aspdEffective',exact(aspd.cappedInt)));
+ }
  if(mode==='text'){
-  if(timing){
-   const row=(label,final,base)=>tooltip(element('div',{class:'cast-text-timing-cell',...(modifiers[label]?{tabindex:'0',title:modifiers[label].map(line=>line.text).join('\n')}:{})},[
-    element('dt',{class:'cast-text-label',text:t(label)}),
-    element('dd',{class:'cast-text-value'},[
-      element('strong',{text:secs(final)}),
-      element('span',{class:'cast-text-base',text:' ('+secs(base)+')'})
-    ])
-   ]),t(label),modifiers[label]??[]);
-   content.push(element('dl',{class:'cast-text-timing'},[
-    row('cast.fixed',timing.fixedMs,timing.fixedBaseMs),
-    row('cast.variable',timing.variableMs,timing.variableBaseMs),
-    row('cast.gcd',timing.globalPostMs,timing.globalPostBaseMs),
-    row('cast.cooldown',timing.cooldownMs,timing.cooldownBaseMs)
-   ]));
+  const row=(label,primary,secondary='',lines=[])=>tooltip(element('div',{class:'cast-text-timing-cell',...(lines.length?{tabindex:'0',title:lines.map(line=>line.text).join('\n')}:{})},[
+   element('dt',{class:'cast-text-label',text:label}),
+   element('dd',{class:'cast-text-value'},[
+    element('strong',{text:primary}),
+    ...(secondary?[element('span',{class:'cast-text-base',text:secondary})]:[])
+   ])
+  ]),null,lines);
+  const times=(label,final,base)=>row(t(label),secs(final),' ('+secs(base)+')',modifiers[label]??[]);
+  const cells=timing?[
+   times('cast.fixed',timing.fixedMs,timing.fixedBaseMs),
+   times('cast.variable',timing.variableMs,timing.variableBaseMs),
+   times('cast.gcd',timing.globalPostMs,timing.globalPostBaseMs),
+   times('cast.cooldown',timing.cooldownMs,timing.cooldownBaseMs)
+  ]:[];
+  if(aspd){
+   cells.push(row('ASPD',n(aspd.rounded),' ('+n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+')',aspdModifiers));
+   cells.push(row(t('cast.skillFrequencyLabel'),frequencyText?t('cast.skillFrequencyRate',{rate:n(frequency.castsPerSecond,2)}):'—'));
   }
-  if(aspd)content.push(element('div',{class:'cast-text-aspd'},[
-   element('span',{class:'cast-text-label',text:'ASPD'}),
-   element('strong',{text:n(aspd.rounded)}),
-   element('span',{class:'cast-text-base',text:n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')})
-  ]));
-  else content.push(element('p',{class:'muted',text:aspdText}));
+  if(cells.length)content.push(element('dl',{class:'cast-text-timing'},cells));
+  if(!aspd)content.push(element('p',{class:'muted',text:aspdText}));
  }else{
   const rows=castTracks(info),offsets=castTrackOffsets(rows),tracks=element('div',{class:'cast-tracks','aria-label':t('cast.cycle')});
   const animate=!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -107,9 +112,22 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    const label=t('cast.'+row.id);
    const detail=row.id==='cast'?pair('cast.fixed',row.parts[0],row.parts[1])+' / '+pair('cast.variable',row.parts[2],row.parts[3]):row.id==='aspd'?aspdText:pair('cast.'+row.id,row.parts[0],row.parts[1]);
    const fill=element('span',{class:'cast-track-fill','aria-hidden':'true'});
-   const track=element('div',{class:'cast-track cast-track-'+row.id,title:detail,'data-cast-track':row.id},[fill,element('span',{class:'cast-track-text'},[element('span',{text:label}),element('span',{text:row.id==='aspd'?n(aspd.rounded)+' ('+n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+')':row.id==='cast'?secs(row.parts[0])+' + '+secs(row.parts[2]):secs(row.parts[0])+' ('+secs(row.parts[1])+')'}),element('span',{text:secs(row.ms)})])]);
-   const details=row.id==='cast'?[...(modifiers['cast.fixed']??[]),...(modifiers['cast.variable']??[])]:(modifiers['cast.'+row.id]??[]);
-   if(details.length){track.setAttribute('tabindex','0');tooltip(track,label,[{kind:'detail',text:detail},...details]);}
+   const primary=row.id==='aspd'?n(aspd.rounded):secs(row.ms);
+   const secondary=row.id==='aspd'?n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+(frequencyText?'':' · '+secs(row.ms)):
+     row.id==='cast'?secs(row.parts[0])+' + '+secs(row.parts[2]):
+     row.parts[0]!==row.parts[1]?'('+secs(row.parts[1])+')':'';
+   const track=element('div',{class:'cast-track cast-track-'+row.id,...(row.id==='cast'?{title:detail}:{}),'data-cast-track':row.id},[
+     fill,element('span',{class:'cast-track-text'},[
+       element('span',{class:'cast-track-label cast-text-label',text:label}),
+       element('span',{class:'cast-track-metrics'},[
+         element('strong',{text:primary}),
+         ...(secondary?[element('span',{class:'cast-track-secondary',text:secondary})]:[]),
+         ...(row.id==='aspd'&&frequencyText?[element('strong',{class:'cast-skill-frequency',text:frequencyText})]:[])
+       ])
+     ])
+   ]);
+   const details=row.id==='aspd'?aspdModifiers:row.id==='cast'?[...(modifiers['cast.fixed']??[]),...(modifiers['cast.variable']??[])]:(modifiers['cast.'+row.id]??[]);
+   if(details.length){track.setAttribute('tabindex','0');tooltip(track,null,row.id==='cast'?[{kind:'detail',text:detail},...details]:details);}
    tracks.append(track);
    if(animate&&typeof fill.animate==='function'){
     const {start,end,cycle}=offsets.find(o=>o.id===row.id);

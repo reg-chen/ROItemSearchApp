@@ -48,7 +48,7 @@ if(typeof tauri?.core?.invoke==='function'){
       if(request.action==='reload'){await native.lapine.reload();return {log:[]};}
       throw Error(t('q.failed'));
    }:context.scoped?linked:undefined;
-   const adapter=createQueryAdapter({...native.query,...(action?{action}:{}),...(context.kind==='lapine'?{lapine:native.lapine}:{})});
+   const adapter=createQueryAdapter({...native.query,openItem:native.itemReference.open,...(action?{action}:{}),...(context.kind==='lapine'?{lapine:native.lapine}:{})});
    await new Promise(resolve=>openQueryTool(context.kind,{element:el,t,button,adapter,hostContainer:root,context,onClose:()=>native.queryWindow.close(),onReady:resolve}));
   }catch(error){if(sequence!==refreshSequence)return;root.replaceChildren(el('p',{text:String(error.message??error)}));}
   finally{if(sequence===refreshSequence){await afterFirstPaint();if(sequence===refreshSequence)await native.queryWindow.ready(windowBackground(),locale).catch(()=>{});}}

@@ -69,7 +69,12 @@ with tempfile.TemporaryDirectory(prefix="ro-custom-cover-browser-") as work:
                 page.wait_for_function("document.querySelector('.character-cover-image')?.naturalWidth===2")
                 assert preview.evaluate('e=>[e.naturalWidth,e.naturalHeight]')==[2,1]
                 assert preview.get_attribute('src').startswith('data:image/gif;base64,')
-                file_action("另存新檔");wait_status("已儲存")
+                file_action("匯出 PNG")
+                dialog=page.locator("dialog.confirmation-layer")
+                dialog.wait_for(timeout=60000)
+                dialog.locator("select").first.select_option("custom")
+                dialog.locator(".button-primary").click()
+                wait_status("已匯出 PNG")
                 assert save.exists() and source.read_bytes()==original
                 saved=save.read_bytes();offset=8;envelope=None;dims=None
                 while offset+12<=len(saved):

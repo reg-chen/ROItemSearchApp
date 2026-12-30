@@ -29,6 +29,17 @@ with tempfile.TemporaryDirectory(prefix='ro-followup-ui-') as tmp:
    page.add_init_script("globalThis.__TAURI__={core:{invoke:(command,args)=>window.rustInvoke(command,args??{})},event:{listen:async()=>()=>{}}};")
    page.goto(f'http://127.0.0.1:{server.server_port}/')
    page.locator('#toolbar summary',has_text='檔案').wait_for(timeout=60000)
+   page.locator('#toolbar summary',has_text='設定').click()
+   page.locator('#toolbar button',has_text='語系').click()
+   language=page.locator('dialog.compact-settings-dialog')
+   language.wait_for()
+   assert 260<=language.bounding_box()['width']<=310
+   language.locator('select').select_option('en-US')
+   assert language.get_attribute('aria-label')=='Language'
+   language.locator('select').select_option('zh-TW')
+   assert language.get_attribute('aria-label')=='語系'
+   language.locator('button').click()
+   language.wait_for(state='detached')
    page.locator('#toolbar summary',has_text='檔案').click()
    page.locator('#toolbar button',has_text='Ctrl+O').click()
    page.locator('#status span',has_text='已開啟').wait_for(timeout=60000)

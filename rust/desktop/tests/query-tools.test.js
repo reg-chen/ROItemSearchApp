@@ -130,3 +130,60 @@ test('changing enchant target retains the prior completed pane until the latest 
     assert.equal(find(pane,x=>x.text==='detail-A').length,0);
   }finally{globalThis.document=savedDocument;}
 });
+
+test('related item deep link selects exact native target and route, shows unconfigured Lapine, never substitutes another route',async()=>{
+ const saved=globalThis.document;
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],style:{},inert:false,
+  querySelector(){return null;},append(...rows){this.children.push(...rows);},replaceChildren(...rows){this.children=rows;},
+  setAttribute(key,value){this[key]=value;},addEventListener(){},showModal(){},remove(){}});
+ globalThis.document={body:node('body'),createTextNode:text=>({text}),createDocumentFragment:()=>node('#fragment'),createElement:tag=>node(tag)};
+ const detail=[],routes=[],targets=[];
+ const adapter=createQueryAdapter({
+  targets:request=>{targets.push(request);return [{id:'1',label:'wrong'},{id:'9007199254740993',label:'exact'}];},
+  routes:request=>{routes.push(request);return [{id:'other',label:'other'},{id:'reform:77',label:'exact'}];},
+  detail:request=>{detail.push(request);return {title:'verified',rows:[]};}
+ });
+ const open=(target,route)=>new Promise(resolve=>openQueryTool('lapine',{
+  element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter,
+  context:{initialTargetId:target,initialRouteId:route,scoped:false},hostContainer:node('main'),onReady:resolve
+ }));
+ try{
+  await open('9007199254740993','reform:77');
+  assert.deepEqual(detail,[{kind:'lapine',targetId:'9007199254740993',routeId:'reform:77'}]);
+  assert.equal(targets[0].showAll,true);assert.equal(routes[0].showAll,true);
+  await open('9007199254740993','missing');
+  await open('missing','reform:77');
+  assert.equal(detail.length,1);
+ }finally{globalThis.document=saved;}
+});
+
+test('enchant, reform and rune views open actual referenced item IDs through one adapter',async()=>{
+ const savedDocument=globalThis.document;
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],style:{},querySelector(){return null;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},addEventListener(){},setAttribute(){},showModal(){},remove(){}});
+ globalThis.document={body:node('body'),createTextNode:text=>({text}),createDocumentFragment:()=>node('#fragment'),createElement:tag=>node(tag)};
+ const find=(n,predicate)=>[...(predicate(n)?[n]:[]),...(n.children??[]).flatMap(child=>find(child,predicate))];
+ const calls=[],tick=()=>new Promise(resolve=>setImmediate(resolve));
+ try{
+  for(const kind of ['enchant','reform','rune']){
+   const adapter=createQueryAdapter({
+    targets:()=>[{id:'42',label:'target'}],
+    routes:()=>[{id:'r',label:'route'}],
+    detail:()=>({title:'result',titleItemId:43,
+      rows:kind==='enchant'?[{id:'row',cells:['upgrade','from → output','100%'],itemId:45,fromItem:{id:'44',label:'from'},outputItem:{id:'45',label:'output'}}]:kind==='rune'?[{id:'row',cells:['activation','material','46','1'],itemId:46}]:[],
+      materials:[{cells:['material','1'],item_id:47},{cells:['Zeny','100'],item_id:null}]}),
+    openItem:id=>calls.push(id)
+   });
+   const modal=openQueryTool(kind,{element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter});
+   await tick();
+   const links=find(modal,n=>n.class==='item-reference-button');
+   const ids=links.map(n=>n['data-item-id']);
+   assert.ok(ids.includes('43'));assert.ok(ids.includes('42'));assert.ok(ids.includes('47'));
+   if(kind==='enchant')assert.ok(ids.includes('44')&&ids.includes('45'));
+   if(kind==='rune')assert.ok(ids.includes('46'));
+   assert.ok(!ids.includes('Zeny'));
+   for(const link of links)link.onclick({stopPropagation(){}});
+   await tick();
+   assert.deepEqual(calls.splice(0),ids);
+  }
+ }finally{globalThis.document=savedDocument;}
+});

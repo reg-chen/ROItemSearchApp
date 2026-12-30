@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRoRichText,roRichText,renderRoRichText} from '../ui/presentation/ro-rich-text.js';
+import {presets} from '../ui/presentation/skin-presets.js';
+import {contrastRatio,readableRichColor,mixHex} from '../ui/state/theme-model.js';
+import {parseRoRichText,roRichText,renderRoRichText,setRoRichTextPalette,refreshRoRichTextColors} from '../ui/presentation/ro-rich-text.js';
 
 function fakeDOM(){
   function node(tag,text=''){
-    return {tag,text,children:[],style:{},ownerDocument:doc,append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}};
+    return {tag,text,children:[],style:{},dataset:{},ownerDocument:doc,querySelectorAll(){return this.children.flatMap(c=>[...(c.dataset.roColor?[c]:[]),...c.querySelectorAll()]);},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}};
   }
-  const doc={createDocumentFragment:()=>node('#fragment'),createTextNode:text=>node('#text',text),createElement:tag=>node(tag)};
+  const doc={querySelectorAll:()=>[],createDocumentFragment:()=>node('#fragment'),createTextNode:text=>node('#text',text),createElement:tag=>node(tag)};
   return doc;
 }
 function flatten(node){
@@ -58,4 +60,42 @@ test('game navigation records retain styled display labels, not client-only coor
   assert.equal(flatten(roRichText('<TIPBOX>[Chapter 1]<INFO>4415</INFO></TIPBOX> <URL>[強化箱]<INFO>https://example.invalid,1024,768</INFO></URL>',doc)),'[Chapter 1] [強化箱]');
   assert.equal(flatten(roRichText('<NAVI>broken<INFO>data',doc)),'<NAVI>broken<INFO>data');
   assert.equal(flatten(roRichText('<NAVI onclick="evil">label<INFO>data</INFO></NAVI>',doc)),'<NAVI onclick="evil">label<INFO>data</INFO></NAVI>');
+});
+
+
+test('semantic RO colors remain readable across every palette and actual description surface',()=>{
+  const sources=['#ff0000','#800000','#0000ff','#4d4dff','#333333','#999999','#ffffff','#00ff00','#ff9900','#aabbcc'];
+  for(const skin of presets)for(const mode of ['light','dark']){
+    const palette=skin[mode],doc=fakeDOM();
+    setRoRichTextPalette(doc,palette);
+    for(const surface of ['base','tooltip','window','selected']){
+      const backdrop=surface==='selected'?mixHex(palette.base,palette.highlight,.15):palette[surface];
+      for(const source of sources){
+        const out=roRichText('^'+source.slice(1)+'text',doc,surface).children[0];
+        assert.equal(out.dataset.roColor,source);
+        assert.ok(contrastRatio(backdrop,out.style.color)>=4.5,skin.id+' '+mode+' '+surface+' '+source);
+        if(contrastRatio(backdrop,source)>=4.5)assert.equal(out.style.color,source);
+      }
+    }
+  }
+  for(const source of sources)for(const background of ['#777777','#fefefe','#101010','#804080']){
+    const adjusted=readableRichColor(background,source);
+    assert.ok(contrastRatio(background,adjusted)>=4.5);
+    const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+    const a=rgb(source),b=rgb(adjusted);
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(a[i]>a[j])assert.ok(b[i]>=b[j],'channel ordering preserves semantic hue');
+  }
+});
+
+test('prepared detached skill tooltip updates on theme switch without changing source content',()=>{
+  const doc=fakeDOM(),skin=presets.find(s=>s.id==='fluent');
+  setRoRichTextPalette(doc,skin.light);
+  const root=roRichText('^0000FFblue^000000 default',doc,'tooltip');
+  const old=root.children[0].style.color;
+  setRoRichTextPalette(doc,skin.dark);
+  refreshRoRichTextColors(root);
+  assert.notEqual(root.children[0].style.color,old);
+  assert.ok(contrastRatio(skin.dark.tooltip,root.children[0].style.color)>=4.5);
+  assert.equal(flatten(root),'blue default');
+  assert.equal(root.children[1].style.color,undefined);
 });

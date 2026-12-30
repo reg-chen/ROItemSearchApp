@@ -1,20 +1,37 @@
-import {workspacePrompt} from '../presentation/confirmation.js';
+import {workspacePrompt,choosePngReportStyle} from '../presentation/confirmation.js';
 import {renderProjectImage} from '../presentation/project-image.js';
 // Narrow renderer-to-host command map. No caller can supply a filesystem path,
 // execution command, plugin capability or arbitrary command name through this adapter.
-export function createNativeHost(invoke,renderPng=renderProjectImage){
+export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayout=choosePngReportStyle){
   if(typeof invoke!=='function')throw new TypeError('Native invoke unavailable');
   const call=async(command,args={})=>{
     try{return await invoke(command,args);}
     catch(error){const failure=new Error(typeof error==='string'?error:error?.message??'Native host operation failed');if(Array.isArray(error?.issues))failure.issues=error.issues;throw failure;}
   };
-  async function finishSave(result,locale,cover){
-    if(!result?.token||(!result.report&&!result.custom_cover))return result;
-    let image;
-    const finish=image=>call('project_finish_png',{token:result.token,image});
-    try{if(result.custom_cover){if(!cover)throw new Error("Missing selected custom cover");image=typeof cover==='function'?await cover():cover;}else image=await renderPng(result.report,locale);}
-    catch(error){await finish(null);throw error;}
-    return finish(image);
+  async function finishSave(result,locale,cover,preselected){
+    if(!result?.token)return result;
+    let image,originalCover,mode;
+    const finish=(image,extra={})=>call('project_finish_png',{token:result.token,image,...extra});
+    try{
+      if(!result.report&&!cover)throw new Error('Missing project image report');
+      const choice=preselected??await chooseLayout(locale,!!cover);
+      if(!choice){await finish(null);return null;}
+      const {style,mode:content}=typeof choice==='string'?{style:choice,mode:'report'}:choice;
+      mode=content;
+      if(!['report','combined','custom'].includes(mode))throw Error('Unknown project image content');
+      if(mode!=='report'){
+        if(!cover)throw Error('Missing selected custom cover');
+        originalCover=typeof cover==='function'?await cover():cover;
+      }
+      if(mode==='custom')image=originalCover;
+      else{
+        if(!result.report)throw Error(result.report_error||'Missing project image report');
+        image=await renderPng(result.report,locale,style,mode==='combined'?originalCover:null);
+      }
+    }catch(error){await finish(null);throw error;}
+    const saved=await finish(image,mode==='custom'?{customOnly:true}:mode==='combined'?{originalCover}:{});
+    if(!saved?.id)throw new Error('Project PNG was not saved');
+    return saved;
   }
   const compareBaseline=(source,synchronized)=>call('damage_baseline_sync',{source,synchronized});
   return Object.freeze({
@@ -22,8 +39,10 @@ export function createNativeHost(invoke,renderPng=renderProjectImage){
     damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>compareBaseline(source,true),compare:source=>compareBaseline(source,false)}),
     defenseBaseline:Object.freeze({restore:()=>call('defense_baseline_restore'),save:source=>call('defense_baseline_save',{source}),compare:source=>call('defense_baseline_compare',{source})}),
     toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false,coverPreview=null)=>call('tool_window_open',{kind,workspace,player,refreshOnly,...(coverPreview?{coverPreview}:{})}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
-    monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),link:(token,id,provider=null)=>call('monster_window_link',{token,id,provider}),submit:(token,id)=>call('monster_window_submit',{token,id}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
-    skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),exportAllocation:token=>call('skill_tree_window_export',{token}),importAllocation:token=>call('skill_tree_window_import',{token}),applyImport:(token,accepted)=>call('skill_tree_window_apply_import',{token,accepted}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
+    petCatalog:()=>call('pet_catalog'),
+    itemReference:Object.freeze({open:(id=null)=>call('item_reference_open',{id}),context:()=>call('item_reference_context'),search:(query,offset=0,category=null,slot=null,weaponClass=null)=>call('item_reference_search',{query,offset,category,...(slot==null?{}:{slot}),...(weaponClass==null?{}:{weaponClass})}),detail:id=>call('item_reference_detail',{id}),related:(id,offset=0)=>call('item_reference_related',{id,offset}),relatedOpen:(id,kind,targetId,routeId)=>call('item_reference_related_open',{id,kind,targetId,routeId}),link:id=>call('item_reference_link',{id}),ready:(background,locale)=>call('item_reference_ready',{background,locale})}),
+    monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),mode:(token,mode)=>call('monster_window_mode',{token,mode}),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),drops:(token,id,fresh=false)=>call('monster_window_drops',{token,id,fresh}),save:(token,saveToken,accepted)=>call('monster_window_save',{token,saveToken,accepted}),link:(token,id,provider=null)=>call('monster_window_link',{token,id,provider}),submit:(token,id,manual=null,detach=false)=>call('monster_window_submit',manual===null?{token,id}:{token,id,manual,...(detach?{detach:true}:{})}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
+    skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),exportAllocation:token=>call('skill_tree_window_export',{token}),finishExport:(token,pngToken,image)=>call('skill_tree_window_finish_export',{token,pngToken,image}),importAllocation:token=>call('skill_tree_window_import',{token}),applyImport:(token,accepted)=>call('skill_tree_window_apply_import',{token,accepted}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
     workspacePrompt,
     status:()=>call('host_status'),
     batch:Object.freeze({scan:(mode,player)=>call('batch_scan',{mode,player}),execute:id=>call('batch_execute',{id}),cancel:id=>call('batch_cancel',{id})}),
@@ -46,7 +65,13 @@ export function createNativeHost(invoke,renderPng=renderProjectImage){
     buffs:()=>call('buff_choices'),
     triggers:draft=>call('available_attack_triggers',{draft}),
     diagnoseProject:()=>call('project_diagnose'),
-    saveProject:async(id,draft,preferredName=null,locale,cover=null)=>finishSave(await call('project_save',{id,draft,preferredName,...(cover?{customCover:true}:{})}),locale,cover),
+    saveProject:async(id,draft,preferredName=null,locale,cover=null,format='json')=>{
+      // Choose image content before Windows opens its native Save As dialog.
+      // Cancel before reserving a path or preparing a native save token.
+      const choice=format==='png'?await chooseLayout(locale,!!cover):undefined;
+      if(format==='png'&&!choice)return null;
+      return finishSave(await call('project_save',{id,draft,preferredName,format,...(cover?{customCover:true}:{})}),locale,cover,choice);
+    },
     duplicateProject:id=>call('project_duplicate',{id}),
     closeProject:id=>call('project_close',{id}),
     jobTree:jobId=>call('job_tree',{jobId}),

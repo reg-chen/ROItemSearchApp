@@ -37,6 +37,21 @@ try:
             assert all(abs(a-b)<1 for a,b in zip(save,clear)), (width, rects)
             assert abs(load[1]-grade[1])<1, (width, rects)
             assert load[2]<95, (width, rects)
+            categories = page.locator(".equipment-row:has(.category-preset)").evaluate_all("""rows=>rows.map(row=>{
+                const preset=row.querySelector('.category-preset'),item=row.querySelector('.category-field');
+                const box=el=>{const r=el.getBoundingClientRect();return [r.left,r.right,r.width]};
+                return {preset:box(preset.children[0]),save:box(preset.children[1]),load:box(preset.children[2]),
+                  item:item?box(item.children[0]):null,clear:item?box(item.children[1]):null,last:item?box(item.lastElementChild):null};
+            })""")
+            assert len(categories)==3
+            for category in categories:
+                assert all(abs(a-b)<1 for a,b in zip(preset,category["preset"])), (width,category)
+                assert all(abs(a-b)<1 for a,b in zip(save,category["save"])), (width,category)
+                assert all(abs(a-b)<1 for a,b in zip(load,category["load"])), (width,category)
+                if category["item"] is not None:
+                    assert all(abs(a-b)<1 for a,b in zip(gear,category["item"])), (width,category)
+                    assert all(abs(a-b)<1 for a,b in zip(clear,category["clear"])), (width,category)
+                    assert abs(load[1]-category["last"][1])<1, (width,category)
             print(f"{width}px: preset/equipment name width {preset[2]:.1f}px, load {load[2]:.1f}px")
         page.locator("[data-tab-id=damage]").click()
         panel = page.locator("[data-tab=damage]")

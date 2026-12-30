@@ -1,3 +1,4 @@
+import {setRoRichTextPalette} from '../presentation/ro-rich-text.js';
 import {confirmMessage} from '../presentation/confirmation.js';
 import {presets} from '../presentation/skin-presets.js';
 import {COLOR_FIELDS,MODES,restoreAppearance,saveCustom,deleteCustom,effectiveMode,cssTokens} from '../state/theme-model.js';
@@ -14,7 +15,7 @@ function paint(target,skin,mode){
   target.dataset.theme=mode;
   for(const [key,value] of Object.entries(cssTokens(skin[mode])))target.style.setProperty(key,value);
 }
-function paintApp(){paint(document.documentElement,selected(),effectiveMode(appearance.mode,media.matches));}
+function paintApp(){const skin=selected(),mode=effectiveMode(appearance.mode,media.matches);paint(document.documentElement,skin,mode);setRoRichTextPalette(document,skin[mode]);}
 function persist(){
   try{localStorage.setItem(KEY,JSON.stringify(appearance));return true;}
   catch{return false;}

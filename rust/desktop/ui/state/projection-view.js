@@ -12,3 +12,10 @@ export function visualProjection(entry,key){
  const last=entry.data?{data:entry.data,draft:entry.draft}:entry.previous;
  return {...entry,data:last?.data??null,draft:last?.draft??null,error:'',pending:true};
 }
+
+// Native marginal allocation costs are valid only for the base stat that
+// produced them, even when the visual projection is temporarily reused.
+export function statNextCostText(row,base){
+ return row&&String(row.base)===String(base)?row.nextCost??'—':'—';
+}
+export const statBonusHeaderKey=merged=>merged?'workspace.statBonusShort':'workspace.statJobShort';

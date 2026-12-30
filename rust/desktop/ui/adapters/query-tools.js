@@ -9,6 +9,7 @@ export function createQueryAdapter(transport){
     listRoutes:request=>transport.routes({kind:request.kind,targetId:request.targetId,showAll:request.kind==='lapine'&&request.showAll===true}),
     loadDetail:request=>request.targetId&&request.routeId?transport.detail({kind:request.kind,targetId:request.targetId,routeId:request.routeId}):null
   };
+  if(typeof transport.openItem==='function')adapter.openItem=transport.openItem;
   if(typeof transport.action==='function')adapter.performAction=request=>transport.action(request);
   if(transport.lapine)adapter.lapine=transport.lapine;
   return Object.freeze(adapter);

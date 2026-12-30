@@ -32,7 +32,9 @@ export function createWorkspaceController({state,ui,controllers}){
       ['log.title',controllers.tools.openLog],
       ['skills.title',controllers.tools.openFormulaEditor],
       ['replay.title',controllers.tools.openReplayWindow],
+      ['itemLookup.title',()=>state.host.client?.itemReference?.open().catch(error=>{state.host.message=String(error.message??error);renderStatus();})],
       ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>controllers.tools.showQueryWindow(kind)]),
+      ['pet.title',()=>{if(state.host.status?.catalogReady)controllers.tools.openStandalone('pet');}],
       ['tool.compare',()=>controllers.tools.openTool('tool.compare')],
       ['tool.rotation',()=>controllers.tools.openTool('tool.rotation')],
       ['batch.title',()=>{if(state.host.status?.catalogReady)controllers.tools.openStandalone('batch');}]
@@ -54,9 +56,10 @@ export function createWorkspaceController({state,ui,controllers}){
       [ui.t('workspace.rrfReviewMenu'),controllers.project.showReplayReview,!p.nativeMetadata?.rrfReviewPending||state.host.busy],
       [ui.t('save')+'  Ctrl+S',()=>controllers.project.saveNativeProject(),!state.host.status||state.host.busy],
       [ui.t('workspace.saveAs')+'  Ctrl+Shift+S',()=>controllers.project.saveNativeProject(true),!state.host.status||state.host.busy],
-      [ui.t('workspace.exportRoc'),()=>controllers.project.nativeOperation(async()=>{const project=current(state.workspace),result=await state.host.client.exportRoc(project.nativeId??null,structuredClone(project.draft));if(result!==null){state.host.message=ui.t(result.hasUnexportableFormula?'workspace.rocFormulaWarning':'workspace.rocExported');state.host.issues=result.issues??[];state.host.issueProject=project.id;}}),!state.host.status?.catalogReady||!state.host.client?.exportRoc||state.host.busy],
+      [ui.t('workspace.savePng'),()=>controllers.project.saveNativeProject(true,'png'),!state.host.status||state.host.busy],
+      [ui.t('workspace.exportRoc'),()=>controllers.project.nativeOperation(async()=>{const project=current(state.workspace),result=await state.host.client.exportRoc(project.nativeId??null,structuredClone(project.draft));if(result!==null){state.host.message=ui.t(result.hasUnexportableFormula?'workspace.rocFormulaWarning':result.issues?.some(i=>i.code==='roc_native_unrepresented')?'workspace.rocPartialWarning':'workspace.rocExported');state.host.issues=result.issues??[];state.host.issueProject=project.id;}}),!state.host.status?.catalogReady||!state.host.client?.exportRoc||state.host.busy],
       [ui.t('native.diagnose'),controllers.project.diagnoseNativeProject,!state.host.status?.legacyCatalogReady||state.host.busy]
-    ]),toolsMenu(),menu(ui.t('workspace.settings'),[[ui.t('workspace.preferences'),()=>state.host.client?.toolWindow?controllers.tools.openStandalone('preferences'):openPreferences({el:ui.element,t:ui.t,button:ui.button,adapter:state.host.client.divinePride}),!state.host.client?.divinePride?.preferences],[ui.t('editSkin'),()=>appearanceControls(ui.element,ui.t,ui.button,renderToolbar)[2].click()],[ui.t('language'),()=>{const box=ui.element('dialog',{class:'skin-editor'});box.append(ui.title('language'),languageControl(),ui.button(ui.t('tool.close'),()=>box.close()));box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();}],[ui.t('native.catalog'),controllers.project.selectCatalog,!state.host.client||state.host.busy],[ui.t('resetLayout'),()=>{state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
+    ]),toolsMenu(),menu(ui.t('workspace.settings'),[[ui.t('workspace.preferences'),()=>state.host.client?.toolWindow?controllers.tools.openStandalone('preferences'):openPreferences({el:ui.element,t:ui.t,button:ui.button,adapter:state.host.client.divinePride}),!state.host.client?.divinePride?.preferences],[ui.t('editSkin'),()=>appearanceControls(ui.element,ui.t,ui.button,renderToolbar)[2].click()],[ui.t('language'),openLanguage],[ui.t('native.catalog'),controllers.project.selectCatalog,!state.host.client||state.host.busy],[ui.t('resetLayout'),()=>{state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
     menu(ui.t('workspace.update'),[[ui.t('workspace.notImplemented'),()=>{},true]]),ui.button(ui.t('workspace.about'),controllers.project.openAbout,!state.host.client?.about),
     addWorkspaceIcon(ui.element('button',{id:'calculation-trace-button',type:'button',text:ui.t('workspace.damageHistory'),onclick:controllers.tools.openTraceWindow,disabled:!controllers.projection.activeProjection(p)?.data?.calculation?.damage}),'total'),menu(ui.t('workspace.debug'),[[ui.t('native.diagnose'),controllers.project.diagnoseNativeProject,!state.host.status?.legacyCatalogReady||state.host.busy]]),
     ui.element('div',{class:'toolbar-end'},[
@@ -64,6 +67,13 @@ export function createWorkspaceController({state,ui,controllers}){
       ui.button('↶ '+ui.t('undo')+' '+p.past.length,()=>{if(undo(p)){state.host.message='';renderAll();}},!p.past.length||state.host.busy),
       ui.button('↷ '+ui.t('redo')+' '+p.future.length,()=>{if(redo(p)){state.host.message='';renderAll();}},!p.future.length||state.host.busy)
     ]));
+  }
+  function openLanguage(){
+    const box=ui.element('dialog',{class:'skin-editor compact-settings-dialog','aria-label':ui.t('language')});
+    const title=ui.title('language'),select=languageControl(),close=ui.button(ui.t('tool.close'),()=>box.close());
+    select.addEventListener('change',()=>{title.textContent=ui.t('language');box.setAttribute('aria-label',ui.t('language'));select.setAttribute('aria-label',ui.t('language'));close.textContent=ui.t('tool.close');});
+    box.append(title,select,ui.element('div',{class:'skin-actions'},[close]));
+    box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();
   }
   function languageControl(){
     const select=ui.element('select',{'aria-label':ui.t('language'),onchange:e=>{state.settings.locale=normalizeLocale(e.target.value);try{localStorage.setItem(LOCALE_KEY,state.settings.locale);}catch{/* Optional browser preferences. */}controllers.project.syncNativeTitle();renderAll();}},Object.entries(locales).map(([id,spec])=>ui.element('option',{value:id,text:spec.name})));

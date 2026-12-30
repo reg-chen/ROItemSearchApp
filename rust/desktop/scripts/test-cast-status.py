@@ -53,7 +53,13 @@ try:
   page.screenshot(path=str(shots/'timing-bar.png'))
   page.locator('.native-cast').get_by_role('button',name='文字').click()
   assert status.locator('[data-cast-track]').count()==0
-  assert '固詠:' in status.inner_text() and '共通延遲:' in status.inner_text() and 'ASPD' in status.inner_text()
+  cells=status.locator('.cast-text-timing-cell')
+  assert cells.count()==6
+  rects=cells.evaluate_all("nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.left,r.right,r.top]})")
+  for a,b in ((0,2),(0,4),(1,3),(1,5)):
+   assert all(abs(rects[a][i]-rects[b][i])<1 for i in (0,1)),rects
+  assert abs(rects[4][2]-rects[5][2])<1
+  assert '固詠' in cells.nth(0).inner_text() and 'ASPD' in cells.nth(4).inner_text() and '技能頻率' in cells.nth(5).inner_text()
   assert info['noCast']['score'] in status.inner_text()
   page.screenshot(path=str(shots/'timing-text.png'))
   page.locator('#damage-skill-level').fill('3')

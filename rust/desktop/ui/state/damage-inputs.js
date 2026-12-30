@@ -6,7 +6,7 @@ const sourceKeys={size:'size_id',element:'element_id',race:'race_id',class:'clas
 // target-specific input; failed/missing sources never inherit a prior target.
 export function clearMonster(draft){
  const c=draft.combatSettings??={};
- for(const key of [...Object.keys(sourceKeys),'monster_luk','monster','betelgeuse_def','betelgeuse_soul','betelgeuse_reduction_percent'])delete c[key];
+ for(const key of [...Object.keys(sourceKeys),'monster_luk','enemy_luck','enemy_flee','enemy_required_cri','target_conditions','monster','betelgeuse_def','betelgeuse_soul','betelgeuse_reduction_percent'])delete c[key];
  draft.targetId=null;
 }
 export function applyMonsterSnapshot(draft,id,snapshot){
@@ -21,6 +21,10 @@ export function applyMonsterSnapshot(draft,id,snapshot){
 }
 export function targetValue(combat,key){
  const m=combat.monster??{};
+ if(key==='enemy_flee'||key==='enemy_required_cri'||key==='enemy_luck'){
+  if(Object.hasOwn(combat,key))return combat[key];
+  return key==='enemy_flee'?m.flee??null:key==='enemy_luck'?m.raw_luck??null:null;
+ }
  if(key==='monster_luk')return combat.monster_luk??m.luk??(m.monster_LUK==null?0:Number(m.monster_LUK)/10);
  return m[key]??combat[key]??m[sourceKeys[key]]??(key==='element_lv'||key==='size'?1:0);
 }

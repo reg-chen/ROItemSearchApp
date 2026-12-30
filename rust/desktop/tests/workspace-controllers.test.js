@@ -43,3 +43,36 @@ test('controllers can compose before mount and UI translation reads the current 
  state.settings.locale='zh-TW';const zh=ui.t('workspace.about');
  state.settings.locale='en-US';assert.notEqual(ui.t('workspace.about'),zh);
 });
+
+test('PNG export does not rebind an open JSON or mark unsaved edits as saved; Ctrl+S retains original session',async()=>{
+ const {setNativeSnapshot,snapshotMatches}=await import('../ui/state/native-project.js');
+ const {current}=await import('../ui/state/workspace.js');
+ const state=createWorkspaceState(), project=current(state.workspace), calls=[];
+ const original={id:'json-source',name:'original',canSave:true,draft:structuredClone(project.draft)};
+ setNativeSnapshot(project,original);
+ project.coverPng=null;project.draft.stats.STR=123;
+ const ui={$:()=>({inert:false}),t:key=>key};
+ const host={
+  saveProject:async(id,draft,name,locale,cover,format)=>{calls.push(['export',id,format]);return {...original,id:'exported-png',name:'report',draft,replacedSource:false};},
+  saveCurrent:async(id,draft)=>{calls.push(['save',id]);return {...original,id:'saved-json',draft};},
+  closeProject:async id=>calls.push(['close',id])
+ };
+ state.host.client=host;
+ const controllers={workspace:{renderToolbar(){},renderStatus(){},renderAll(){}}};
+ const controller=createProjectController({state,ui,controllers});
+ await controller.saveNativeProject(true,'png');
+ assert.equal(project.nativeId,'json-source');
+ assert.equal(project.name,'original');
+ assert.equal(snapshotMatches(project),false);
+ assert.equal(state.host.message,'workspace.pngExported');
+ await controller.saveNativeProject();
+ assert.equal(project.nativeId,'saved-json');
+ assert.equal(snapshotMatches(project),true);
+ assert.deepEqual(calls,[['export','json-source','png'],['close','exported-png'],['save','json-source'],['close','json-source']]);
+ // A confirmed overwrite of the exact open PNG is the sole exception:
+ // refresh the guarded source snapshot instead of leaving stale bytes.
+ state.host.client.saveProject=async(id,draft)=>({...original,id:'same-png',draft,replacedSource:true});
+ await controller.saveNativeProject(true,'png');
+ assert.equal(project.nativeId,'same-png');
+ assert.equal(calls.at(-1)[1],'saved-json');
+});
