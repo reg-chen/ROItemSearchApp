@@ -1,3 +1,4 @@
+import {selectedTargetConditions} from '../state/target-conditions.js';
 import {projectCoverForPreview} from '../presentation/project-cover.js';
 import {openContextMenu} from '../presentation/context-menu.js';
 // Top-level workspace layout, menus, rendering, input dispatch and lifecycle.
@@ -22,7 +23,7 @@ export function createWorkspaceController({state,ui,controllers}){
     if(applyEdit(current(state.workspace),edit)) {
       state.host.message='';
       if(rerender) renderPanels();else controllers.equipment.refreshEquipmentFields();
-      renderToolbar();renderProjects();renderStatus();controllers.equipment.updateNames();controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();controllers.projection.updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=ui.t(id)+' ('+(id==='buff'?((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)):current(state.workspace).draft.attackSelections?.length??0)+')';}}
+      renderToolbar();renderProjects();renderStatus();controllers.equipment.updateNames();controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();controllers.projection.updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=ui.t(id)+' ('+(id==='buff'?((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+selectedTargetConditions(current(state.workspace).draft).length):current(state.workspace).draft.attackSelections?.length??0)+')';}}
     }
   }
   function toolsMenu(){
@@ -103,7 +104,7 @@ export function createWorkspaceController({state,ui,controllers}){
   }
   function tabButton(id,column,key){
     const node=ui.element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
-      id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:ui.t(id)+(id==='buff'?' ('+(((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)))+')':id==='triggers'?' ('+(current(state.workspace).draft.attackSelections?.length??0)+')':''),
+      id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:ui.t(id)+(id==='buff'?' ('+(((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+selectedTargetConditions(current(state.workspace).draft).length))+')':id==='triggers'?' ('+(current(state.workspace).draft.attackSelections?.length??0)+')':''),
       title:ui.t('moveTabHint'),onclick:()=>{state.settings.layout.active[column]=id;persistLayout();renderPanel(column);ui.$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
     const label=ui.element('span',{'data-tab-label':'1',text:node.textContent});
     node.replaceChildren(label);addWorkspaceIcon(node,TAB_ICONS[id]);

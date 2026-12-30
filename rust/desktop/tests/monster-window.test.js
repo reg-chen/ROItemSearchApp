@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createNativeHost} from '../ui/adapters/native-host.js';
-import {TARGET_CONDITIONS,monsterScope,monsterScopeMatches,applyMonsterWindowPatch,savedMonster,manualTarget,validManualTarget,partialManualTarget,lookupTargetDraft,lookupTargetSubmission} from '../ui/state/monster-window.js';
+import {monsterScope,monsterScopeMatches,applyMonsterWindowPatch,savedMonster,manualTarget,validManualTarget,partialManualTarget,lookupTargetDraft,lookupTargetSubmission} from '../ui/state/monster-window.js';
 test('independent monster window binds to exact project/session and original target only',()=>{
  const p={id:1,nativeId:'session',draft:{targetId:'21064',combatSettings:{def:100},stats:{STR:10}}};
  const s=monsterScope(p,'defense');
@@ -110,33 +110,24 @@ test('inline lookup edits preserve verified source and only submit complete manu
  assert.equal(lookupTargetSubmission(complete),null);
 });
 
-test('optional raw enemy evidence and target conditions remain scoped; legacy LUK is not evidence',()=>{
- const p={id:1,draft:{targetId:null,combatSettings:{monster_luk:13}}};
+test('optional enemy evidence and profession Buff conditions have independent scopes',()=>{
+ const p={id:1,draft:{targetId:null,combatSettings:{monster_luk:13,target_conditions:['below_half_hp','frost']}}};
  const manual=manualTarget(p.draft.combatSettings);
  assert.equal(manual.enemy_luck,undefined);
+ assert.equal(manual.target_conditions,undefined);
  assert.ok(validManualTarget(manual));
- const edit={...manual,enemy_flee:210,enemy_luck:0,enemy_required_cri:120,target_conditions:['frost']};
+ const scope=monsterScope(p,'damage','edit');
+ p.draft.combatSettings.target_conditions=['frost','crimson_marker'];
+ assert.ok(monsterScopeMatches(p,scope));
+ const edit={...manual,enemy_flee:210,enemy_luck:0,enemy_required_cri:120};
  assert.ok(validManualTarget(edit));
  assert.ok(!validManualTarget({...edit,enemy_required_cri:99}));
- assert.ok(!validManualTarget({...edit,target_conditions:['unknown']}));
+ assert.ok(!validManualTarget({...edit,target_conditions:['frost']}));
  applyMonsterWindowPatch(p.draft,{manual:edit,monster:null,detach:false});
  assert.equal(p.draft.combatSettings.enemy_luck,0);
  assert.equal(p.draft.combatSettings.enemy_flee,210);
- assert.deepEqual(p.draft.combatSettings.target_conditions,['frost']);
+ assert.deepEqual(p.draft.combatSettings.target_conditions,['frost','crimson_marker']);
  applyMonsterWindowPatch(p.draft,{monster:null});
  assert.equal(p.draft.combatSettings.enemy_flee,undefined);
- assert.equal(p.draft.combatSettings.target_conditions,undefined);
-});
-
-
-test('only operative target conditions are offered; retired HP condition is ignored when editing old files',()=>{
- assert.deepEqual(TARGET_CONDITIONS,['frost','cloud_poison','crimson_marker']);
- const combatSettings={target_conditions:['below_half_hp','frost']};
- const draft={targetId:null,combatSettings};
- const manual=manualTarget(combatSettings);
- assert.deepEqual(manual.target_conditions,['frost']);
- assert.ok(validManualTarget(manual));
- assert.ok(!validManualTarget({...manual,target_conditions:['below_half_hp']}));
- applyMonsterWindowPatch(draft,{monster:null,manual});
- assert.deepEqual(draft.combatSettings.target_conditions,['frost']);
+ assert.deepEqual(p.draft.combatSettings.target_conditions,['frost','crimson_marker']);
 });

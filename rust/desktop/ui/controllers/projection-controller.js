@@ -1,5 +1,6 @@
 import {characterPoolsView} from '../views/character-pools.js';
 import {coverDataUrl,loadProjectCover,removeProjectCover,ensureProjectCover} from '../presentation/project-cover.js';
+import {targetConditionBuffRows,selectedTargetConditions,setTargetCondition} from '../state/target-conditions.js';
 import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
 import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
@@ -155,12 +156,14 @@ export function createProjectionController({state,ui,controllers}){
    const categoryName=category=>BUFF_CATEGORY_ICONS[category]?ui.t('workspace.buffCategory.'+category):'';
    const selected=row=>row.dynamic?(project.draft.dynamicSkills??[]).includes(Number(row.id)):(project.draft.selectedBuffs??[]).includes(row.id);
    function selection(entry){
+     if(entry.kind==='target-condition')return {checked:selectedTargetConditions(project.draft).includes(entry.condition),partial:false};
      if(entry.kind==='preset')return buffSelectionState(project.draft.selectedBuffs??[],entry.members);
      if(entry.kind==='movement')return {checked:movementBuffSelected(project.draft,entry.row,allRows),partial:false};
      return {checked:selected(entry.row)||movementLinkedSelection(project.draft,entry.row),partial:false};
    }
    function change(entry,on){
      controllers.workspace.commit(draft=>{
+       if(entry.kind==='target-condition'){setTargetCondition(draft,entry.condition,on);return;}
        if(entry.kind==='preset'){
          draft.selectedBuffs=applyBuffSelection(draft.selectedBuffs??[],entry.members,on,byId);return;
        }
@@ -197,6 +200,7 @@ export function createProjectionController({state,ui,controllers}){
        }else input.removeAttribute('aria-label');
        if(entry.kind==='buff'){node.dataset.buffId=entry.row.id;node.dataset.buffGroup=String(entry.row.group);}
        else if(entry.kind==='preset')node.dataset.buffPreset=String(entry.itemId);
+       else if(entry.kind==='target-condition')node.dataset.targetCondition=entry.condition;
        else node.dataset.movementBuff=entry.row.key+':'+entry.row.value;
      }
      record.entry=entry;
@@ -237,7 +241,10 @@ export function createProjectionController({state,ui,controllers}){
      }
      // Reuse the same row identities when a new Core object has identical
      // content: linked movement exclusivity also relies on that identity.
-     const signature=[orderSignature,query,regularBuffCategory,state.settings.locale];
+     const cachedSkills=state.projection.damageChoice.get(project.id);
+     const damageRows=activeProjection(project)?.data?.damageSkills??(cachedSkills?.key===controllers.damage.damageChoicesKey(project)?cachedSkills.rows:[]);
+     const conditions=targetConditionBuffRows(damageRows,state.catalog.customSkillRows);
+     const signature=[orderSignature,query,regularBuffCategory,state.settings.locale,JSON.stringify(conditions)];
      // Typical Buff edits only affect selection. Pending and resolved Core
      // projections both preserve the DOM, focus, scroll, and active tooltip.
      if(viewSignature?.every((value,index)=>value===signature[index])){refreshSelection();return;}
@@ -254,6 +261,13 @@ export function createProjectionController({state,ui,controllers}){
      separator.hidden=!priority.length;
      for(const tab of tabs.querySelectorAll('[data-buff-category]')){const pressed=String(tab.dataset.buffCategory===regularBuffCategory);if(tab.getAttribute('aria-pressed')!==pressed)tab.setAttribute('aria-pressed',pressed);}
      const regular=[];
+     if(regularBuffCategory==='all'||regularBuffCategory==='skill'){
+       for(const row of conditions){
+         const label=ui.t('workspace.buffCondition.'+row.key),skills=row.skills.map(skill=>skill.name).join('、');
+         if(![label,skills,categoryName('skill')].join(' ').toLocaleLowerCase().includes(query))continue;
+         regular.push(describe({key:'target-condition:'+row.key,kind:'target-condition',condition:row.key,label,category:'skill',details:[{kind:'muted',text:ui.t('workspace.buffCondition.skills',{skills})}]}));
+       }
+     }
      if(regularBuffCategory==='all'||regularBuffCategory==='food'){
        for(const preset of order.presets??[]){
          const members=preset.memberIds??[],rows=members.map(id=>byId.get(id)).filter(Boolean);
