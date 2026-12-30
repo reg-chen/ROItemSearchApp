@@ -231,6 +231,35 @@ fn actual_core_timing_and_aspd_projection() {
             .count(),
         3
     );
+    // A persisted contradictory selection must not apply any AGI/ASPD
+    // effects under Quagmire, even if it did not originate in the UI.
+    let mut agi = draft.clone();
+    agi.selected_buffs = runtime
+        .buffs
+        .displays()
+        .filter(|r| r.skill_ids.contains(&29))
+        .map(|r| String::from(r.id))
+        .collect();
+    assert_eq!(agi.selected_buffs.len(), 1);
+    let boosted =
+        status_projection::project_live(&persistence, None, &agi, &runtime.skill_rules).unwrap();
+    assert_eq!(boosted.cast_info.movement.unwrap().delay_ms, Some(112));
+    agi.combat_settings
+        .insert("movement".into(), serde_json::json!({"debuff":"quagmire"}));
+    let cancelled =
+        status_projection::project_live(&persistence, None, &agi, &runtime.skill_rules).unwrap();
+    agi.selected_buffs.clear();
+    let without =
+        status_projection::project_live(&persistence, None, &agi, &runtime.skill_rules).unwrap();
+    assert_eq!(
+        serde_json::to_value(cancelled.rows).unwrap(),
+        serde_json::to_value(without.rows).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(cancelled.cast_info.aspd).unwrap(),
+        serde_json::to_value(without.cast_info.aspd).unwrap()
+    );
+    assert_eq!(cancelled.cast_info.movement.unwrap().delay_ms, Some(225));
     let mut selected_item = draft.clone();
     selected_item.selected_buffs = runtime
         .buffs

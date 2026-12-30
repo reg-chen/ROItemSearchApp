@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {movementBuffRows,movementBuffSelected,applyMovementBuff,applyLinkedBuffSelection,movementLinkedSelection} from '../ui/state/movement-selection.js';
+import {movementCancelsBuff,movementBuffRows,movementBuffSelected,applyMovementBuff,applyLinkedBuffSelection,movementLinkedSelection} from '../ui/state/movement-selection.js';
 
 const gene={id:'custom:gene',skillIds:[2478],category:'skill'};
 const mado={id:'custom:mado',skillIds:[2255],category:'skill'};
@@ -101,4 +101,25 @@ test('posture checkboxes are mutually exclusive with real Cloaking Exceed buff',
  applyMovementBuff(old,fallback,false,rows,byId);
  assert.equal(old.combatSettings.movement.posture,'normal');
  assert.deepEqual(old.selectedBuffs,[]);
+});
+
+test('quagmire clears active temporary Increase Agility, never equipped items',()=>{
+ const agi={id:'custom:agi',skillIds:[29],category:'skill'};
+ const dynamic={id:'29',skillIds:[29],dynamic:true,category:'skill'};
+ const all=[...rows,agi,dynamic],byId=new Map(all.filter(r=>!r.dynamic).map(r=>[r.id,r]));
+ const d=make();
+ d.selectedBuffs=[agi.id,horse.id];d.dynamicSkills=[29];
+ d.equipment={6:{itemId:'2410'}};
+ const quagmire=movementBuffRows(all).find(r=>r.key==='debuff'&&r.value==='quagmire');
+ applyMovementBuff(d,quagmire,true,all,byId);
+ assert.deepEqual(d.selectedBuffs,[horse.id]);assert.deepEqual(d.dynamicSkills,[]);
+ assert.equal(d.equipment[6].itemId,'2410');
+ assert.ok(movementCancelsBuff(d,agi));
+ assert.ok(!movementCancelsBuff(d,horse));
+ applyMovementBuff(d,quagmire,false,all,byId);
+ assert.deepEqual(d.selectedBuffs,[horse.id]);assert.ok(!movementCancelsBuff(d,agi));
+ // Contradictory older project is cleared rather than resurrected when leaving the mud.
+ d.selectedBuffs.push(agi.id);d.combatSettings.movement.debuff='quagmire';
+ applyMovementBuff(d,quagmire,false,all,byId);
+ assert.deepEqual(d.selectedBuffs,[horse.id]);
 });

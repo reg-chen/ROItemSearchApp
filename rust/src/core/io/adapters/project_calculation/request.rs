@@ -10,6 +10,7 @@ use crate::{
     attack::BattleTarget,
     buffs::BuffId,
     character::CharacterRequest,
+    core::calculation::movement::{Debuff, MovementState},
     combat::{
         CombatError, CombatScenario, DamageModifiers, ResolvedBattleTarget, ResolvedCombatRequest,
         SkillUse, SkillWeights,
@@ -30,7 +31,7 @@ use crate::{
     Build, Id, SkillId,
 };
 use serde_json::Value;
-use std::num::NonZeroU64;
+use std::{borrow::Cow, num::NonZeroU64};
 
 const TARGET_KEYS: [&str; 12] = [
     "size",
@@ -173,17 +174,17 @@ pub(super) struct PreparedProject<'a> {
     pub(super) incoming_element: Option<u32>,
     pub(super) base_level: u16,
     pub(super) job_level: u16,
-    pub(super) movement: crate::core::calculation::movement::MovementState,
+    pub(super) movement: MovementState,
     pub(super) region: &'a str,
     base_stats: StatVector,
     include_job_bonus: bool,
     hp: PoolInput,
     sp: PoolInput,
     use_logout_values: bool,
-    selected_buffs: &'a [BuffId],
+    pub(super) selected_buffs: Cow<'a, [BuffId]>,
     notes: &'a [SlotNote],
     attack_selections: &'a [AttackSelection],
-    dynamic_skills: &'a [u32],
+    pub(super) dynamic_skills: Cow<'a, [u32]>,
     rune: Option<RuneSelection>,
     skills: Vec<SkillUse<'a>>,
     modifiers: DamageModifiers,
@@ -201,10 +202,10 @@ impl PreparedProject<'_> {
                 hp: self.hp,
                 sp: self.sp,
                 use_logout_values: self.use_logout_values,
-                selected_buffs: self.selected_buffs,
+                selected_buffs: &self.selected_buffs,
                 notes: self.notes,
                 attack_selections: self.attack_selections,
-                dynamic_skills: self.dynamic_skills,
+                dynamic_skills: &self.dynamic_skills,
                 rune: self.rune,
                 target: None,
                 traced,
@@ -248,7 +249,7 @@ impl RuntimeCatalog {
         let stat = |key: &str| project.stats.get(key).copied().unwrap_or(0);
         let level = |key: &str| u16::try_from(stat(key)).map_err(|_| invalid(key));
         let c = &project.combat;
-        let movement = c
+        let movement: MovementState = c
             .get("movement")
             .map(|v| serde_json::from_value(v.clone()).map_err(|_| invalid("movement")))
             .transpose()?
@@ -441,6 +442,42 @@ impl RuntimeCatalog {
                 .transpose()?
                 .unwrap_or_default(),
         };
+        // An explicit Quagmire state removes temporary skill effects even
+        // when an imported/saved project still records the old selection.
+        // Do not change the stored draft or permanent equipment sources.
+        let (selected_buffs, dynamic_skills) = if movement.debuff == Debuff::Quagmire {
+            let cancelled: std::collections::HashSet<_> = self
+                .buffs
+                .displays()
+                .filter(|buff| {
+                    buff.skill_ids
+                        .iter()
+                        .any(|&id| movement.debuff.cancels_skill_buff(id))
+                })
+                .map(|buff| buff.id)
+                .collect();
+            (
+                Cow::Owned(
+                    d.selected_buffs
+                        .iter()
+                        .copied()
+                        .filter(|id| !cancelled.contains(id))
+                        .collect(),
+                ),
+                Cow::Owned(
+                    d.dynamic_skills
+                        .iter()
+                        .copied()
+                        .filter(|&id| !movement.debuff.cancels_skill_buff(id))
+                        .collect(),
+                ),
+            )
+        } else {
+            (
+                Cow::Borrowed(d.selected_buffs.as_slice()),
+                Cow::Borrowed(d.dynamic_skills.as_slice()),
+            )
+        };
         // Preserve the original order of validation of character controls.
         Ok(PreparedProject {
             target: ResolvedBattleTarget {
@@ -463,10 +500,10 @@ impl RuntimeCatalog {
             hp: pool("mhp", "hp_percent")?,
             sp: pool("msp", "sp_percent")?,
             use_logout_values: flag("use_logout_hpsp", false)?,
-            selected_buffs: &d.selected_buffs,
+            selected_buffs,
             notes: &d.slot_notes,
             attack_selections: &d.attack_selections,
-            dynamic_skills: &d.dynamic_skills,
+            dynamic_skills,
             rune,
             skills,
             modifiers,

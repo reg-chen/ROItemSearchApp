@@ -20,6 +20,14 @@ function setBuff(draft,row,on,byId){
  else draft.selectedBuffs=applyBuffSelection(draft.selectedBuffs??[],[row.id],on,byId);
 }
 
+// A quagmire cancels the active skill, not equipment's persistent movement bonus.
+export function movementCancelsBuff(draft,row){
+ return movement(draft).debuff==='quagmire'&&hasSkill(row,29);
+}
+function clearCancelledMovementBuffs(draft,rows,byId){
+ for(const row of rows)if(movementCancelsBuff(draft,row)&&active(draft,row))setBuff(draft,row,false,byId);
+}
+
 const hasLegacyConsumable=(draft,row)=>{
  if(row.movement?.kind!=='consumable')return false;
  const state=movement(draft),ids=[row.movement.itemId,...row.movement.aliases];
@@ -93,9 +101,11 @@ export function movementBuffSelected(draft,row,rows){
 }
 export function applyMovementBuff(draft,row,on,rows,byId){
  const state=ensure(draft);
+ if(row.key==='debuff')clearCancelledMovementBuffs(draft,rows,byId);
  const unset=typeof row.value==='boolean'?false:row.key==='posture'?'normal':'none';
  if(on)state[row.key]=row.value;
  else if(state[row.key]===row.value)state[row.key]=unset;
+ if(row.key==='debuff')clearCancelledMovementBuffs(draft,rows,byId);
  const toggleSkill=(id,value)=>{const real=selector(rows,id);if(real)setBuff(draft,real,value,byId);};
  if(row.key==='posture'&&on){
   for(const real of rows)if(hasSkill(real,2033)&&active(draft,real))setBuff(draft,real,false,byId);

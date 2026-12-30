@@ -74,8 +74,7 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         .all(|effect| effect.display == "+10%"));
     // A newly introduced selectable skill stays at the end even when learned.
     let magnificat = find_id("聖母之頌歌");
-    let supplemental =
-        ro_host_core::buff_order::project(&runtime, draft.job_id, [74], &[], None);
+    let supplemental = ro_host_core::buff_order::project(&runtime, draft.job_id, [74], &[], None);
     assert_eq!(group(&supplemental, &magnificat), 4);
     let regular = &supplemental.regular;
     let first = regular.iter().position(|row| row.id == npc.id).unwrap();

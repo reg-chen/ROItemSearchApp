@@ -164,9 +164,9 @@ impl RuntimeCatalog {
         let buff_skills = self
             .buffs
             .displays()
-            .filter(|buff| d.selected_buffs.contains(&buff.id))
+            .filter(|buff| prepared.selected_buffs.contains(&buff.id))
             .flat_map(|buff| buff.skill_ids.iter().copied())
-            .chain(d.dynamic_skills.iter().copied())
+            .chain(prepared.dynamic_skills.iter().copied())
             .collect();
         let active_trigger_items = d
             .attack_selections
@@ -187,7 +187,7 @@ impl RuntimeCatalog {
                 effective_equipment: &prepared.build.equipment,
                 special: &calculation.character.special_effects,
                 buff_skills: &buff_skills,
-                selected_buffs: &d.selected_buffs,
+                selected_buffs: &prepared.selected_buffs,
                 buff_catalog: &self.buffs,
                 job_id: prepared.build.job_id,
                 active_trigger_items: &active_trigger_items,

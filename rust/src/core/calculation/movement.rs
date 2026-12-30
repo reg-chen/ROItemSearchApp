@@ -54,6 +54,14 @@ pub enum Debuff {
     Quagmire,
 }
 
+impl Debuff {
+    /// TWRO Quagmire dispels the temporary Increase Agility skill buff.
+    /// Equipment movement bonuses are deliberately not skill buffs.
+    pub fn cancels_skill_buff(self, skill_id: u32) -> bool {
+        self == Self::Quagmire && skill_id == 29
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetRule {
@@ -466,7 +474,9 @@ pub fn calculate_movement(req: MovementRequest<'_>) -> MovementReport {
     let mut sources = Vec::new();
     equipment_sources(&req, &mut sources);
     for id in [29, 383] {
-        if req.buff_skills.contains(&id) || (id == 383 && state.wind_walk) {
+        if !state.debuff.cancels_skill_buff(id)
+            && (req.buff_skills.contains(&id) || (id == 383 && state.wind_walk))
+        {
             sources.push(source(
                 SourceKind::Skill,
                 Some(u64::from(id)),
@@ -915,6 +925,48 @@ mod tests {
             complete: true,
         })
     }
+    #[test]
+    fn quagmire_removes_temporary_increase_agility_but_preserves_equipment() {
+        let state = MovementState {
+            debuff: Debuff::Quagmire,
+            ..Default::default()
+        };
+        let slowed = evaluate(state.clone(), &[], &[29]);
+        assert_eq!(slowed.delay_ms, Some(225));
+        assert!(!slowed.sources.iter().any(|s| s.id == Some(29)));
+        let catalog = BuffCatalog::read(
+            include_bytes!("../../../fixtures/migrated_catalogs/buff_entries.json"),
+            "",
+        )
+        .unwrap();
+        let equipment = [Equipment {
+            slot: 6,
+            item: crate::ItemId(Id::Official(std::num::NonZeroU64::new(2410).unwrap())),
+            refine: 0,
+            grade: 0,
+            cards: vec![],
+            enchants: vec![],
+        }];
+        let result = calculate_movement(MovementRequest {
+            region: "TWRO",
+            state,
+            effective_equipment: &equipment,
+            special: &SpecialEffects::default(),
+            buff_skills: &BTreeSet::from([29]),
+            selected_buffs: &[],
+            buff_catalog: &catalog,
+            job_id: 0,
+            active_trigger_items: &BTreeSet::new(),
+            available_skills: &HashMap::new(),
+            complete: true,
+        });
+        assert_eq!(result.delay_ms, Some(187));
+        assert!(result.sources.iter().any(|s| {
+            s.kind == SourceKind::Equipment && s.id == Some(2410) && s.delay_reduction == Some(25)
+        }));
+        assert!(!result.sources.iter().any(|s| s.id == Some(29)));
+    }
+
     #[test]
     fn shared_movement_buff_rules_use_measured_levels_and_job() {
         let catalog = BuffCatalog::read(
