@@ -21,6 +21,12 @@
 - `io::adapters::names`, `plan`, `enchant_routes`, `migrate` and
   `compatibility` perform exact-name legacy translation with explicit candidates,
   contextual positive host/socket evidence and checked user choices.
+  Misplaced physical equipment rows are repaired only through positive unique
+  legal destinations, reciprocal swaps or unambiguous closed cycles; independent
+  row data is retained. Attachment sockets are normalized using the same
+  executable placement catalog and verified supplemental routes, never by fixture
+  ID. Identical historical copies without independent data may collapse to one
+  physical item. Previously saved V3 provenance remains readable.
   Ambiguous, missing, invalid and dormant observations stay distinguishable;
   no fake IDs, loose name inference or permissive eligibility fallback.
   Shield 460020, zero-based socket 3, resolves 310853 rather than 4950 only

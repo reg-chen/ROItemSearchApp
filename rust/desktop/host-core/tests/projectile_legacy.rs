@@ -1,4 +1,4 @@
-//! Exact reviewed legacy projectile preset must stay inactive after enabling
+//! Known incompatible legacy projectile presets must remain inactive after enabling
 //! legitimate cannonball placement for occupations with cannon skills.
 use ro_core::core::io::{
     adapters::project_calculation::ProjectDiagnostic, runtime_catalog::RuntimeCatalog,
@@ -47,6 +47,31 @@ fn legacy_case_018_cannonball_stays_dormant() {
     );
     assert_eq!(
         with.calculation.skills[0].damage.total_damage,
+        without.calculation.skills[0].damage.total_damage
+    );
+    // A different positively identified cannonball must use the same general
+    // profession rule without adding a new legacy tuple.
+    let mut other = project.clone();
+    let entry = other
+        .details
+        .unverified_equipment
+        .iter_mut()
+        .find(|e| e.slot == 110)
+        .unwrap();
+    let id = ro_core::io::project_json::StoredId::Official(18001);
+    entry.item = Some(id.clone());
+    entry.candidates = vec![id];
+    let other = calc(&other);
+    assert!(other.diagnostics.iter().any(|d| matches!(
+        d,
+        ProjectDiagnostic::InactiveLegacyProjectile {
+            slot: 110,
+            item: 18001,
+            right_weapon: 510139
+        }
+    )));
+    assert_eq!(
+        other.calculation.skills[0].damage.total_damage,
         without.calculation.skills[0].damage.total_damage
     );
 }

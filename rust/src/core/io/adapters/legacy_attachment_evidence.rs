@@ -59,7 +59,6 @@ pub struct LegacyAttachmentEvidence {
     executable: BTreeMap<(u16, u8, u64, u64), String>,
     inactive: BTreeMap<(u16, u8, u64, u64), String>,
     visual_only: BTreeSet<u64>,
-    inactive_projectiles: BTreeSet<(u32, u64, u64)>,
 }
 impl LegacyAttachmentEvidence {
     pub fn embedded() -> Result<Self, String> {
@@ -139,7 +138,6 @@ impl LegacyAttachmentEvidence {
             executable,
             inactive,
             visual_only,
-            inactive_projectiles,
         })
     }
     /// A match is only legacy confirmation; callers must independently check
@@ -182,9 +180,6 @@ impl LegacyAttachmentEvidence {
     /// Visual identity only, never a positive placement or effect grant.
     pub(crate) fn visual_only(&self, item: u64) -> bool {
         self.visual_only.contains(&item)
-    }
-    pub(crate) fn inactive_projectile_preset(&self, job: u32, weapon: u64, ammo: u64) -> bool {
-        self.inactive_projectiles.contains(&(job, weapon, ammo))
     }
     pub fn counts(&self) -> (usize, usize) {
         (self.executable.len(), self.inactive.len())

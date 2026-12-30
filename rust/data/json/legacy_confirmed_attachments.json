@@ -612,118 +612,7 @@
       "program_status": "present"
     }
   ],
-  "pending": [
-    {
-      "ledger_id": "M099",
-      "slot": 44,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        25709,
-        29516
-      ]
-    },
-    {
-      "ledger_id": "M100",
-      "slot": 41,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        311356,
-        1000857
-      ]
-    },
-    {
-      "ledger_id": "M101",
-      "slot": 43,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        311358,
-        1000859
-      ]
-    },
-    {
-      "ledger_id": "M102",
-      "slot": 44,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        310188,
-        1000221
-      ]
-    },
-    {
-      "ledger_id": "M103",
-      "slot": 44,
-      "socket": 1,
-      "host_ids": [],
-      "candidate_item_ids": [
-        311355,
-        1000856
-      ]
-    },
-    {
-      "ledger_id": "M104",
-      "slot": 41,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        310191,
-        1000222
-      ]
-    },
-    {
-      "ledger_id": "M105",
-      "slot": 43,
-      "socket": 2,
-      "host_ids": [],
-      "candidate_item_ids": [
-        311435,
-        1000976
-      ]
-    },
-    {
-      "ledger_id": "M106",
-      "slot": 42,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        310885,
-        1000614
-      ]
-    },
-    {
-      "ledger_id": "M107",
-      "slot": 44,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        310180,
-        1000213
-      ]
-    },
-    {
-      "ledger_id": "M108",
-      "slot": 41,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        310181,
-        1000214
-      ]
-    },
-    {
-      "ledger_id": "M109",
-      "slot": 43,
-      "socket": 0,
-      "host_ids": [],
-      "candidate_item_ids": [
-        310886,
-        1000615
-      ]
-    }
-  ],
+  "pending": [],
   "visual_only_item_ids": [
     29161,
     29225,
@@ -747,11 +636,5 @@
     314171,
     314214
   ],
-  "inactive_projectile_presets": [
-    {
-      "job_id": 4260,
-      "right_weapon_id": 510139,
-      "projectile_id": 18000
-    }
-  ]
+  "inactive_projectile_presets": []
 }

@@ -46,11 +46,25 @@ struct Profile {
     refinable_accessories: HashSet<u64>,
     #[serde(default)]
     explicit_gradable_weapons: HashSet<u64>,
+    #[serde(default)]
+    supplemental_costume_targets: HashMap<u64, HashSet<u16>>,
+    #[serde(default)]
+    supplemental_enchant_routes: Vec<SupplementalEnchantRoute>,
     two_handed_weapon_classes: HashSet<u32>,
     one_handed_weapon_classes: HashSet<u32>,
     dual_wield_classes: HashMap<u32, HashSet<u32>>,
 }
 
+/// Versioned positive source evidence for enchant routes not shipped in the
+/// regular client table. Sockets are zero-based, scoped to exact hosts.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SupplementalEnchantRoute {
+    hosts: BTreeSet<u64>,
+    socket: u8,
+    items: BTreeSet<u64>,
+    evidence: String,
+}
 #[derive(Deserialize)]
 struct SlotPolicy {
     schema_version: u32,
@@ -275,6 +289,25 @@ impl SourceRules {
                     exact: rule.exact_names.clone(),
                 },
             );
+        }
+        if profile
+            .supplemental_costume_targets
+            .iter()
+            .any(|(id, slots)| {
+                *id == 0 || slots.is_empty() || slots.iter().any(|s| !costume.contains_key(s))
+            })
+        {
+            return Err("invalid supplemental costume attachment target".into());
+        }
+        if profile.supplemental_enchant_routes.iter().any(|r| {
+            r.hosts.is_empty()
+                || r.items.is_empty()
+                || r.hosts.contains(&0)
+                || r.items.contains(&0)
+                || usize::from(r.socket) >= PHYSICAL_SOCKETS
+                || r.evidence.trim().is_empty()
+        }) {
+            return Err("invalid supplemental enchant route".into());
         }
         let exclude = policy
             .field_policies
@@ -510,7 +543,7 @@ impl SourceRules {
         let excluded_ordinary_card = exclusion.enabled
             && (exclusion.exact_names.contains(&name)
                 || self.exclude.iter().any(|pattern| pattern.is_match(&name)));
-        let costume_targets = self
+        let mut costume_targets: HashSet<_> = self
             .costume
             .iter()
             .filter(|(_, rule)| {
@@ -524,6 +557,11 @@ impl SourceRules {
             })
             .map(|(&slot, _)| slot)
             .collect();
+        if costume_targets.is_empty() {
+            if let Some(targets) = self.profile.supplemental_costume_targets.get(&item.id) {
+                costume_targets.extend(targets.iter().copied());
+            }
+        }
         let pet = self.pet_pattern.is_match(&name)
             && !(["服飾", "의상"].iter().any(|p| series.starts_with(p))
                 && kind == SourceKind::Equipment
@@ -981,7 +1019,7 @@ impl OfficialPlacements {
         }
         // Browse the same official enchant result identities as the enchant
         // tool, including those whose program or host placement is unavailable.
-        // Keep the stricter executable route construction below unchanged.
+        // Reference browsing alone does not authorize an executable placement.
         for id in crate::enchant_source::reference_enchantment_ids(
             tables,
             codes,
@@ -991,11 +1029,12 @@ impl OfficialPlacements {
                 reference_kinds.entry(id).or_insert(SourceKind::Enchant);
             }
         }
-        let mut routes = HashSet::new();
-        let mut enchants = Vec::new();
+        // Resolve the official client table first, using exactly the same
+        // unique item-code resolver as the reference tools. Supplementary
+        // numeric routes then use the identical validation and registration.
+        let mut source_routes = Vec::new();
         let unique = |code: &str| -> Option<u64> {
-            let ids = codes.get(code)?;
-            (ids.len() == 1).then(|| *ids.first().unwrap())
+            crate::enchant_source::resolve_item_code(codes, items.legacy_name_index(), code)
         };
         for table in tables {
             for target in &table.targets {
@@ -1003,9 +1042,9 @@ impl OfficialPlacements {
                     audit.unresolved_enchant_codes.insert(target.clone());
                     continue;
                 };
-                let Some(&holes) = hosts.get(&host) else {
+                if !hosts.contains_key(&host) {
                     continue;
-                };
+                }
                 for (&socket, slot) in &table.slots {
                     for code in slot
                         .rows
@@ -1016,38 +1055,56 @@ impl OfficialPlacements {
                             audit.unresolved_enchant_codes.insert(code.clone());
                             continue;
                         };
-                        let Some(requirements) = attachments.get(&item) else {
-                            audit.rejected_route_count += 1;
-                            continue;
-                        };
-                        if socket < holes || usize::from(socket) >= PHYSICAL_SOCKETS {
-                            audit.rejected_route_count += 1;
-                            continue;
-                        }
-                        if routes.insert((host, socket, item)) {
-                            reference_kinds.entry(item).or_insert(SourceKind::Enchant);
-                            search_kinds
-                                .entry(item)
-                                .or_default()
-                                .insert(SourceKind::Enchant);
-                            enchants.push(EnchantRule {
-                                host: official(host),
-                                socket,
-                                item: official(item),
-                                requirements: requirements.clone(),
-                            });
-                            if let Some(ids) = audit
-                                .unresolved
-                                .get_mut(&UnresolvedReason::MissingEnchantRoute)
-                            {
-                                ids.remove(&item);
-                            }
-                            if let Some(ids) =
-                                audit.unresolved.get_mut(&UnresolvedReason::UnknownKind)
-                            {
-                                ids.remove(&item);
-                            }
-                        }
+                        source_routes.push((host, socket, item));
+                    }
+                }
+            }
+        }
+        let official_pairs: HashSet<_> = source_routes
+            .iter()
+            .map(|&(host, _, item)| (host, item))
+            .collect();
+        for supplement in &rules.profile.supplemental_enchant_routes {
+            for &host in &supplement.hosts {
+                for &item in &supplement.items {
+                    // A newly shipped client route takes precedence even if
+                    // its physical socket differs from historical evidence.
+                    if !official_pairs.contains(&(host, item)) {
+                        source_routes.push((host, supplement.socket, item));
+                    }
+                }
+            }
+        }
+        let mut routes = HashSet::new();
+        let mut enchants = Vec::new();
+        for (host, socket, item) in source_routes {
+            let (Some(&holes), Some(requirements)) = (hosts.get(&host), attachments.get(&item))
+            else {
+                audit.rejected_route_count += 1;
+                continue;
+            };
+            if socket < holes || usize::from(socket) >= PHYSICAL_SOCKETS {
+                audit.rejected_route_count += 1;
+                continue;
+            }
+            if routes.insert((host, socket, item)) {
+                reference_kinds.entry(item).or_insert(SourceKind::Enchant);
+                search_kinds
+                    .entry(item)
+                    .or_default()
+                    .insert(SourceKind::Enchant);
+                enchants.push(EnchantRule {
+                    host: official(host),
+                    socket,
+                    item: official(item),
+                    requirements: requirements.clone(),
+                });
+                for reason in [
+                    UnresolvedReason::UnknownKind,
+                    UnresolvedReason::MissingEnchantRoute,
+                ] {
+                    if let Some(ids) = audit.unresolved.get_mut(&reason) {
+                        ids.remove(&item);
                     }
                 }
             }

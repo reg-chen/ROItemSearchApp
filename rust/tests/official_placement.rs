@@ -91,6 +91,60 @@ fn piece(slot: u16, id: u64) -> Equipment {
 }
 
 #[test]
+fn supplemental_enchants_use_the_same_positive_catalog_contract() {
+    let d = &*DATA;
+    let p = player(4255, 250);
+    let rules = &d.placement.catalog;
+    for item in [29056, 29358] {
+        assert!(rules
+            .validate_slot_enchant(&d.programs, p, 44, 0, &official(item))
+            .is_ok());
+        assert!(rules
+            .validate_slot_enchant(&d.programs, p, 41, 0, &official(item))
+            .is_err());
+    }
+    assert!(rules
+        .attachment_candidate(
+            p,
+            10,
+            &official(19482),
+            1,
+            Attachment::Enchant,
+            &official(29074)
+        )
+        .is_ok());
+    assert!(rules
+        .attachment_candidate(
+            p,
+            10,
+            &official(19482),
+            0,
+            Attachment::Enchant,
+            &official(29074)
+        )
+        .is_err());
+    assert!(rules
+        .attachment_candidate(
+            p,
+            10,
+            &official(19482),
+            3,
+            Attachment::Enchant,
+            &official(4700)
+        )
+        .is_ok());
+    assert!(rules
+        .attachment_candidate(
+            p,
+            10,
+            &official(19482),
+            3,
+            Attachment::Enchant,
+            &official(4768)
+        )
+        .is_err());
+}
+#[test]
 fn actual_official_catalog_and_exact_enchant_route() {
     let d = &*DATA;
     let catalog = &d.placement.catalog;

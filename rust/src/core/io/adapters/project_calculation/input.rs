@@ -167,6 +167,49 @@ pub(super) struct NormalizedProject {
 }
 
 impl RuntimeCatalog {
+    /// A positively typed projectile which the current profession cannot use
+    /// is an inactive historical preset, not an unknown or executable effect.
+    /// Keep the original observation; never silently exempt unknown data or
+    /// otherwise eligible projectiles from normal Core validation.
+    fn inactive_legacy_projectile(&self, project: &NativeProject, weapon: u64, ammo: u64) -> bool {
+        use crate::{
+            item_metadata::ItemKind,
+            legality::{Player, Violation},
+            ItemId,
+        };
+        use std::num::NonZeroU64;
+        let (Some(base_level), Some(weapon_id), Some(ammo_id)) = (
+            project
+                .stats
+                .get("base_level")
+                .and_then(|n| u16::try_from(*n).ok()),
+            NonZeroU64::new(weapon),
+            NonZeroU64::new(ammo),
+        ) else {
+            return false;
+        };
+        let player = Player {
+            job_id: project.job_id,
+            base_level,
+        };
+        matches!(
+            self.programs.item_metadata(ammo).map(|m| &m.kind),
+            Ok(ItemKind::Cannonball | ItemKind::Ammo)
+        ) && self
+            .placements
+            .catalog
+            .equipment_candidate(player, 4, &ItemId(Id::Official(weapon_id)))
+            .is_ok()
+            && matches!(
+                self.placements.catalog.equipment_candidate(
+                    player,
+                    110,
+                    &ItemId(Id::Official(ammo_id))
+                ),
+                Err(Violation::WrongJob(_))
+            )
+    }
+
     pub(super) fn normalize_project(&self, project: &NativeProject) -> Result<NormalizedProject> {
         project
             .validate()
@@ -226,11 +269,7 @@ impl RuntimeCatalog {
                         .find(|e| e.slot == 4)
                         .and_then(|e| match e.item {
                             StoredId::Official(weapon)
-                                if self.legacy_attachments.inactive_projectile_preset(
-                                    project.job_id,
-                                    weapon,
-                                    *ammo,
-                                ) =>
+                                if self.inactive_legacy_projectile(project, weapon, *ammo) =>
                             {
                                 Some((*ammo, weapon))
                             }
