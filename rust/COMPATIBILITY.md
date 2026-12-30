@@ -140,8 +140,16 @@ every external damage formula matches Rust. The previously flattened legacy
 projection is retained for compatibility verification, not the primary
 desktop export.
 
-For confirmed receiver omissions (e.g. independent attachments in occupied
-multi-part costume slots or unsupported shadow effects), the adapter
+For costume headgear, upper/middle/lower stones occupy sockets 1/2/3,
+while socket 4 carries the effect. For a multi-part costume, the adapter
+merges the occupied parts' stones into the single physical item; the
+receiver can then calculate both the original attachment and its set
+effects natively. The bundled official iteminfo identifies 430001 as
+upper/middle, 310665 as a middle stone and 300419 as the camellia visual
+effect; the receiver's [occupied-row handling](https://github.com/landgris/ROCalculator/blob/358c75f518c72950acf72f14dc09a6e8651de4e8/index.html#L18999)
+omits the occupied rows. Confirmed visual-only fourth socket IDs are preserved,
+with conflicting distinct fourth effects reported rather than overwritten.
+For remaining confirmed receiver omissions (e.g. unsupported shadow effects), the adapter
 translates the relevant already-executed occurrence into supported numeric
 effects at the appropriate destination, not a second effect interpreter.
 It uses Core's `concentration_basis()` for Concentration, translates known
