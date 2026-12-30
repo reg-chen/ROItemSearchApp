@@ -1,7 +1,7 @@
 //! User-confirmed legacy editor compatibility. Active values still pass Core's
 //! normal eligibility. Non-applied source values are retained separately.
 use super::{
-    legacy_attachment_evidence::LegacyAttachmentEvidence,
+    legacy_attachment_evidence::{LegacyAttachmentEvidence, COSTUME_VISUAL_SOURCE},
     names::NameResult,
     plan::{inspect_names_with_choices, Catalogs, Scope, PARTS},
 };
@@ -417,6 +417,39 @@ pub fn prepare_with_confirmations(
             .map(StoredId::Official)
             .or_else(|| rejected.cloned().flatten())
             .or_else(|| shared_hosts.get(&slot).cloned());
+        // A positively identified fourth-slot costume effect is appearance
+        // evidence, independent of the particular host used in an old case.
+        // Keep the actual host association (including shared occupancy).
+        // Rejected or unknown hosts never obtain a generic placement grant.
+        if rejected.is_none() {
+            if let Some((visual, ledger_id)) = confirmed_profile.and_then(|profile| {
+                let StoredId::Official(_) = intended_host.as_ref()? else {
+                    return None;
+                };
+                let mut matches = candidates.iter().filter_map(|candidate| {
+                    let StoredId::Official(item) = candidate else {
+                        return None;
+                    };
+                    profile
+                        .visual_record(slot, socket, *item)
+                        .map(|ledger| (candidate, ledger))
+                });
+                let first = matches.next()?;
+                matches.next().is_none().then_some(first)
+            }) {
+                result.confirmed.push(StoredConfirmedAttachment {
+                    slot,
+                    socket,
+                    host: intended_host.clone().unwrap(),
+                    item: visual.clone(),
+                    ledger_id: ledger_id.into(),
+                    program_status: "missing".into(),
+                    source: COSTUME_VISUAL_SOURCE.into(),
+                });
+                result.input.fields.remove(&d.path);
+                continue;
+            }
+        }
         // When the legacy display name is ambiguous, only a unique exact
         // user-confirmed host/socket/item tuple can resolve that ambiguity.
         // Keep the original candidates if zero or multiple tuples match.

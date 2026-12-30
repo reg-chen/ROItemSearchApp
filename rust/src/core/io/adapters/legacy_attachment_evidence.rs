@@ -1,6 +1,9 @@
 //! Exact, user-confirmed legacy compatibility evidence. Never an official
 //! PlacementCatalog rule, never an arbitrary runtime equip/attachment grant.
+use crate::special::{costume_effect_socket, COSTUME_VISUAL_LEDGER};
 use serde::Deserialize;
+
+pub(crate) const COSTUME_VISUAL_SOURCE: &str = "costume_visual_only";
 use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,6 +170,15 @@ impl LegacyAttachmentEvidence {
                     .map(|ledger| (ledger.as_str(), false))
             })
     }
+    /// A fourth-slot appearance observation depends on the visual item identity,
+    /// not the particular costume in a historical test case. The importer
+    /// separately resolves the physical host and Core checks the current
+    /// absence of numerical sources. No ordinary attachment grant is made.
+    pub(crate) fn visual_record(&self, slot: u16, socket: u8, item: u64) -> Option<&'static str> {
+        (costume_effect_socket(slot, socket) && self.visual_only(item))
+            .then_some(COSTUME_VISUAL_LEDGER)
+    }
+
     /// Visual identity only, never a positive placement or effect grant.
     pub(crate) fn visual_only(&self, item: u64) -> bool {
         self.visual_only.contains(&item)
@@ -202,6 +214,12 @@ mod tests {
         assert!(e.visual_only(314172));
         assert!(e.visual_only(300385));
         assert!(!e.visual_only(4700));
+        for slot in 41..=44 {
+            assert_eq!(e.visual_record(slot, 3, 29144), Some(COSTUME_VISUAL_LEDGER));
+            assert_eq!(e.visual_record(slot, 0, 29144), None);
+            assert_eq!(e.visual_record(slot, 3, 4700), None);
+        }
+        assert_eq!(e.visual_record(10, 3, 29144), None);
         assert_eq!(
             e.confirmed_record(10, 1, 19482, 29074),
             Some(("M027", true))

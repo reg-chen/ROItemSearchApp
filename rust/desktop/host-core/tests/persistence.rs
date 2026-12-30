@@ -548,11 +548,11 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
     assert!(opened
         .confirmed_legacy_attachments
         .iter()
-        .any(|p| p.ledger_id == "M060" && p.slot == 41));
+        .any(|p| p.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER && p.slot == 41));
     assert!(opened
         .confirmed_legacy_attachments
         .iter()
-        .any(|p| p.ledger_id == "M070" && p.slot == 42));
+        .any(|p| p.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER && p.slot == 42));
     let saved = host
         .save_project(&output, Some(&opened.id), &opened.draft, None)
         .unwrap();
@@ -593,9 +593,95 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
     assert!(special
         .legacy_attachments
         .iter()
-        .any(|a| a.selection.ledger_id == "M070"
-            && a.selection.item.get() == 300419
-            && a.state == ro_core::special::LegacyAttachmentState::VisualOnly));
+        .any(
+            |a| a.selection.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER
+                && a.selection.item.get() == 300419
+                && a.state == ro_core::special::LegacyAttachmentState::VisualOnly
+        ));
+    // Existing V3 files carrying exact historical provenance still decode.
+    let mut historical = get(&output);
+    for entry in historical["details"]["confirmed_legacy_attachments"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if entry["item"] == json!(300419) && matches!(entry["slot"].as_u64(), Some(41 | 42)) {
+            entry["source"] = json!("user_confirmed_legacy");
+            entry["ledger_id"] = if entry["slot"] == 41 {
+                json!("M060")
+            } else {
+                json!("M070")
+            };
+        }
+    }
+    let historic_path = temp.path("historic-v3.json");
+    put(&historic_path, &historical);
+    let historic = host.open_project(&historic_path, None).unwrap();
+    assert!(historic
+        .confirmed_legacy_attachments
+        .iter()
+        .any(|p| p.ledger_id == "M070"));
+
+    // A previously unseen costume/effect pair is preserved by the common
+    // fourth-slot rule, without adding another host/item ledger tuple.
+    let mut changed = get(&path);
+    changed["服飾頭上_card4"] = json!("縮小效果");
+    changed["服飾頭中_card4"] = json!("縮小效果");
+    let changed_path = temp.path("new-visual-pair.json");
+    put(&changed_path, &changed);
+    let changed = host.open_project(&changed_path, None).unwrap();
+    for slot in [41, 42] {
+        assert!(changed
+            .confirmed_legacy_attachments
+            .iter()
+            .any(|p| p.slot == slot
+                && p.socket == 3
+                && p.host_id == "430001"
+                && p.item_id == "29144"
+                && p.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER));
+    }
+    let changed_native = host
+        .resolve_draft(Some(&changed.id), &changed.draft)
+        .unwrap();
+    let changed_gear = changed_native
+        .equipment
+        .iter()
+        .map(Equipment::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let changed_extras =
+        ro_core::special::CharacterExtras::try_from(&changed_native.details).unwrap();
+    let changed_special = runtime
+        .inspect_special_inputs(
+            Player {
+                job_id: changed_native.job_id,
+                base_level: u16::try_from(changed_native.stats["base_level"]).unwrap(),
+            },
+            &changed_gear,
+            &changed_extras,
+        )
+        .unwrap();
+    assert_eq!(
+        changed_special
+            .legacy_attachments
+            .iter()
+            .filter(|a| a.selection.item.get() == 29144
+                && a.state == ro_core::special::LegacyAttachmentState::VisualOnly)
+            .count(),
+        2
+    );
+    let mut forged = serde_json::to_value(&changed_native).unwrap();
+    let visual = forged["details"]["confirmed_legacy_attachments"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["item"] == json!(29144))
+        .unwrap();
+    visual["socket"] = json!(1);
+    assert!(ro_core::io::project_json::NativeProject::decode(
+        &serde_json::to_vec(&forged).unwrap()
+    )
+    .is_err());
+
     assert_eq!(
         gear.iter()
             .filter(|p| p.item == ItemId(Id::Official(NonZeroU64::new(430001).unwrap())))

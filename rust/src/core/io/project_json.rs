@@ -359,7 +359,6 @@ impl NativeProject {
         for entry in &self.details.confirmed_legacy_attachments {
             if entry.slot == 0
                 || entry.socket >= 4
-                || entry.source != "user_confirmed_legacy"
                 || entry.ledger_id.is_empty()
                 || entry.program_status.is_empty()
                 || !confirmed_positions.insert((entry.slot, entry.socket))
@@ -371,10 +370,19 @@ impl NativeProject {
             else {
                 return Err("confirmed legacy tuple requires official IDs".into());
             };
-            let (ledger_id, present) = confirmed_evidence
+            let evidence = confirmed_evidence
                 .as_ref()
-                .and_then(|e| e.confirmed_record(entry.slot, entry.socket, *host, *item))
-                .ok_or("unverified legacy tuple provenance")?;
+                .ok_or("missing legacy evidence")?;
+            let (ledger_id, present) = match entry.source.as_str() {
+                "user_confirmed_legacy" => {
+                    evidence.confirmed_record(entry.slot, entry.socket, *host, *item)
+                }
+                super::adapters::legacy_attachment_evidence::COSTUME_VISUAL_SOURCE => evidence
+                    .visual_record(entry.slot, entry.socket, *item)
+                    .map(|ledger| (ledger, false)),
+                _ => None,
+            }
+            .ok_or("unverified legacy tuple provenance")?;
             if ledger_id != entry.ledger_id
                 || !matches!(entry.program_status.as_str(), "present" | "missing")
                 || (!present && entry.program_status == "present")

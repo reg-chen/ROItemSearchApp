@@ -9,6 +9,13 @@ use crate::{
 };
 use std::{collections::HashSet, num::NonZeroU64};
 
+/// Provenance for a preserved legacy visual observation, not an equip grant.
+/// Historical exact tuple IDs remain valid for previously saved projects.
+pub const COSTUME_VISUAL_LEDGER: &str = "costume_visual_effect";
+pub(crate) const fn costume_effect_socket(slot: u16, socket: u8) -> bool {
+    matches!(slot, 41..=44) && socket == 3
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PetSelection {
     pub item: NonZeroU64,
@@ -51,7 +58,7 @@ pub enum LegacyAttachmentState {
     Applied,
     DormantHost,
     SourceProgramMissing,
-    /// Owner-confirmed appearance-only identity with no current numerical source.
+    /// Source-confirmed appearance-only identity with no current numerical source.
     VisualOnly,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,12 +95,11 @@ pub(crate) struct PreparedSpecial {
 }
 
 impl CalculationCatalog<'_> {
-    /// Only a specifically confirmed visual ID, in a costume effect socket,
+    /// Only a source-confirmed visual ID, in a costume effect socket,
     /// and without a current program/set/trigger dependency is non-numerical.
     /// This does not establish that the item can be attached to a host.
     pub(crate) fn is_visual_only_attachment(&self, slot: u16, socket: u8, item: u64) -> bool {
-        matches!(slot, 41..=44)
-            && socket == 3
+        costume_effect_socket(slot, socket)
             && self.source.visual_only(item)
             && self.source.item_exists(item)
             && !self.programs.has_item_effect_source(item)
@@ -231,18 +237,28 @@ impl CalculationCatalog<'_> {
         // immutable ruleset must independently confirm the entire tuple.
         let mut legacy_positions = HashSet::new();
         for selected in &extras.confirmed_legacy_attachments {
-            let (ledger, source_has_program) = self
-                .source
-                .confirmed_record(
-                    selected.slot,
-                    selected.socket,
-                    selected.host.get(),
-                    selected.item.get(),
-                )
-                .ok_or_else(|| E::UnconfirmedLegacyAttachment(selected.clone()))?;
-            if ledger != selected.ledger_id {
-                return Err(E::UnconfirmedLegacyAttachment(selected.clone()));
-            }
+            let source_has_program = if selected.ledger_id == COSTUME_VISUAL_LEDGER {
+                if !costume_effect_socket(selected.slot, selected.socket)
+                    || !self.source.visual_only(selected.item.get())
+                {
+                    return Err(E::UnconfirmedLegacyAttachment(selected.clone()));
+                }
+                false
+            } else {
+                let (ledger, source_has_program) = self
+                    .source
+                    .confirmed_record(
+                        selected.slot,
+                        selected.socket,
+                        selected.host.get(),
+                        selected.item.get(),
+                    )
+                    .ok_or_else(|| E::UnconfirmedLegacyAttachment(selected.clone()))?;
+                if ledger != selected.ledger_id {
+                    return Err(E::UnconfirmedLegacyAttachment(selected.clone()));
+                }
+                source_has_program
+            };
             if !legacy_positions.insert((selected.slot, selected.socket)) {
                 return Err(E::SocketConflict {
                     slot: selected.slot,

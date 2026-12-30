@@ -47,7 +47,11 @@ impl TryFrom<&BuildDetails> for CharacterExtras {
                 .confirmed_legacy_attachments
                 .iter()
                 .map(|entry| {
-                    if entry.source != "user_confirmed_legacy"
+                    if !(entry.source == "user_confirmed_legacy"
+                        || (entry.source
+                            == super::legacy_attachment_evidence::COSTUME_VISUAL_SOURCE
+                            && entry.ledger_id == crate::special::COSTUME_VISUAL_LEDGER
+                            && entry.program_status == "missing"))
                         || !matches!(entry.program_status.as_str(), "present" | "missing")
                     {
                         return Err("invalid confirmed attachment provenance".into());

@@ -33,6 +33,16 @@
   executable program evidence; an illegal real host never becomes a fake
   empty-slot attachment. Shared costume occupancy counts one physical host,
   retaining independent slot attachments without double execution.
+  Legacy JSON uses separate logical costume rows; earlier writers can put
+  a middle/lower stone in that row's first field. The import preserves those
+  row-relative observations and checks their actual logical part. ROC uses
+  physical sockets 1/2/3 for upper/middle/lower. For legacy fourth-socket
+  visual effects, a known visual ID and verified costume association now
+  preserve the observation without requiring an exact per-host M-ledger
+  entry. The generic provenance is `costume_visual_only` /
+  `costume_visual_effect`; historical V3 exact tuples remain readable.
+  Core still verifies that no executable effect, set or trigger exists.
+  Unknown IDs or unresolved hosts are not granted eligibility by socket number.
 - Explicit Save of a safely representable legacy JSON converts in place to
   V3; Save As writes a new file without changing its source. PNG export renders
   a local report raster (or an explicitly selected custom image), embeds the same

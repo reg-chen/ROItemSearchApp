@@ -264,7 +264,7 @@
       "visual_only_attachments": [
         {
           "item_id": 29161,
-          "legacy_confirmed": false,
+          "legacy_confirmed": true,
           "slot": 42,
           "socket": 3
         },
@@ -548,7 +548,7 @@
       "visual_only_attachments": [
         {
           "item_id": 300385,
-          "legacy_confirmed": false,
+          "legacy_confirmed": true,
           "slot": 42,
           "socket": 3
         },
