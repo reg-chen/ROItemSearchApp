@@ -115,6 +115,7 @@ pub(crate) enum SelectedPhase {
 
 struct SelectedProgram {
     id: BuffId,
+    supplemental: bool,
     label: String,
     label_en: Option<String>,
     movement: Option<BuffMovement>,
@@ -133,6 +134,8 @@ struct SelectedProgram {
 #[serde(rename_all = "camelCase")]
 pub struct BuffDisplay<'a> {
     pub id: BuffId,
+    /// Ordering provenance, independent of calculation and legacy restore.
+    pub supplemental: bool,
     pub label: &'a str,
     pub label_en: Option<&'a str>,
     pub movement: Option<&'a BuffMovement>,
@@ -188,6 +191,7 @@ impl BuffCatalog {
             .iter()
             .flat_map(|row| row.buff_ids.iter().copied())
             .collect();
+        let original_count = doc.entries.len();
         for entry in doc.custom_entries {
             if entry.category == "npc"
                 && (!entry.skill_ids.is_empty()
@@ -218,7 +222,7 @@ impl BuffCatalog {
         let focus_stat = Regex::new(r"\bskill_focus_(AGI|DEX)\b").unwrap();
         let mut seen = HashSet::new();
         let mut rows = Vec::new();
-        for entry in doc.entries {
+        for (index, entry) in doc.entries.into_iter().enumerate() {
             let id = BuffId::parse(&entry.id)?;
             if !seen.insert(id) {
                 return Err(format!("duplicate buff {:?}", id));
@@ -248,6 +252,7 @@ impl BuffCatalog {
             let script = entry.effect_lines.join("\n");
             rows.push(SelectedProgram {
                 id,
+                supplemental: index >= original_count,
                 label: entry.legacy_label,
                 label_en: entry.label_en,
                 movement: entry.movement,
@@ -361,6 +366,7 @@ impl BuffCatalog {
     pub fn displays(&self) -> impl Iterator<Item = BuffDisplay<'_>> {
         self.selected.iter().map(|row| BuffDisplay {
             id: row.id,
+            supplemental: row.supplemental,
             label: &row.label,
             label_en: row.label_en.as_deref(),
             movement: row.movement.as_ref(),

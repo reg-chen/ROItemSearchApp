@@ -66,11 +66,29 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         .iter()
         .find(|row| row.label == "露那佛瑪的祝福(攻擊力)")
         .unwrap();
+    assert_eq!(npc.group, 4);
     assert_eq!(npc.effect_details.len(), 2);
     assert!(npc
         .effect_details
         .iter()
         .all(|effect| effect.display == "+10%"));
+    // A newly introduced selectable skill stays at the end even when learned.
+    let magnificat = find_id("聖母之頌歌");
+    let supplemental =
+        ro_host_core::buff_order::project(&runtime, draft.job_id, [74], &[], None);
+    assert_eq!(group(&supplemental, &magnificat), 4);
+    let regular = &supplemental.regular;
+    let first = regular.iter().position(|row| row.id == npc.id).unwrap();
+    let last = regular.iter().position(|row| row.id == magnificat).unwrap();
+    assert!(first < last);
+    // Actual equipment-granted buffs still qualify for the priority block.
+    let enabled = ro_core::loadout::AuxiliaryResult {
+        equipment_enabled_skills: vec![74],
+        ..Default::default()
+    };
+    let pinned =
+        ro_host_core::buff_order::project(&runtime, draft.job_id, [74], &[], Some(&enabled));
+    assert_eq!(group(&pinned, &magnificat), 1);
     // Real source rule for Rescue Angel: the equipment is eligible without
     // check/activation. Its text is source evidence, not inferred from a timer.
     let mut loadout = ro_core::triggers::Loadout::default();
