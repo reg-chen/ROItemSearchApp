@@ -12,13 +12,13 @@ test('workspace state is owned by one application instance, not a controller mod
  const a=createWorkspaceState(), b=createWorkspaceState();
  a.host.client={name:'host A'};
  a.selection.slot=35;
- a.catalog.names.set('1001','name');
+ a.catalog.displayNames.remember('item','1001','name');
  a.projection.character.set(1,{pending:true});
  a.sessions.search.set(1,{query:'first'});
  a.settings.layout.active.left='equipment';
  assert.equal(b.host.client,null);
  assert.equal(b.selection.slot,null);
- assert.equal(b.catalog.names.size,0);
+ assert.equal(b.catalog.displayNames.peek('item','1001'),null);
  assert.equal(b.projection.character.size,0);
  assert.equal(b.sessions.search.size,0);
  assert.notEqual(a.workspace,b.workspace);

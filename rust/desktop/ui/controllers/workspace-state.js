@@ -1,4 +1,5 @@
 // Shared per-application state. Controller-private timers and scratch values stay with their owner.
+import {createDisplayNameResolver} from '../state/display-names.js';
 import {newDamageComparison,readComparison} from '../state/damage-comparison.js';
 import {newDefenseComparison} from '../state/defense-comparison.js';
 import {enhancementPreviews} from '../state/native-project.js';
@@ -51,8 +52,7 @@ export function createWorkspaceState(){
    activeLapine:null,
    querySequence:0,
    customSkillRows:[],
-   names:new Map(),
-   monsterNames:new Map(),
+   displayNames:createDisplayNameResolver(()=>state.host.client),
    presetNames:new Map(),
    legacyPresetOrigins:new Map(),
    namesEpoch:0,

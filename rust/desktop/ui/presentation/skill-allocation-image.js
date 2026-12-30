@@ -1,3 +1,4 @@
+import {createDisplayNameResolver} from '../state/display-names.js';
 // Render all real occupation tabs in one image, using the same positions and
 // exact level/point projection as the interactive editor. No formulas or DOM
 // screenshots; optional local skill icons are merely presentation assets.
@@ -24,8 +25,10 @@ export function allocationImageSections(view,locale){
   group.rows.push(card(row,position.index));placed.add(row.code);
  }
  for(const row of nodes.values())if(!placed.has(row.code))extra.rows.push(card(row,extra.rows.length));
+ const names=createDisplayNameResolver();
+ names.seed('skill',view.names);
  const knownIds=new Set([...nodes.values()].map(row=>String(row.id)));
- for(const row of view.scope.levels)if(!knownIds.has(String(row.id)))external.rows.push({...row,index:external.rows.length,name:view.names?.[row.id]??'#'+row.id,readonly:true});
+ for(const row of view.scope.levels)if(!knownIds.has(String(row.id)))external.rows.push({...row,index:external.rows.length,name:names.label('skill',row.id),readonly:true});
  if(extra.rows.length)groups.push(extra);
  if(external.rows.length)groups.push(external);
  return groups;

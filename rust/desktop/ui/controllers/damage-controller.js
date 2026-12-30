@@ -147,7 +147,7 @@ export function createDamageController({state,ui,controllers}){
   function damageField(key,control){return ui.element('label',{class:'field'},[ui.element('span',{text:ui.t(key)}),control]);}
   function targetBar(project,key){
    const d=project.draft,combat=d.combatSettings??{},target=manualTarget(combat);
-   const label=d.targetId?(state.catalog.monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId):ui.t('monster.manual');
+   const label=d.targetId?(state.catalog.displayNames.peek('monster',d.targetId)??combat.monster?.name??'#'+d.targetId):ui.t('monster.manual');
    const category=k=>ui.t('target.'+TARGET_CATEGORIES[k][target[k]]);
    const text=[label,category('size'),category('element')+' '+target.element_lv,category('race'),category('class')].join(' · ');
    const open=mode=>state.host.client?.monsterWindow?.open(monsterScope(project,key==='defense'?'defense':'damage',mode)).catch(error=>{state.host.message=error.message??String(error);controllers.workspace.renderStatus();});

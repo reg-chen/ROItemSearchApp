@@ -124,3 +124,10 @@ test('visible text-only titles are suppressed but clipped labels, icons or meani
  assert.equal(redundantPlainTitle({tagName:'SELECT',textContent:'完整名稱',clientWidth:100,scrollWidth:100},'完整名稱'),false);
  assert.equal(redundantPlainTitle({textContent:'STR'},'力量：提升 ATK'),false);
 });
+
+test('scoped NPC buff shows each resolved monster name and exact ID, with unknown fallback',()=>{
+ const info={monsterScope:[22383,22384,22385]};
+ const monsterName=id=>({22383:'測試怪物甲',22384:'測試怪物乙'})[id];
+ assert.deepEqual(buffTooltipLines(info,{t,monsterName}).map(x=>x.text),['適用怪物：測試怪物甲 (22383), 測試怪物乙 (22384), #22385']);
+ assert.deepEqual(buffTooltipLines(info,{t,monsterName,nested:true}).map(x=>x.text),['適用怪物：測試怪物甲 (22383), 測試怪物乙 (22384), #22385']);
+});

@@ -1,3 +1,4 @@
+import {formatDisplayName} from '../state/display-names.js';
 import {refreshRoRichTextColors,parseRoRichText} from '../presentation/ro-rich-text.js';
 import {tooltipPosition} from '../presentation/tooltip-position.js';
 // Source-backed detail presentation; no effect evaluation or eligibility.
@@ -46,7 +47,7 @@ export function statBonusTooltipLines(row,t,merged){
  if(!row||!merged)return [];
  return [['workspace.statJob',row.job],['workspace.statGear',row.equipment],['workspace.statOther',row.other]].map(([key,value])=>({kind:'detail',text:t(key)+': '+(value??'—')}));
 }
-export function buffTooltipLines(info,{t,english=false,category='',nested=false,presetSeconds=null}){
+export function buffTooltipLines(info,{t,english=false,category='',nested=false,presetSeconds=null,monsterName=()=>null}){
  const lines=[];
  if(category)lines.push({kind:'muted',text:category});
  if(info.stale)lines.push({kind:'muted',text:t('workspace.statPartial')});
@@ -66,7 +67,7 @@ export function buffTooltipLines(info,{t,english=false,category='',nested=false,
    if(move.kind==='learned_skill')for(const [level,percent] of (move.delayReductions??[]))lines.push({kind:'detail',text:'Lv.'+level+' · '+t('movement.delayReduction',{percent})});
    if(move.kind==='casting_skill')lines.push({kind:'muted',text:t('movement.reason.casting_delay_unverified')});
  }
- if(info.monsterScope?.length)lines.push({kind:'detail',text:t('effectTip.monsters',{ids:info.monsterScope.join(', ')})});
+ if(info.monsterScope?.length)lines.push({kind:'detail',text:t('effectTip.monsters',{ids:info.monsterScope.map(id=>formatDisplayName(monsterName(id),id,{includeId:true})).join(', ')})});
  const sourceBlocks=new Set();
  for(const source of info.sourceDetails??[]){
    const block=[{kind:'heading',text:source.itemName+' #'+source.itemId}];

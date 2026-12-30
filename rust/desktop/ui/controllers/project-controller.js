@@ -11,9 +11,9 @@ import {restoreWorkspace,workspaceRequest} from '../state/workspace-session.js';
 export function createProjectController({state,ui,controllers}){
   const treeCache=new Map();
   function syncHostStatus(status){
-    state.host.status=status;state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.enchantSlots.clear();state.catalog.lapineTargets.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.catalog.sourceCache.clear();state.catalog.names.clear();state.catalog.monsterNames.clear();state.catalog.runeRows=[];state.catalog.namesEpoch++;treeCache.clear();state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();for(const session of state.sessions.search.values())clearSearch(session);state.catalog.customSkillRows=[];
+    state.host.status=status;state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.enchantSlots.clear();state.catalog.lapineTargets.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.catalog.sourceCache.clear();state.catalog.displayNames.clear();state.catalog.runeRows=[];state.catalog.namesEpoch++;treeCache.clear();state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();for(const session of state.sessions.search.values())clearSearch(session);state.catalog.customSkillRows=[];
     if(status?.catalogReady&&state.host.client.runeChoices)state.host.client.runeChoices().then(rows=>{state.catalog.runeRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
-    if(status?.skillsReady)state.host.client.skills.rows().then(rows=>{state.catalog.customSkillRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
+    if(status?.skillsReady)state.host.client.skills.rows().then(rows=>{state.catalog.customSkillRows=rows;state.catalog.displayNames.clear('skill');state.catalog.displayNames.seed('skill',rows);controllers.workspace.renderPanels();}).catch(()=>{});
     controllers.tools.setQueryTransport(status?.catalogReady?state.host.client.query:null);
     controllers.tools.setReplayAdapter(status?.replayReady?state.host.client.replay:null);
   }

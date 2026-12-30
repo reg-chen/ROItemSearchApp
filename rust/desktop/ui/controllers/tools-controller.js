@@ -104,7 +104,7 @@ export function createToolsController({state,ui,controllers}){
    try{await state.host.client.toolWindow.open('trace');await state.host.client.toolWindow.traceUpdate({complete:data.complete,calculation:{damage:structuredClone(data.calculation.damage)}});}
    catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
   }
-  function refreshSkillRules(){return state.host.client?.skills?.rows().then(rows=>{state.catalog.customSkillRows=rows;state.projection.character.clear();state.projection.effectPreview=null;state.projection.damageChoice.clear();controllers.workspace.renderPanels();controllers.projection.updateCharacterProjection();}).catch(()=>{});}
+  function refreshSkillRules(){return state.host.client?.skills?.rows().then(rows=>{state.catalog.customSkillRows=rows;state.catalog.displayNames.clear('skill');state.catalog.displayNames.seed('skill',rows);state.projection.character.clear();state.projection.effectPreview=null;state.projection.damageChoice.clear();controllers.workspace.renderPanels();controllers.projection.updateCharacterProjection();}).catch(()=>{});}
   function openFormulaEditor(){if(state.host.client?.toolWindow)return openStandalone('skills');openSkillEditor({element:ui.element,t:ui.t,button:ui.button,adapter:null});}
   function openReplayWindow(){if(state.host.client?.toolWindow)return openStandalone('replay');openReplayTool({element:ui.element,t:ui.t,button:ui.button,adapter:replayAdapter});}
   function installQueryListeners(){
@@ -117,7 +117,7 @@ export function createToolsController({state,ui,controllers}){
      try{
        const patch=await state.host.client.monsterWindow.pending(token),project=current(state.workspace);
        if(patch.token!==token||!monsterScopeMatches(project,patch.scope))throw Error(ui.t('q.scopeMismatch'));
-       if(patch.monster)state.catalog.monsterNames.set(String(patch.monster.monster_id),patch.monster.name);
+       if(patch.monster)state.catalog.displayNames.remember('monster',patch.monster.monster_id,patch.monster.name);
        controllers.workspace.commit(d=>applyMonsterWindowPatch(d,patch),true);
        accepted=true;
      }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}

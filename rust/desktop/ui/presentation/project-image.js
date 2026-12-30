@@ -1,3 +1,4 @@
+import {createDisplayNameResolver} from '../state/display-names.js';
 // Presentation-only report painter. All numbers originate from the native
 // calculation projection; no DOM scraping, network, or second calculator.
 import {translate} from './strings.js';
@@ -15,7 +16,12 @@ export function reportSections(report,locale='zh-TW'){
   if(!v.complete||!damage)return summarySections(report,locale);
   const pair=(zh,en)=>locale==='en-US'?en:zh;
   const slot=id=>translate(locale,'slot.'+id);
-  const named=id=>names[id]||'#'+id;
+  const resolver=createDisplayNameResolver();
+  resolver.seed('item',names);
+  const named=id=>resolver.label('item',id);
+  resolver.seed('skill',v.skills??[]);
+  resolver.seed('buff',[...(v.buffOrder?.priority??[]),...(v.buffOrder?.regular??[])].map(b=>({id:b.id,name:b.label})));
+  resolver.remember('monster',d.targetId,report.targetName);
   const row=(label,value)=>({label:String(label),value:String(value??'—')});
   const t=damage.attack.target;
   const tr=key=>translate(locale,key);
@@ -60,14 +66,14 @@ export function reportSections(report,locale='zh-TW'){
       d.rune?[row(slot(100),named(d.rune.itemId)+' +'+d.rune.refine+' / '+pair('群組','Groups')+' '+d.rune.groups)]:[],
       d.pet?[row(slot(101),named(d.pet.itemId)+' / '+pair('親密度','Intimacy')+' '+d.pet.intimacy)]:[])},
     {title:pair('增益／料理及觸發','Buffs / consumables and triggers'),rows:[
-      ...d.selectedBuffs.map(id=>row('Buff',[...v.buffOrder.priority,...v.buffOrder.regular].find(b=>b.id===id)?.label||id)),
-      ...d.dynamicSkills.map(id=>row(pair('裝備技能','Granted skill'),v.skills.find(s=>String(s.id)===String(id))?.name||id)),
+      ...d.selectedBuffs.map(id=>row('Buff',resolver.label('buff',id,{fallback:String(id)}))),
+      ...d.dynamicSkills.map(id=>row(pair('裝備技能','Granted skill'),resolver.label('skill',id,{fallback:String(id)}))),
       ...d.attackSelections.map(s=>row(slot(s.slot),String(s.rule)))
     ]},
   ];
   const right=[
     {title:pair('敵方資訊','Target'),rows:[
-      row(pair('目標','Target'),d.targetId?(report.targetName||'#'+d.targetId):pair('手動設定','Manual')),
+      row(pair('目標','Target'),d.targetId?(resolver.label('monster',d.targetId)):pair('手動設定','Manual')),
       row(pair('種族','Race'),targetName('race',t.race)),row(pair('階級','Class'),targetName('class',t.class)),
       row(pair('體型','Size'),targetName('size',t.size)),row(pair('屬性／等級','Element / level'),targetName('element',t.element)+' / '+t.element_level),
       row(pair('前 DEF','Soft DEF'),t.defc),row(pair('後 DEF','Hard DEF'),t.def),row(pair('後 MDEF','Hard MDEF'),t.mdef),...['res','mres','luk'].map(k=>row(k.toUpperCase(),t[k]))
@@ -83,7 +89,9 @@ function summarySections(report,locale){
   const {draft:d,names,title,jobName}=report;
   const pair=(zh,en)=>locale==='en-US'?en:zh;
   const row=(label,value)=>({label:String(label),value:String(value??'—')});
-  const named=id=>names[id]||'#'+id;
+  const resolver=createDisplayNameResolver();
+  resolver.seed('item',names);
+  const named=id=>resolver.label('item',id);
   const slot=id=>translate(locale,'slot.'+id);
   return {title,header:'RO ITEM SEARCH APP  |  '+pair('角色配置','Character build'),
     subtitle:d.region+'  ·  '+jobName+'  ·  Base Lv.'+d.baseLevel+' / Job Lv.'+d.jobLevel,

@@ -1,3 +1,4 @@
+import {createDisplayNameResolver} from './state/display-names.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {renderSkillAllocationImage,skillAllocationImageTheme} from './presentation/skill-allocation-image.js';
@@ -55,9 +56,15 @@ if(typeof tauri?.core?.invoke==='function'){
   const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
   allocation.textContent=[message?t(message):'',diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
  }
+ function viewNames(){
+  const names=createDisplayNameResolver();
+  names.seed('skill',view.names);
+  names.seed('skill',view.tree.nodes.map(row=>({id:row.id,name:row.name??row.code})));
+  return names;
+ }
  function describeViolations(report){
-  const names=new Map(view.tree.nodes.map(row=>[String(row.id),row.name??row.code]));
-  const name=id=>names.get(String(id))??view.names?.[String(id)]??'#'+id;
+  const names=viewNames();
+  const name=id=>names.label('skill',id);
   return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>name(id)));
  }
  async function allocationFile(kind){
@@ -173,7 +180,8 @@ if(typeof tauri?.core?.invoke==='function'){
    attachPreparedTooltip(card,content);return card;
   }
   const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
-  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,names[row.id]??'#'+row.id,view.extraDescriptions?.[row.id]));
+  const displayNames=viewNames();
+  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,displayNames.label('skill',row.id),view.extraDescriptions?.[row.id]));
   extraPage.append(otherGrid.children.length?otherGrid:element('p',{text:t('skills.noExtra')}));
   selectStage(sections.has(activeStage)?activeStage:(tree.groups.length?0:'extra'));
   allocation=element('p',{class:'notice','aria-live':'polite'});
