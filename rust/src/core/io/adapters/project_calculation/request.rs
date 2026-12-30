@@ -10,11 +10,11 @@ use crate::{
     attack::BattleTarget,
     buffs::BuffId,
     character::CharacterRequest,
-    core::calculation::movement::{Debuff, MovementState},
     combat::{
         CombatError, CombatScenario, DamageModifiers, ResolvedBattleTarget, ResolvedCombatRequest,
         SkillUse, SkillWeights,
     },
+    core::calculation::movement::{Debuff, MovementState},
     damage::SpecialDamage,
     io::{
         project_json::{NativeProject, StoredId},
