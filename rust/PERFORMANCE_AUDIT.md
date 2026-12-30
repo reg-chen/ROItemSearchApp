@@ -197,3 +197,14 @@ python rust/desktop/scripts/benchmark-startup.py <before-probe> <after-probe> --
 ### 前端預組裝評估
 
 主頁靜態依賴共 98 個 JS 模組，總原始內容 696,243 bytes；獨立試作的 esbuild ESM bundle 為 766,632 bytes，minified bundle 為 520,562 bytes（未計壓縮；一個主要 JS 檔案）。原始碼可保留既有模組分層，技術上不需要 WebAssembly。測試環境無可用本機 Chromium，下載測試 browser 遇到伺服器拒絕，雲端 browser 也無法連接工作區 loopback。未取得可比的實際 renderer 啟動時間，**因此本輪不導入 bundler、沒有新增任何產品或開發依賴，也不宣稱 JS 為瓶頸**。實機驗收差異不大，本輪不再進一步修改 JS 組裝方式。
+
+## 2026-12-31 依賴更新與 CI 實測
+
+基準：`cc70a4f826e0d0542ac150477bfbf59308d461af`（Windows Actions #153）。
+
+- 直接依賴：serde_json 1.0.157 → 1.0.158、base64 0.22.1 → 0.23.1、getrandom 0.3.4 → 0.4.4、windows-sys 0.61.2 → 0.101.0。其餘七個直接依賴維持當日最新穩定版。三份 lockfile 由 Cargo 解析最新相容間接依賴，共同套件版本差異已對齊；上游仍要求舊的非相容版本時保留，不強行覆寫。
+- Cargo.lock 筆數 Core 30 → 30、Host 35 → 33、Desktop 393 → 386；含各平台及建置依賴，不是 Windows 實際連結數量。授權封裝保守走訪 235 → 234 個第三方版本；15 個新解析版本批次 OSV 查詢無已知匹配（非完整資安保證）。
+- 55 份匿名 JSON（54 可計算、1 空白）及 9 份真實 RRF（10,001 packets、76 pages）前後完整輸出相同；外部資料 SHA256 清單相同。私有 RRF 未入 repo。Windows 原生 monster API 模組以 x86_64-pc-windows-msvc 編譯型別檢查通過；完整 Tauri 交叉檢查僅因 Linux 未提供 llvm-rc 停止，仍須 Windows Actions 驗證。凍結 Python oracle、資料與計算程式不修改。
+- #153 Desktop Host test 397 秒（編譯 84 秒、測試約 313 秒），兩個 Clippy 約 51 秒，release build 238 秒，Desktop cache 還原約 38 秒。測試預設在各 integration binary 內並行，但 binary 之間依序執行；以 Linux 固定四核、同四個 Host integration binaries 實測串行 55.65 秒、四個 worker 並行 19.30 秒，測試結果完全一致。新增同一個 CI 標準函式庫 runner：Cargo 一次編譯全部 libtest binaries，每個 process 各使用一個測試 thread，最多四個 process，仍單獨執行 doctests；不變更測試 profile、忽略清單或 coverage。先不更動彼此依賴的 Python reference 步驟。不同 profile/feature graph 的編譯本來不能全部共用。Desktop 既有 cache key 不含程式來源，命中即不更新，#153 還原的快取建立於 12/29；本輪將 Desktop cache 改為依來源分代、同工具鏈相容 cache fallback，清理涵蓋舊／新 key 且維持兩代；Core、reference、evaluation 與 fuzz 也允許同一工具鏈及 job 跨 lockfile fallback。Cargo 仍自行驗證 fingerprints，不增加 Runner 數。
+
+- 本機原測試入口與新 CI runner 均通過 Core 219（24 ignored）及 Host 90（0 ignored），doctests 均執行；串行各 binary 測試秒數合計 Core 239.08／Host 276.06，新 runner 的 binary wall time 為 120.33／157.51 秒。兩組完整測試於不同並行負載下量測，僅作方向性參考；以 Windows #153 與後續同條件 log 確認 CI 實際耗時。另驗證編譯失敗、測試執行檔非零退出會阻擋成功，以及重複 Cargo artifact 不會重跑測試。

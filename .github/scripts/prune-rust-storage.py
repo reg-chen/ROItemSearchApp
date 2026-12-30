@@ -17,7 +17,7 @@ MAX_PAGES = 20
 MAX_DELETIONS = 50
 KEEP_GENERATIONS = 2
 CARGO_KEY = re.compile(r"cargo-v1-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-(rust|reference|evaluation|loadout-fuzz)-[0-9a-f]{64}-[0-9a-f]{64}")
-DESKTOP_KEY = re.compile(r"cargo-desktop-v1-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-[0-9a-f]{64}")
+DESKTOP_KEY = re.compile(r"cargo-desktop-v1-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-[0-9a-f]{64}(?:-[0-9a-f]{64})?")
 
 
 def date(value):
@@ -103,6 +103,9 @@ def cache_self_test():
     branches = {BRANCH, "main", "feat/active"}
     baseline = [cache(i) for i in (1, 2, 3, 4)]
     baseline += [cache(i, "desktop") for i in (5, 6, 7)]
+    # Old single-lock keys and new lock/source keys share the same retention group.
+    baseline[5]["key"] += "-" + "b"*64
+    baseline[6]["key"] += "-" + "c"*64
     baseline += [cache(8, "reference"), cache(9, "rust", platform="Linux-X64")]
     baseline += [cache(10, key="ro-frozen-loadout-corpus-v1-x"),
                  cache(11, key="ro-frozen-evaluation-oracle-v1-y"),

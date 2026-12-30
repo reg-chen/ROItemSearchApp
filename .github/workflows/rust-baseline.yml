@@ -46,7 +46,9 @@ jobs:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
-      - run: cargo test --locked
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-
+      - name: Compile and run Core tests (bounded parallel)
+        run: python ../.github/scripts/run-rust-tests.py Cargo.toml
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: always()
       - run: cargo build --locked --release
@@ -96,8 +98,9 @@ jobs:
           $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
           $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
           "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
-      # Cache compiler outputs and dependencies, never test results. One key
-      # per toolchain/lockfile avoids a new multi-GB cache for every UI edit.
+      # Immutable cache keys track source generations so the next build can reuse
+      # the newest compiled workspace. Scoped maintenance keeps only two generations.
+      # Restore compatible compiler/registry outputs when the dependency lock changes.
       - name: Restore desktop Cargo cache
         id: desktop-cargo-cache
         uses: actions/cache/restore@v5
@@ -108,11 +111,15 @@ jobs:
             ~/.cargo/git
             rust/desktop/target/debug
             rust/desktop/target/release
-          key: cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}
+          key: cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**', 'rust/desktop/host-core/src/**', 'rust/desktop/host-core/tests/**', 'rust/desktop/host-core/examples/**', 'rust/desktop/host-core/data/**', 'rust/desktop/src-tauri/src/**', 'rust/desktop/src-tauri/build.rs', 'rust/desktop/src-tauri/tauri.conf.json', 'rust/desktop/src-tauri/capabilities/**', 'rust/desktop/ui/**', 'data/**', 'LICENSE') }}
+          restore-keys: |
+            cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}-
+            cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-
       - run: npm test
       - run: cargo fmt --manifest-path host-core/Cargo.toml --check
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
-      - run: cargo test --locked --manifest-path host-core/Cargo.toml
+      - name: Compile and run Host tests (bounded parallel)
+        run: python ../../.github/scripts/run-rust-tests.py host-core/Cargo.toml
       - run: cargo clippy --locked --manifest-path host-core/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
       - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml
@@ -189,6 +196,7 @@ jobs:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**', 'rust/desktop/host-core/src/**', 'rust/desktop/host-core/examples/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-
       - run: python -m pip install -r frozen/requirements.txt
       - run: python rust/prepare_data_profiles.py --source frozen --check
       - run: python rust/verify.py frozen
@@ -282,6 +290,7 @@ jobs:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-
       - name: Verify oracle cache utilities
         shell: pwsh
         run: |
@@ -398,6 +407,7 @@ jobs:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
           restore-keys: |
             cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-
       - name: Verify loadout corpus utilities
         shell: pwsh
         run: |
