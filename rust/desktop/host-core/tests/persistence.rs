@@ -2240,3 +2240,75 @@ fn rrf_import_creates_separate_unsaved_native_project() {
     assert_eq!(fs::read(input).unwrap(), bytes);
     assert!(service.duplicate(&previous.id).is_ok());
 }
+
+#[test]
+fn native_monster_name_search_and_presets_share_high_id_verified_cache() {
+    use ro_host_core::monster_api::{local_monster_names, Provider};
+    let temp = Temp::new();
+    let mut host = Persistence::new(None);
+    host.replace_runtime(Some(test_runtime()));
+    assert!(host.runtime().unwrap().monsters.len() >= 1665);
+    let mut raw: Value =
+        serde_json::from_slice(include_bytes!("../../../../data/monster/21064.json")).unwrap();
+    raw["id"] = 22371.into();
+    raw["name"] = "verified high ID".into();
+    let provider = Provider::DivinePride;
+    provider
+        .validate_and_cache(
+            &temp.0,
+            22371,
+            &serde_json::to_vec(&raw).unwrap(),
+            "test-key",
+            None,
+        )
+        .unwrap();
+    // A cache-only identity is unavailable before its bounded exact-file read.
+    raw["id"] = 999999.into();
+    raw["name"] = "cache only".into();
+    provider
+        .validate_and_cache(
+            &temp.0,
+            999999,
+            &serde_json::to_vec(&raw).unwrap(),
+            "test-key",
+            None,
+        )
+        .unwrap();
+    assert!(!host
+        .monster_names(&["999999".into()])
+        .unwrap()
+        .contains_key("999999"));
+    let exact = provider
+        .offline_lookup(Some(&temp.0), None, 999999)
+        .unwrap();
+    host.remember_offline_monster_name(provider, exact);
+    assert_eq!(
+        host.monster_names(&["999999".into()]).unwrap()["999999"],
+        "cache only"
+    );
+    host.refresh_monster_names(
+        local_monster_names(&temp.0),
+        provider,
+        provider.cached_monster_names(&temp.0),
+    );
+    assert_eq!(
+        host.monster_names(&["22371".into()]).unwrap()["22371"],
+        "verified high ID"
+    );
+    let rows = host.monster_presets().unwrap();
+    assert_eq!(rows.len(), 512);
+    assert!(rows
+        .iter()
+        .any(|r| r.id == "22371" && r.name == "verified high ID"));
+    let rows = host.monster_search("22371").unwrap();
+    assert_eq!(rows[0].name, "verified high ID");
+    assert_eq!(host.monster_search("GHOUL").unwrap()[0].id, "1036");
+    host.refresh_provider_monster_names(Provider::RagnaPlace, Default::default());
+    assert_ne!(
+        host.monster_names(&["22371".into()])
+            .unwrap()
+            .get("22371")
+            .map(String::as_str),
+        Some("verified high ID")
+    );
+}

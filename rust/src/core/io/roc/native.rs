@@ -550,7 +550,7 @@ fn append_manual_sources(
                 _ => continue,
             };
             if let EffectOrigin::Buff(id) = origin {
-                if format!("custom:{id:032x}") == DEATHLESS {
+                if crate::core::entities::build::format_custom_id(id) == DEATHLESS {
                     if let (
                         Metric::Parameter(stat @ 103..=108),
                         Direction::Neutral,
@@ -942,12 +942,7 @@ pub fn export_native(
             }
         }
         if !matched {
-            if let Some(id) = id
-                .strip_prefix("custom:")
-                .and_then(|v| u128::from_str_radix(v, 16).ok())
-            {
-                unmatched.insert(id);
-            }
+            unmatched.insert(buff.id.get());
             if id != CRISIS && id != DEATHLESS {
                 warn(&mut issues,"buffs",format!("Buff {} lacks an exact native mapping: compatible numeric effects translated, nonnumeric effects may not carry over.",buff.label));
             }

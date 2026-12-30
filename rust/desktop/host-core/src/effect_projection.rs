@@ -117,7 +117,7 @@ fn source(
             (format!("item:{id}"), z, e)
         }
         EffectOrigin::Buff(id) => {
-            let id = format!("custom:{id:032x}");
+            let id = ro_core::core::entities::build::format_custom_id(id);
             let name = runtime
                 .buffs
                 .displays()
@@ -141,7 +141,7 @@ fn source(
             format!("Slot {slot} note"),
         ),
         EffectOrigin::SkillTrigger(id) => {
-            let id = format!("custom:{id:032x}");
+            let id = ro_core::core::entities::build::format_custom_id(id);
             let name = ro_core::trigger_rules::TriggerId::parse(&id)
                 .ok()
                 .and_then(|rule| runtime.skill_triggers.source_item(rule))
@@ -153,7 +153,7 @@ fn source(
             (id, z, e)
         }
         EffectOrigin::AttackTrigger(id) => {
-            let id = format!("custom:{id:032x}");
+            let id = ro_core::core::entities::build::format_custom_id(id);
             let desc = ro_core::trigger_rules::TriggerId::parse(&id)
                 .ok()
                 .and_then(|id| runtime.attacks.display(id));
@@ -477,7 +477,7 @@ fn source_ids(event: &ro_core::execute::Event) -> Option<String> {
         _ => None,
     }
 }
-fn flag(f: Flag) -> (&'static str, &'static str, &'static str) {
+pub(crate) fn flag(f: Flag) -> (&'static str, &'static str, &'static str) {
     match f {
         Flag::UninterruptibleCast => ("uninterruptible_cast", "詠唱不中斷", "Uninterruptible cast"),
         Flag::MagicImmune => ("magic_immune", "魔法免疫", "Magic immunity"),

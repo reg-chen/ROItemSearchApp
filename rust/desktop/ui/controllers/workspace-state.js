@@ -56,7 +56,6 @@ export function createWorkspaceState(){
    displayNames:createDisplayNameResolver(()=>state.host.client),
    presetNames:new Map(),
    legacyPresetOrigins:new Map(),
-   namesEpoch:0,
    runeRows:[],
    sourceCache:new Map(),
   },

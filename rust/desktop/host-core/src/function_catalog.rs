@@ -79,7 +79,7 @@ pub struct Preview {
     pub lines: Vec<String>,
 }
 
-fn static_catalog() -> Result<FunctionCatalog, String> {
+pub(crate) fn static_catalog() -> Result<FunctionCatalog, String> {
     serde_json::from_str(include_str!("../data/function_editor.json"))
         .map_err(|error| format!("function editor catalog: {error}"))
 }

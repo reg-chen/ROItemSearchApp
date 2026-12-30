@@ -3,8 +3,8 @@
 use crate::{
     analysis::Source,
     defense_projection::{worksheet, DefenseView},
-    files::read_regular_bounded,
-    persistence::{write_selected, Persistence},
+    files::{read_optional_json, write_application_json},
+    persistence::Persistence,
 };
 use ro_core::{
     core::io::{project_json::NativeProject, runtime_catalog::RuntimeCatalog},
@@ -13,7 +13,7 @@ use ro_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{fs, path::Path};
+use std::path::Path;
 
 const LIMIT: usize = 64 * 1024;
 
@@ -90,13 +90,9 @@ impl Baseline {
 }
 
 fn load(path: &Path) -> Result<Option<Baseline>, String> {
-    match fs::symlink_metadata(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.to_string()),
-        Ok(_) => {}
-    }
-    let bytes = read_regular_bounded(path, LIMIT as u64)?;
-    let baseline: Baseline = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let Some(baseline) = read_optional_json::<Baseline>(path, LIMIT)? else {
+        return Ok(None);
+    };
     if baseline.version != 1 {
         return Err("unsupported defense comparison baseline version".into());
     }
@@ -149,12 +145,7 @@ pub fn save_resolved(
     project: NativeProject,
 ) -> Result<Value, String> {
     let baseline = evaluate(runtime, rules, project)?;
-    let bytes = serde_json::to_vec(&baseline).map_err(|e| e.to_string())?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    // Same bounded, atomic application-owned storage as damage baseline.
-    write_selected(path, &["json"], &bytes, LIMIT)?;
+    write_application_json(path, &baseline, LIMIT)?;
     Ok(baseline.view())
 }
 

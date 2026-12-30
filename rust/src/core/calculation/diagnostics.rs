@@ -3,11 +3,12 @@
 use crate::{
     character::{CharacterCalculation, CharacterError},
     combat::{CombatError, TimingUnavailable},
+    core::entities::build::format_id,
     legality::{LegalityError, Violation},
     rune_rules::RuneError,
     skill_allocation::SkillAllocationReport,
     special::{LegacyAttachmentState, SpecialInputError},
-    Id, ItemId, SkillId,
+    ItemId, SkillId,
 };
 use serde::Serialize;
 
@@ -47,16 +48,10 @@ pub struct Location {
     pub entry_id: Option<u64>,
 }
 pub fn skill_id(id: &SkillId) -> String {
-    match id.0 {
-        Id::Official(n) => n.to_string(),
-        Id::Custom(n) => format!("custom:{n:032x}"),
-    }
+    format_id(&id.0)
 }
 pub fn item_id(id: &ItemId) -> String {
-    match id.0 {
-        Id::Official(n) => n.to_string(),
-        Id::Custom(n) => format!("custom:{n:032x}"),
-    }
+    format_id(&id.0)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

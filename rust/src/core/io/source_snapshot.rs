@@ -5,7 +5,6 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, File, Metadata},
-    io::Read,
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -100,14 +99,11 @@ impl SourceSnapshot {
                     let Some(stem) = name.strip_suffix(".json") else {
                         continue;
                     };
-                    let Ok(id) = stem.parse::<u32>() else {
+                    let Some(id) = crate::core::entities::build::parse_official_u32(stem) else {
                         continue;
                     };
-                    if id == 0 || id.to_string() != stem {
-                        continue;
-                    }
                     monsters.insert(
-                        id,
+                        id.get(),
                         capture_file(&monster_dir, name, MONSTER_LIMIT, &mut total)?,
                     );
                 }
@@ -216,11 +212,9 @@ fn capture_file(root: &Path, name: &str, limit: u64, total: &mut u64) -> Result<
         return Err(format!("{name}: source changed during capture"));
     }
     let bound = limit.min(TOTAL_LIMIT - *total);
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(bound + 1)
-        .read_to_end(&mut bytes)
+    let bytes = super::bounded_file::read_open_bounded(file, bound, stamp.len)
         .map_err(|e| format!("{name}: {e}"))?;
-    if bytes.len() as u64 != stamp.len || bytes.len() as u64 > bound {
+    if bytes.len() as u64 != stamp.len {
         return Err(format!("{name}: source changed or exceeded bound"));
     }
     *total += bytes.len() as u64;

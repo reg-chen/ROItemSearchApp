@@ -1,4 +1,4 @@
-import {createDisplayNameResolver} from './state/display-names.js';
+import {formatDisplayName} from './state/display-names.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {renderSkillAllocationImage,skillAllocationImageTheme} from './presentation/skill-allocation-image.js';
@@ -6,6 +6,7 @@ import {attachPreparedTooltip,hideTooltip,installTitleTooltips,skillTooltipDescr
 import {createNativeHost} from './adapters/native-host.js';
 import {translate} from './presentation/strings.js';
 import {readLocale} from './presentation/locale-preference.js';
+import {catalogId} from './state/catalog-identity.js';
 import {element} from './presentation/dom.js';
 import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
@@ -47,16 +48,18 @@ if(typeof tauri?.core?.invoke==='function'){
   const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
   allocation.textContent=[message?t(message):'',diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
  }
- function viewNames(){
-  const names=createDisplayNameResolver();
-  names.seed('skill',view.names);
-  names.seed('skill',view.tree.nodes.map(row=>({id:row.id,name:row.name??row.code})));
-  return names;
+ function skillName(id){
+  const key=catalogId(id);
+  if(key!==null)for(let i=view.tree.nodes.length-1;i>=0;i--){
+   const row=view.tree.nodes[i];
+   if(catalogId(row.id)!==key)continue;
+   const name=formatDisplayName(row.name??row.code,id,{fallback:''});
+   if(name)return name;
+  }
+  return formatDisplayName(key===null?null:view.names?.[key],id);
  }
  function describeViolations(report){
-  const names=viewNames();
-  const name=id=>names.label('skill',id);
-  return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>name(id)));
+  return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>skillName(id)));
  }
  async function allocationFile(kind){
   if(editing||!view||view.message)return;
@@ -171,8 +174,7 @@ if(typeof tauri?.core?.invoke==='function'){
    attachPreparedTooltip(card,content);return card;
   }
   const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
-  const displayNames=viewNames();
-  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,displayNames.label('skill',row.id),view.extraDescriptions?.[row.id]));
+  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,skillName(row.id),view.extraDescriptions?.[row.id]));
   extraPage.append(otherGrid.children.length?otherGrid:element('p',{text:t('skills.noExtra')}));
   selectStage(sections.has(activeStage)?activeStage:(tree.groups.length?0:'extra'));
   allocation=element('p',{class:'notice','aria-live':'polite'});

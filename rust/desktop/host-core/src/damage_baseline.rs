@@ -2,8 +2,8 @@
 use crate::{
     analysis::Source,
     calculation_projection::CalculationView,
-    files::read_regular_bounded,
-    persistence::{write_selected, Persistence},
+    files::{read_optional_json, write_application_json},
+    persistence::Persistence,
 };
 use ro_core::{
     core::io::{
@@ -14,7 +14,7 @@ use ro_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{fs, path::Path};
+use std::path::Path;
 
 const LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Serialize, Deserialize)]
@@ -31,13 +31,9 @@ impl Baseline {
     }
 }
 fn load(path: &Path) -> Result<Option<Baseline>, String> {
-    match fs::symlink_metadata(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.to_string()),
-        Ok(_) => {}
-    }
-    let source = read_regular_bounded(path, LIMIT as u64)?;
-    let baseline: Baseline = serde_json::from_slice(&source).map_err(|e| e.to_string())?;
+    let Some(mut baseline) = read_optional_json::<Baseline>(path, LIMIT)? else {
+        return Ok(None);
+    };
     if baseline.version != 1
         || baseline.report["damage"]["segments"]
             .as_array()
@@ -46,6 +42,18 @@ fn load(path: &Path) -> Result<Option<Baseline>, String> {
         return Err("invalid damage comparison baseline".into());
     }
     baseline.project.validate()?;
+    // Older v1 snapshots held raw JSON integers from the previous live
+    // report. Restore the lossless wire representation without rewriting
+    // the immutable benchmark file or interpreting it through JS numbers.
+    if let Some(segments) = baseline.report["damage"]["segments"].as_array_mut() {
+        for segment in segments {
+            if let Some(value) = segment.pointer_mut("/input/skill_special_atk") {
+                if let Some(integer) = value.as_i64() {
+                    *value = json!(integer.to_string());
+                }
+            }
+        }
+    }
     Ok(Some(baseline))
 }
 pub fn restore(path: &Path) -> Result<Option<Value>, String> {
@@ -91,11 +99,7 @@ pub fn save_resolved(
         report,
         complete: evaluated.complete(),
     };
-    let bytes = serde_json::to_vec(&baseline).map_err(|e| e.to_string())?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    write_selected(path, &["json"], &bytes, LIMIT)?;
+    write_application_json(path, &baseline, LIMIT)?;
     Ok(baseline.view())
 }
 fn report(
@@ -218,7 +222,7 @@ pub fn compare_synced_resolved(
     let worksheet = crate::damage_worksheet::compare(&baseline, &current);
     Ok(
         json!({"baseline":baseline,"current":current,"worksheet":worksheet,
-        "typedComparison":result.columns[1].delta,
+        "typedComparison":result.columns[1].delta.as_ref().map(crate::analysis::comparison_wire),
         "complete":a.complete()&&b.complete()}),
     )
 }

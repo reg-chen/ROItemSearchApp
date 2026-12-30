@@ -86,6 +86,12 @@ fn immutable_frozen_and_synchronized_benchmark_use_actual_core() {
     assert_eq!(pair["current"]["damage"]["level"], 5);
     assert_eq!(pair["worksheet"]["totalMax"]["delta"]["absolute"], "0");
     assert!(pair["typedComparison"]["damage"].is_array());
+    let typed = &pair["typedComparison"]["damage"][0];
+    assert!(typed["attack"]["current"]["matkf"].is_string());
+    assert_eq!(
+        typed["segments"][0]["current"]["input"],
+        pair["current"]["damage"]["segments"][0]["input"]
+    );
     assert_eq!(
         pair["baseline"]["damage"]["totalMax"],
         pair["current"]["damage"]["totalMax"]
@@ -117,5 +123,18 @@ fn immutable_frozen_and_synchronized_benchmark_use_actual_core() {
             .attack_level,
         session.draft.attack_level
     );
+    // Existing v1 files may contain exact JSON integers rather than
+    // strings in the very same report. No file rewrite during restore.
+    let mut legacy: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    legacy["report"]["damage"]["segments"][0]["input"]["skill_special_atk"] =
+        serde_json::json!(9_007_199_254_740_993_i64);
+    let legacy_bytes = serde_json::to_vec(&legacy).unwrap();
+    std::fs::write(&path, &legacy_bytes).unwrap();
+    let restored = damage_baseline::restore(&path).unwrap().unwrap();
+    assert_eq!(
+        restored["calculation"]["damage"]["segments"][0]["input"]["skill_special_atk"],
+        "9007199254740993"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), legacy_bytes);
     std::fs::remove_file(path).unwrap();
 }

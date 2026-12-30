@@ -37,7 +37,7 @@ export function distinctTooltipLines(lines,label=''){
  return lines.filter(line=>{
   if(!line?.text)return false;
   const key=normalized(line.text);
-  if(line.kind==='heading'){seen=new Set([key]);return true;}
+  if(line.kind==='heading'||line.kind==='condition'){seen=new Set([key]);return true;}
   if(line.kind==='code')return true;
   if(seen.has(key))return false;
   seen.add(key);return true;
@@ -53,11 +53,24 @@ export function buffTooltipLines(info,{t,english=false,category='',nested=false,
  if(info.stale)lines.push({kind:'muted',text:t('workspace.statPartial')});
  const effects=info.effectDetails??[];
  if(effects.length){
-   if(!nested)lines.push({kind:'heading',text:t('effectTip.modeled')});
+   if(!nested)lines.push({kind:'heading',text:t(info.evaluatedEffects?'effectTip.evaluated':'effectTip.modeled')});
    for(const effect of effects)lines.push({kind:'detail',text:join([english?effect.labelEn:effect.label,english?effect.displayEn:effect.display])});
- }else if(info.sourceLines?.length){
-   lines.push({kind:'heading',text:t('effectTip.ruleSource')});
-   for(const line of info.sourceLines)lines.push({kind:'code',text:line});
+ }else{
+   if(info.evaluatedEffects)lines.push({kind:'muted',text:t('effectTip.noDirectEffects')});
+   if(info.ruleDescription?.length){
+     lines.push({kind:'heading',text:t('effectTip.ruleSource')});
+     for(const line of info.ruleDescription)lines.push({kind:line.condition?'condition':'detail',text:english?line.textEn:line.text});
+   }else if(info.sourceLines?.length){
+     lines.push({kind:'muted',text:t('effectTip.ruleUnavailable')});
+   }
+   if(info.officialDescription?.length){
+     lines.push({kind:'heading',text:t('effectTip.officialDescription')});
+     for(const line of info.officialDescription)lines.push({kind:'detail',text:richPlain(line)});
+   }
+ }
+ if(info.passiveEffectDetails?.length){
+   lines.push({kind:'heading',text:t('effectTip.passiveEffects')});
+   for(const effect of info.passiveEffectDetails)lines.push({kind:'detail',text:join([english?effect.labelEn:effect.label,english?effect.displayEn:effect.display])});
  }
  if(info.movement){
    const move=info.movement;
@@ -67,7 +80,21 @@ export function buffTooltipLines(info,{t,english=false,category='',nested=false,
    if(move.kind==='learned_skill')for(const [level,percent] of (move.delayReductions??[]))lines.push({kind:'detail',text:'Lv.'+level+' · '+t('movement.delayReduction',{percent})});
    if(move.kind==='casting_skill')lines.push({kind:'muted',text:t('movement.reason.casting_delay_unverified')});
  }
- if(info.monsterScope?.length)lines.push({kind:'detail',text:t('effectTip.monsters',{ids:info.monsterScope.map(id=>formatDisplayName(monsterName(id),id,{includeId:true})).join(', ')})});
+ if(info.monsterScope?.length){
+   const scope=new Set(info.monsterScope.map(String)),covered=new Set();
+   const detail=ids=>({kind:'detail',text:t('effectTip.monsters',{ids:ids.map(id=>formatDisplayName(monsterName(id),id,{includeId:true})).join(', ')})});
+   for(const map of info.monsterScopeMaps??[]){
+     const ids=[...new Set((map.monsterIds??[]).filter(id=>scope.has(String(id))))];
+     if(!ids.length)continue;
+     for(const id of ids)covered.add(String(id));
+     lines.push({kind:'heading',text:map.mapName||map.mapCode},detail(ids));
+   }
+   const remaining=info.monsterScope.filter(id=>!covered.has(String(id)));
+   if(remaining.length){
+     if(covered.size)lines.push({kind:'heading',text:t('effectTip.monsterMapUnknown')});
+     lines.push(detail(remaining));
+   }
+ }
  const sourceBlocks=new Set();
  for(const source of info.sourceDetails??[]){
    const block=[{kind:'heading',text:source.itemName+' #'+source.itemId}];

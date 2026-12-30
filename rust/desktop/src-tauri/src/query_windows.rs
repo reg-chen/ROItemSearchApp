@@ -8,7 +8,7 @@ use ro_host_core::persistence::{
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Mutex};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 #[derive(Default)]
 pub struct QueryWindows {
@@ -256,21 +256,19 @@ fn open_context(app: &AppHandle, context: ToolContext) -> Result<(), String> {
         child
             .emit("ro-query-context", ())
             .map_err(|e| e.to_string())?;
-        if child.is_visible().map_err(|e| e.to_string())? {
-            child.set_focus().map_err(|e| e.to_string())?;
-        }
+        crate::window_shell::focus_visible(&child)?;
         return Ok(());
     }
     // Creating from an async command avoids Windows sync-command deadlocks.
     // Show after the child finishes its first render, not during DOM resizing.
-    let result = WebviewWindowBuilder::new(app, id, WebviewUrl::App("query-window.html".into()))
-        .title(title(kind, false))
-        .inner_size(1040., 760.)
-        .min_inner_size(760., 480.)
-        .resizable(true)
-        .visible(false)
-        .disable_drag_drop_handler()
-        .build();
+    let result = crate::window_shell::create_hidden(
+        app,
+        id,
+        "query-window.html",
+        title(kind, false),
+        (1040., 760.),
+        (760., 480.),
+    );
     if let Err(error) = result {
         lock(&state.contexts)?.remove(id);
         return Err(error.to_string());
@@ -287,22 +285,6 @@ pub fn query_window_context(
         .get(window.label())
         .map(ToolContext::public)
         .ok_or("query context closed".into())
-}
-pub(crate) fn reveal_window(window: &WebviewWindow, background: [u8; 3]) -> Result<(), String> {
-    if !window.is_visible().map_err(|e| e.to_string())? {
-        let [r, g, b] = background;
-        // Set the native window and WebView2 backing color before revealing
-        // the themed document, including custom and system-mode palettes.
-        if let Err(error) = window.set_background_color(Some(tauri::window::Color(r, g, b, 255))) {
-            // A platform backing-color failure must not strand a hidden window.
-            eprintln!("Unable to set initial window background: {error}");
-        }
-        crate::window_geometry::restore(window);
-        window.show().map_err(|e| e.to_string())?;
-        crate::window_geometry::remember_normal(window);
-        window.set_focus().map_err(|e| e.to_string())?;
-    }
-    Ok(())
 }
 #[tauri::command]
 pub fn main_window_title(window: WebviewWindow, locale: &str) -> Result<(), String> {
@@ -340,7 +322,7 @@ pub fn desktop_about(window: WebviewWindow) -> Result<DesktopAbout, String> {
 #[tauri::command]
 pub fn main_window_ready(window: WebviewWindow, background: [u8; 3]) -> Result<(), String> {
     require_main(&window)?;
-    reveal_window(&window, background)
+    crate::window_shell::reveal_window(&window, background)
 }
 #[tauri::command]
 pub fn query_window_ready(
@@ -364,7 +346,7 @@ pub fn query_window_ready(
     window
         .set_title(title(kind, english))
         .map_err(|e| e.to_string())?;
-    reveal_window(&window, background)
+    crate::window_shell::reveal_window(&window, background)
 }
 #[tauri::command]
 pub fn query_window_close(window: WebviewWindow) -> Result<(), String> {

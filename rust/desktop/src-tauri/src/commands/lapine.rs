@@ -4,7 +4,7 @@ use ro_host_core::io_paths::AppDataFile;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-pub(super) fn probability_path(app: &AppHandle) -> Result<PathBuf, String> {
+fn probability_path(app: &AppHandle) -> Result<PathBuf, String> {
     crate::app_paths::local_file(app, AppDataFile::LapineProbabilities)
 }
 fn require_lapine(window: &tauri::WebviewWindow) -> Result<(), String> {

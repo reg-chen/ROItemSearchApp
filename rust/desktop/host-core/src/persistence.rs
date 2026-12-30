@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -328,9 +328,10 @@ use equipment::{normalize_requested, player_from_project, stored_item, validate_
 use legacy::{placement_candidate, prepare_legacy, validate_legacy_source};
 pub use legacy::{LegacyDiagnostic, MigrationBlocker};
 use replay_import::{rrf_review_pending, rrf_warnings};
+pub(crate) use selected_file::read_selected;
+pub use selected_file::write_selected;
 pub(crate) use selected_file::write_selected_guarded;
 use selected_file::{check_selected, display_name, write_selected_checked};
-pub(crate) use selected_file::{read_selected, write_selected};
 
 #[derive(Clone)]
 struct Snapshot {
@@ -355,6 +356,7 @@ pub struct Persistence {
     runtime: Option<Arc<RuntimeCatalog>>,
     sessions: BTreeMap<String, Snapshot>,
     verified_monsters: BTreeMap<u32, ro_core::monster::Monster>,
+    monster_name_cache: catalog_projection::MonsterNameCache,
     diagnostics: BTreeMap<String, ro_core::core::io::legacy_json::LegacyInput>,
     next_id: u64,
 }

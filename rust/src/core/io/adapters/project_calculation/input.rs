@@ -1,6 +1,7 @@
 //! Validate saved V3 state and separate historical observations from active inputs.
 use super::{ProjectCalculationError, ProjectDiagnostic, Result};
 use crate::{
+    core::entities::build::parse_custom_id,
     io::{
         project_json::{NativeProject, StoredId},
         runtime_catalog::RuntimeCatalog,
@@ -73,9 +74,7 @@ pub(super) fn stable_id(id: &StoredId, field: &str) -> Result<Id> {
             .and_then(NonZeroU32::new)
             .map(Id::Official)
             .ok_or_else(|| invalid(field)),
-        StoredId::Custom(s) => s
-            .strip_prefix("custom:")
-            .and_then(|v| u128::from_str_radix(v, 16).ok())
+        StoredId::Custom(s) => parse_custom_id(s)
             .map(Id::Custom)
             .ok_or_else(|| invalid(field)),
     }

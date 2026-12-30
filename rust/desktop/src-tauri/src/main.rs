@@ -10,6 +10,7 @@ mod skill_icons;
 mod skill_tree_window;
 mod standalone_windows;
 mod window_geometry;
+mod window_shell;
 use tauri::{Emitter, Manager};
 
 fn main() {

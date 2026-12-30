@@ -1,5 +1,14 @@
 //! Read-only identity and trigger catalog queries.
 use super::*;
+use crate::monster_api::{CachedMonsterName, MonsterLookup, Provider};
+use ro_core::core::io::monster_navigation::{search_catalog, Hit};
+
+#[derive(Default)]
+pub(super) struct MonsterNameCache {
+    local: BTreeMap<u32, CachedMonsterName>,
+    provider: Provider,
+    remote: BTreeMap<u32, CachedMonsterName>,
+}
 
 impl Persistence {
     pub fn item_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, String> {
@@ -25,30 +34,128 @@ impl Persistence {
         }
         Ok(found)
     }
+    /// Refresh from validated disk sources, not on hover.
+    pub fn refresh_monster_names(
+        &mut self,
+        local: BTreeMap<u32, CachedMonsterName>,
+        provider: Provider,
+        remote: BTreeMap<u32, CachedMonsterName>,
+    ) {
+        self.monster_name_cache = MonsterNameCache {
+            local,
+            provider,
+            remote,
+        };
+    }
+
+    pub fn refresh_provider_monster_names(
+        &mut self,
+        provider: Provider,
+        remote: BTreeMap<u32, CachedMonsterName>,
+    ) {
+        self.monster_name_cache.provider = provider;
+        self.monster_name_cache.remote = remote;
+    }
+
+    /// Keep results of bounded exact-name reads in the same window index.
+    pub fn remember_offline_monster_name(&mut self, provider: Provider, lookup: MonsterLookup) {
+        let Ok(id) = u32::try_from(lookup.monster.monster_id) else {
+            return;
+        };
+        let cache = &mut self.monster_name_cache;
+        if cache.provider != provider {
+            cache.provider = provider;
+            cache.remote.clear();
+        }
+        let entries = if lookup.source == "local" {
+            &mut cache.local
+        } else {
+            &mut cache.remote
+        };
+        if entries.len() >= 1024 && !entries.contains_key(&id) {
+            entries.pop_first();
+        }
+        entries.insert(id, CachedMonsterName::from_lookup(lookup));
+    }
+
+    // Shared precedence and availability for exact IDs, dropdown and search.
+    // Tuple rank orders real snapshots before navigation-only candidates.
+    fn monster_name_catalog(&self) -> Result<BTreeMap<u32, (&str, u8)>, String> {
+        let runtime = self
+            .runtime()
+            .ok_or("monster display names require runtime catalog")?;
+        let mut names = BTreeMap::new();
+        for preset in &runtime.monsters {
+            names
+                .entry(preset.id.get())
+                .or_insert((preset.name.as_str(), 3));
+            if let Ok(snapshot) = runtime.monster_snapshot(preset.id.get()) {
+                names.insert(preset.id.get(), (snapshot.name.as_str(), 2));
+            }
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs());
+        let cache = &self.monster_name_cache;
+        let sources = if cache.provider == Provider::DivinePride {
+            [&cache.remote, &cache.local] // saved local first in DP lookup
+        } else {
+            [&cache.local, &cache.remote]
+        };
+        for source in sources {
+            for (&id, name) in source {
+                if let Some(name) = name.current_name(now) {
+                    names.insert(id, (name, 1));
+                }
+            }
+        }
+        for (&id, monster) in &self.verified_monsters {
+            names.insert(id, (monster.name.as_str(), 0));
+        }
+        Ok(names)
+    }
+
     pub fn monster_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, String> {
         if ids.len() > 512 {
             return Err("too many monster lookup IDs".into());
         }
-        let runtime = self
-            .runtime()
-            .ok_or("monster display names require runtime catalog")?;
+        let names = self.monster_name_catalog()?;
         let mut result = BTreeMap::new();
         for id in ids {
             let StoredId::Official(n) = parse_id(id)? else {
                 continue;
             };
-            if let Some(monster) = u32::try_from(n)
-                .ok()
-                .and_then(|n| self.verified_monsters.get(&n))
-            {
-                result.insert(id.clone(), monster.name.clone());
-            } else if let Some(monster) =
-                runtime.monsters.iter().find(|m| u64::from(m.id.get()) == n)
-            {
-                result.insert(id.clone(), monster.name.clone());
+            if let Some((name, _)) = u32::try_from(n).ok().and_then(|n| names.get(&n)) {
+                result.insert(id.clone(), (*name).to_owned());
             }
         }
         Ok(result)
+    }
+
+    pub fn monster_presets(&self) -> Result<Vec<Hit>, String> {
+        let mut rows: Vec<_> = self.monster_name_catalog()?.into_iter().collect();
+        rows.sort_by_key(|(id, (_, rank))| (*rank, *id));
+        Ok(rows
+            .into_iter()
+            .take(512)
+            .map(|(id, (name, _))| Hit {
+                kind: "monster",
+                id: id.to_string(),
+                name: name.to_owned(),
+            })
+            .collect())
+    }
+
+    pub fn monster_search(&self, query: &str) -> Result<Vec<Hit>, String> {
+        let runtime = self.runtime().ok_or("Select runtime catalog first")?;
+        Ok(search_catalog(
+            query,
+            runtime.monster_navigation.as_ref().ok(),
+            self.monster_name_catalog()?
+                .into_iter()
+                .map(|(id, (name, _))| (id, name)),
+        ))
     }
     pub fn rune_choices(&self) -> Result<Vec<serde_json::Value>, String> {
         let runtime = self

@@ -177,31 +177,17 @@ impl RulesetAssets {
             return Err("ruleset must be a regular directory".into());
         }
         let read = |relative: &str| -> Result<Vec<u8>, String> {
-            use std::io::Read;
             if !safe_relative(relative) {
                 return Err("invalid ruleset asset path".into());
             }
             let path = root.join(relative);
-            let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("{relative}: {e}"))?;
-            if !meta.is_file()
-                || meta.file_type().is_symlink()
-                || meta.len() > LIMIT
-                || std::fs::canonicalize(&path).map_err(|e| e.to_string())? != path
-            {
+            if std::fs::canonicalize(&path).map_err(|e| e.to_string())? != path {
                 return Err(format!(
                     "{relative}: regular contained ruleset file required"
                 ));
             }
-            let mut bytes = Vec::new();
-            std::fs::File::open(&path)
-                .map_err(|e| e.to_string())?
-                .take(LIMIT + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| e.to_string())?;
-            if bytes.len() as u64 > LIMIT {
-                return Err(format!("{relative}: ruleset file too large"));
-            }
-            Ok(bytes)
+            super::bounded_file::read_regular_bounded(&path, LIMIT)
+                .map_err(|e| format!("{relative}: {e}"))
         };
         let manifest = read("json/rulesets.json")?;
         let registry =

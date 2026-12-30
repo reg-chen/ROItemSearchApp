@@ -237,7 +237,7 @@ export function createProjectionController({state,ui,controllers}){
      }
      if(orderRef!==order){
        const ids=[...order.priority,...order.regular].flatMap(row=>row.monsterScope??[]);
-       if(ids.some(id=>!names.has('monster',id)))void names.lookupMany('monster',ids).then(()=>{if(body.isConnected&&current(state.workspace)===project)fill();}).catch(()=>{});
+       if(ids.some(id=>!names.has('monster',id))){const epoch=names.epoch;void names.lookupMany('monster',ids).then(()=>{if(epoch===names.epoch&&body.isConnected&&current(state.workspace)===project)fill();}).catch(()=>{});}
        orderRef=order;const nextSignature=JSON.stringify(order);
        if(nextSignature!==orderSignature||!viewSignature){
          orderSignature=nextSignature;

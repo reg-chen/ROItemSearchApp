@@ -23,3 +23,35 @@ test('shared item reference uses exact IDs and never invents links for unresolve
  await Promise.resolve();await Promise.resolve();
  assert.ok(stopped);assert.deepEqual(calls,['909']);
 });
+
+test('pet tool names unresolved candidate IDs from its supplied catalog without identity collisions or extra lookup',async()=>{
+ const {openPetTool}=await import('../ui/views/pet-tool.js');
+ const make=(tag,props={},children=[])=>({
+  tag,props,children,value:'',hidden:false,
+  append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},
+  setAttribute(key,value){this.props[key]=value;},addEventListener(){}
+ });
+ const old=globalThis.document;
+ globalThis.document={createDocumentFragment:()=>make('fragment'),createElement:tag=>make(tag),createTextNode:text=>make('text',{text})};
+ try{
+  const exact='9007199254740993',other='9007199254740994',calls=[];
+  const host=make('main');
+  await openPetTool({element:make,t:key=>key,hostContainer:host,initialId:'1',adapter:{
+   async catalog(){calls.push('catalog');return {pets:[
+    {id:'1',name:'Pet egg',food:{id:null,name:'Unresolved food',candidates:[exact,other]}},
+    {id:'2',name:'Second egg',food:{id:exact,name:'Exact known food'}}
+   ]};},
+   async openItem(id){calls.push(id);}
+  }});
+  const all=node=>[node,...node.children.flatMap(all)];
+  const candidates=all(host).filter(n=>n.tag==='button'&&[exact,other].includes(n.props['data-item-id']));
+  assert.equal(candidates.length,2);
+  assert.equal(candidates[0].children[0].props.text,'Exact known food');
+  assert.equal(candidates[1].children[0].props.text,'#'+other);
+  candidates[0].props.onclick({stopPropagation(){}});
+  await Promise.resolve();await Promise.resolve();
+  assert.deepEqual(calls,['catalog',exact]);
+ }finally{
+  if(old===undefined)delete globalThis.document;else globalThis.document=old;
+ }
+});

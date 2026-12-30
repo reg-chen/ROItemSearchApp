@@ -50,19 +50,7 @@ pub(crate) fn read_selected(
     limit: usize,
 ) -> Result<Vec<u8>, String> {
     let selected = check_selected(path, extensions, true)?;
-    let file = File::open(&selected).map_err(|e| format!("open selected file: {e}"))?;
-    let metadata = file.metadata().map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > limit as u64 {
-        return Err("selected file exceeds size/type limits".into());
-    }
-    let mut bytes = Vec::new();
-    file.take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("read selected file: {e}"))?;
-    if bytes.len() > limit {
-        return Err("selected file exceeds size limit".into());
-    }
-    Ok(bytes)
+    crate::files::read_regular_bounded(&selected, limit as u64)
 }
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 struct RemoveTemp(PathBuf);
@@ -71,7 +59,7 @@ impl Drop for RemoveTemp {
         let _ = fs::remove_file(&self.0);
     }
 }
-pub(crate) fn write_selected(
+pub fn write_selected(
     path: &Path,
     extensions: &[&str],
     bytes: &[u8],

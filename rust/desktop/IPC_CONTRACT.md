@@ -65,7 +65,11 @@ permission sets.
   rotation requests. Baseline stores the evaluated worksheet, not just
   formatted text. Synchronized skill comparison can recompute both saved
   and current equipment for the selected skill; normal comparison preserves
-  the baseline skill. Exact integer values travel as decimal strings. Live defense,
+  the baseline skill. Exact integer values travel as decimal strings. The typed
+  skill input projection is shared by live, multicolumn and synchronized
+  damage comparison; a stored legacy integral input is normalized only in
+  memory. Damage and defense benchmark files share bounded JSON read/write,
+  but retain independent schemas, validation and locks. Live defense,
   defense baselines and defense worksheets share one typed `DefenseView` field
   definition (i64 as decimal strings, f64 as numbers). The native stored `exact_profile`
   schema is unchanged. Damage comparison restoration is exclusively native; old
@@ -82,7 +86,21 @@ permission sets.
   The renderer sends one undoable editor patch; a tool must not write other
   projects or apply a stale selection. Exact lookup results come from the
   loaded shared source capture. Query tools return ID-bearing rows, not
-  name-based game rules.
+  name-based game rules. The renderer caches only unnamed item/monster identities in its main
+  workspace; named DTOs use the common formatter without a second resolver.
+  Native identity parsing and formatting are shared, with existing legacy
+  syntax policies kept at their adapters. SkillIndex returns an indexed
+  identity object; ambiguous name and code fields are resolved independently.
+- Monster exact-ID names, search, presets and spawn lists share the native
+  name priority. Only verified local/provider cache candidates outrank
+  navigation-only presets; high IDs are not lost behind low-ID navigation
+  names. Missing IDs may read only their exact bounded local cache file;
+  no startup scan or new network query. Navi_Mob is parsed once for names
+  and locations; buff map groups are display metadata only, not conditions.
+- Buff tooltips use typed instruction descriptions and existing effect metadata,
+  with symbolic conditions when values are not yet known. Selected rows use
+  evaluated Core reports, with passive effects separately attributed. Tooltip
+  display does not execute Lua or change calculation inputs.
 - Monster lookup uses one native provider selected in Preferences: Divine Pride
   (default, existing credential remains compatible) or RagnaPlace (fixed
   `twro` renewal gateway). Both keys may be independently remembered in Windows

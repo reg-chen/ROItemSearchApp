@@ -1,6 +1,7 @@
 use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_host_core::{
     analysis,
+    calculation_projection::CalculationView,
     persistence::{Persistence, PersistenceCatalogs},
 };
 use serde_json::{json, Value};
@@ -64,6 +65,51 @@ fn native_comparison_rotation_use_preserved_sources_and_core() {
     assert!(pair["attack"]["current"]["matkf"].is_string());
     assert!(pair["segments"][0]["current"]["per_hit"]["maximum"].is_string());
     assert!(pair["segments"][0]["current"]["input"]["skill_special_atk"].is_string());
+    let live = serde_json::to_value(CalculationView::from_project(
+        &before,
+        None,
+        &runtime,
+        &runtime.skill_rules,
+    ))
+    .unwrap();
+    let live_input = &live["damage"]["segments"][0]["input"];
+    assert_eq!(live_input, &pair["segments"][0]["current"]["input"]);
+    assert_eq!(
+        live["damage"]["attack"]["matkf"],
+        pair["attack"]["current"]["matkf"]
+    );
+    assert_eq!(
+        live["damage"]["attack"]["front_atk"],
+        pair["attack"]["current"]["front_atk"]
+    );
+    // All wide integer fields in the comparison AttackBase, including
+    // nested refinements, are exact while the remaining raw keys/values
+    // retain the original Core representation.
+    let mut expected_attack = serde_json::to_value(before.calculation.skills[0].attack).unwrap();
+    for pointer in [
+        "/refine_weapon_min",
+        "/refine_weapon_max",
+        "/special_atk_min",
+        "/special_atk_max",
+        "/investigate",
+        "/natk",
+        "/fatk",
+        "/front_atk",
+        "/effective_cri",
+        "/matkf",
+        "/magic_min",
+        "/magic_max",
+        "/right_refine/trait_attack",
+        "/right_refine/variance",
+        "/right_refine/variance_min",
+        "/left_refine/trait_attack",
+        "/left_refine/variance",
+        "/left_refine/variance_min",
+    ] {
+        let value = expected_attack.pointer_mut(pointer).unwrap();
+        *value = json!(value.as_i64().unwrap().to_string());
+    }
+    assert_eq!(pair["attack"]["current"], expected_attack);
     assert!(!pair["segments"][0]["stages"].as_array().unwrap().is_empty());
     assert_eq!(
         comparison["columns"][2]["issues"][0]["code"],

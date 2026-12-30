@@ -1,3 +1,4 @@
+import {numericText} from '../presentation/number-format.js';
 // Application-wide benchmark is restored/saved exclusively by the native Host.
 // Old browser-only snapshots lack a native project and cannot be migrated safely.
 export const MAXIMUM_BUFFS=Object.freeze([
@@ -15,7 +16,6 @@ export function compareVisible(state,entry){
 }
 // Presentation only: every difference and relative percentage comes from
 // Core through native IPC. Exact integer strings never become JS Number.
-const numericText=value=>typeof value==='string'&&/^-?\d+$/.test(value)?BigInt(value).toLocaleString():typeof value==='number'&&Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
 const signedText=(value,scale=1,suffix='')=>{
  if(typeof value==='string'&&/^-?\d+$/.test(value)){const n=BigInt(value);return (n>0n?'+':'')+n.toLocaleString()+suffix;}
  if(typeof value==='number'&&Number.isFinite(value)){const n=value*scale;return (n>0?'+':'')+numericText(n)+suffix;}

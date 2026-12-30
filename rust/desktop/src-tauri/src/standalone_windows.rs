@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
 };
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -418,8 +418,8 @@ async fn open_tool_inner(
                 .emit("ro-tool-context", ())
                 .map_err(|e| e.to_string())?;
         }
-        if !refresh_only && child.is_visible().map_err(|e| e.to_string())? {
-            child.set_focus().map_err(|e| e.to_string())?;
+        if !refresh_only {
+            crate::window_shell::focus_visible(&child)?;
         }
         return Ok(true);
     }
@@ -456,41 +456,26 @@ async fn open_tool_inner(
     }));
     contexts.insert(id.into(), ctx);
     drop(contexts);
-    if let Err(e) = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("tool-window.html".into()))
-        .title(kind.title(false))
-        .inner_size(
-            if kind == Kind::Rotation {
-                1210.
-            } else if kind == Kind::Preferences {
-                700.
-            } else if kind == Kind::About {
-                780.
-            } else if kind == Kind::Skills {
-                820.
-            } else {
-                1120.
-            },
-            if kind == Kind::Rotation {
-                840.
-            } else if kind == Kind::Preferences {
-                500.
-            } else if kind == Kind::About {
-                600.
-            } else if kind == Kind::Skills {
-                850.
-            } else {
-                780.
-            },
-        )
-        .min_inner_size(
-            if kind == Kind::Rotation { 880. } else { 680. },
-            if kind == Kind::Rotation { 620. } else { 460. },
-        )
-        .resizable(true)
-        .visible(false)
-        .disable_drag_drop_handler()
-        .build()
-    {
+    let size = match kind {
+        Kind::Rotation => (1210., 840.),
+        Kind::Preferences => (700., 500.),
+        Kind::About => (780., 600.),
+        Kind::Skills => (820., 850.),
+        _ => (1120., 780.),
+    };
+    let minimum = if kind == Kind::Rotation {
+        (880., 620.)
+    } else {
+        (680., 460.)
+    };
+    if let Err(e) = crate::window_shell::create_hidden(
+        &app,
+        id,
+        "tool-window.html",
+        kind.title(false),
+        size,
+        minimum,
+    ) {
         closed(&app, id);
         return Err(e.to_string());
     }
@@ -595,7 +580,7 @@ pub fn tool_window_ready(
     window
         .set_title(kind.title(english))
         .map_err(|e| e.to_string())?;
-    crate::query_windows::reveal_window(&window, background)
+    crate::window_shell::reveal_window(&window, background)
 }
 #[tauri::command]
 pub fn tool_window_close(window: WebviewWindow) -> Result<(), String> {

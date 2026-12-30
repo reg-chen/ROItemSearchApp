@@ -1,4 +1,4 @@
-import {createDisplayNameResolver} from './state/display-names.js';
+import {formatDisplayName} from './state/display-names.js';
 import {manualTarget,OPTIONAL_TARGET_FIELDS,validManualTarget,lookupTargetDraft,lookupTargetSubmission,TARGET_CATEGORIES} from './state/monster-window.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
@@ -18,7 +18,7 @@ const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
 const validId=id=>/^[1-9][0-9]{0,9}$/.test(id)&&Number(id)<=4294967295;
 if(typeof tauri?.core?.invoke==='function'){
- const host=createNativeHost(tauri.core.invoke),adapter=host.monsterWindow,names=createDisplayNameResolver();
+ const host=createNativeHost(tauri.core.invoke),adapter=host.monsterWindow;
  let context=null,searchRevision=0,detailRevision=0,lookupRevision=0,queryTimer,loaded=null,pending=false,lookupBusy=false,editorCandidate=null,editorDetach=false,editorLegacyLuck=null,presetRows=[],inlineDraft=null,dropRevision=0,dropBusy=false,dropResult=null;
  const status=el('p',{class:'notice','aria-live':'polite'});
  const query=el('input',{type:'search',placeholder:t('monster.windowSearch'),'aria-label':t('monster.windowSearch')});
@@ -40,7 +40,7 @@ if(typeof tauri?.core?.invoke==='function'){
  function loadIntoEditor(){
    if(!inlineDraft){restoreEditor();showTab('edit');return;}
    const m=loaded?.result?.monster??loaded?.result?.partial??context.scope.currentSnapshot;
-   fillEditor(inlineDraft.values,m?names.from('monster',m.monster_id,m.name,{includeId:true,idStyle:'hash'})+(inlineDraft.detach?' · '+t('monster.manual'):''):t('monster.manual'),inlineDraft.candidate,inlineDraft.detach);
+   fillEditor(inlineDraft.values,m?formatDisplayName(m.name,m.monster_id,{includeId:true,idStyle:'hash'})+(inlineDraft.detach?' · '+t('monster.manual'):''):t('monster.manual'),inlineDraft.candidate,inlineDraft.detach);
    showTab('edit');
  }
  const clear=button(t('catalog.clearTarget'),()=>submit(null),true);
@@ -58,17 +58,16 @@ if(typeof tauri?.core?.invoke==='function'){
    const token=context?.token;if(!token)return;
    try{
      const rows=await adapter.presets(token);if(token!==context?.token)return;
-     presetRows=rows;cached.replaceChildren(el('option',{value:'',text:t('monster.windowCache')}),...rows.map(r=>el('option',{value:r.id,text:names.from('monster',r.id,r.name,{includeId:true,idStyle:'parenthesizedHash'})})));if(query.value.trim())void search();
+     presetRows=rows;cached.replaceChildren(el('option',{value:'',text:t('monster.windowCache')}),...rows.map(r=>el('option',{value:r.id,text:formatDisplayName(r.name,r.id,{includeId:true,idStyle:'parenthesizedHash'})})));if(query.value.trim())void search();
    }catch(error){showError(error);}
  }
  async function search(){
    const token=context?.token,ticket=++searchRevision,keyword=query.value.trim();if(!token)return;
    try{
      const data=await adapter.search(token,keyword);if(ticket!==searchRevision||token!==context?.token)return;
-     const rows=[...data.rows],seen=new Set(rows.filter(r=>r.kind==='monster').map(r=>String(r.id))),q=keyword.toLowerCase();
-     if(q)for(const hit of presetRows){if(rows.length>=160)break;if(!seen.has(String(hit.id))&&(hit.name.toLowerCase().includes(q)||String(hit.id).includes(q))){rows.push(hit);seen.add(String(hit.id));}}
+     const rows=data.rows;
      counts.textContent=t('monster.windowResultCount',{count:rows.length})+(data.navigation?'':' · '+t('monster.windowNavigationMissing'));
-     results.replaceChildren(table([t('monster.windowType'),t('monster.windowName'),t('monster.windowIdentity')],rows.map(r=>({cells:[t('monster.windowKind.'+r.kind),names.from(r.kind,r.id,r.name),r.id],select:()=>selectHit(r),activate:()=>activateHit(r)}))));
+     results.replaceChildren(table([t('monster.windowType'),t('monster.windowName'),t('monster.windowIdentity')],rows.map(r=>({cells:[t('monster.windowKind.'+r.kind),formatDisplayName(r.name,r.id),r.id],select:()=>selectHit(r),activate:()=>activateHit(r)}))));
    }catch(error){if(ticket===searchRevision)showError(error);}
  }
  function table(headers,rows){
@@ -80,14 +79,14 @@ if(typeof tauri?.core?.invoke==='function'){
  async function selectHit(hit){
    resetSelection(hit.kind==='monster'?hit.id:'');
    const token=context?.token,ticket=++detailRevision;if(!token)return;
-   detailHeading.textContent=names.from(hit.kind,hit.id,hit.name,{includeId:true});
+   detailHeading.textContent=formatDisplayName(hit.name,hit.id,{includeId:true});
    try{
      const rows=await adapter.locations(token,hit.kind,hit.id);
      if(ticket!==detailRevision||token!==context?.token)return;
      const map=hit.kind==='map';
      details.replaceChildren(table([t('monster.windowName'),t('monster.windowIdentity'),'Lv.',t('monster.windowCount'),t('monster.windowType')],rows.map(r=>{
        const entry=map?{kind:'monster',id:String(r.monsterId),name:r.monsterName}:{kind:'map',id:r.mapCode,name:r.mapName};
-       return {cells:[names.from(entry.kind,entry.id,entry.name),entry.id,r.level,r.count||'—',r.mvp?'MVP':t('target.normal')],select:()=>{if(map)resetSelection(entry.id);},activate:()=>activateHit(entry)};
+       return {cells:[formatDisplayName(entry.name,entry.id),entry.id,r.level,r.count||'—',r.mvp?'MVP':t('target.normal')],select:()=>{if(map)resetSelection(entry.id);},activate:()=>activateHit(entry)};
      })));
    }catch(error){if(ticket===detailRevision)showError(error);}
  }
@@ -124,7 +123,7 @@ if(typeof tauri?.core?.invoke==='function'){
    showValue();return container;
  }
  function showSnapshot(result){
-   const m=result.monster??result.partial;heading.textContent=names.from('monster',m.monster_id,m.name,{includeId:true,idStyle:'hash'});
+   const m=result.monster??result.partial;heading.textContent=formatDisplayName(m.name,m.monster_id,{includeId:true,idStyle:'hash'});
    const sourceManual=result.source==='project'?context.scope.manual??manualTarget():null;
    inlineDraft=lookupTargetDraft(result,context.scope.manual?.monster_attack_element??0,sourceManual);
    const labels={monster_id:'monster.apiId',name:'monster.windowName',level:'monster.windowLevel',size_id:'workspace.size',element_id:'workspace.element',element_lv:'monster.windowElementLevel',race_id:'workspace.race',class_id:'workspace.class',def_before:'workspace.defc',def_after:'workspace.def',mdef_before:'workspace.mdefc',mdef_after:'workspace.mdef',res:'workspace.res',mres:'workspace.mres',monster_LUK:'monster.rawLuck',monster_f_atk:'monster.windowFAtk',...(m.monster_base_atk!=null?{monster_base_atk:'monster.windowBaseAtk'}:{}),monster_c_atk:'monster.windowCAtk',monster_f_matk:'monster.windowFMatk',...(m.monster_base_matk!=null?{monster_base_matk:'monster.windowBaseMatk'}:{}),monster_c_matk:'monster.windowCMatk',agility:'AGI',flee:'FLEE'};
@@ -138,7 +137,7 @@ if(typeof tauri?.core?.invoke==='function'){
    const source=button(provider+' · '+t('monster.dropSource.'+data.source),()=>host.database.open({kind:'monster',id:String(report.monsterId),provider:report.provider,scope:'monsterWindow',token:context.token}).catch(showError));
    const refresh=button(t('monster.dropRefresh'),()=>loadDrops(true),dropBusy);
    const groups=report.rows.map(r=>{
-     const label=names.from('item',r.itemId,r.name,{includeId:true,idStyle:'parenthesizedHash'});
+     const label=formatDisplayName(r.name,r.itemId,{includeId:true,idStyle:'parenthesizedHash'});
      const item=itemReference({element:el,t,id:r.itemId,open:host.itemReference.open,onError:showError,content:el('span',{text:label})});
      const chance=r.chancePercent==null?'—':new Intl.NumberFormat(locale,{maximumFractionDigits:8}).format(r.chancePercent)+'%';
      const amount=r.minQuantity==null&&r.maxQuantity==null?'—':r.minQuantity===r.maxQuantity?String(r.minQuantity):String(r.minQuantity??'—')+' ~ '+String(r.maxQuantity??'—');
@@ -197,7 +196,7 @@ if(typeof tauri?.core?.invoke==='function'){
  query.addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(queryTimer);void search();}});
  id.addEventListener('input',()=>resetSelection(id.value));
  id.addEventListener('keydown',e=>{if(e.key==='Enter')void lookup(false);});
- cached.addEventListener('change',()=>{if(cached.value)void selectHit({kind:'monster',id:cached.value,name:names.label('monster',cached.value)});});
+ cached.addEventListener('change',()=>{if(cached.value)void selectHit({kind:'monster',id:cached.value,name:formatDisplayName(presetRows.find(r=>String(r.id)===cached.value)?.name,cached.value)});});
  const row=(...children)=>el('div',{class:'monster-controls'},children);
  // Keep one real native window with two tabs instead of a nested fake window.
  const inputs=new Map();
@@ -240,7 +239,7 @@ if(typeof tauri?.core?.invoke==='function'){
  }
  function restoreEditor(){
    const scope=context?.scope;if(!scope)return;
-   fillEditor(scope.manual??manualTarget(),scope.targetId?names.from('monster',scope.targetId,scope.currentSnapshot?.name):t('monster.manual'));
+   fillEditor(scope.manual??manualTarget(),scope.targetId?formatDisplayName(scope.currentSnapshot?.name,scope.targetId):t('monster.manual'));
  }
  const lookupPanel=el('div',{class:'monster-body'},[
    row(query,counts),
@@ -265,9 +264,9 @@ if(typeof tauri?.core?.invoke==='function'){
  async function update(){
    try{
      const next=await adapter.context();if(context?.token===next.token)return;
-     context=next;names.clear();pending=false;lookupBusy=false;++searchRevision;++detailRevision;clearTimeout(queryTimer);query.value='';results.replaceChildren();details.replaceChildren();status.textContent='';resetSelection(next.scope.targetId??'');counts.textContent='';restoreEditor();await showTab(next.scope.mode==='edit'?'edit':'lookup');
+     context=next;presetRows=[];pending=false;lookupBusy=false;++searchRevision;++detailRevision;clearTimeout(queryTimer);query.value='';results.replaceChildren();details.replaceChildren();status.textContent='';resetSelection(next.scope.targetId??'');counts.textContent='';restoreEditor();await showTab(next.scope.mode==='edit'?'edit':'lookup');
      if(next.scope.targetId){
-       const selected={kind:'monster',id:next.scope.targetId,name:names.from('monster',next.scope.targetId,next.scope.currentSnapshot?.name)};
+       const selected={kind:'monster',id:next.scope.targetId,name:formatDisplayName(next.scope.currentSnapshot?.name,next.scope.targetId)};
        const selecting=selectHit(selected),revision=lookupRevision;
        void selecting.then(()=>{if(context?.token===next.token&&lookupRevision===revision&&id.value.trim()===selected.id&&next.scope.currentSnapshot&&!loaded&&!snapshot.children.length)showSnapshot({monster:next.scope.currentSnapshot,source:'project'});});
      }

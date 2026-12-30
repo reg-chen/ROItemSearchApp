@@ -37,11 +37,13 @@ pub async fn divine_pride_preferences(
         match action.as_str() {
             "status" => {}
             "save" => dp.save_preference(provider, key, remember.unwrap_or(false))?,
-            "select" => dp.select(
-                provider,
-                &crate::app_paths::local_root(window.app_handle())
-                    .map_err(|_| "Preferences directory unavailable")?,
-            )?,
+            "select" => {
+                let root = crate::app_paths::local_root(window.app_handle())
+                    .map_err(|_| "Preferences directory unavailable")?;
+                dp.select(provider, &root)?;
+                let remote = provider.cached_monster_names(&root);
+                lock(&state.persistence)?.refresh_provider_monster_names(provider, remote);
+            }
             "clear" => dp.clear_preference(provider)?,
             _ => return Err("invalid preferences action".into()),
         }
@@ -90,17 +92,9 @@ pub async fn divine_pride_monster(
             .runtime_snapshot()
             .and_then(|runtime| runtime.monster_snapshot(id).ok().cloned());
         let root = lock(&state.data_root)?.clone();
-        let saved = if provider == ro_host_core::monster_api::Provider::DivinePride && !fresh {
-            root.as_deref()
-                .and_then(|root| ro_host_core::monster_api::read_local_monster(root, id).ok())
-        } else {
-            None
-        };
         let result = if !fresh {
-            if let Some(saved) = saved {
+            if let Some(saved) = provider.offline_lookup(Some(&dir), root.as_deref(), id) {
                 ro_host_core::monster_api::MonsterLookupOutcome::Full(Box::new(saved))
-            } else if let Ok(cached) = provider.read_cache(&dir, id) {
-                ro_host_core::monster_api::MonsterLookupOutcome::Full(Box::new(cached))
             } else {
                 if let Some(monster) = local.clone() {
                     return Ok(ro_host_core::monster_api::MonsterLookupOutcome::Full(
@@ -113,10 +107,10 @@ pub async fn divine_pride_monster(
                         }),
                     ));
                 }
-                service.lookup(&dir, id, false, local.as_ref())?
+                service.lookup_live(id, local.as_ref())?
             }
         } else {
-            service.lookup(&dir, id, true, local.as_ref())?
+            service.lookup_live(id, local.as_ref())?
         };
         drop(service);
         if let ro_host_core::monster_api::MonsterLookupOutcome::Full(ref full) = result {
@@ -136,6 +130,6 @@ pub fn monster_snapshot(
     let runtime = persistence
         .runtime()
         .ok_or("Select runtime catalog first")?;
-    let id: u32 = id.parse().map_err(|_| "Invalid monster ID")?;
+    let id = ro_host_core::monster_api::canonical_id(&id)?;
     runtime.monster_snapshot(id).cloned().map_err(str::to_owned)
 }

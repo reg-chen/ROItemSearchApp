@@ -22,10 +22,33 @@ pub struct OrderedBuff {
     pub source_details: Vec<BuffSourceDetail>,
     pub source_lines: Vec<String>,
     pub monster_scope: Vec<u32>,
-    /// Host may annotate a fully static program with shared effect labels.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub monster_scope_maps: Vec<crate::core::io::monster_navigation::MonsterScopeMap>,
+    /// Host annotates model effects from context-free or actual reports.
     pub effect_details: Vec<BuffEffectDetail>,
+    /// Display-only symbolic rules use the existing parsed instruction AST.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rule_description: Vec<BuffRuleLine>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub official_description: Vec<String>,
+    /// Actual checked character projection (never the state-only prepass).
+    #[serde(skip_serializing_if = "is_false")]
+    pub evaluated_effects: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub passive_effect_details: Vec<BuffEffectDetail>,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuffRuleLine {
+    pub text: String,
+    pub text_en: String,
+    pub condition: bool,
+}
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuffSourceDetail {
@@ -177,6 +200,12 @@ pub fn project(
             let special = row.category == "skill"
                 && row.skill_ids.is_empty()
                 && row.job_ids.contains(&job_id);
+            let monster_scope = runtime.buffs.display_monster_scope(row.id);
+            let monster_scope_maps = runtime
+                .monster_navigation
+                .as_ref()
+                .map(|nav| nav.scope_maps(&monster_scope))
+                .unwrap_or_default();
             OrderedBuff {
                 id: id.clone(),
                 group: if row.supplemental {
@@ -206,8 +235,13 @@ pub fn project(
                     .iter()
                     .map(|line| line.source.clone())
                     .collect(),
-                monster_scope: runtime.buffs.display_monster_scope(row.id),
+                monster_scope,
+                monster_scope_maps,
                 effect_details: vec![],
+                rule_description: vec![],
+                official_description: vec![],
+                evaluated_effects: false,
+                passive_effect_details: vec![],
                 sources: hints,
             }
         })
@@ -235,7 +269,12 @@ pub fn project(
             source_details: source_details.remove(&key).unwrap_or_default(),
             source_lines: vec![],
             monster_scope: vec![],
+            monster_scope_maps: vec![],
             effect_details: vec![],
+            rule_description: vec![],
+            official_description: vec![],
+            evaluated_effects: false,
+            passive_effect_details: vec![],
             sources: hints,
         });
     }
@@ -264,7 +303,12 @@ pub fn project(
             source_details: vec![],
             source_lines: vec![],
             monster_scope: vec![],
+            monster_scope_maps: vec![],
             effect_details: vec![],
+            rule_description: vec![],
+            official_description: vec![],
+            evaluated_effects: false,
+            passive_effect_details: vec![],
             sources: vec![],
         });
     }

@@ -15,6 +15,7 @@ pub mod status_projection;
 pub mod function_catalog;
 
 pub mod damage_choices;
+mod effect_description;
 pub mod effect_projection;
 
 pub mod preset_store;

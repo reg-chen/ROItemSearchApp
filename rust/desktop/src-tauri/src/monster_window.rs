@@ -2,18 +2,12 @@
 //! Native-verified snapshots and validated manual scenario fields may be submitted.
 use crate::commands::{lock, worker, HostState};
 use ro_core::{
-    core::io::{
-        catalog_search::{SearchKind, SearchRequest},
-        monster_navigation::{Hit, Spawn},
-    },
+    core::io::monster_navigation::{Hit, Spawn},
     monster::Monster,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Mutex,
-};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 const LABEL: &str = "tool-monster";
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -175,21 +169,17 @@ pub async fn monster_window_open(
         child
             .emit("ro-monster-context", ())
             .map_err(|e| e.to_string())?;
-        if child.is_visible().map_err(|e| e.to_string())? {
-            child.set_focus().map_err(|e| e.to_string())?;
-        }
+        crate::window_shell::focus_visible(&child)?;
         return Ok(());
     }
-    if let Err(e) =
-        WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("monster-window.html".into()))
-            .title("敵方編輯器")
-            .inner_size(1120., 850.)
-            .min_inner_size(810., 640.)
-            .visible(false)
-            .resizable(true)
-            .disable_drag_drop_handler()
-            .build()
-    {
+    if let Err(e) = crate::window_shell::create_hidden(
+        &app,
+        LABEL,
+        "monster-window.html",
+        "敵方編輯器",
+        (1120., 850.),
+        (810., 640.),
+    ) {
         closed(&app);
         return Err(e.to_string());
     }
@@ -237,44 +227,8 @@ pub async fn monster_window_search(
         let state = app.state::<HostState>();
         let p = lock(&state.persistence)?;
         let runtime = p.runtime().ok_or("Select runtime catalog first")?;
-        let mut rows = runtime
-            .monster_navigation
-            .as_ref()
-            .map(|n| n.search(&query))
-            .unwrap_or_default();
-        let mut seen: BTreeSet<_> = rows
-            .iter()
-            .filter(|r| r.kind == "monster")
-            .map(|r| r.id.clone())
-            .collect();
-        if !query.trim().is_empty() && rows.len() < 160 {
-            let page = runtime.search(&SearchRequest {
-                kind: SearchKind::Monster,
-                eligible_only: false,
-                all_items: false,
-                query,
-                slot: None,
-                socket: None,
-                host_id: None,
-                player: None,
-                offset: Some(0),
-                limit: Some(100),
-            })?;
-            for r in page.rows {
-                if seen.insert(r.id.clone()) {
-                    rows.push(Hit {
-                        kind: "monster",
-                        id: r.id,
-                        name: r.name,
-                    });
-                }
-                if rows.len() >= 160 {
-                    break;
-                }
-            }
-        }
         Ok(Results {
-            rows,
+            rows: p.monster_search(&query)?,
             navigation: runtime.monster_navigation.is_ok(),
         })
     })
@@ -301,11 +255,23 @@ pub async fn monster_window_locations(
         let Ok(nav) = runtime.monster_navigation.as_ref() else {
             return Ok(vec![]);
         };
-        match kind.as_str() {
-            "monster" => Ok(nav.locations(ro_host_core::monster_api::canonical_id(&id)?)),
-            "map" => Ok(nav.map_monsters(&id)),
-            _ => Err("invalid navigation kind".into()),
+        let mut rows = match kind.as_str() {
+            "monster" => nav.locations(ro_host_core::monster_api::canonical_id(&id)?),
+            "map" => nav.map_monsters(&id),
+            _ => return Err("invalid navigation kind".into()),
+        };
+        let names = p.monster_names(
+            &rows
+                .iter()
+                .map(|row| row.monster_id.to_string())
+                .collect::<Vec<_>>(),
+        )?;
+        for row in &mut rows {
+            if let Some(name) = names.get(&row.monster_id.to_string()) {
+                row.monster_name.clone_from(name);
+            }
         }
+        Ok(rows)
     })
     .await?;
     check(&window, token)?;
@@ -317,30 +283,29 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
     let app = window.app_handle().clone();
     let result = worker(move || {
         let state = app.state::<HostState>();
-        let p = lock(&state.persistence)?;
-        let runtime = p.runtime().ok_or("Select runtime catalog first")?;
-        let mut rows: BTreeMap<u32, String> = runtime
-            .monsters
-            .iter()
-            .map(|r| (r.id.get(), r.name.clone()))
-            .collect();
-        drop(p);
-        if let Some(root) = lock(&state.data_root)?.clone() {
-            rows.extend(ro_host_core::monster_api::local_monster_names(&root));
+        let service = lock(&state.monster_apis)?;
+        let provider = service.active();
+        let runtime = lock(&state.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        let root = lock(&state.data_root)?.clone();
+        let local = root
+            .as_deref()
+            .map(ro_host_core::monster_api::local_monster_names)
+            .unwrap_or_default();
+        let remote = crate::app_paths::local_root(&app)
+            .ok()
+            .map(|root| provider.cached_monster_names(&root))
+            .unwrap_or_default();
+        let mut p = lock(&state.persistence)?;
+        if !p
+            .runtime_snapshot()
+            .is_some_and(|current| std::sync::Arc::ptr_eq(&current, &runtime))
+        {
+            return Err("runtime catalog changed".into());
         }
-        if let Ok(parent) = crate::app_paths::local_root(&app) {
-            let provider = lock(&state.monster_apis)?.active();
-            rows.extend(provider.cached_monster_names(&parent));
-        }
-        Ok(rows
-            .into_iter()
-            .take(512)
-            .map(|(id, name)| Hit {
-                kind: "monster",
-                id: id.to_string(),
-                name,
-            })
-            .collect())
+        p.refresh_monster_names(local, provider, remote);
+        p.monster_presets()
     })
     .await?;
     check(&window, token)?;
@@ -650,7 +615,7 @@ pub fn monster_window_ready(
             "敵方編輯器"
         })
         .map_err(|e| e.to_string())?;
-    crate::query_windows::reveal_window(&window, background)
+    crate::window_shell::reveal_window(&window, background)
 }
 #[tauri::command]
 pub fn monster_window_close(window: WebviewWindow) -> Result<(), String> {

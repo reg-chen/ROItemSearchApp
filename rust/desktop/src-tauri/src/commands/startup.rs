@@ -1,5 +1,5 @@
 //! Native data startup and catalog selection.
-use super::{lapine::probability_path, lock, selected, worker, HostState};
+use super::{lock, selected, worker, HostState};
 use ro_host_core::io_paths::AppDataFile;
 use ro_host_core::startup::{portable_data_dir, LoadedData};
 use serde::Serialize;
@@ -47,7 +47,10 @@ fn load_data(
     };
     if let Err(error) = data
         .catalog
-        .load_probability_overlay(&probability_path(app)?)
+        .load_probability_overlay(&crate::app_paths::local_file(
+            app,
+            AppDataFile::LapineProbabilities,
+        )?)
     {
         data.legacy_error = Some(format!("Lapine probability overlay: {error}"));
     }

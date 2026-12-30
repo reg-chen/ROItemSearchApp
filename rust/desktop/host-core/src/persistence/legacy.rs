@@ -444,10 +444,7 @@ impl Persistence {
                             for e in violations {
                                 let candidates = e
                                     .item
-                                    .map(|item| match item.0 {
-                                        Id::Official(id) => id.to_string(),
-                                        Id::Custom(id) => format!("custom:{id:032x}"),
-                                    })
+                                    .map(|item| ro_core::core::entities::build::format_id(&item.0))
                                     .into_iter()
                                     .collect();
                                 blockers.push(blocker(

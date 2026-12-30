@@ -201,22 +201,19 @@ impl RuntimeCatalog {
         }
         // Navigation names identify candidates; they provide NO combat stats.
         // The actual snapshot must be parsed locally or fetched explicitly.
-        if let Ok(source) = source.bytes("navi_mob_tw.lub") {
-            if let Ok(text) = std::str::from_utf8(source) {
-                if let Ok(rows) = crate::monster::navigation_presets(text) {
-                    let mut seen = monsters.iter().map(|m| m.id).collect::<BTreeSet<_>>();
-                    for mut m in rows {
-                        if seen.insert(m.id) {
-                            m.source_index = monsters.len();
-                            monsters.push(m);
-                        }
-                    }
+        let mob_navigation =
+            raw("navi_mob_tw.lub").and_then(monster_navigation::Navigation::read_mobs);
+        if let Ok(nav) = &mob_navigation {
+            let mut seen = monsters.iter().map(|m| m.id).collect::<BTreeSet<_>>();
+            for mut preset in nav.presets() {
+                if seen.insert(preset.id) {
+                    preset.source_index = monsters.len();
+                    monsters.push(preset);
                 }
             }
         }
-        let monster_navigation = raw("navi_map_tw.lub").and_then(|maps| {
-            raw("navi_mob_tw.lub").and_then(|mobs| monster_navigation::Navigation::read(maps, mobs))
-        });
+        let monster_navigation = mob_navigation
+            .and_then(|nav| raw("navi_map_tw.lub").and_then(|maps| nav.with_maps(maps)));
         let trees = SkillTreeCatalog::read(&json("skill_tree_profile.json")?, skill_csv)?;
         let mut allocation_gaps = Vec::new();
         let mut skill_allocations = BTreeMap::new();
