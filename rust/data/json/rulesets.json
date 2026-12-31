@@ -37,7 +37,7 @@
         },
         "placement_profiles": {
           "path": "placement_profiles.json",
-          "sha256": "47610e9026dc3027749335c5c4bb8010125b5a3570576e8d9e2384e427959724"
+          "sha256": "df92cdcb4f911e14083f9730b8601d1351611c8ef60a6f71234ce3085496a050"
         },
         "legacy_job_names": {
           "path": "legacy_job_names.json",

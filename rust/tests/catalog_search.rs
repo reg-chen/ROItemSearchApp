@@ -382,7 +382,7 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
 fn reference_enchantments_cover_the_entire_official_tool_output_catalog() {
     use ro_core::core::io::{
         catalog_search::ReferenceCategory as C,
-        enchant_source::{item_db, reference_enchantment_ids},
+        enchant_source::{item_db, reference_enchantment_ids, resolve_item_code},
         item_info::ItemInfoCatalog,
         source_snapshot::SourceSnapshot,
     };
@@ -437,6 +437,117 @@ fn reference_enchantments_cover_the_entire_official_tool_output_catalog() {
         missing.is_empty(),
         "tool outputs absent from reference facet: {missing:?}"
     );
+
+    // Every executable enchant from the official tool must be registered as
+    // a candidate, even if the source host uses an alternate occupation name.
+    // Reference-only/non-executable results remain visible but not selectable.
+    let missing_selectable: Vec<_> = expected
+        .iter()
+        .filter(|&&id| {
+            runtime.programs.has_equip_effect_definition(id)
+                && !runtime.placements.search_kinds.get(&id).is_some_and(|k| {
+                    k.contains(&ro_core::core::io::official_placement::SourceKind::Enchant)
+                })
+        })
+        .collect();
+    assert!(
+        missing_selectable.is_empty(),
+        "executable tool outputs missing from selector: {missing_selectable:?}"
+    );
+
+    for (job, socket, expected) in [(4306, 2, true), (4306, 3, false), (4255, 2, false)] {
+        let request: SearchRequest = serde_json::from_value(serde_json::json!({
+            "kind": "attachment", "hostId": "470238", "slot": 6, "socket": socket,
+            "eligibleOnly": true, "player": {"jobId": job, "baseLevel": 260}
+        }))
+        .unwrap();
+        let rows = runtime.search_choices(&request).unwrap().rows;
+        for id in ["312805", "312806"] {
+            assert_eq!(
+                rows.iter().any(|row| row.id == id),
+                expected,
+                "Night Watch source route {job} {socket} {id}"
+            );
+        }
+    }
+
+    // Same data snapshot as the item and enchant tools, and the actual
+    // compact main-screen candidate endpoint, not a separate UI allowlist.
+    let choices = |host: u64, job: u32, socket: u8| {
+        let request: SearchRequest = serde_json::from_value(serde_json::json!({
+            "kind": "attachment", "hostId": host.to_string(), "slot": 10,
+            "socket": socket, "eligibleOnly": true, "placementMode": "strict",
+            "player": {"jobId": job, "baseLevel": 260}
+        }))
+        .unwrap();
+        runtime
+            .search_choices(&request)
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.id.parse::<u64>().unwrap())
+            .collect::<BTreeSet<_>>()
+    };
+    let resolve = |code: &str| resolve_item_code(&db, items.legacy_name_index(), code);
+    for (host, job) in [
+        (19474, 4252),
+        (19482, 4255),
+        (19484, 4257), // 超時空
+        (18971, 4252),
+        (18978, 4255),
+        (18982, 4254), // 戰死
+        (400030, 4252),
+        (400028, 4255),
+        (400039, 4307), // 戰魂
+    ] {
+        assert!(tools
+            .routes(
+                ro_core::core::tools::QueryKind::Enchant,
+                &host.to_string(),
+                false
+            )
+            .is_empty());
+        for socket in 1..4 {
+            let rows = choices(host, job, socket);
+            println!("no-table head {host}, socket {socket}: {}", rows.len());
+            assert_eq!(rows, choices(19474, 4252, socket));
+            assert!(rows.len() > 1);
+        }
+    }
+    for (host, job) in [(19482, 4255), (19484, 4257), (400039, 4307)] {
+        let known = match host {
+            19482 => [29074, 4712, 4700],
+            19484 => [29085, 29689, 4750],
+            _ => [300066, 4751, 4710],
+        };
+        for (index, item) in known.into_iter().enumerate() {
+            assert!(choices(host, job, index as u8 + 1).contains(&item));
+        }
+    }
+    // Complete table examples: compare each socket directly against the
+    // source occurrence rows used by the enchant tool. No fallback leakage.
+    for (host, job) in [(400529, 4252), (400535, 4255), (400545, 4307)] {
+        let tables: Vec<_> = tools
+            .enchant
+            .iter()
+            .filter(|table| table.targets.iter().any(|code| resolve(code) == Some(host)))
+            .collect();
+        assert!(!tables.is_empty());
+        for socket in 1..4 {
+            let source: BTreeSet<_> = tables
+                .iter()
+                .filter_map(|table| table.slots.get(&socket))
+                .flat_map(|slot| &slot.rows)
+                .flat_map(|row| std::iter::once(row.output.as_str()).chain(row.from.as_deref()))
+                .filter_map(resolve)
+                .filter(|id| runtime.programs.has_equip_effect_definition(*id))
+                .collect();
+            let rows = choices(host, job, socket);
+            println!("authoritative head {host}, socket {socket}: {}", rows.len());
+            assert!(!rows.is_empty());
+            assert_eq!(rows, source);
+        }
+    }
 }
 
 #[test]

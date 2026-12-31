@@ -285,7 +285,7 @@ fn reviewed_occupation_source(description: &[String]) -> Option<Vec<u32>> {
             "修羅" => &[4262],
             "宮廷樂師" => &[4263],
             "浪姬舞者" => &[4264],
-            "神槍手" => &[4306],
+            "神槍手" | "夜行使" => &[4306],
             "忍者" => &[4304, 4305],
             "召喚師" | "喵族" => &[4308],
             "拳皇" => &[4302],
@@ -358,6 +358,10 @@ fn explicit_source_evidence_requires_exact_known_labels() {
     assert_eq!(
         reviewed_occupation_source(&fields("裝備 : 未知職業/劍士系列")),
         None
+    );
+    assert_eq!(
+        reviewed_occupation_source(&fields("裝備 : 夜行使")),
+        Some(vec![4306])
     );
     assert_eq!(reviewed_occupation_source(&fields("特效 : 盜賊系列")), None);
     assert_eq!(
@@ -511,12 +515,15 @@ fn compare_frozen_source_facts() {
             }
         }
     }
+    // 62 additional frozen rows use the exact official 夜行使 label
+    // for job 4306; the Python source and oracle remain untouched.
     assert_eq!(
-        occupation_corrections, 739,
+        occupation_corrections,
+        739 + 62,
         "reviewed frozen occupation gaps"
     );
     assert_eq!(level_corrections, 24, "reviewed frozen no-level gaps");
-    assert_eq!(corrected_rows, 752, "reviewed source delta rows");
+    assert_eq!(corrected_rows, 752 + 62, "reviewed source delta rows");
     assert!(registered_checks > 100000);
     println!(
         "Matched {} frozen iteminfo classifications, {occupation_corrections} independently reviewed occupation gaps, {level_corrections} no-level gaps, and {registered_checks} native candidate checks",

@@ -354,9 +354,12 @@ impl PlacementCatalog {
         Ok(self)
     }
 
-    /// Record source table targets even if every individual row was rejected.
+    /// Set authoritative table coverage, even if no individual row was
+    /// accepted. Partial supplemental routes remain registered as positive
+    /// evidence but do not imply complete coverage. With no source coverage
+    /// supplied, `new` conservatively treats exact routes as complete tables.
     pub fn with_enchant_table_hosts(mut self, hosts: impl IntoIterator<Item = ItemId>) -> Self {
-        self.enchant_table_hosts.extend(hosts);
+        self.enchant_table_hosts = hosts.into_iter().collect();
         self
     }
 
@@ -992,5 +995,121 @@ impl PlacementCatalog {
             mode,
             forced_violations,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::io::runtime_catalog::RuntimeCatalog;
+    use std::{num::NonZeroU64, path::Path};
+
+    #[test]
+    fn all_equipment_distinguishes_complete_tables_from_partial_routes() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data");
+        let runtime = RuntimeCatalog::load_with_embedded_profiles(&data).unwrap();
+        let catalog = &runtime.placements.catalog;
+        let official = |id| ItemId(Id::Official(NonZeroU64::new(id).unwrap()));
+        let mut expected_tables = HashSet::new();
+        // A source target can be ambiguous but still proves a dedicated table
+        // may exist; such hosts must not silently receive generic fallback.
+        for code in runtime.enchant_occurrences.iter().flat_map(|t| &t.targets) {
+            let ids: Vec<_> = runtime.item_codes.get(code).map_or_else(
+                || {
+                    runtime
+                        .items
+                        .legacy_name_index()
+                        .resource_ids(code)
+                        .collect()
+                },
+                |ids| ids.iter().copied().collect(),
+            );
+            expected_tables.extend(
+                ids.into_iter()
+                    .map(official)
+                    .filter(|id| catalog.equipment.contains_key(id)),
+            );
+        }
+        assert_eq!(catalog.enchant_table_hosts, expected_tables);
+        let partial: HashSet<_> = catalog
+            .enchants
+            .keys()
+            .map(|(host, _, _)| host)
+            .filter(|host| !expected_tables.contains(*host))
+            .collect();
+        assert!(!partial.is_empty());
+
+        let mut by_slot = HashMap::<u16, Vec<_>>::new();
+        for ((slot, socket, item), requirements) in &catalog.fallback_enchants {
+            by_slot
+                .entry(*slot)
+                .or_default()
+                .push((*socket, item, requirements));
+        }
+        let mut checks = 0;
+        let mut covered_hosts = HashSet::new();
+        let mut checked_partial = HashSet::new();
+        for (host, rule) in &catalog.equipment {
+            for placement in &rule.placements {
+                let Some(job_id) = catalog.jobs.iter().copied().filter(|job|
+                    matches!(placement.requirements.jobs, Jobs::Any)
+                        || matches!(&placement.requirements.jobs, Jobs::Only(jobs) if jobs.contains(job))
+                ).min() else { continue };
+                let player = Player {
+                    job_id,
+                    base_level: 260.max(placement.requirements.minimum_base_level),
+                };
+                for &(socket, item, requirements) in
+                    by_slot.get(&placement.slot).into_iter().flatten()
+                {
+                    if socket < rule.card_sockets.max(1)
+                        || catalog
+                            .enchants
+                            .contains_key(&(host.clone(), socket, item.clone()))
+                        || catalog
+                            .slot_enchants
+                            .contains_key(&(placement.slot, item.clone()))
+                        || PlacementCatalog::any_requirement(requirements, player).is_err()
+                    {
+                        continue;
+                    }
+                    let result = catalog.attachment_candidate(
+                        player,
+                        placement.slot,
+                        host,
+                        socket,
+                        Attachment::Enchant,
+                        item,
+                    );
+                    if expected_tables.contains(host) {
+                        assert_eq!(
+                            result,
+                            Err(Violation::UnverifiedEnchant),
+                            "{host:?} {socket} {item:?}"
+                        );
+                    } else {
+                        assert!(result.is_ok(), "{host:?} {socket} {item:?}: {result:?}");
+                        if partial.contains(host) {
+                            checked_partial.insert(host);
+                        }
+                    }
+                    covered_hosts.insert(host);
+                    checks += 1;
+                }
+            }
+        }
+        assert_eq!(
+            checked_partial, partial,
+            "every supplemental-only host must be checked"
+        );
+        println!(
+            "equipment={} authoritative={} partial={} candidate hosts={} cross-route checks={}",
+            catalog.equipment.len(),
+            expected_tables.len(),
+            partial.len(),
+            covered_hosts.len(),
+            checks
+        );
+        assert!(checks > 100_000);
     }
 }

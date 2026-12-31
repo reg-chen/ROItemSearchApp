@@ -499,7 +499,7 @@ fn absent_enchant_table_uses_exact_part_and_socket_index() {
         }],
     )
     .unwrap()
-    .with_enchant_table_hosts([item(3)]);
+    .with_enchant_table_hosts([item(1), item(3)]);
     let p = player(1, 1);
     let candidate = |host, slot, socket| {
         rules.attachment_candidate(p, slot, &item(host), socket, Attachment::Enchant, &item(5))

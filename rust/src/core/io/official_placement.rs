@@ -1080,9 +1080,8 @@ impl OfficialPlacements {
             .collect();
         for supplement in &rules.profile.supplemental_enchant_routes {
             for &host in &supplement.hosts {
-                if hosts.contains_key(&host) {
-                    table_hosts.insert(official(host));
-                }
+                // Historical routes are positive evidence, not a complete
+                // table. A supplement alone must not disable generic search.
                 for &item in &supplement.items {
                     // A newly shipped client route takes precedence even if
                     // its physical socket differs from historical evidence.
