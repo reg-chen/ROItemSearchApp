@@ -805,6 +805,26 @@ pub fn export_native(
             );
         }
     }
+    // ROC uses a shared numeric socket array without attachment kind.
+    // Export the original positions with an empty body (no fictitious item);
+    // the receiving calculator determines whether it accepts these IDs.
+    for a in &chara.special_effects.detached_attachments {
+        if let Some(pi) = part(a.slot).filter(|_| a.socket < 4) {
+            if rows[pi]["gameItem"].is_null() {
+                rows[pi]["gameItem"] = game_item(0, 0, 0, [0; 4]);
+            }
+            let current = rows[pi]["gameItem"]["slots"][a.socket as usize]
+                .as_u64()
+                .unwrap_or(0);
+            if current == 0 || current == a.item.get() {
+                rows[pi]["gameItem"]["slots"][a.socket as usize] = json!(a.item.get());
+            }
+        }
+        warn(&mut issues, "equipment", format!(
+            "ROC may not preserve the effect or type of detached attachment {} in slot {} socket {}.",
+            a.item, a.slot, a.socket
+        ));
+    }
     // Visual-only fourth sockets are intentionally omitted by Core's
     // effective calculation; preserve their validated identities in ROC.
     for outcome in &chara.special_effects.legacy_attachments {

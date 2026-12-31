@@ -83,7 +83,10 @@ export function canApplySearchRow(project,request,row,level){
  if(['equipment','card','enchant'].includes(kind)&&(request.slot==null||(row.forced===true&&request.placementMode!=='forced')))return false;
  if(kind==='equipment')return row.eligible===true&&(row.occupiesOffhand!==true||request.slot===4);
  if(kind==='rune'||kind==='pet')return row.eligible!==false;
- if(kind==='enchant'&&!request.hostId)return row.eligible===true; // Explicit Core slot-only rule, independent of host.
+ if(!request.hostId&&['card','enchant'].includes(kind)){
+   if(kind==='enchant'&&row.forced!==true)return row.eligible===true; // Explicit legal slot-only rule.
+   return row.eligible===true&&request.placementMode==='forced'&&!project.draft.equipment[request.slot]?.itemId;
+ }
  if(kind==='card'||kind==='enchant')return row.eligible===true&&!!request.hostId&&
    project.draft.equipment[request.slot]?.itemId===request.hostId;
  return false; // Typed rune/pet editor has not been connected.
@@ -111,7 +114,7 @@ export function applyCatalogSelection(project,slot,session,row,level=row.level,m
    draft.slotEnchants??=[];
    // An explicit selection replaces only the same physical/socket position.
    draft.slotEnchants=draft.slotEnchants.filter(e=>e.slot!==request.slot||e.socket!==socket);
-   if(selectedKind==='enchant'&&!request.hostId){
+   if(selectedKind==='enchant'&&!request.hostId&&row.forced!==true){
     const piece=draft.equipment[request.slot];
     if(piece){piece.cards[socket]=null;piece.enchants[socket]=null;}
     draft.slotEnchants.push({slot:request.slot,socket,itemId:row.id});

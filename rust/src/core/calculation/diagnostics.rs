@@ -159,6 +159,7 @@ impl Violation {
             V::InvalidBaseLevel => "invalid_base_level",
             V::UnknownEquipment => "unknown_equipment",
             V::UnknownCard => "unknown_card",
+            V::AttachmentWithoutHost => "attachment_without_host",
             V::UnverifiedEnchant => "unverified_enchant",
             V::MissingProgram(_) => "missing_item_program",
             V::WrongSlot(_) => "wrong_equipment_slot",
@@ -243,6 +244,12 @@ impl SpecialInputError {
                 issue.location.socket = Some(a.socket);
                 issue.location.item_id = Some(a.item.to_string());
                 issue
+            }
+            Self::EffectPlan(reason) => {
+                Issue::rejected("invalid_effect_plan", "equipment").message(reason)
+            }
+            Self::AttackSelection(reason) => {
+                Issue::rejected("invalid_attack_selection", "attack_selections").message(reason)
             }
             Self::SocketConflict { slot, socket } => {
                 let mut issue = Issue::rejected("socket_conflict", "equipment");

@@ -18,7 +18,10 @@ use crate::{
     trigger_rules::AttackSelection,
     Build, Id,
 };
-use std::collections::{HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+};
 
 /// Frozen desktop effect occurrence order (stable slot protocol IDs).
 /// This is neither the UI's visual layout order nor a caller-controlled sort.
@@ -288,8 +291,36 @@ impl CalculationCatalog<'_> {
             inputs.get_values.insert(263, Value::Int(0));
             inputs.get_values.insert(264, Value::Int(0));
         }
+        // Detached occurrences have no physical host enhancement. An editor
+        // may retain the old refinement/grade on a numerical note while the
+        // equipment is absent; keep its script, but execute it at effective
+        // zero refinement/grade. Invalid note ranges remain errors.
+        let detached_slots: HashSet<_> =
+            extras.detached_attachments.iter().map(|a| a.slot).collect();
+        let notes = if request
+            .notes
+            .iter()
+            .any(|n| detached_slots.contains(&n.slot))
+        {
+            Cow::Owned(
+                request
+                    .notes
+                    .iter()
+                    .cloned()
+                    .map(|mut n| {
+                        if detached_slots.contains(&n.slot) && n.refine <= 20 && n.grade <= 4 {
+                            n.refine = 0;
+                            n.grade = 0;
+                        }
+                        n
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            Cow::Borrowed(request.notes)
+        };
         let aux = AuxiliaryInputs {
-            notes: request.notes,
+            notes: &notes,
             attack_catalog: Some(self.attacks),
             attack_selections: request.attack_selections,
             skill_catalog: Some(self.skill_triggers),

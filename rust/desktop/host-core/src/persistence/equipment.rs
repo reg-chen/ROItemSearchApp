@@ -110,6 +110,7 @@ pub(super) fn validate_project_gear(
         && !project.stats.contains_key("base_level")
         && project.equipment.is_empty()
         && project.details.slot_enchants.is_empty()
+        && project.details.detached_attachments.is_empty()
         && project.details.rune.is_none()
         && project.details.pet.is_none()
         && project.skills.is_empty()
@@ -139,6 +140,21 @@ pub(super) fn validate_project_gear(
                 player,
                 entry.slot,
                 entry.socket,
+                &stored_item(&entry.item)?,
+                mode,
+            )
+            .map_err(|e| e.to_string())?;
+    }
+    for entry in &project.details.detached_attachments {
+        runtime
+            .placements
+            .catalog
+            .validate_detached_attachment(
+                &runtime.programs,
+                player,
+                entry.slot,
+                entry.socket,
+                entry.kind,
                 &stored_item(&entry.item)?,
                 mode,
             )

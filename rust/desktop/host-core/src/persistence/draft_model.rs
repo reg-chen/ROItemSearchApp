@@ -44,6 +44,17 @@ impl EquipmentDraft {
         })
     }
     pub(crate) fn stored(&self, slot: u16) -> Result<Option<StoredEquipment>, String> {
+        let (piece, detached) = self.stored_parts(slot)?;
+        if !detached.is_empty() {
+            return Err(format!("slot {slot}: details without an equipment ID"));
+        }
+        Ok(piece)
+    }
+
+    pub(super) fn stored_parts(
+        &self,
+        slot: u16,
+    ) -> Result<(Option<StoredEquipment>, Vec<StoredDetachedAttachment>), String> {
         if self.slot.is_some_and(|s| s != slot) {
             return Err("selected equipment slot mismatch".into());
         }
@@ -73,19 +84,24 @@ impl EquipmentDraft {
             }
         }
         let Some(item) = self.item_id.as_deref().map(parse_id).transpose()? else {
-            if cards.iter().chain(&enchants).any(Option::is_some) {
-                return Err(format!("slot {slot}: details without an equipment ID"));
-            }
-            return Ok(None);
+            let detached = if cards.iter().chain(&enchants).any(Option::is_some) {
+                StoredDetachedAttachment::from_sockets(slot, &cards, &enchants)?
+            } else {
+                Vec::new()
+            };
+            return Ok((None, detached));
         };
-        Ok(Some(StoredEquipment {
-            slot,
-            item,
-            refine: self.refine,
-            grade: self.grade,
-            cards,
-            enchants,
-        }))
+        Ok((
+            Some(StoredEquipment {
+                slot,
+                item,
+                refine: self.refine,
+                grade: self.grade,
+                cards,
+                enchants,
+            }),
+            Vec::new(),
+        ))
     }
 }
 pub(super) fn id_string(id: &StoredId) -> String {
@@ -495,6 +511,35 @@ pub(super) fn projection(project: &NativeProject) -> Result<Draft, String> {
             });
         }
     }
+    for slot in project
+        .details
+        .detached_attachments
+        .iter()
+        .map(|entry| entry.slot)
+        .collect::<BTreeSet<_>>()
+    {
+        let sockets =
+            StoredDetachedAttachment::to_sockets(slot, &project.details.detached_attachments)?;
+        let row = draft.equipment.entry(slot).or_insert(EquipmentDraft {
+            slot: None,
+            item_id: None,
+            refine: 0,
+            grade: 0,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: String::new(),
+        });
+        row.cards = sockets
+            .cards
+            .iter()
+            .map(|id| id.as_ref().map(id_string))
+            .collect();
+        row.enchants = sockets
+            .enchants
+            .iter()
+            .map(|id| id.as_ref().map(id_string))
+            .collect();
+    }
     for note in &project.details.slot_notes {
         if !known_slot(note.slot) {
             continue;
@@ -647,7 +692,7 @@ pub(super) fn validate_basic(draft: &Draft) -> Result<(), String> {
         if !known_slot(slot) {
             return Err(format!("unsupported desktop equipment slot {slot}"));
         }
-        piece.stored(slot)?;
+        piece.stored_parts(slot)?;
     }
     Ok(())
 }
