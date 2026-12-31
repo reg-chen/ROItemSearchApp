@@ -26,6 +26,24 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Initialize Cargo target directory
+      if: inputs.mode == 'restore'
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      env:
+        CACHE_TARGET: ${{ inputs.target-dir }}
+      run: |
+        # Oracle/reference scripts may create target before Cargo does, so
+        # initialize only our known disposable build directories before restore.
+        if ($env:CACHE_TARGET -cnotin @('rust/target', 'rust/desktop/target')) {
+          throw 'Unexpected Cargo cache directory'
+        }
+        $target = Join-Path $env:GITHUB_WORKSPACE $env:CACHE_TARGET
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        $tag = Join-Path $target 'CACHEDIR.TAG'
+        if (-not (Test-Path -LiteralPath $tag)) {
+          [System.IO.File]::WriteAllText($tag, "Signature: 8a477f597d28d172789f06886806bc55`n# Cargo build cache directory.`n", [System.Text.Encoding]::ASCII)
+        }
     - id: restore
       if: inputs.mode == 'restore'
       uses: actions/cache/restore@v5
