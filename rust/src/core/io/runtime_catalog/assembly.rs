@@ -398,6 +398,9 @@ impl RuntimeCatalog {
             skill_allocations,
             gaps,
             item_codes: codes,
+            lapine_refine_only: crate::core::tools::lapine::refine_only_ids(&json(
+                "lapine_refine_tools.json",
+            )?)?,
             enchant_occurrences: tables,
         })
     }

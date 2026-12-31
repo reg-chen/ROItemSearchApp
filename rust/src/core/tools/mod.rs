@@ -87,6 +87,7 @@ pub struct Catalog {
     codes_by_id: BTreeMap<String, BTreeSet<String>>,
     enchant_index: BTreeMap<String, Vec<usize>>,
     lapine_index: BTreeMap<String, Vec<usize>>,
+    lapine_refine_only: BTreeSet<u64>,
     reform_index: BTreeMap<String, Vec<usize>>,
     related: Result<related::RelatedIndex, String>,
 }
@@ -110,7 +111,17 @@ impl Catalog {
             &db,
             &names,
         )?;
-        Self::load_parts(source, names, db, enchant::merge_occurrences(tables))
+        let refine_only = lapine::refine_only_ids(
+            crate::io::rulesets::embedded_reviewed_catalog("lapine_refine_tools.json")
+                .expect("embedded Lapine tool profile"),
+        )?;
+        Self::load_parts(
+            source,
+            names,
+            db,
+            enchant::merge_occurrences(tables),
+            refine_only,
+        )
     }
     pub fn load_with_runtime(
         data: &Path,
@@ -133,6 +144,7 @@ impl Catalog {
             runtime.items.legacy_name_index().clone(),
             runtime.item_codes.clone(),
             enchant::merge_occurrences(runtime.enchant_occurrences.clone()),
+            runtime.lapine_refine_only.clone(),
         )
     }
     fn load_parts(
@@ -140,6 +152,7 @@ impl Catalog {
         names: NameIndex,
         db: BTreeMap<String, BTreeSet<u64>>,
         enchant: Vec<EnchantTable>,
+        lapine_refine_only: BTreeSet<u64>,
     ) -> Result<Self, String> {
         let read = |name: &str| source.text(name);
         let lapine = lapine::parse(read("lapineupgradebox.lub")?)?;
@@ -161,6 +174,7 @@ impl Catalog {
             codes_by_id: BTreeMap::new(),
             enchant_index: BTreeMap::new(),
             lapine_index: BTreeMap::new(),
+            lapine_refine_only,
             reform_index: BTreeMap::new(),
             related: Ok(related::RelatedIndex::default()),
         };
@@ -192,6 +206,9 @@ impl Catalog {
             }
         }
         for (i, b) in c.lapine.iter().enumerate() {
+            if !c.lapine_affix_eligible(b) {
+                continue;
+            }
             for t in &b.targets {
                 c.codes_by_id
                     .entry(t.item_id.to_string())
@@ -261,6 +278,9 @@ impl Catalog {
                 ),
             None => format!("REFORM_TAB_ID::{}", r.id),
         }
+    }
+    fn lapine_affix_eligible(&self, b: &BoxItem) -> bool {
+        !self.lapine_refine_only.contains(&b.item_id)
     }
     fn reform_eligible(&self, r: &Reform) -> bool {
         self.item_id(&r.base).is_some() && self.item_id(&r.result).is_some()

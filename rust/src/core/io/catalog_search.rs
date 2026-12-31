@@ -132,7 +132,8 @@ pub struct SearchRequest {
     pub kind: SearchKind,
     #[serde(default)]
     pub eligible_only: bool,
-    /// Manual hole picker: part-wide card and enchant references.
+    /// Manual hole picker: only cards in actual card sockets, otherwise enchants.
+    /// Browse references may span the matching equipment part.
     /// Does not alter candidate eligibility or calculation validation.
     #[serde(default)]
     pub attachment_part_browse: bool,
@@ -466,10 +467,25 @@ impl RuntimeCatalog {
                 }
             }
             kind => {
+                let manual_attachment =
+                    kind == SearchKind::Attachment && request.attachment_part_browse;
                 let sources: &[(SearchKind, SourceKind)] = match kind {
                     SearchKind::Equipment => &[(SearchKind::Equipment, SourceKind::Equipment)],
                     SearchKind::Card => &[(SearchKind::Card, SourceKind::Card)],
                     SearchKind::Enchant => &[(SearchKind::Enchant, SourceKind::Enchant)],
+                    SearchKind::Attachment if manual_attachment => {
+                        match host
+                            .as_ref()
+                            .and_then(|host| self.placements.catalog.card_sockets(host))
+                            .zip(request.socket)
+                        {
+                            Some((count, socket)) if socket < count => {
+                                &[(SearchKind::Card, SourceKind::Card)]
+                            }
+                            Some(_) => &[(SearchKind::Enchant, SourceKind::Enchant)],
+                            None => &[],
+                        }
+                    }
                     SearchKind::Attachment => &[
                         (SearchKind::Card, SourceKind::Card),
                         (SearchKind::Enchant, SourceKind::Enchant),
@@ -572,6 +588,7 @@ impl RuntimeCatalog {
                 // General all-items browse remains a separate source-only view.
                 // The compact equipment selector never enumerates raw iteminfo.
                 let all_items = request.all_items
+                    && !manual_attachment
                     && !compact
                     && request.placement_mode == PlacementMode::Strict;
                 let eligible_only = request.eligible_only
@@ -681,8 +698,7 @@ impl RuntimeCatalog {
                             if kinds.contains(&source)
                                 && (!eligible_only
                                     || evaluate(*id, candidate_kind).0 == Some(true)
-                                    || (request.attachment_part_browse
-                                        && kind == SearchKind::Attachment
+                                    || (manual_attachment
                                         && request.slot.zip(item(*id)).is_some_and(
                                             |(slot, item)| match candidate_kind {
                                                 SearchKind::Enchant => self

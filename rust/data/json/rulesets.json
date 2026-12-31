@@ -78,6 +78,10 @@
         "npc_enchants": {
           "path": "npc_enchants.json",
           "sha256": "1fb34f17ed310483340895e5ebb9b32f09b8cf78fa157538ab5386beaadf0ecb"
+        },
+        "lapine_refine_tools": {
+          "path": "lapine_refine_tools.json",
+          "sha256": "d3668d3047368ee854193d449409ef25c760b8b6bfd5c9d0e0c8df00e54d65a3"
         }
       },
       "migration_sources": [

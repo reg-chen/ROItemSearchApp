@@ -94,6 +94,55 @@ Table[9].Slot[3]:AddRandomUpgradeEnchant("A", "C", 90000)
     assert!(enchant::pick(&upgrade, 90000).unwrap().is_none());
 }
 #[test]
+fn pure_refinement_tools_are_not_affix_routes_even_with_show_all() {
+    use ro_core::core::tools::related::RelatedKind;
+    let c = &*DATA;
+    let profile: serde_json::Value =
+        serde_json::from_str(include_str!("../data/json/lapine_refine_tools.json")).unwrap();
+    let ids = profile["refine_only_item_ids"].as_array().unwrap();
+    assert_eq!(ids.len(), 45);
+    for id in ids {
+        let id = id.as_u64().unwrap();
+        let b = c.lapine.iter().find(|b| b.item_id == id).unwrap();
+        assert!(!b.targets.is_empty());
+        let route = format!("lapine:{}", b.key);
+        for t in &b.targets {
+            let target = t.item_id.to_string();
+            assert!(
+                !c.routes(QueryKind::Lapine, &target, true)
+                    .iter()
+                    .any(|r| r.id == route),
+                "{id}"
+            );
+            assert!(c.detail(QueryKind::Lapine, &target, &route).is_err());
+        }
+        assert!(c
+            .related_items(id)
+            .unwrap()
+            .iter()
+            .all(|r| r.kind != RelatedKind::Lapine || r.route_id != route));
+    }
+    // Refine in the resource code/name is not a classification rule.
+    // A configured real LT affix and an unconfigured newer affix both remain.
+    for id in [100744, 100745, 108757, 9934, 9935] {
+        let b = c.lapine.iter().find(|b| b.item_id == id).unwrap();
+        let target = b.targets[0].item_id.to_string();
+        let route = format!("lapine:{}", b.key);
+        assert!(
+            c.routes(QueryKind::Lapine, &target, true)
+                .iter()
+                .any(|r| r.id == route),
+            "{id}"
+        );
+        assert!(c
+            .related_items(id)
+            .unwrap()
+            .iter()
+            .any(|r| r.kind == RelatedKind::Lapine && r.route_id == route));
+    }
+}
+
+#[test]
 fn lapine_group_probability_choices_templates_and_unknown_fields() {
     let source = r#"{"version":2,"extra":"keep","tables":{"BOX":{"groups":[{"name":"1","probability":50},{"name":"2","probability":100}],"rows":[{"group":"1","option_code":"A","probability":25.0,"min_value":1,"max_value":2},{"group":"2","option_code":"B","probability":150,"min_value":0,"max_value":0,"value_choices":[-2,4,-2],"note":"keep"}]}}}"#;
     let store = lapine::ProbabilityStore::read(source).unwrap();

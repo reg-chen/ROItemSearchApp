@@ -152,7 +152,7 @@ impl RelatedIndex {
                 )?;
             }
         }
-        for b in &c.lapine {
+        for b in c.lapine.iter().filter(|b| c.lapine_affix_eligible(b)) {
             let targets = b
                 .targets
                 .iter()

@@ -37,17 +37,62 @@ fn actual_source_search_and_placement() {
         );
         assert_eq!(rows.rows[0].eligible, Some(true));
     }
-    // Manual hole browsing uses a part-wide union; the formal route and
-    // apply eligibility remain exact. A card for a different part is excluded.
-    let browse = |id: &str, enabled: bool| {
-        search(serde_json::json!({"kind":"attachment","query":id,"hostId":"19482","slot":10,"socket":3,"eligibleOnly":true,"attachmentPartBrowse":enabled,"player":{"jobId":4255,"baseLevel":260}})).unwrap()
+    // Actual card sockets exclude enchant references, and non-card sockets
+    // exclude cards, including the explicit forced-mode picker.
+    let browse = |id: &str, socket: u8, enabled: bool, force: bool| {
+        search(serde_json::json!({"kind":"attachment","query":id,"hostId":"19482","slot":10,"socket":socket,"eligibleOnly":true,"attachmentPartBrowse":enabled,"placementMode":if force {"forced"} else {"strict"},"player":{"jobId":4255,"baseLevel":260}})).unwrap()
     };
-    assert_eq!(browse("313391", false).total, 0);
-    let other_head = browse("313391", true);
-    assert_eq!(other_head.rows[0].eligible, Some(false));
-    assert_eq!(browse("4700", true).rows[0].eligible, Some(true));
-    assert_eq!(browse("4058", true).total, 0);
-    assert_eq!(browse("4010", true).rows[0].eligible, Some(false));
+    assert_eq!(browse("313391", 3, false, false).total, 0);
+    assert_eq!(
+        browse("313391", 3, true, false).rows[0].eligible,
+        Some(false)
+    );
+    assert_eq!(browse("4700", 3, true, false).rows[0].eligible, Some(true));
+    assert_eq!(browse("4058", 0, true, false).total, 0);
+    assert_eq!(browse("4010", 0, true, false).rows[0].eligible, Some(true));
+    for force in [false, true] {
+        assert_eq!(browse("313391", 0, true, force).total, 0);
+        assert_eq!(browse("4700", 0, true, force).total, 0);
+        assert_eq!(browse("4010", 3, true, force).total, 0);
+    }
+    // Exhaustive list checks for actual 0/1/3/4-hole hosts; no invented
+    // socket capacity and no mixed types even when all_items is requested.
+    for (host, slot, count) in [
+        ("19482", 10, 1),
+        ("1601", 4, 3),
+        ("1602", 4, 4),
+        ("1603", 4, 0),
+    ] {
+        let id = ro_core::ItemId(ro_core::Id::Official(
+            std::num::NonZeroU64::new(host.parse().unwrap()).unwrap(),
+        ));
+        assert_eq!(
+            c.placements.catalog.card_sockets(&id),
+            Some(count),
+            "{host}"
+        );
+        for socket in 0..4 {
+            let req = serde_json::from_value::<SearchRequest>(serde_json::json!({"kind":"attachment","hostId":host,"slot":slot,"socket":socket,"eligibleOnly":true,"attachmentPartBrowse":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+            let choices = c.search_choices(&req).unwrap();
+            let expected = if socket < count { "card" } else { "enchant" };
+            assert!(!choices.rows.is_empty(), "{host} {socket}");
+            assert!(
+                choices
+                    .rows
+                    .iter()
+                    .all(|r| serde_json::to_value(r.kind).unwrap() == expected),
+                "{host} {socket}"
+            );
+        }
+    }
+    let raw_override = search(serde_json::json!({"kind":"attachment","hostId":"19482","slot":10,"socket":0,"allItems":true,"attachmentPartBrowse":true,"eligibleOnly":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+    assert!(!raw_override.rows.is_empty());
+    assert!(raw_override
+        .rows
+        .iter()
+        .all(|row| serde_json::to_value(row.kind).unwrap() == "card"));
+    let missing = search(serde_json::json!({"kind":"attachment","slot":10,"socket":0,"eligibleOnly":true,"attachmentPartBrowse":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+    assert_eq!(missing.total, 0);
     let all=search(serde_json::json!({"kind":"equipment","query":"501","allItems":true,"slot":7,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
     assert_eq!(all.rows[0].id, "501");
     assert_eq!(all.rows[0].eligible, Some(false));

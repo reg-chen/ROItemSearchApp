@@ -74,5 +74,6 @@ pub struct RuntimeCatalog {
     skill_allocations: BTreeMap<u32, Result<SkillAllocationTree, String>>,
     pub gaps: Vec<Gap>,
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
+    pub(crate) lapine_refine_only: BTreeSet<u64>,
     pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
 }

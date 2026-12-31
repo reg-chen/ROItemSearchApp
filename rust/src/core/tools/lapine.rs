@@ -21,6 +21,30 @@ pub struct TargetItem {
     pub internal_name: String,
     pub item_id: u64,
 }
+/// Reviewed control item IDs whose sole result is a change in refinement.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefineToolProfile {
+    schema_version: u64,
+    source: String,
+    refine_only_item_ids: Vec<u64>,
+}
+
+pub(crate) fn refine_only_ids(bytes: &[u8]) -> Result<BTreeSet<u64>, String> {
+    let profile: RefineToolProfile = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let mut ids = BTreeSet::new();
+    if profile.schema_version != 1
+        || profile.source.trim().is_empty()
+        || profile
+            .refine_only_item_ids
+            .into_iter()
+            .any(|id| id == 0 || !ids.insert(id))
+    {
+        return Err("invalid Lapine refinement tool profile".into());
+    }
+    Ok(ids)
+}
+
 static TARGETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\btargets\s*=\s*\{").unwrap());
 pub fn parse(source: &str) -> Result<Vec<BoxItem>, String> {
     let start = TARGETS

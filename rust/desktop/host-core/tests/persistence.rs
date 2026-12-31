@@ -1381,6 +1381,155 @@ fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin
 }
 
 #[test]
+fn all_npc_enchant_routes_resolve_and_apply_through_native_host() {
+    use ro_core::core::tools::QueryKind;
+    use ro_host_core::{
+        catalog::CatalogService,
+        persistence::{EnchantApplyContext, EnchantSelection, EnchantStorage, EquipmentDraft},
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime = test_runtime();
+    let service = CatalogService::load_with_runtime(&root.join("data"), &runtime).unwrap();
+    let mut persistence = Persistence::new(Some(catalog()));
+    persistence.replace_runtime(Some(runtime.clone()));
+    let created = persistence.new_project().unwrap();
+    let official = |id| {
+        ro_core::ItemId(ro_core::Id::Official(
+            std::num::NonZeroU64::new(id).unwrap(),
+        ))
+    };
+    let source: Value =
+        serde_json::from_str(include_str!("../../../data/json/npc_enchants.json")).unwrap();
+    let mut hosts = 0;
+    let mut routes = 0;
+    let mut applied = 0;
+    let mut saw_battle_soul = false;
+    for table in source["tables"].as_array().unwrap() {
+        let table_id = table["id"].as_u64().unwrap();
+        for id in table["hosts"].as_array().unwrap() {
+            let id = id.as_u64().unwrap();
+            let host_id = id.to_string();
+            let (slot, job_id) = [
+                10, 11, 12, 2, 3, 4, 5, 6, 7, 8, 30, 31, 32, 33, 34, 35, 41, 42, 43, 44,
+            ]
+            .into_iter()
+            .find_map(|slot| {
+                runtime
+                    .trees
+                    .job_ids()
+                    .find(|&job_id| {
+                        runtime
+                            .placements
+                            .catalog
+                            .equipment_candidate(
+                                ro_core::legality::Player {
+                                    job_id,
+                                    base_level: 260,
+                                },
+                                slot,
+                                &official(id),
+                            )
+                            .is_ok()
+                    })
+                    .map(|job_id| (slot, job_id))
+            })
+            .unwrap_or_else(|| panic!("missing NPC host {id}"));
+            hosts += 1;
+            let mut draft = created.draft.clone();
+            draft.job_id = job_id;
+            draft.base_level = 260;
+            draft.job_level = 50;
+            draft.equipment.insert(
+                slot,
+                EquipmentDraft {
+                    slot: None,
+                    item_id: Some(host_id.clone()),
+                    refine: 0,
+                    grade: 0,
+                    cards: vec![None; 4],
+                    enchants: vec![None; 4],
+                    note: String::new(),
+                },
+            );
+            for (socket, values) in table["slots"].as_object().unwrap() {
+                let socket = socket.parse::<u8>().unwrap();
+                let route_id = format!("{table_id}:{socket}");
+                let detail = service
+                    .detail(QueryKind::Enchant, &host_id, &route_id)
+                    .unwrap();
+                // Listed routes are deterministic references, not an invented
+                // random distribution or a waiver of normal placement rules.
+                assert!(!detail.can_random);
+                assert!(service
+                    .roll_enchant_with(&runtime, &host_id, &route_id, None, |_| panic!(
+                        "no random draw for listed NPC table"
+                    ))
+                    .is_err());
+                let expected: std::collections::BTreeSet<_> = values
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_u64().unwrap())
+                    .collect();
+                let actual: std::collections::BTreeSet<_> =
+                    detail.rows.iter().filter_map(|row| row.item_id).collect();
+                assert_eq!(actual, expected, "{host_id}/{route_id}");
+                let context = EnchantApplyContext {
+                    session_id: created.id.clone(),
+                    slot,
+                    socket,
+                    host_id: Some(host_id.clone()),
+                    expected_item_id: None,
+                };
+                let mut route_applied = 0;
+                for row in detail.rows {
+                    let item = row.item_id.unwrap();
+                    assert_eq!(
+                        service
+                            .resolve_enchant_selection(&runtime, &host_id, &route_id, &row.id)
+                            .unwrap(),
+                        (item, socket)
+                    );
+                    if !runtime.programs.has_equip_effect_definition(item) {
+                        continue;
+                    }
+                    let selection = EnchantSelection::Route {
+                        target_id: host_id.clone(),
+                        route_id: route_id.clone(),
+                        row_id: row.id,
+                        item_id: item.to_string(),
+                    };
+                    let patch = persistence
+                        .apply_enchant(&service, &draft, &context, &selection)
+                        .unwrap_or_else(|err| panic!("{host_id}/{route_id}/{item}: {err}"));
+                    assert_eq!(patch.storage, EnchantStorage::EquipmentEnchant);
+                    assert_eq!(
+                        patch.draft.equipment[&slot].enchants[usize::from(socket)].as_deref(),
+                        Some(item.to_string().as_str())
+                    );
+                    if id == 400039 && item == 300066 {
+                        saw_battle_soul = true;
+                    }
+                    route_applied += 1;
+                }
+                assert!(
+                    route_applied > 0,
+                    "no executable outputs for {host_id}/{route_id}"
+                );
+                applied += route_applied;
+                routes += 1;
+            }
+        }
+    }
+    assert_eq!(hosts, 55);
+    assert!(
+        saw_battle_soul,
+        "reported Battle Soul tier was not exercised"
+    );
+    println!("NPC host apply: {hosts} hosts, {routes} routes, {applied} executable selections");
+}
+
+#[test]
 fn direct_advanced_shadow_enchant_destination_follows_frozen_simulator() {
     use ro_core::core::tools::QueryKind;
     use ro_host_core::{
