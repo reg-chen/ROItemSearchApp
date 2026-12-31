@@ -15,9 +15,9 @@ GENERATED = {"windows-core", "twro-ruleset", "python-reference",
              "execution-reference", "loadout-fuzz"}
 MAX_PAGES = 20
 MAX_DELETIONS = 50
-KEEP_GENERATIONS = 2
-CARGO_KEY = re.compile(r"cargo-v1-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-(rust|reference|evaluation|loadout-fuzz)-[0-9a-f]{64}-[0-9a-f]{64}")
-DESKTOP_KEY = re.compile(r"cargo-desktop-v1-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-[0-9a-f]{64}(?:-[0-9a-f]{64})?")
+KEEP_GENERATIONS = 1
+CARGO_KEY = re.compile(r"cargo-v[12]-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-(rust|reference|evaluation|loadout-fuzz)-[0-9a-f]{64}(?:-[0-9a-f]{64})?")
+DESKTOP_KEY = re.compile(r"cargo-desktop-v[12]-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+-[0-9a-f]{64}(?:-[0-9a-f]{64})?")
 
 
 def date(value):
@@ -65,7 +65,7 @@ def cache_group(key):
 
 
 def select_caches(caches, branches, runs, current_id):
-    """Keep two newest generations per platform/job; discard deleted branch caches."""
+    """Keep newest generation per platform/job; discard deleted branch caches."""
     if BRANCH not in branches:
         raise RuntimeError("baseline missing from branch listing; refusing cache cleanup")
     # Another queued/running run might be restoring or saving a cache.
@@ -107,6 +107,8 @@ def cache_self_test():
     baseline[5]["key"] += "-" + "b"*64
     baseline[6]["key"] += "-" + "c"*64
     baseline += [cache(8, "reference"), cache(9, "rust", platform="Linux-X64")]
+    baseline[3]["key"] = baseline[3]["key"].replace("cargo-v1-", "cargo-v2-").rsplit("-", 1)[0]
+    baseline[6]["key"] = baseline[6]["key"].replace("cargo-desktop-v1-", "cargo-desktop-v2-").rsplit("-", 1)[0]
     baseline += [cache(10, key="ro-frozen-loadout-corpus-v1-x"),
                  cache(11, key="ro-frozen-evaluation-oracle-v1-y"),
                  cache(12, key="setup-python-Windows-x64-python-3.12.10-pip-z"),
@@ -116,7 +118,7 @@ def cache_self_test():
                  cache(16, branch="refactor/rust-performance")]
     baseline.append({**cache(17), "ref": "refs/pull/1/merge"})
     runs = [{"id": 1, "head_branch": BRANCH, "status": "in_progress"}]
-    assert {c["id"] for c in select_caches(baseline, branches, runs, 1)} == {1, 2, 5, 16}
+    assert {c["id"] for c in select_caches(baseline, branches, runs, 1)} == {1, 2, 3, 5, 6, 16}
     runs.append({"id": 2, "head_branch": BRANCH, "status": "queued"})
     assert {c["id"] for c in select_caches(baseline, branches, runs, 1)} == {16}
     assert not select_caches(baseline, branches | {"refactor/rust-performance"}, runs, 1)
@@ -205,6 +207,7 @@ def main():
                 still_deleted.add(branch)
 
         removed = 0
+        removed_bytes = 0
         for cache in chosen:
             branch = cache["ref"].removeprefix("refs/heads/")
             if branch != BRANCH and branch not in still_deleted:
@@ -212,15 +215,18 @@ def main():
             if dry_run:
                 print(f"Would remove cache {cache['id']} ({branch}, {cache['key']})")
                 removed += 1
+                removed_bytes += cache.get("size_in_bytes", 0)
                 continue
             try:
                 request(f"/actions/caches/{int(cache['id'])}", "DELETE")
                 print(f"Removed cache {cache['id']} ({branch}, {cache['key']})")
                 removed += 1
+                removed_bytes += cache.get("size_in_bytes", 0)
             except urllib.error.HTTPError as exc:
                 if exc.code != 404:
                     raise
         print(f"{'Would remove' if dry_run else 'Removed'} {removed} caches; live dependency/oracle caches and latest compiler generations preserved.")
+        print(f"Cache inventory: {sum(c.get('size_in_bytes', 0) for c in caches) / 2**20:.1f} MiB before; {removed_bytes / 2**20:.1f} MiB {'selected' if dry_run else 'removed'}.")
         return
 
     artifacts = collect("/actions/artifacts", "artifacts")
