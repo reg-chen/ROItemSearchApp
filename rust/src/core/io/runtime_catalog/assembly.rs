@@ -119,7 +119,13 @@ impl RuntimeCatalog {
             &jobs,
         )?;
         let codes = item_db(raw("ItemDBNameTbl.lua")?)?;
-        let tables = tables?;
+        let mut tables = tables?;
+        crate::enchant_source::append_npc_tables(
+            &mut tables,
+            &json("npc_enchants.json")?,
+            &codes,
+            items.legacy_name_index(),
+        )?;
         let rune_ids = raw("runesystemid.lua")?;
         let rune_info = source.optional_text("runeset_info.lua")?;
         let rune_desc = source.optional_text("runeset_desc.lua")?;

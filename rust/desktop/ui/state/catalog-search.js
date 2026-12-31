@@ -25,6 +25,7 @@ export function catalogRequest(project,slot,session){
  if(['equipment','card','enchant','attachment'].includes(kind)){request.placementMode=d.force?'forced':'strict';request.eligibleOnly=slot!=null;}
  if(['card','enchant','attachment'].includes(kind)){
   request.socket=session.socket;
+  if(kind==='attachment')request.attachmentPartBrowse=true;
   const item=d.equipment[slot]?.itemId;if(item&&!(kind==='enchant'&&session.slotOnly))request.hostId=item;
  }
  return request;

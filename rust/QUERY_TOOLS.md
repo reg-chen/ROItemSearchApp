@@ -80,3 +80,29 @@ visual and lifecycle acceptance is separate from portable UI/host tests.
 - Divine Pride：[API 文件](https://divine-pride.net/tools/api-doc)，`probability` 為小數比例（以 [22155 的 Deep Earth Energy](https://www.divine-pride.net/database/monster/22155) 0.05 → 5% 對照）。本機既有 JSON 含 `drops`、`mvpDrops`、`mapSpecificDrops`；缺失機率不視為 0。
 - RagnaPlace：[公開 API](https://ragnaplace.com/en/api)、[OpenAPI](https://api.ragnaplace.com/v1/openapi.json) 的 `MobDrop`，`chance` 單位為萬分之一，`item.id`、`map.id` 為明確引用。使用者金鑰留在原生宿主，快取延續原本 24 小時策略，顯示 RagnaPlace 及回連。
 - 原生快取與官方資料、專案分離，寫入前驗證怪物 ID／台服區域、欄位、長度及機率；不保存原始 API URL、憑證或整份回應。一般怪物統計資料存檔時，不丟失原有掉落資訊。缺漏的欄位、區域不符或網路失敗都不覆寫有效快取。
+
+### NPC 附魔補充與手動洞位搜尋
+
+客戶端 `data/EnchantList.lua` 為第一優先，原檔與既有規則不覆寫。
+`rust/data/json/npc_enchants.json` 是獨立的缺表補充：以真實裝備 ID、附魔結果 ID、
+實體洞位（0 開始）及來源網址記錄。現有官方表有對應宿主時整筆略過補充，
+即使舊官方代碼有歧義也不使用 NPC 補充覆蓋。補充表的 ID 保留 90000001 起，
+與遊戲物品 ID 不混用。只顯示有證據的可用結果，沒有完整機率及材料規則
+就不開啟隨機或升級模擬；不把詞綴表當作洞位附魔。
+
+本輪補充戰死者之墓頭具（14）、超時空頭冠（19）、戰魂頭盔（19）、
+時光超越者之靴（1）、七王家奉承／惡言外袍（2），共 55 件。
+來源見各表內的 `sources`、`evidence`；超時空頭冠舊公告詳細表無法讀取，
+其洞位細節另以兩份台服玩家紀錄交叉核對，不宣稱全由官方頁面直接取得。
+以[官方附魔指南](https://ro.gnjoy.com.tw/Notice/Guide_View?id=216543)進行全站
+連結與本機物品 ID 的交集盤點；幻影系列、EDDA 生體、幻象／全自動、
+施密特及其餘七王家外袍仍有舊公告無法取得逐洞證據或表格不完整的情形，
+保留未確認缺漏，不套用相似裝備表。官方詞綴指南只作缺漏盤點；
+既有 `data/lapine_random_options.json` 原值不修改。
+
+手動 N 洞查詢使用 `attachmentPartBrowse`：卡片按適用部位，附魔以同一個
+ID 的所有已知適用部位集合搜尋（一般頭上／中／下同類；服飾、影子分開），
+不因宿主或洞次縮限瀏覽清單。部位集合由同一份合法性 Catalog 的宿主／洞位
+關係反查，不複製手動標籤資料。正常套用仍驗證選中宿主、洞位等完整資格；
+強制模式依既定 Core 契約。裝備旁「附魔」按鈕仍使用精確的宿主與洞位表，
+不把手動瀏覽清單視為官方可附魔清單。物品查詢工具和計算共用相同補充解析。

@@ -2,7 +2,7 @@
 //! Preserve occurrence boundaries even if table IDs repeat.
 use crate::core::io::adapters::names::NameIndex;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -30,6 +30,8 @@ pub enum EnchantKind {
     Upgrade,
     PerfectUpgrade,
     RandomUpgrade,
+    /// Verified attainable result; the NPC outcome weights are not modelled.
+    Listed,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct EnchantRow {
@@ -62,6 +64,12 @@ pub fn resolve_item_code(
     names: &NameIndex,
     code: &str,
 ) -> Option<u64> {
+    if let Some(id) = code
+        .strip_prefix("npc-id:")
+        .and_then(|id| id.parse::<u64>().ok())
+    {
+        return names.display_name(id).map(|_| id);
+    }
     if let Some(ids) = db.get(code) {
         return if ids.len() == 1 {
             ids.first().copied()
@@ -89,6 +97,116 @@ pub fn reference_enchantment_ids(
         .flat_map(|row| std::iter::once(row.output.as_str()).chain(row.from.as_deref()))
         .filter_map(|code| resolve_item_code(db, names, code))
         .collect()
+}
+
+/// Maintainer-reviewed NPC placements missing from the client EnchantList.
+/// Only stable IDs are stored. They project into the same table occurrences
+/// used by the tool, the picker, migration and final placement checks.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NpcEnchantCatalog {
+    schema_version: u32,
+    tables: Vec<NpcEnchantTable>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NpcEnchantTable {
+    id: u64,
+    label: String,
+    hosts: Vec<u64>,
+    slots: BTreeMap<u8, Vec<u64>>,
+    sources: Vec<String>,
+    evidence: String,
+}
+
+pub(crate) fn append_npc_tables(
+    tables: &mut Vec<EnchantTable>,
+    source: &[u8],
+    db: &BTreeMap<String, BTreeSet<u64>>,
+    names: &NameIndex,
+) -> Result<(), String> {
+    let catalog: NpcEnchantCatalog = serde_json::from_slice(source).map_err(|e| e.to_string())?;
+    if catalog.schema_version != 1 {
+        return Err("unsupported NPC enchant catalog".into());
+    }
+    let mut occupied: BTreeSet<u64> = tables
+        .iter()
+        .flat_map(|t| &t.targets)
+        .flat_map(|code| {
+            db.get(code)
+                .map(|ids| ids.iter().copied().collect::<Vec<_>>())
+                .unwrap_or_else(|| names.resource_ids(code).collect())
+        })
+        .collect();
+    let mut ids: BTreeSet<_> = tables.iter().map(|t| t.id).collect();
+    let mut reviewed = BTreeSet::new();
+    let code = |id| format!("npc-id:{id}");
+    for entry in catalog.tables {
+        if entry.id == 0
+            || !ids.insert(entry.id)
+            || entry.label.trim().is_empty()
+            || entry.sources.is_empty()
+            || entry.sources.iter().any(|s| !s.starts_with("https://"))
+            || entry.evidence.trim().is_empty()
+            || entry.hosts.is_empty()
+            || entry.slots.is_empty()
+            || entry.slots.iter().any(|(&s, v)| {
+                s >= 4
+                    || v.is_empty()
+                    || v.contains(&0)
+                    || v.iter().collect::<BTreeSet<_>>().len() != v.len()
+            })
+        {
+            return Err(format!("invalid NPC enchant table {}", entry.id));
+        }
+        let mut targets = Vec::new();
+        for host in entry.hosts {
+            if host == 0 || !reviewed.insert(host) {
+                return Err("duplicate or invalid NPC enchant host".into());
+            }
+            // Client table wins when a new version adds an authoritative table.
+            if names.display_name(host).is_some() && occupied.insert(host) {
+                targets.push(code(host));
+            }
+        }
+        if targets.is_empty() {
+            continue;
+        }
+        let slots: BTreeMap<_, _> = entry
+            .slots
+            .into_iter()
+            .map(|(socket, items)| {
+                let rows = items
+                    .into_iter()
+                    .filter(|id| names.display_name(*id).is_some())
+                    .map(|id| EnchantRow {
+                        kind: EnchantKind::Listed,
+                        grade: None,
+                        from: None,
+                        output: code(id),
+                        rate: None,
+                        cost: Cost::default(),
+                    })
+                    .collect();
+                (
+                    socket,
+                    Slot {
+                        rows,
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
+        tables.push(EnchantTable {
+            id: entry.id,
+            label: entry.label,
+            targets,
+            slot_order: slots.keys().rev().copied().collect(),
+            slots,
+            reset: None,
+        });
+    }
+    Ok(())
 }
 
 static CREATE: LazyLock<Regex> =
@@ -261,4 +379,62 @@ pub fn item_db(source: &str) -> Result<BTreeMap<String, BTreeSet<u64>>, String> 
         }
     }
     Ok(db)
+}
+
+#[cfg(test)]
+mod npc_tests {
+    use super::*;
+
+    #[test]
+    fn npc_catalog_only_fills_missing_hosts_and_preserves_ambiguous_client_targets() {
+        let names = NameIndex::from_lookup_records(
+            [1, 2, 3, 4, 11, 12]
+                .into_iter()
+                .map(|id| (id, (format!("item {id}"), 0, format!("r{id}"))))
+                .collect(),
+        )
+        .unwrap();
+        let db = BTreeMap::from([
+            ("existing".into(), BTreeSet::from([1])),
+            ("ambiguous".into(), BTreeSet::from([2, 3])),
+        ]);
+        let original = EnchantTable {
+            id: 10,
+            label: "existing".into(),
+            targets: vec!["existing".into(), "ambiguous".into()],
+            slot_order: vec![3],
+            slots: BTreeMap::from([(
+                3,
+                Slot {
+                    rows: vec![EnchantRow {
+                        kind: EnchantKind::Random,
+                        grade: Some(0),
+                        from: None,
+                        output: "r11".into(),
+                        rate: Some(100000),
+                        cost: Cost::default(),
+                    }],
+                    ..Default::default()
+                },
+            )]),
+            reset: None,
+        };
+        let mut tables = vec![original.clone()];
+        append_npc_tables(
+            &mut tables,
+            br#"{
+          "schema_version":1,
+          "tables":[{"id":90000001,"label":"npc","hosts":[1,2,3,4],
+            "slots":{"2":[12]},"sources":["https://example.com"],"evidence":"test"}]
+        }"#,
+            &db,
+            &names,
+        )
+        .unwrap();
+        assert_eq!(tables.len(), 2);
+        assert_eq!(tables[0], original);
+        assert_eq!(tables[1].targets, ["npc-id:4"]);
+        assert_eq!(tables[1].slots[&2].rows[0].kind, EnchantKind::Listed);
+        assert_eq!(tables[1].slots[&2].rows[0].rate, None);
+    }
 }

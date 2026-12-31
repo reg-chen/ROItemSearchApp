@@ -411,6 +411,39 @@ impl PlacementCatalog {
         self.equipment.get(item).map(|rule| rule.card_sockets)
     }
 
+    /// Browse-only attachment scope. Unlike a legal placement this ignores the
+    /// selected host and physical hole, but not the equipment part. Normal head
+    /// equipment shares a reference group; costume/shadow remain separate.
+    pub(crate) fn enchant_part_reference(&self, slot: u16, item: &ItemId) -> bool {
+        let slots: &[u16] = if (10..=12).contains(&slot) {
+            &[10, 11, 12]
+        } else {
+            std::slice::from_ref(&slot)
+        };
+        slots.iter().any(|&slot| {
+            self.slot_enchants.contains_key(&(slot, item.clone()))
+                || (0..PHYSICAL_SOCKETS as u8).any(|socket| {
+                    self.fallback_enchants
+                        .contains_key(&(slot, socket, item.clone()))
+                })
+        })
+    }
+
+    pub(crate) fn card_part_reference(
+        &self,
+        slot: u16,
+        host: Option<&ItemId>,
+        item: &ItemId,
+    ) -> bool {
+        let target = host
+            .and_then(|id| self.equipment.get(id))
+            .and_then(|rule| rule.placements.iter().find(|p| p.slot == slot))
+            .map_or(slot, |p| p.card_target);
+        self.cards
+            .get(item)
+            .is_some_and(|rule| rule.targets.contains(&target))
+    }
+
     /// Candidate in a source-authorized special slot, also usable without a
     /// costume host. Only the explicit slot rule can establish eligibility.
     pub fn slot_enchant_candidate(
@@ -1014,16 +1047,24 @@ mod tests {
         // A source target can be ambiguous but still proves a dedicated table
         // may exist; such hosts must not silently receive generic fallback.
         for code in runtime.enchant_occurrences.iter().flat_map(|t| &t.targets) {
-            let ids: Vec<_> = runtime.item_codes.get(code).map_or_else(
-                || {
-                    runtime
-                        .items
-                        .legacy_name_index()
-                        .resource_ids(code)
-                        .collect()
-                },
-                |ids| ids.iter().copied().collect(),
-            );
+            let ids: Vec<_> = if let Some(id) = crate::enchant_source::resolve_item_code(
+                &runtime.item_codes,
+                runtime.items.legacy_name_index(),
+                code,
+            ) {
+                vec![id]
+            } else {
+                runtime.item_codes.get(code).map_or_else(
+                    || {
+                        runtime
+                            .items
+                            .legacy_name_index()
+                            .resource_ids(code)
+                            .collect()
+                    },
+                    |ids| ids.iter().copied().collect(),
+                )
+            };
             expected_tables.extend(
                 ids.into_iter()
                     .map(official)

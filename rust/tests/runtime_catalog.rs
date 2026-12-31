@@ -25,11 +25,12 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
     assert!(legacy.display_name(1000682).is_some());
     assert!(catalog.items.get(1000682).is_none());
 
-    assert_eq!(query.enchant.len(), 199);
+    assert_eq!(query.enchant.len(), 204);
     assert_eq!(
         query
             .enchant
             .iter()
+            .filter(|t| t.id < 90000000)
             .flat_map(|t| t.slots.values())
             .map(|slot| slot.rows.len())
             .sum::<usize>(),

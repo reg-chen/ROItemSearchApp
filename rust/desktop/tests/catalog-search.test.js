@@ -126,3 +126,12 @@ test('native two-handed candidate removes the physical offhand in the same undoa
  assert.equal(p.offhandPreview.occupiesOffhand,true);
  undo(p);assert.equal(p.draft.equipment[3].itemId,'999');assert.equal(p.draft.equipment[3].cards[0],'11');
 });
+
+test('manual hole browsing sends part scope without authorizing incompatible placement',async()=>{
+ const {p,s}=setup();replaceEquipmentItem(p.draft,10,'19482');s.kind='attachment';s.socket=3;
+ const other={...row('313391',false),kind:'enchant'},valid={...row('4700'),kind:'enchant'};
+ await runCatalogChoices(p,10,s,async request=>{assert.equal(request.attachmentPartBrowse,true);assert.equal(request.hostId,'19482');assert.equal(request.socket,3);return response(request,[other,valid]);});
+ assert.equal(canApplySearchRow(p,s.request,other),false);
+ assert.equal(canApplySearchRow(p,s.request,valid),true);
+ assert.equal(applyCatalogSelection(p,10,s,valid),true);
+});

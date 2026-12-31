@@ -37,7 +37,7 @@
         },
         "placement_profiles": {
           "path": "placement_profiles.json",
-          "sha256": "df92cdcb4f911e14083f9730b8601d1351611c8ef60a6f71234ce3085496a050"
+          "sha256": "07284a2d588277896bc6b617c631a955ba48df1a77102d958e5ae4059b7ce42c"
         },
         "legacy_job_names": {
           "path": "legacy_job_names.json",
@@ -74,6 +74,10 @@
         "skill_rule_supplements": {
           "path": "skill_rule_supplements.json",
           "sha256": "c1c84da8110b9c56ffb18cddaccd28d361a50a85696b35eeb59d9ea03dcdb910"
+        },
+        "npc_enchants": {
+          "path": "npc_enchants.json",
+          "sha256": "1fb34f17ed310483340895e5ebb9b32f09b8cf78fa157538ab5386beaadf0ecb"
         }
       },
       "migration_sources": [

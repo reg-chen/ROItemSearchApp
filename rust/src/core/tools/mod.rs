@@ -102,8 +102,15 @@ impl Catalog {
             source.text("USER_iteminfo_new.lua")?,
         )?;
         let db = item_db(source.text("ItemDBNameTbl.lua")?)?;
-        let enchant = enchant::parse(source.text("EnchantList.lua")?)?;
-        Self::load_parts(source, names, db, enchant)
+        let mut tables = enchant::parse_occurrences(source.text("EnchantList.lua")?)?;
+        crate::enchant_source::append_npc_tables(
+            &mut tables,
+            crate::io::rulesets::embedded_reviewed_catalog("npc_enchants.json")
+                .expect("embedded NPC enchant catalog"),
+            &db,
+            &names,
+        )?;
+        Self::load_parts(source, names, db, enchant::merge_occurrences(tables))
     }
     pub fn load_with_runtime(
         data: &Path,
@@ -533,25 +540,37 @@ impl Catalog {
                     }
                 }
                 d.can_random = !enchant::candidates(slot, None).is_empty();
+                if slot.rows.iter().any(|row| row.kind == EnchantKind::Listed) {
+                    d.description =
+                        "僅列可成立的附魔結果；未完整確認的機率與升階流程不提供模擬。".into();
+                }
                 for (i, e) in enchant::display_rows(slot).into_iter().enumerate() {
                     let label = match e.kind {
                         EnchantKind::Random => "機率附魔",
                         EnchantKind::Perfect => "指定附魔",
                         EnchantKind::Upgrade | EnchantKind::PerfectUpgrade => "指定升階",
                         EnchantKind::RandomUpgrade => "機率升階",
+                        EnchantKind::Listed => "可用附魔",
                     };
                     let name = e.from.as_deref().map_or_else(
                         || self.name_code(&e.output),
                         |from| format!("{} → {}", self.name_code(from), self.name_code(&e.output)),
                     );
-                    let rate = e.rate.map_or("100%".into(), |r| {
-                        format!(
-                            "{}%",
-                            format!("{:.3}", r as f64 / 1000.0)
-                                .trim_end_matches('0')
-                                .trim_end_matches('.')
-                        )
-                    });
+                    let rate = e.rate.map_or(
+                        if e.kind == EnchantKind::Listed {
+                            "—".into()
+                        } else {
+                            "100%".into()
+                        },
+                        |r| {
+                            format!(
+                                "{}%",
+                                format!("{:.3}", r as f64 / 1000.0)
+                                    .trim_end_matches('0')
+                                    .trim_end_matches('.')
+                            )
+                        },
+                    );
                     let mut r = row(i.to_string(), vec![label.into(), name, rate]);
                     r.item_id = self.item_id(&e.output);
                     let reference = |code: &str| Target {

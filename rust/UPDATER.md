@@ -132,6 +132,10 @@ SkillInfoList.lub
 
 更新器應直接共用 Core 的載入與驗證能力，UI 不另外實作資料合法性或計算規則。
 
+### NPC 附魔缺表補充
+
+`npc_enchants.json` 為獨立版本化補充，納入原 ruleset SHA-256 manifest；僅在原始 `EnchantList.lua` 尚無該宿主時使用。維護時採穩定物品 ID、實體洞位及來源證據，不更動原 Lua/JSON 資料；既有來源優先。細節與證據限制見 [QUERY_TOOLS.md](QUERY_TOOLS.md#npc-附魔補充與手動洞位搜尋)。
+
 ### 料理組合與來源修正
 
 `buff_entries.json` 仍維持原有穩定狀態識別。官方來源補正六項基本素質、魔幻香水、極限藥水及戰神蒂爾之祝福的缺漏，另包含 `selection_presets`（道具 ID、組合狀態 ID、持續時間及未模擬的恢復／移速資料）。更新時保留原有狀態 ID，不可將道具組合另生成重複的效果程式。詳見 [VALIDATION.md](VALIDATION.md) 料理資料修正段。

@@ -132,6 +132,10 @@ pub struct SearchRequest {
     pub kind: SearchKind,
     #[serde(default)]
     pub eligible_only: bool,
+    /// Manual hole picker: part-wide card and enchant references.
+    /// Does not alter candidate eligibility or calculation validation.
+    #[serde(default)]
+    pub attachment_part_browse: bool,
     #[serde(default)]
     pub placement_mode: PlacementMode,
     #[serde(default)]
@@ -241,6 +245,7 @@ impl RuntimeCatalog {
                     .unwrap_or(SearchKind::Equipment),
                 all_items: true,
                 eligible_only: false,
+                attachment_part_browse: false,
                 placement_mode: PlacementMode::Strict,
                 query,
                 slot: None,
@@ -674,7 +679,26 @@ impl RuntimeCatalog {
                         }
                         for &(candidate_kind, source) in sources {
                             if kinds.contains(&source)
-                                && (!eligible_only || evaluate(*id, candidate_kind).0 == Some(true))
+                                && (!eligible_only
+                                    || evaluate(*id, candidate_kind).0 == Some(true)
+                                    || (request.attachment_part_browse
+                                        && kind == SearchKind::Attachment
+                                        && request.slot.zip(item(*id)).is_some_and(
+                                            |(slot, item)| match candidate_kind {
+                                                SearchKind::Enchant => self
+                                                    .placements
+                                                    .catalog
+                                                    .enchant_part_reference(slot, &item),
+                                                SearchKind::Card => {
+                                                    self.placements.catalog.card_part_reference(
+                                                        slot,
+                                                        host.as_ref(),
+                                                        &item,
+                                                    )
+                                                }
+                                                _ => false,
+                                            },
+                                        )))
                             {
                                 candidates.push((*id, info, candidate_kind));
                             }

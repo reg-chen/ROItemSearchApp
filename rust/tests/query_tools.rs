@@ -8,10 +8,11 @@ static DATA: LazyLock<Catalog> = LazyLock::new(|| {
 #[test]
 fn actual_catalog_queries_and_route_ids() {
     let c = &*DATA;
-    assert_eq!(c.enchant.len(), 199);
+    assert_eq!(c.enchant.len(), 204);
     assert_eq!(
         c.enchant
             .iter()
+            .filter(|t| t.id < 90000000)
             .flat_map(|t| t.slots.values())
             .map(|s| s.rows.len())
             .sum::<usize>(),
