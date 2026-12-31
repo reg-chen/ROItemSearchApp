@@ -657,6 +657,9 @@ pub(super) fn validate_basic(draft: &Draft) -> Result<(), String> {
 pub struct ProjectSession {
     pub id: String,
     pub name: String,
+    /// Native-selected basename for the tab; independent of the editable title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
     pub can_save: bool,
     /// True only when a PNG write replaced/recreated the active source itself.
     /// Exporting to a different file must not change its active save destination.

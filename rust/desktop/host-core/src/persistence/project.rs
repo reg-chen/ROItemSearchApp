@@ -70,6 +70,13 @@ impl Persistence {
         let response = ProjectSession {
             id: id.clone(),
             name: snapshot.name.clone(),
+            file_name: snapshot
+                .source
+                .as_ref()
+                .filter(|source| !source.borrowed_for_copy)
+                .and_then(|source| source.path.file_name())
+                .and_then(|name| name.to_str())
+                .map(str::to_owned),
             can_save: snapshot
                 .source
                 .as_ref()
@@ -270,6 +277,7 @@ impl Persistence {
             .ok_or("unknown project session")?;
         if let Some(source) = &mut copy.source {
             source.writable = false;
+            source.borrowed_for_copy = true;
             source.bytes = None;
             source.save_block_reason = None;
         }
@@ -402,6 +410,7 @@ impl Persistence {
         Ok(self.insert(Snapshot {
             source: Some(SourceFile {
                 path: selected,
+                borrowed_for_copy: false,
                 writable,
                 protect_save_as_destination,
                 save_block_reason,
@@ -517,6 +526,7 @@ impl Persistence {
         Ok(self.insert(Snapshot {
             source: Some(SourceFile {
                 path: selected,
+                borrowed_for_copy: false,
                 writable: true,
                 protect_save_as_destination: false,
                 save_block_reason: None,

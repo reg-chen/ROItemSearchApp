@@ -70,6 +70,8 @@ struct StoredWorkspaceProject {
 #[serde(deny_unknown_fields)]
 struct StoredSource {
     path: PathBuf,
+    #[serde(default)]
+    borrowed_for_copy: Option<bool>,
     writable: bool,
     protect_save_as_destination: bool,
     save_block_reason: Option<String>,
@@ -119,6 +121,7 @@ impl From<&SourceFile> for StoredSource {
     fn from(source: &SourceFile) -> Self {
         Self {
             path: source.path.clone(),
+            borrowed_for_copy: Some(source.borrowed_for_copy),
             writable: source.writable,
             protect_save_as_destination: source.protect_save_as_destination,
             save_block_reason: source.save_block_reason.clone(),
@@ -127,11 +130,20 @@ impl From<&SourceFile> for StoredSource {
     }
 }
 impl StoredSource {
-    fn restore(self) -> Result<SourceFile, String> {
+    fn restore(self, project_name: &str) -> Result<SourceFile, String> {
         if !self.path.is_absolute() || self.bytes.as_ref().is_some_and(|b| b.len() > PROJECT_LIMIT)
         {
             return Err("invalid workspace source provenance".into());
         }
+        // Previous recovery records did not explicitly distinguish copies.
+        // Only identify a legacy detached copy when the saved title differs
+        // from the retained, non-writable origin with no source snapshot.
+        let borrowed_for_copy = self.borrowed_for_copy.unwrap_or_else(|| {
+            !self.writable
+                && self.bytes.is_none()
+                && self.save_block_reason.is_none()
+                && display_name(&self.path).is_ok_and(|stem| stem != project_name)
+        });
         let mut writable = self.writable;
         let mut protect = self.protect_save_as_destination;
         let mut reason = self.save_block_reason;
@@ -153,6 +165,7 @@ impl StoredSource {
         }
         Ok(SourceFile {
             path: self.path,
+            borrowed_for_copy,
             writable,
             protect_save_as_destination: protect,
             save_block_reason: reason,
@@ -247,7 +260,10 @@ impl Persistence {
                 .map(|original| -> Result<Snapshot, String> {
                     original.validate()?;
                     let draft = projection(&original)?;
-                    let source = item.source.map(StoredSource::restore).transpose()?;
+                    let source = item
+                        .source
+                        .map(|source| source.restore(&item.name))
+                        .transpose()?;
                     Ok(Snapshot {
                         source,
                         name: item.name.clone(),

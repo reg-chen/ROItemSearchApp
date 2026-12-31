@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newWorkspace,current,applyEdit,addOpenedProject,undo,replaceEquipmentItem} from '../ui/state/workspace.js';
-import {projectMetadata,setNativeSnapshot,snapshotMatches,slotPreservation,hasPreservation,effectiveEnhancement,enhancementPreviews,normalizeEnhancementPreview,occupiedSlot,hideOffhand,offhandOccupied,rememberOffhand} from '../ui/state/native-project.js';
+import {projectMetadata,setNativeSnapshot,projectTabName,snapshotMatches,slotPreservation,hasPreservation,effectiveEnhancement,enhancementPreviews,normalizeEnhancementPreview,occupiedSlot,hideOffhand,offhandOccupied,rememberOffhand} from '../ui/state/native-project.js';
 const setup=()=>{
  const w=newWorkspace(),d=structuredClone(current(w).draft);
  d.skills=[{id:'900',level:2}];d.attackSkill='901';d.attackLevel=5;
@@ -13,6 +13,15 @@ const setup=()=>{
   migrationCorrections:[{field:'equip',from:'left',to:'right',reason:'valid side'}]};
  return {w,response};
 };
+test('tab displays host basename including extension, without changing the project title or duplicate',()=>{
+ const {w,response}=setup(),p=current(w);
+ setNativeSnapshot(p,{...response,name:'角色',fileName:'角色.json'});
+ assert.equal(projectTabName(p),'角色.json');assert.equal(p.name,'角色');
+ setNativeSnapshot(p,{...response,name:'角色',fileName:'角色.PNG'});
+ assert.equal(projectTabName(p),'角色.PNG');assert.equal(p.name,'角色');
+ setNativeSnapshot(p,{...response,name:'角色 copy',fileName:null});
+ assert.equal(projectTabName(p),'角色 copy');
+});
 test('preserved rows are read-only metadata distinct from active equipment and phase status',()=>{
  const {w,response}=setup(),p=addOpenedProject(w,response.draft,response.name,response.id);
  setNativeSnapshot(p,response);

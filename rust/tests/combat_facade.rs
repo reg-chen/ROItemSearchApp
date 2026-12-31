@@ -1317,6 +1317,53 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             assert_eq!(saved.target_source, ProjectTargetSource::SavedOfficial(123));
             // Saved manual scenario values, not stale scaled snapshot LUK.
             assert_eq!(json!(saved.calculation.skills[0].inputs), json!(k.inputs));
+            // The Python project/screenshot format also kept lookup metadata.
+            // These optional fields must survive storage and have no effect
+            // on the explicit scenario or its calculated damage.
+            let mut legacy_snapshot = official.clone();
+            let snapshot = legacy_snapshot
+                .combat
+                .get_mut("monster")
+                .unwrap()
+                .as_object_mut()
+                .unwrap();
+            snapshot.extend(
+                json!({
+                    "api_server": "twRO",
+                    "api_language": "cn",
+                    "sprite_url": "https://example.invalid/monster.png",
+                    "monster_stats": {"AGI": "50", "LUK": "99"}
+                })
+                .as_object()
+                .unwrap()
+                .clone(),
+            );
+            let restored = NativeProject::decode(&legacy_snapshot.encode().unwrap()).unwrap();
+            assert_eq!(restored.combat, legacy_snapshot.combat);
+            let with_metadata = RUNTIME
+                .calculate_project(&restored, None, &RUNTIME.skill_rules, false)
+                .unwrap();
+            assert_eq!(with_metadata.target_source, saved.target_source);
+            assert_eq!(
+                json!(with_metadata.calculation.skills[0].inputs),
+                json!(saved.calculation.skills[0].inputs)
+            );
+            assert_eq!(
+                with_metadata.calculation.skills[0].damage,
+                saved.calculation.skills[0].damage
+            );
+            legacy_snapshot
+                .combat
+                .get_mut("monster")
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .insert("unknown_field".into(), json!(1));
+            assert!(matches!(
+                RUNTIME.calculate_project(&legacy_snapshot, None, &RUNTIME.skill_rules, false),
+                Err(ProjectCalculationError::InvalidField(_))
+            ));
+
             let mut custom_target = project.clone();
             custom_target.target = Some(StoredId::Custom(
                 "custom:0000000000000000000000000000002a".into(),

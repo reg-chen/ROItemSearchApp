@@ -1006,6 +1006,7 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
     let mut service = Persistence::new(None);
     let session = service.new_project().unwrap();
     assert!(!session.can_save);
+    assert_eq!(session.file_name, None);
     assert!(!session.player_configured);
     assert_eq!(session.draft.base_level, 0);
     assert!(session.draft.stats.values().all(|&x| x == 0));
@@ -1016,6 +1017,8 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
         .save_project(&path, Some(&session.id), &session.draft, None)
         .unwrap();
     assert!(stored.can_save);
+    assert_eq!(stored.name, "new");
+    assert_eq!(stored.file_name.as_deref(), Some("new.json"));
     assert!(get(&path)["stats"].as_object().unwrap().is_empty());
     let mut draft = stored.draft.clone();
     draft.hp_percent = 80;
@@ -1033,6 +1036,7 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
     let edit: Draft = serde_json::from_value(wire).unwrap();
     let updated = service.save_current(&stored.id, &edit, None).unwrap();
     assert_eq!(updated.draft, draft);
+    assert_eq!(updated.file_name.as_deref(), Some("new.json"));
     let mut invalid = draft.clone();
     invalid
         .combat_settings
@@ -1041,7 +1045,31 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
     let read = service.open_project(&path, None).unwrap();
     assert_eq!(read.draft, draft);
     assert!(read.can_save);
-    assert!(!service.duplicate(&read.id).unwrap().can_save);
+    assert_eq!(read.file_name.as_deref(), Some("new.json"));
+    let duplicate = service.duplicate(&read.id).unwrap();
+    assert!(!duplicate.can_save);
+    assert_eq!(duplicate.file_name, None);
+    let png = temp.path("new.build.PNG");
+    let cover = [
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4,
+        0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5,
+        1, 1, 39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    fs::write(
+        &png,
+        ro_core::core::io::png::embed_project_png(&cover, &get(&path)).unwrap(),
+    )
+    .unwrap();
+    let from_png = service.open_project(&png, None).unwrap();
+    assert_eq!(from_png.name, "new.build");
+    assert_eq!(from_png.file_name.as_deref(), Some("new.build.PNG"));
+    assert_eq!(from_png.draft, draft);
+    let renamed = temp.path("saved-copy.json");
+    let copied = service
+        .save_project(&renamed, Some(&duplicate.id), &duplicate.draft, None)
+        .unwrap();
+    assert_eq!(copied.file_name.as_deref(), Some("saved-copy.json"));
+    assert_eq!(copied.name, "saved-copy");
     let raw = get(&path);
     assert_eq!(raw["_roitemsearch_combat"]["hp_percent"], 80);
     assert_eq!(raw["_roitemsearch_combat"]["editor_force_search"], true);

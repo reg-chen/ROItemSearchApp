@@ -81,6 +81,13 @@ fn target(
             "raw_luck",
             "agility",
             "flee",
+            // Legacy Python lookup snapshots retain query provenance and
+            // display-only stats. Preserve them at the IO boundary; they
+            // are not combat inputs and must never trigger a network read.
+            "api_server",
+            "api_language",
+            "sprite_url",
+            "monster_stats",
         ],
         "monster",
     )?;

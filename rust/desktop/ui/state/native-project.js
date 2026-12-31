@@ -11,11 +11,13 @@ export function setNativeSnapshot(project,response,{draft= response.draft,keepDr
   project.nativeCanSave=response.canSave===true;
   project.nativeSaveBlockReason=typeof response.saveBlockReason==='string'?response.saveBlockReason:null;
   project.name=response.name;
+  project.nativeFileName=typeof response.fileName==='string'&&response.fileName?response.fileName:null;
   project.nativeMetadata=projectMetadata(response);
   project.nativeDraft=structuredClone(response.draft);
   if(!keepDraft){project.draft=structuredClone(draft);project.offhandPreview=null;}
   return project;
 }
+export function projectTabName(project){return project.nativeFileName??project.name;}
 export function snapshotMatches(project){
   return !!project.nativeDraft&&JSON.stringify(project.nativeDraft)===JSON.stringify(project.draft);
 }

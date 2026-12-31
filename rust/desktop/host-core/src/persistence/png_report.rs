@@ -376,6 +376,7 @@ impl Persistence {
         let mut session = self.insert(Snapshot {
             source: Some(SourceFile {
                 path: prepared.path,
+                borrowed_for_copy: false,
                 writable: true,
                 protect_save_as_destination: true,
                 save_block_reason: None,

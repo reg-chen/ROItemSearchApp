@@ -18,6 +18,8 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     std::fs::write(&project_file, &original).unwrap();
     let first = p.open_project(&project_file, None).unwrap();
     let second = p.new_project().unwrap();
+    let duplicate = p.duplicate(&first.id).unwrap();
+    assert_eq!(duplicate.file_name, None);
     let mut edited = first.draft.clone();
     edited.stats.insert("STR".into(), 23);
     let cover = WorkspaceCover::Image {
@@ -43,6 +45,14 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
                 future: vec![],
                 cover: Some(WorkspaceCover::Removed),
             },
+            WorkspaceDraft {
+                native_id: Some(duplicate.id),
+                name: "first (copy)".into(),
+                draft: duplicate.draft,
+                past: vec![],
+                future: vec![],
+                cover: None,
+            },
         ],
     };
     p.save_workspace(&session_file, request.clone()).unwrap();
@@ -63,7 +73,13 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     restored.replace_runtime(Some(loaded.runtime));
     let valid = restored.restore_workspace(&session_file).unwrap().unwrap();
     assert_eq!(valid.active, 1);
-    assert_eq!(valid.projects.len(), 2);
+    assert_eq!(valid.projects.len(), 3);
+    assert_eq!(
+        valid.projects[0].session.file_name.as_deref(),
+        Some("project.json")
+    );
+    assert_eq!(valid.projects[1].session.file_name, None);
+    assert_eq!(valid.projects[2].session.file_name, None);
     assert_eq!(valid.projects[0].draft, edited);
     assert_eq!(valid.projects[0].cover, Some(cover.clone()));
     assert_eq!(valid.projects[1].cover, Some(WorkspaceCover::Removed));
@@ -71,10 +87,18 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     let mut old: serde_json::Value = serde_json::from_slice(&saved).unwrap();
     for row in old["projects"].as_array_mut().unwrap() {
         row.as_object_mut().unwrap().remove("cover");
+        if let Some(source) = row.get_mut("source").and_then(|v| v.as_object_mut()) {
+            source.remove("borrowed_for_copy");
+        }
     }
     std::fs::write(&session_file, serde_json::to_vec(&old).unwrap()).unwrap();
     let old_session = restored.restore_workspace(&session_file).unwrap().unwrap();
     assert!(old_session.projects.iter().all(|p| p.cover.is_none()));
+    assert_eq!(
+        old_session.projects[0].session.file_name.as_deref(),
+        Some("project.json")
+    );
+    assert_eq!(old_session.projects[2].session.file_name, None);
     std::fs::write(&session_file, &saved).unwrap();
     assert_eq!(valid.projects[0].past, vec![first.draft.clone()]);
     assert_eq!(valid.projects[0].future, vec![edited.clone()]);
@@ -91,6 +115,7 @@ fn complete_workspace_roundtrip_keeps_tabs_history_and_protects_changed_source()
     let stale = restored.restore_workspace(&session_file).unwrap().unwrap();
     let row = &stale.projects[0];
     assert!(!row.session.can_save);
+    assert_eq!(row.session.file_name.as_deref(), Some("project.json"));
     assert!(row.session.save_block_reason.is_some());
     assert_eq!(row.draft, edited);
     assert_eq!(row.cover, Some(cover));
