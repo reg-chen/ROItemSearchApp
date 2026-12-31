@@ -4,8 +4,8 @@
 use crate::{
     io::project_json::{BuildDetails, StoredEquipment, StoredId},
     special::{
-        CharacterExtras, LegacyAttachmentSelection, PetSelection, SharedCostumeSlot,
-        SlotEnchantSelection,
+        CharacterExtras, DetachedAttachmentSelection, LegacyAttachmentSelection, PetSelection,
+        SharedCostumeSlot, SlotEnchantSelection,
     },
 };
 use crate::{Equipment, Id, ItemId};
@@ -41,6 +41,18 @@ impl TryFrom<&BuildDetails> for CharacterExtras {
                         slot: entry.slot,
                         socket: entry.socket,
                         item: official(&entry.item)?,
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+            detached_attachments: details
+                .detached_attachments
+                .iter()
+                .map(|entry| {
+                    Ok(DetachedAttachmentSelection {
+                        slot: entry.slot,
+                        socket: entry.socket,
+                        item: official(&entry.item)?,
+                        kind: entry.kind,
                     })
                 })
                 .collect::<Result<_, String>>()?,

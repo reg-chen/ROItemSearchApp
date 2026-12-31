@@ -206,18 +206,18 @@ impl LoadoutCatalog {
         Ok(plan)
     }
 
-    pub(super) fn prepare_character_plan<'a>(
+    /// Shared source occurrence plan for full evaluation and trigger preflight.
+    pub(crate) fn prepare_plan_with_attachments(
         &self,
         gear: &[Equipment],
-        aux: &'a AuxiliaryInputs<'a>,
         context: &mut Context,
         rune: Option<RuneSelection>,
         attachments: &[ExtraAttachment],
-    ) -> Result<(Vec<Invocation>, PreparedAux<'a>), String> {
+    ) -> Result<Vec<Invocation>, String> {
         let mut plan = self.prepare_plan(gear, context, rune)?;
         for attachment in attachments {
             let slot = u32::from(attachment.slot);
-            // A hostless costume stone has no primary equipment Stat or ID.
+            // A hostless attachment has no primary equipment Stat or ID.
             // A separate slot note must agree with the effective zero grade.
             context.refine.entry(slot).or_insert(0);
             context.slot_grades.entry(slot).or_insert(0);
@@ -237,6 +237,18 @@ impl LoadoutCatalog {
                 },
             });
         }
+        Ok(plan)
+    }
+
+    pub(super) fn prepare_character_plan<'a>(
+        &self,
+        gear: &[Equipment],
+        aux: &'a AuxiliaryInputs<'a>,
+        context: &mut Context,
+        rune: Option<RuneSelection>,
+        attachments: &[ExtraAttachment],
+    ) -> Result<(Vec<Invocation>, PreparedAux<'a>), String> {
+        let mut plan = self.prepare_plan_with_attachments(gear, context, rune, attachments)?;
         let prepared = PreparedAux::prepare(gear, aux, context, rune, &plan)?;
         if aux.slot_order.is_some() {
             let indices: HashMap<_, _> = prepared

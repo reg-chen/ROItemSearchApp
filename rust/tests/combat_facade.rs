@@ -1692,3 +1692,263 @@ fn native_force_flag_preserves_pipeline_and_reports_actual_violations() {
     project.equipment[2].enchants[0] = Some(StoredId::Official(999_999_999));
     assert!(calc(&project).is_err());
 }
+
+#[test]
+fn detached_attachments_execute_without_body_and_roundtrip_without_duplication() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use ro_core::io::{
+        png::{embed_project_png, read_project_png},
+        project_json::{
+            Metadata, NativeProject, StoredDetachedAttachment, StoredEmptySlot, StoredEquipment,
+            StoredId,
+        },
+    };
+    use ro_core::legality::Attachment;
+    use ro_core::loadout::InvocationPosition;
+    let mut project = NativeProject {
+        metadata: Metadata::default(),
+        region: "TWRO".into(),
+        job_id: 4255,
+        stats: [
+            ("base_level", 260),
+            ("job_level", 60),
+            ("str", 1),
+            ("agi", 1),
+            ("vit", 1),
+            ("int", 1),
+            ("dex", 1),
+            ("luk", 1),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.into(), v))
+        .collect(),
+        equipment: vec![],
+        skills: vec![],
+        target: None,
+        details: BuildDetails::default(),
+        combat: Default::default(),
+    };
+    project
+        .combat
+        .insert("editor_force_search".into(), json!(true));
+    let calc = |p: &NativeProject| RUNTIME.calculate_project(p, None, &RUNTIME.skill_rules, true);
+    let blank = calc(&project).unwrap();
+    let mut host = StoredEquipment {
+        slot: 4,
+        item: StoredId::Official(640034),
+        refine: 12,
+        grade: 0,
+        cards: vec![Some(StoredId::Official(4005)), None, None, None],
+        enchants: vec![None, None, None, Some(StoredId::Official(310853))],
+    };
+    project.equipment.push(host.clone());
+    let equipped = calc(&project).unwrap();
+    assert_ne!(
+        equipped.calculation.character.right_weapon,
+        blank.calculation.character.right_weapon
+    );
+    // Simulate removing the body but retaining the draft sockets and enhancement preference.
+    project.equipment.clear();
+    project.details.empty_slot_metadata.push(StoredEmptySlot {
+        slot: 4,
+        refine: 12,
+        grade: 4,
+    });
+    let entries = StoredDetachedAttachment::from_sockets(4, &host.cards, &host.enchants).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].kind, Attachment::Card);
+    assert_eq!(entries[1].kind, Attachment::Enchant);
+    for entry in &entries {
+        project.details.detached_attachments = vec![entry.clone()];
+        let result = calc(&project).unwrap();
+        let chara = &result.calculation.character;
+        let pass = &chara.effects.character.loadout.effects;
+        assert_eq!(pass.invocations.len(), 1);
+        assert_eq!(
+            pass.invocations[0].item.to_string(),
+            match &entry.item {
+                StoredId::Official(id) => id.to_string(),
+                _ => unreachable!(),
+            }
+        );
+        assert!(!pass.reports[0].events.is_empty());
+        assert!(pass.reports[0].diagnostics.is_empty());
+        assert_eq!(chara.right_weapon, blank.calculation.character.right_weapon);
+        assert_eq!(chara.hands, blank.calculation.character.hands);
+        assert_eq!(
+            chara.armor_refinement,
+            blank.calculation.character.armor_refinement
+        );
+        assert!(result
+            .issues()
+            .iter()
+            .any(|i| i.code == "attachment_without_host" && !i.blocks_completion()));
+    }
+    project.details.detached_attachments = entries;
+    let result = calc(&project).unwrap();
+    let chara = &result.calculation.character;
+    let pass = &chara.effects.character.loadout.effects;
+    assert_eq!(pass.invocations.len(), 2);
+    for (id, position) in [
+        (4005, InvocationPosition::Card(0)),
+        (310853, InvocationPosition::Enchant(3)),
+    ] {
+        let index = pass
+            .invocations
+            .iter()
+            .position(|i| i.item == id && i.position == position)
+            .unwrap();
+        let original = &equipped
+            .calculation
+            .character
+            .effects
+            .character
+            .loadout
+            .effects;
+        let with_body = original
+            .invocations
+            .iter()
+            .position(|i| i.item == id && i.position == position)
+            .unwrap();
+        assert_eq!(
+            pass.reports[index].events,
+            original.reports[with_body].events
+        );
+    }
+    assert!(result.effective_equipment.is_empty());
+    assert!(RUNTIME.active_set_sources(chara).is_empty());
+
+    let mut noted = project.clone();
+    noted.details.slot_notes.push(SlotNote {
+        slot: 4,
+        refine: 12,
+        grade: 4,
+        script: "AddExtParam(0, 51, GetRefineLevel(GetLocation()))".into(),
+    });
+    let noted_result = calc(&noted).unwrap();
+    noted.details.slot_notes[0].refine = 0;
+    noted.details.slot_notes[0].grade = 0;
+    let zero_note = calc(&noted).unwrap();
+    assert_eq!(
+        noted_result.calculation.character.right_weapon,
+        blank.calculation.character.right_weapon
+    );
+    assert_eq!(
+        noted_result
+            .calculation
+            .character
+            .effects
+            .auxiliary
+            .slot_reports,
+        zero_note
+            .calculation
+            .character
+            .effects
+            .auxiliary
+            .slot_reports
+    );
+    let mut triggered = project.clone();
+    triggered.details.detached_attachments[0].item = StoredId::Official(4411);
+    let mut extras = CharacterExtras::try_from(&triggered.details).unwrap();
+    extras.placement_mode = ro_core::legality::PlacementMode::Forced;
+    let player = ro_core::legality::Player {
+        job_id: 4255,
+        base_level: 260,
+    };
+    let catalog = RUNTIME.calculation_catalog();
+    let choices = catalog
+        .inspect_attack_triggers(player, &[], &extras, &[])
+        .unwrap();
+    let trigger = choices
+        .into_iter()
+        .find(|s| {
+            s.slot == 4
+                && RUNTIME
+                    .attacks
+                    .display(s.rule)
+                    .is_some_and(|row| row.item_id == 4411)
+        })
+        .unwrap();
+    catalog
+        .inspect_attack_triggers(player, &[], &extras, &[trigger])
+        .unwrap();
+    assert!(catalog
+        .inspect_attack_triggers(player, &[], &extras, &[trigger, trigger])
+        .is_err());
+    triggered.details.attack_selections.push(trigger);
+    let triggered_result = calc(&triggered).unwrap();
+    assert!(triggered_result
+        .calculation
+        .character
+        .effects
+        .auxiliary
+        .slot_reports
+        .iter()
+        .any(|r| !r.events.is_empty() && r.diagnostics.is_empty()));
+
+    let mut duplicated = project.clone();
+    duplicated
+        .details
+        .detached_attachments
+        .push(duplicated.details.detached_attachments[0].clone());
+    assert!(duplicated.validate().is_err());
+    let mut invalid = project.clone();
+    invalid.details.detached_attachments[0].item = StoredId::Official(999_999_999);
+    assert!(calc(&invalid).is_err());
+
+    let encoded = project.encode().unwrap();
+    let mut decoded = NativeProject::decode(&encoded).unwrap();
+    assert_eq!(decoded, project);
+    let cover = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+    let png = embed_project_png(&cover, &serde_json::to_value(&decoded).unwrap()).unwrap();
+    let png_project: NativeProject =
+        serde_json::from_value(read_project_png(&png).unwrap()).unwrap();
+    assert_eq!(png_project, decoded);
+    assert_eq!(
+        calc(&png_project)
+            .unwrap()
+            .calculation
+            .character
+            .effects
+            .character
+            .loadout,
+        chara.effects.character.loadout
+    );
+
+    decoded
+        .combat
+        .insert("editor_force_search".into(), json!(false));
+    assert!(decoded.encode().is_ok()); // toggling mode must not erase the selected IDs
+    let error = calc(&decoded).unwrap_err();
+    assert!(error
+        .issues()
+        .iter()
+        .any(|i| i.code == "attachment_without_host" && i.blocks_completion()));
+    decoded
+        .combat
+        .insert("editor_force_search".into(), json!(true));
+    assert!(calc(&decoded).is_ok());
+
+    // A duplicate record with a body (even a free socket) is rejected.
+    decoded.details.empty_slot_metadata.clear();
+    decoded.equipment.push(host.clone());
+    assert!(decoded.validate().is_err());
+    decoded.equipment.clear();
+    let before = decoded.details.clone();
+    assert!(decoded.details.reattach_to(&mut host).is_err());
+    assert_eq!(decoded.details, before);
+    host.cards.fill(None);
+    host.enchants.fill(None);
+    decoded.details.reattach_to(&mut host).unwrap();
+    assert!(decoded.details.detached_attachments.is_empty());
+    decoded.equipment.push(host);
+    let restored = calc(&decoded).unwrap();
+    assert_eq!(
+        restored.calculation.character.status,
+        equipped.calculation.character.status
+    );
+    assert_eq!(
+        restored.calculation.character.effects.character.loadout,
+        equipped.calculation.character.effects.character.loadout
+    );
+}

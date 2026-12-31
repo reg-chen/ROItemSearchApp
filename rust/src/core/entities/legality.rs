@@ -19,7 +19,7 @@ pub enum PlacementMode {
     Forced,
 }
 
-fn editor_slot(slot: u16) -> bool {
+pub(crate) fn editor_slot(slot: u16) -> bool {
     matches!(slot, 2..=8 | 10..=12 | 30..=35 | 41..=44 | 110)
 }
 
@@ -126,7 +126,8 @@ pub struct SlotEnchantRule {
     pub requirements: Requirements,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Attachment {
     Card,
     Enchant,
@@ -138,6 +139,7 @@ pub enum Violation {
     InvalidBaseLevel,
     UnknownEquipment,
     UnknownCard,
+    AttachmentWithoutHost,
     UnverifiedEnchant,
     MissingProgram(String),
     WrongSlot(u16),
@@ -720,6 +722,71 @@ impl PlacementCatalog {
             }
         }
         Ok(result)
+    }
+
+    /// A detached occurrence is distinct from an independently legal slot
+    /// enchant. It requires forced placement, a proven attachment category,
+    /// applicable job/level requirements, and a real physical socket.
+    pub fn detached_attachment_candidate(
+        &self,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        kind: Attachment,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<CandidateEligibility, Violation> {
+        self.check_player(player)?;
+        if !editor_slot(slot) {
+            return Err(Violation::WrongSlot(slot));
+        }
+        if usize::from(socket) >= PHYSICAL_SOCKETS {
+            return Err(Violation::WrongSocket(socket));
+        }
+        let mut result = CandidateEligibility::default();
+        result.permit(Violation::AttachmentWithoutHost, mode)?;
+        match kind {
+            Attachment::Card => {
+                let card = self.cards.get(item).ok_or(Violation::UnknownCard)?;
+                card.requirements.check(player)?;
+            }
+            Attachment::Enchant => {
+                if let Some(req) = self.slot_enchants.get(&(slot, item.clone())) {
+                    req.check(player)?;
+                } else {
+                    let reqs = self
+                        .known_enchants
+                        .get(item)
+                        .ok_or(Violation::UnverifiedEnchant)?;
+                    Self::any_requirement(reqs, player)?;
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn validate_detached_attachment(
+        &self,
+        catalog: &LoadoutCatalog,
+        player: Player,
+        slot: u16,
+        socket: u8,
+        kind: Attachment,
+        item: &ItemId,
+        mode: PlacementMode,
+    ) -> Result<Vec<LegalityError>, LegalityError> {
+        let error = |violation| LegalityError {
+            slot,
+            item: Some(item.clone()),
+            socket: Some(socket),
+            violation,
+        };
+        let eligible = self
+            .detached_attachment_candidate(player, slot, socket, kind, item, mode)
+            .map_err(error)?;
+        Self::program(catalog, item).map_err(error)?;
+        Ok(eligible.violations.into_iter().map(error).collect())
     }
 
     fn program(catalog: &LoadoutCatalog, item: &ItemId) -> Result<(), Violation> {

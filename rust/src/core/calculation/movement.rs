@@ -459,6 +459,12 @@ fn equipment_sources(
         }
     }
     items.extend(req.special.slot_enchants.iter().map(|a| a.item.get()));
+    items.extend(
+        req.special
+            .detached_attachments
+            .iter()
+            .map(|a| a.item.get()),
+    );
     items.extend(req.special.legacy_attachments.iter().filter_map(|a| {
         (a.state == crate::special::LegacyAttachmentState::Applied)
             .then_some(a.selection.item.get())

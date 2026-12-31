@@ -620,6 +620,12 @@ pub fn export_native(
     calculated: &ProjectCalculation,
     skill_index: usize,
 ) -> Result<NativeRoc, String> {
+    if !native.details.detached_attachments.is_empty() {
+        return Err(
+            "ROC cannot losslessly represent detached forced attachments; save a native V3 project"
+                .into(),
+        );
+    }
     let reference: Contract = serde_json::from_str(include_str!("landgris_contract.json"))
         .map_err(|e| format!("ROC reference contract: {e}"))?;
     // Retain the old manual weapon metadata and status schema, but never

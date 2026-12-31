@@ -721,6 +721,34 @@ impl AttackTriggerCatalog {
         available
     }
 
+    /// Use the exact same occurrence plan as actual trigger validation.
+    pub(crate) fn available_occurrences(&self, plan: &[Invocation]) -> Vec<AttackSelection> {
+        let owners = occurrence_owners(plan);
+        let mut available = Vec::new();
+        for inv in plan {
+            let socket = match inv.position {
+                InvocationPosition::Equipment => Socket::Equipment,
+                InvocationPosition::Card(i) => Socket::Card(i),
+                InvocationPosition::Enchant(i) => Socket::Enchant(i),
+                InvocationPosition::Combo => continue,
+            };
+            let Some(id) = NonZeroU64::new(inv.item) else {
+                continue;
+            };
+            for &rule_id in self.by_item.get(&id).into_iter().flatten() {
+                let rule = &self.rules[&rule_id];
+                if Self::matches_kind(socket, rule.kind) && Self::requirements_met(rule, &owners) {
+                    available.push(AttackSelection {
+                        slot: inv.slot,
+                        socket,
+                        rule: rule_id,
+                    });
+                }
+            }
+        }
+        available
+    }
+
     fn matches_kind(socket: Socket, kind: AttachmentKind) -> bool {
         matches!(
             (socket, kind),

@@ -542,3 +542,81 @@ fn forced_occupancy_is_explicit_and_does_not_change_two_hand_definition() {
         Violation::ExclusiveSlot(3)
     );
 }
+
+#[test]
+fn detached_attachment_mode_only_waives_the_missing_host() {
+    let reqs = req(Jobs::Only([1].into()), 100);
+    let rules = PlacementCatalog::new(
+        [1, 2].into(),
+        vec![host(1, vec![place(4, 4, reqs.clone())], 1, 20, 0)],
+        vec![CardRule {
+            item: item(2),
+            targets: [4].into(),
+            requirements: reqs.clone(),
+        }],
+        vec![EnchantRule {
+            host: item(1),
+            socket: 3,
+            item: item(3),
+            requirements: reqs,
+        }],
+    )
+    .unwrap();
+    let catalog =
+        LoadoutCatalog::read(&HashMap::from([(2, "{}".into()), (3, "{}".into())])).unwrap();
+    for (kind, id) in [(Attachment::Card, 2), (Attachment::Enchant, 3)] {
+        let check = |p, slot, socket, id, mode| {
+            rules.detached_attachment_candidate(p, slot, socket, kind, &item(id), mode)
+        };
+        let p = player(1, 100);
+        assert_eq!(
+            check(p, 4, 2, id, PlacementMode::Strict),
+            Err(Violation::AttachmentWithoutHost)
+        );
+        assert_eq!(
+            check(p, 4, 2, id, PlacementMode::Forced)
+                .unwrap()
+                .violations,
+            [Violation::AttachmentWithoutHost]
+        );
+        assert_eq!(
+            check(player(2, 100), 4, 2, id, PlacementMode::Forced),
+            Err(Violation::WrongJob(2))
+        );
+        assert_eq!(
+            check(player(1, 99), 4, 2, id, PlacementMode::Forced),
+            Err(Violation::BaseLevel {
+                actual: 99,
+                minimum: 100
+            })
+        );
+        assert_eq!(
+            check(p, 102, 2, id, PlacementMode::Forced),
+            Err(Violation::WrongSlot(102))
+        );
+        assert_eq!(
+            check(p, 4, 4, id, PlacementMode::Forced),
+            Err(Violation::WrongSocket(4))
+        );
+        assert!(check(p, 4, 2, 999, PlacementMode::Forced).is_err());
+        assert!(rules
+            .validate_detached_attachment(&catalog, p, 4, 2, kind, &item(id), PlacementMode::Forced)
+            .is_ok());
+        let empty = LoadoutCatalog::read(&HashMap::new()).unwrap();
+        assert!(matches!(
+            rules.validate_detached_attachment(
+                &empty,
+                p,
+                4,
+                2,
+                kind,
+                &item(id),
+                PlacementMode::Forced
+            ),
+            Err(LegalityError {
+                violation: Violation::MissingProgram(_),
+                ..
+            })
+        ));
+    }
+}
