@@ -333,7 +333,9 @@ pub async fn refinement_budget(
                 .unwrap_or_else(|| format!("#{id}"))
         };
         let mut pacer = TrialPacer::default();
-        runtime.validate_refinement_equipment(&request).map_err(str::to_owned)?;
+        runtime
+            .validate_refinement_equipment(&request)
+            .map_err(str::to_owned)?;
         let result = runtime.refinement.calculate(
             &request,
             resolve,
