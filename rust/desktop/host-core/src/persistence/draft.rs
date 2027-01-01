@@ -377,7 +377,38 @@ impl Persistence {
                     "special stone/pet/skill draft changes have no verified native mapping".into(),
                 );
             }
-            let changed = after.map(|p| p.stored(slot)).transpose()?.flatten();
+            let (mut changed, detached) = after
+                .map(|p| p.stored_parts(slot))
+                .transpose()?
+                .unwrap_or_default();
+            let (old_piece, old_detached) = before
+                .map(|p| p.stored_parts(slot))
+                .transpose()?
+                .unwrap_or_default();
+            if old_detached != detached {
+                gear_changed = true;
+                project
+                    .details
+                    .detached_attachments
+                    .retain(|a| a.slot != slot);
+                project.details.detached_attachments.extend(detached);
+            }
+            // The live draft owns its socket contents, including explicit changes
+            // since the saved snapshot. Transfer through the Core's atomic codec.
+            if !old_detached.is_empty() {
+                if let Some(piece) = &mut changed {
+                    project.details.detached_attachments.extend(
+                        StoredDetachedAttachment::from_sockets(
+                            slot,
+                            &piece.cards,
+                            &piece.enchants,
+                        )?,
+                    );
+                    piece.cards.fill(None);
+                    piece.enchants.fill(None);
+                    project.details.reattach_to(piece)?;
+                }
+            }
             project.details.slot_notes.retain(|note| note.slot != slot);
             if let Some(p) = after.filter(|p| !p.note.is_empty()) {
                 project.details.slot_notes.push(ro_core::loadout::SlotNote {
@@ -406,7 +437,6 @@ impl Persistence {
                     );
                 }
             }
-            let old_piece = before.map(|p| p.stored(slot)).transpose()?.flatten();
             if old_piece == changed {
                 continue;
             }
@@ -498,8 +528,9 @@ impl Persistence {
             || draft.base_level != old.base_level
             || draft.force != old.force
         {
-            let has_gear =
-                !project.equipment.is_empty() || !project.details.slot_enchants.is_empty();
+            let has_gear = !project.equipment.is_empty()
+                || !project.details.slot_enchants.is_empty()
+                || !project.details.detached_attachments.is_empty();
             if has_gear && self.runtime.is_some() {
                 normalize_requested(self.runtime.as_deref().unwrap(), &mut project, mode)?;
                 validate_project_gear(self.runtime.as_deref().unwrap(), &project, mode)?;
@@ -526,9 +557,17 @@ impl Persistence {
                 .iter()
                 .map(equipment_core)
                 .collect::<Result<Vec<_>, _>>()?;
+            let mut extras = ro_core::special::CharacterExtras::try_from(&project.details)?;
+            extras.placement_mode = mode;
             runtime
-                .attacks
-                .validate(&gear, &project.details.attack_selections)?;
+                .calculation_catalog()
+                .inspect_attack_triggers(
+                    equipment::player_from_project(&project)?,
+                    &gear,
+                    &extras,
+                    &project.details.attack_selections,
+                )
+                .map_err(|e| format!("{e:?}"))?;
         }
         Ok(project)
     }

@@ -61,6 +61,23 @@ fn export_live_legacy_draft_matches_core_without_mutating_source() {
         .unwrap()
         .iter()
         .any(|part| part["gameItem"]["id"].as_u64().is_some_and(|id| id > 0)));
+    // A receiver may ignore the hostless socket, but export preserves its
+    // numeric identity and position without inventing an equipment body.
+    let mut detached = opened.draft.clone();
+    detached.force = true;
+    let row = detached.equipment.get_mut(&2).unwrap();
+    row.item_id = None;
+    row.cards = vec![Some("4005".into()), None, None, None];
+    row.enchants = vec![None; 4];
+    let exported = roc_export::prepare(&host, Some(&opened.id), &detached, rules).unwrap();
+    let detached_output = dir.join("detached.roc");
+    exported.write(&detached_output).unwrap();
+    let detached_bytes = base64::engine::general_purpose::STANDARD
+        .decode(fs::read_to_string(detached_output).unwrap())
+        .unwrap();
+    let detached_wire: serde_json::Value = serde_json::from_slice(&detached_bytes).unwrap();
+    assert_eq!(detached_wire["Equip"][5]["gameItem"]["id"], 0);
+    assert_eq!(detached_wire["Equip"][5]["gameItem"]["slots"][0], 4005);
     assert!(prepared.write(&input).is_err());
     assert_eq!(fs::read(&input).unwrap(), source);
     let mut missing = opened.draft.clone();

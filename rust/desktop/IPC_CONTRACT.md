@@ -38,6 +38,12 @@ permission sets.
   native project/preset validation and enhancement tools. Returned `forced`
   and `placementIssues` distinguish eligible simulations from legal placement;
   forced mode does not waive identity, structural or non-placement requirements.
+  Hostless forced cards/enchantments remain in the draft's typed socket arrays
+  and persist as `details.detached_attachments`, separate from legal
+  `slot_enchants`. Removing the body does not execute its refine/grade or
+  equipment effects. Re-equipping transfers the sockets atomically; strict
+  mode does not calculate detached effects. JSON/PNG preserve the IDs and kind.
+  ROC exports numeric socket positions with body ID zero and a receiver warning.
   `occupiesOffhand` in search/preview/preset results is computed by Core;
   the renderer performs the explicit undoable offhand clear and hides the empty
   occupied slot. Standalone reference lookups remain unrestricted.

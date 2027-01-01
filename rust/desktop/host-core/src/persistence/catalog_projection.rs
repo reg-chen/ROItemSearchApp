@@ -185,18 +185,46 @@ impl Persistence {
         let runtime = self
             .runtime()
             .ok_or("attack triggers require runtime catalog")?;
-        let gear = draft
-            .equipment
+        let mode = equipment::placement_mode(draft.force);
+        let player = Player {
+            job_id: draft.job_id,
+            base_level: draft
+                .base_level
+                .try_into()
+                .map_err(|_| "invalid base level")?,
+        };
+        let mut gear = Vec::new();
+        let mut details = ro_core::core::io::project_json::BuildDetails::default();
+        for (&slot, row) in &draft.equipment {
+            let (piece, detached) = row.stored_parts(slot)?;
+            details.detached_attachments.extend(detached);
+            if let Some(piece) = piece {
+                gear.push(
+                    runtime
+                        .placements
+                        .catalog
+                        .effective_piece_with_mode(player, &equipment_core(&piece)?, mode)
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+        }
+        details.slot_enchants = draft
+            .slot_enchants
             .iter()
-            .map(|(&slot, row)| row.stored(slot))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .flatten()
-            .map(|piece| equipment_core(&piece))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|e| {
+                Ok(ro_core::core::io::project_json::StoredSlotEnchant {
+                    slot: e.slot,
+                    socket: e.socket,
+                    item: parse_id(&e.item_id)?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut extras = ro_core::special::CharacterExtras::try_from(&details)?;
+        extras.placement_mode = mode;
         runtime
-            .attacks
-            .available(&gear)
+            .calculation_catalog()
+            .inspect_attack_triggers(player, &gear, &extras, &[])
+            .map_err(|e| format!("{e:?}"))?
             .into_iter()
             .map(|selection| {
                 let display = runtime

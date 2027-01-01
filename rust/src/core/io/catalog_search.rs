@@ -467,8 +467,9 @@ impl RuntimeCatalog {
                 }
             }
             kind => {
-                let manual_attachment =
-                    kind == SearchKind::Attachment && request.attachment_part_browse;
+                let manual_attachment = kind == SearchKind::Attachment
+                    && request.attachment_part_browse
+                    && !(request.placement_mode == PlacementMode::Forced && host.is_none());
                 let sources: &[(SearchKind, SourceKind)] = match kind {
                     SearchKind::Equipment => &[(SearchKind::Equipment, SourceKind::Equipment)],
                     SearchKind::Card => &[(SearchKind::Card, SourceKind::Card)],
@@ -535,8 +536,35 @@ impl RuntimeCatalog {
                                 mode,
                             )
                         }
+                        (SearchKind::Card, Some(p), Some(slot), Some(socket), None) => catalog
+                            .detached_attachment_candidate(
+                                p,
+                                slot,
+                                socket,
+                                Attachment::Card,
+                                &id_t,
+                                mode,
+                            ),
                         (SearchKind::Enchant, Some(p), Some(slot), Some(socket), None) => {
-                            catalog.slot_enchant_candidate_with_mode(p, slot, socket, &id_t, mode)
+                            let independent = catalog.slot_enchant_candidate_with_mode(
+                                p,
+                                slot,
+                                socket,
+                                &id_t,
+                                PlacementMode::Strict,
+                            );
+                            if mode == PlacementMode::Forced && independent.is_err() {
+                                catalog.detached_attachment_candidate(
+                                    p,
+                                    slot,
+                                    socket,
+                                    Attachment::Enchant,
+                                    &id_t,
+                                    mode,
+                                )
+                            } else {
+                                independent
+                            }
                         }
                         _ => {
                             return (

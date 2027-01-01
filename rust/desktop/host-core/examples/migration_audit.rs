@@ -121,6 +121,8 @@ fn main() {
                                 E::InvalidSharedSlot(_) => "shared_slot_error",
                                 E::UnconfirmedLegacyAttachment(_) => "unconfirmed_attachment",
                                 E::SocketConflict { .. } => "socket_conflict",
+                                E::EffectPlan(_) => "invalid_effect_plan",
+                                E::AttackSelection(_) => "invalid_attack_selection",
                             };
                             *special_counts.entry(key.into()).or_default() += 1;
                             println!("case-{n:03}: special preflight {key}");

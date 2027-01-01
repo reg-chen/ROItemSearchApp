@@ -707,6 +707,30 @@ fn equipment_selector_shares_forced_policy_and_keeps_raw_reference_separate() {
         assert!(row.forced);
         assert!(row.placement_issues.iter().any(|i| i.code == code));
     }
+    for (kind, id) in [
+        ("card", "4005"),
+        ("enchant", "310853"),
+        ("attachment", "4005"),
+        ("attachment", "310853"),
+    ] {
+        let mut value = req(kind, id, 4, Some(3), None);
+        value["attachmentPartBrowse"] = serde_json::json!(true);
+        let request = |value| serde_json::from_value::<SearchRequest>(value).unwrap();
+        assert!(!c
+            .search_choices(&request(value.clone()))
+            .unwrap()
+            .rows
+            .iter()
+            .any(|r| r.id == id));
+        value["placementMode"] = serde_json::json!("forced");
+        let page = c.search_choices(&request(value)).unwrap();
+        assert!(page.rows.iter().any(|r| r.id == id
+            && r.forced
+            && r.eligible == Some(true)
+            && r.placement_issues
+                .iter()
+                .any(|i| i.code == "attachment_without_host")));
+    }
     let request: SearchRequest = serde_json::from_value(serde_json::json!({
         "kind":"equipment","query":"501","allItems":true,"player":player,"slot":7
     }))

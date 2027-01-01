@@ -14,8 +14,9 @@ use ro_core::core::io::{
     },
     equipment_json::{read_equipment, write_equipment, EquipmentPreset},
     project_json::{
-        Metadata, MigrationCorrection, NativeProject, StoredDormantAttachment, StoredEquipment,
-        StoredId, StoredPet, StoredRune, StoredUnverifiedEquipment,
+        Metadata, MigrationCorrection, NativeProject, StoredDetachedAttachment,
+        StoredDormantAttachment, StoredEquipment, StoredId, StoredPet, StoredRune,
+        StoredUnverifiedEquipment,
     },
     read_project, ReadProject,
 };

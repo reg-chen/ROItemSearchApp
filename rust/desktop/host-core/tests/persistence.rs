@@ -2591,3 +2591,165 @@ fn forced_typed_working_project_and_preset_keep_actual_attachment_kinds() {
     assert!(view.occupies_offhand);
     assert_eq!(serde_json::to_value(view).unwrap()["occupiesOffhand"], true);
 }
+
+#[test]
+fn forced_removed_body_keeps_typed_attachments_through_host_roundtrip() {
+    use base64::Engine;
+    use ro_host_core::persistence::EquipmentDraft;
+    let runtime = test_runtime();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let session = host.new_project().unwrap();
+    let mut draft = session.draft.clone();
+    draft.job_id = 4255;
+    draft.base_level = 260;
+    draft.job_level = 60;
+    draft.force = true;
+    let row: EquipmentDraft = serde_json::from_value(json!({
+        "itemId": "640034", "refine": 12, "grade": 0,
+        "cards": ["4005", null, null, null],
+        "enchants": [null, null, null, "310853"], "note": ""
+    }))
+    .unwrap();
+    draft.equipment.insert(4, row.clone());
+    let temp = Temp::new();
+    let equipped = host
+        .save_project(&temp.path("equipped.json"), Some(&session.id), &draft, None)
+        .unwrap();
+    draft.equipment.get_mut(&4).unwrap().item_id = None;
+    let native = host.resolve_draft(Some(&equipped.id), &draft).unwrap();
+    assert!(native.equipment.is_empty());
+    assert_eq!(native.details.detached_attachments.len(), 2);
+    assert!(native.details.slot_enchants.is_empty());
+    let result = host
+        .calculate_draft(Some(&equipped.id), &draft, None, &runtime.skill_rules, true)
+        .unwrap();
+    assert_eq!(
+        result
+            .calculation
+            .character
+            .special_effects
+            .detached_attachments
+            .len(),
+        2
+    );
+    let path = temp.path("detached.json");
+    host.save_project(&path, Some(&equipped.id), &draft, None)
+        .unwrap();
+    let reopened = host.open_project(&path, None).unwrap();
+    assert_eq!(reopened.draft.equipment[&4].cards, row.cards);
+    assert_eq!(reopened.draft.equipment[&4].enchants, row.enchants);
+    assert!(reopened.draft.equipment[&4].item_id.is_none());
+    let cover = base64::engine::general_purpose::STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+    let png = temp.path("detached.png");
+    fs::write(
+        &png,
+        ro_core::core::io::png::embed_project_png(&cover, &serde_json::to_value(&native).unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    let png_opened = host.open_project(&png, None).unwrap();
+    assert_eq!(png_opened.draft, reopened.draft);
+    let mut restored = reopened.draft.clone();
+    restored.equipment.get_mut(&4).unwrap().item_id = row.item_id;
+    let native = host.resolve_draft(Some(&reopened.id), &restored).unwrap();
+    assert!(native.details.detached_attachments.is_empty());
+    assert_eq!(native.equipment.len(), 1);
+    assert_eq!(native.equipment[0].cards.iter().flatten().count(), 1);
+    assert_eq!(native.equipment[0].enchants.iter().flatten().count(), 1);
+    let mut trigger_draft = reopened.draft.clone();
+    trigger_draft.equipment.get_mut(&4).unwrap().cards[0] = Some("4411".into());
+    let choices = host.available_attack_triggers(&trigger_draft).unwrap();
+    let selected = choices
+        .iter()
+        .find(|entry| entry["display"]["itemId"] == 4411)
+        .unwrap();
+    trigger_draft.attack_selections =
+        vec![serde_json::from_value(selected["selection"].clone()).unwrap()];
+    assert!(host
+        .calculate_draft(
+            Some(&reopened.id),
+            &trigger_draft,
+            None,
+            &runtime.skill_rules,
+            true
+        )
+        .is_ok());
+    let mut strict = reopened.draft.clone();
+    strict.force = false;
+    assert!(host
+        .calculate_draft(
+            Some(&reopened.id),
+            &strict,
+            None,
+            &runtime.skill_rules,
+            true
+        )
+        .is_err());
+    let mut invalid = reopened.draft.clone();
+    invalid.equipment.get_mut(&4).unwrap().cards[0] = Some("999999999".into());
+    assert!(host.resolve_draft(Some(&reopened.id), &invalid).is_err());
+}
+
+#[test]
+fn removed_real_weapon_card_calculates_in_live_projection() {
+    use ro_host_core::status_projection::project_live;
+    let runtime = test_runtime();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let opened = host
+        .open_project(&root.join("rust/fixtures/real_builds/case-040.json"), None)
+        .unwrap();
+    let mut draft = opened.draft.clone();
+    assert_eq!(draft.equipment[&4].cards[0].as_deref(), Some("300455"));
+    assert!(!draft.force);
+    draft.equipment.get_mut(&4).unwrap().item_id = None;
+    let live =
+        |draft: &Draft| project_live(&host, Some(&opened.id), draft, &runtime.skill_rules).unwrap();
+    let strict = live(&draft);
+    assert_eq!(
+        strict.calculation.damage_error.as_deref(),
+        Some("slot 4 item Some(ItemId(Official(300455))) socket Some(0): AttachmentWithoutHost")
+    );
+    assert!(strict.calculation.damage.is_none());
+
+    // The UI body-clear edit now submits both the empty body and force=true.
+    // Compare actual displayed damage against the same loadout without the
+    // card, with the target explicitly set to Small. No weapon effects remain.
+    draft.force = true;
+    draft.combat_settings.insert("size".into(), json!(0));
+    let view = live(&draft);
+    assert!(view.calculation.damage_error.is_none());
+    let effects = view.effects.as_ref().unwrap();
+    assert!(!effects
+        .items
+        .iter()
+        .any(|i| i.slot == 4 && i.position == "equipment"));
+    let card = effects
+        .items
+        .iter()
+        .find(|i| i.slot == 4 && i.item_id == "300455" && i.socket == Some(0))
+        .unwrap();
+    assert_eq!(card.position, "card");
+    assert_eq!(card.rows.len(), 2);
+    for id in [
+        "damage:physical/size:0/outgoing/percent",
+        "damage:magical/size:0/outgoing/percent",
+    ] {
+        assert!(card
+            .rows
+            .iter()
+            .any(|row| row.id == id && row.display == "+15%"));
+    }
+    assert!(view
+        .issues
+        .iter()
+        .any(|i| i.code == "attachment_without_host" && !i.blocks_completion()));
+    assert_eq!(view.calculation.damage.unwrap().total_max, "288805776");
+    draft.equipment.get_mut(&4).unwrap().cards[0] = None;
+    assert_eq!(
+        live(&draft).calculation.damage.unwrap().total_max,
+        "261402246"
+    );
+}

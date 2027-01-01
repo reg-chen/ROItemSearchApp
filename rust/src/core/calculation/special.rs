@@ -5,6 +5,7 @@ use crate::{
     core::calculation::catalog::CalculationCatalog,
     legality::{Attachment, LegalityError, PlacementMode, Player, Violation},
     loadout::ExtraAttachment,
+    trigger_rules::AttackSelection,
     Equipment, Id, ItemId,
 };
 use std::{collections::HashSet, num::NonZeroU64};
@@ -28,6 +29,15 @@ pub struct SlotEnchantSelection {
     pub socket: u8,
     pub item: NonZeroU64,
 }
+/// A typed hypothetical attachment in a genuinely empty equipment part.
+/// No host identity or effective enhancement is implied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DetachedAttachmentSelection {
+    pub slot: u16,
+    pub socket: u8,
+    pub item: NonZeroU64,
+    pub kind: Attachment,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LegacyAttachmentSelection {
     pub slot: u16,
@@ -48,6 +58,7 @@ pub struct CharacterExtras {
     pub placement_mode: PlacementMode,
     pub pet: Option<PetSelection>,
     pub slot_enchants: Vec<SlotEnchantSelection>,
+    pub detached_attachments: Vec<DetachedAttachmentSelection>,
     pub confirmed_legacy_attachments: Vec<LegacyAttachmentSelection>,
     pub shared_costume_slots: Vec<SharedCostumeSlot>,
 }
@@ -73,6 +84,7 @@ pub struct SpecialEffects {
     pub forced_placement_violations: Vec<LegalityError>,
     pub pet: Option<PetSelection>,
     pub slot_enchants: Vec<SlotEnchantSelection>,
+    pub detached_attachments: Vec<DetachedAttachmentSelection>,
     pub legacy_attachments: Vec<LegacyAttachmentOutcome>,
 }
 
@@ -83,6 +95,8 @@ pub enum SpecialInputError {
     InvalidSharedSlot(u16),
     UnconfirmedLegacyAttachment(LegacyAttachmentSelection),
     SocketConflict { slot: u16, socket: u8 },
+    EffectPlan(String),
+    AttackSelection(String),
 }
 impl std::fmt::Display for SpecialInputError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -155,6 +169,38 @@ impl CalculationCatalog<'_> {
             .forced_placement_violations
             .extend(validated.forced_violations);
         Ok(report)
+    }
+
+    /// Host preflight for available and already-selected attack triggers.
+    /// Pass an empty selection slice to enumerate; otherwise verify each
+    /// selected owner and requirement in the same plan used by calculation.
+    pub fn inspect_attack_triggers(
+        &self,
+        player: Player,
+        gear: &[Equipment],
+        extras: &CharacterExtras,
+        selections: &[AttackSelection],
+    ) -> Result<Vec<AttackSelection>, SpecialInputError> {
+        use SpecialInputError as E;
+        self.placements
+            .validate_loadout_with_mode(self.programs, player, gear, extras.placement_mode)
+            .map_err(E::Placement)?;
+        let special = self.prepare_special(player, gear, extras)?;
+        let mut gear = gear.to_vec();
+        gear.extend(special.pet);
+        let plan = self
+            .programs
+            .prepare_plan_with_attachments(
+                &gear,
+                &mut crate::eval::Context::default(),
+                None,
+                &special.attachments,
+            )
+            .map_err(E::EffectPlan)?;
+        self.attacks
+            .validate_occurrences(&plan, selections)
+            .map_err(E::AttackSelection)?;
+        Ok(self.attacks.available_occurrences(&plan))
     }
 
     /// Called only after the ordinary gear has passed full placement checks.
@@ -251,6 +297,45 @@ impl CalculationCatalog<'_> {
             report.slot_enchants.push(*selected);
         }
 
+        for selected in &extras.detached_attachments {
+            let item = ItemId(Id::Official(selected.item));
+            // Never execute a detached occurrence alongside a host, even if
+            // the host has free sockets. The caller must transfer its ownership.
+            if gear.iter().any(|p| p.slot == selected.slot) || shared_slots.contains(&selected.slot)
+            {
+                return Err(E::SocketConflict {
+                    slot: selected.slot,
+                    socket: selected.socket,
+                });
+            }
+            report.forced_placement_violations.extend(
+                self.placements
+                    .validate_detached_attachment(
+                        self.programs,
+                        player,
+                        selected.slot,
+                        selected.socket,
+                        selected.kind,
+                        &item,
+                        extras.placement_mode,
+                    )
+                    .map_err(E::Placement)?,
+            );
+            if !occupied.insert((selected.slot, selected.socket)) {
+                return Err(E::SocketConflict {
+                    slot: selected.slot,
+                    socket: selected.socket,
+                });
+            }
+            attachments.push(ExtraAttachment {
+                slot: selected.slot,
+                socket: selected.socket,
+                item: selected.item,
+                position: selected.kind,
+            });
+            report.detached_attachments.push(*selected);
+        }
+
         // A stored ledger entry is not positive evidence by itself. The
         // immutable ruleset must independently confirm the entire tuple.
         let mut legacy_positions = HashSet::new();
@@ -277,7 +362,12 @@ impl CalculationCatalog<'_> {
                 }
                 source_has_program
             };
-            if !legacy_positions.insert((selected.slot, selected.socket)) {
+            if !legacy_positions.insert((selected.slot, selected.socket))
+                || extras
+                    .detached_attachments
+                    .iter()
+                    .any(|entry| entry.slot == selected.slot && entry.socket == selected.socket)
+            {
                 return Err(E::SocketConflict {
                     slot: selected.slot,
                     socket: selected.socket,

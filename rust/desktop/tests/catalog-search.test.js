@@ -135,3 +135,20 @@ test('manual hole browsing sends part scope without authorizing incompatible pla
  assert.equal(canApplySearchRow(p,s.request,valid),true);
  assert.equal(applyCatalogSelection(p,10,s,valid),true);
 });
+
+test('forced hostless attachment picker retains actual card and enchant types', async()=>{
+ const {p,s}=setup(); p.draft.force=true; s.kind='attachment'; s.socket=0;
+ const card={...row('4005'),kind:'card',forced:true};
+ await runCatalogSearch(p,4,s,async request=>{assert.equal(request.hostId,undefined);assert.equal(request.placementMode,'forced');return response(request,[card]);});
+ assert.equal(applyCatalogSelection(p,4,s,card),true);
+ assert.equal(p.draft.equipment[4].cards[0],'4005');
+ clearSearch(s);s.socket=3;
+ const enchant={...row('310853'),kind:'enchant',forced:true};
+ await runCatalogSearch(p,4,s,async request=>response(request,[enchant]));
+ assert.equal(applyCatalogSelection(p,4,s,enchant),true);
+ assert.equal(p.draft.equipment[4].enchants[3],'310853');
+ assert.deepEqual(p.draft.slotEnchants,[]);
+ replaceEquipmentItem(p.draft,4,'640034');
+ assert.deepEqual(p.draft.equipment[4].cards,['4005',null,null,null]);
+ assert.deepEqual(p.draft.equipment[4].enchants,[null,null,null,'310853']);
+});

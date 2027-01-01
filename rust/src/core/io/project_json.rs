@@ -1,6 +1,7 @@
 //! Native v3 wire format from the documented Phase 0 draft. This is a
 //! persistence DTO, not another calculation Build or a replacement for Core.
 use crate::core::entities::build::{parse_custom_id, parse_official_id};
+use crate::legality::{editor_slot, Attachment, PHYSICAL_SOCKETS};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -93,6 +94,10 @@ impl StoredEquipment {
 pub struct BuildDetails {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slot_enchants: Vec<StoredSlotEnchant>,
+    /// Explicit hypothetical attachments at a slot without an equipment body.
+    /// Retained on disk independently of the active placement mode.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub detached_attachments: Vec<StoredDetachedAttachment>,
     /// Legacy editor values retained for empty rows; not equipped modifiers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub empty_slot_metadata: Vec<StoredEmptySlot>,
@@ -129,6 +134,30 @@ pub struct BuildDetails {
 impl BuildDetails {
     fn empty(&self) -> bool {
         self == &Self::default()
+    }
+
+    /// Atomically transfer detached occurrences to a newly equipped body.
+    /// This is a storage operation; the resulting piece still needs Core
+    /// legality validation with the player's placement mode.
+    pub fn reattach_to(&mut self, piece: &mut StoredEquipment) -> Result<(), String> {
+        let sockets = StoredDetachedAttachment::to_sockets(piece.slot, &self.detached_attachments)?;
+        let mut replacement = piece.clone();
+        StoredDetachedAttachment::from_sockets(piece.slot, &piece.cards, &piece.enchants)?;
+        replacement.cards.resize(PHYSICAL_SOCKETS, None);
+        replacement.enchants.resize(PHYSICAL_SOCKETS, None);
+        for (i, (card, enchant)) in sockets.cards.into_iter().zip(sockets.enchants).enumerate() {
+            if card.is_some() || enchant.is_some() {
+                if replacement.cards[i].is_some() || replacement.enchants[i].is_some() {
+                    return Err(format!("occupied attachment socket {}:{}", piece.slot, i));
+                }
+                replacement.cards[i] = card;
+                replacement.enchants[i] = enchant;
+            }
+        }
+        replacement.validate("equipment")?;
+        *piece = replacement;
+        self.detached_attachments.retain(|a| a.slot != piece.slot);
+        Ok(())
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +233,88 @@ pub struct StoredSlotEnchant {
     pub slot: u16,
     pub socket: u8,
     pub item: StoredId,
+}
+/// Explicit storage for an attachment with no equipment body. Socket is
+/// zero-based as in StoredEquipment; kind cannot be inferred from its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredDetachedAttachment {
+    pub slot: u16,
+    pub socket: u8,
+    pub item: StoredId,
+    pub kind: Attachment,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredAttachmentSockets {
+    pub cards: Vec<Option<StoredId>>,
+    pub enchants: Vec<Option<StoredId>>,
+}
+impl StoredDetachedAttachment {
+    fn validate(&self) -> Result<(), String> {
+        if !editor_slot(self.slot) || usize::from(self.socket) >= PHYSICAL_SOCKETS {
+            return Err("invalid detached attachment position".into());
+        }
+        self.item
+            .validate(u64::MAX, "details.detached_attachments.item")
+    }
+
+    /// Project an editor's two socket arrays to explicit hostless records,
+    /// without requiring or fabricating a body ID.
+    pub fn from_sockets(
+        slot: u16,
+        cards: &[Option<StoredId>],
+        enchants: &[Option<StoredId>],
+    ) -> Result<Vec<Self>, String> {
+        if !editor_slot(slot) || cards.len() > PHYSICAL_SOCKETS || enchants.len() > PHYSICAL_SOCKETS
+        {
+            return Err("invalid detached attachment slot or socket count".into());
+        }
+        let mut result = Vec::new();
+        for i in 0..PHYSICAL_SOCKETS {
+            let card = cards.get(i).and_then(Option::as_ref);
+            let enchant = enchants.get(i).and_then(Option::as_ref);
+            let (item, kind) = match (card, enchant) {
+                (Some(_), Some(_)) => {
+                    return Err(format!("overlapping attachment socket {slot}:{i}"))
+                }
+                (Some(item), None) => (item, Attachment::Card),
+                (None, Some(item)) => (item, Attachment::Enchant),
+                (None, None) => continue,
+            };
+            let entry = Self {
+                slot,
+                socket: i as u8,
+                item: item.clone(),
+                kind,
+            };
+            entry.validate()?;
+            result.push(entry);
+        }
+        Ok(result)
+    }
+
+    /// Reconstruct a fixed-width editor row after loading a native project.
+    pub fn to_sockets(slot: u16, entries: &[Self]) -> Result<StoredAttachmentSockets, String> {
+        if !editor_slot(slot) {
+            return Err("invalid detached attachment slot".into());
+        }
+        let mut result = StoredAttachmentSockets {
+            cards: vec![None; PHYSICAL_SOCKETS],
+            enchants: vec![None; PHYSICAL_SOCKETS],
+        };
+        for entry in entries.iter().filter(|a| a.slot == slot) {
+            entry.validate()?;
+            let i = usize::from(entry.socket);
+            if result.cards[i].is_some() || result.enchants[i].is_some() {
+                return Err(format!("overlapping attachment socket {slot}:{i}"));
+            }
+            match entry.kind {
+                Attachment::Card => result.cards[i] = Some(entry.item.clone()),
+                Attachment::Enchant => result.enchants[i] = Some(entry.item.clone()),
+            }
+        }
+        Ok(result)
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -401,6 +512,20 @@ impl NativeProject {
             entry
                 .item
                 .validate(u64::MAX, "details.confirmed_legacy_attachments.item")?;
+        }
+        let mut detached_positions = HashSet::new();
+        for entry in &self.details.detached_attachments {
+            entry.validate()?;
+            let pos = (entry.slot, entry.socket);
+            if slots.contains(&entry.slot)
+                || occupied.contains(&entry.slot)
+                || empty_positions.contains(&pos)
+                || dormant_positions.contains(&pos)
+                || confirmed_positions.contains(&pos)
+                || !detached_positions.insert(pos)
+            {
+                return Err("overlapping detached attachment or equipment body".into());
+            }
         }
         let mut unresolved_slots = HashSet::new();
         for entry in &self.details.unverified_equipment {
