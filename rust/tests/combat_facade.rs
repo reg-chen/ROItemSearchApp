@@ -615,9 +615,11 @@ fn official_target_uses_same_numeric_path_and_checks_id() {
         res: t.res as i64,
         mres: t.mres as i64,
         monster_f_atk: 0,
-        monster_c_atk: 0,
+        monster_c_atk: Some(0),
+        monster_base_atk: None,
         monster_f_matk: 0,
-        monster_c_matk: 0,
+        monster_c_matk: Some(0),
+        monster_base_matk: None,
         luck: (t.luk * 10.0) as i64,
     };
     build.target = monster.id();
@@ -631,6 +633,17 @@ fn official_target_uses_same_numeric_path_and_checks_id() {
         official.skills[0].timing.as_ref().unwrap(),
         custom.skills[0].timing.as_ref().unwrap()
     );
+    let mut optional = monster.clone();
+    optional.monster_c_atk = None;
+    optional.monster_c_matk = None;
+    optional.monster_base_atk = Some(20_380);
+    optional.monster_base_matk = Some(7_313);
+    let mut request = case.request(&build, &skills);
+    request.custom_target = None;
+    request.character.target = Some(&optional);
+    let partial = RUNTIME.calculate_combat(request).unwrap();
+    assert_eq!(official.skills[0].damage, partial.skills[0].damage);
+    assert_eq!(official.skills[0].attack, partial.skills[0].attack);
     build.target = Some(MonsterId(Id::Official(NonZeroU32::new(2).unwrap())));
     let mut request = case.request(&build, &skills);
     request.custom_target = None;
@@ -1310,9 +1323,11 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                 res: target.res as i64,
                 mres: target.mres as i64,
                 monster_f_atk: 0,
-                monster_c_atk: 0,
+                monster_c_atk: Some(0),
+                monster_base_atk: None,
                 monster_f_matk: 0,
-                monster_c_matk: 0,
+                monster_c_matk: Some(0),
+                monster_base_matk: None,
                 luck: (target.luk * 10.0) as i64,
             };
             let actual = RUNTIME

@@ -7,9 +7,9 @@ fn real_source_labels_keep_typed_identity() {
     )
     .unwrap();
     let rows = buffs.displays().collect::<Vec<_>>();
-    assert_eq!(rows.len(), 205);
+    assert_eq!(rows.len(), 226);
     assert_eq!(rows[0].label, "掉寶呆(本次)1208-1222");
-    assert_eq!(rows[0].category, "food");
+    assert_eq!(rows[0].category, "npc");
     assert_eq!(
         rows.iter().map(|r| r.id).collect::<Vec<_>>(),
         buffs.selected_ids().collect::<Vec<_>>()

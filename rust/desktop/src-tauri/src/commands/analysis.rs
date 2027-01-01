@@ -102,6 +102,71 @@ pub async fn damage_baseline_sync(
     .await
 }
 
+// Defense has its own snapshot and never mutates the outgoing-damage benchmark.
+fn defense_baseline_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("defense-comparison.json"))
+}
+
+#[tauri::command]
+pub async fn defense_baseline_restore(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let _baseline = lock(&state.baseline)?;
+        ro_host_core::defense_baseline::restore(&defense_baseline_path(&app)?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn defense_baseline_save(
+    app: AppHandle,
+    source: ro_host_core::analysis::Source,
+) -> Result<serde_json::Value, String> {
+    let permit = app.state::<HostState>().calculation_permit()?;
+    worker(move || {
+        let _permit = permit;
+        let state = app.state::<HostState>();
+        let _baseline = lock(&state.baseline)?;
+        let (runtime, skills, project) = state
+            .calculation_input(|p| p.resolve_draft(source.native_id.as_deref(), &source.draft))?;
+        let skills = skills.ok_or("Skill rules unavailable")?;
+        ro_host_core::defense_baseline::save_resolved(
+            &runtime,
+            skills.rules(),
+            &defense_baseline_path(&app)?,
+            project?,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn defense_baseline_compare(
+    app: AppHandle,
+    source: ro_host_core::analysis::Source,
+) -> Result<serde_json::Value, String> {
+    let permit = app.state::<HostState>().calculation_permit()?;
+    worker(move || {
+        let _permit = permit;
+        let state = app.state::<HostState>();
+        let _baseline = lock(&state.baseline)?;
+        let (runtime, skills, project) = state
+            .calculation_input(|p| p.resolve_draft(source.native_id.as_deref(), &source.draft))?;
+        let skills = skills.ok_or("Skill rules unavailable")?;
+        ro_host_core::defense_baseline::compare_resolved(
+            &runtime,
+            skills.rules(),
+            &defense_baseline_path(&app)?,
+            project?,
+        )
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn project_compare(
     app: AppHandle,

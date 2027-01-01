@@ -19,7 +19,7 @@ export function skillIconDataUrl(bytes){
 }
 export function skillIconIds(view){
  const ids=new Set();
- for(const row of view?.tree?.nodes??[])if(/^[1-9][0-9]*$/.test(row.id??'')&&Number(row.id)<=4294967295)ids.add(Number(row.id));
+ for(const row of [...(view?.tree?.nodes??[]),...(view?.tree?.common_nodes??[])])if(/^[1-9][0-9]*$/.test(row.id??'')&&Number(row.id)<=4294967295)ids.add(Number(row.id));
  for(const row of view?.scope?.levels??[])if(Object.hasOwn(view?.names??{},row.id)&&/^[1-9][0-9]*$/.test(row.id??'')&&Number(row.id)<=4294967295)ids.add(Number(row.id));
  return [...ids];
 }

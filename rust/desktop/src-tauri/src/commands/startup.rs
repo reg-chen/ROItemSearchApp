@@ -72,7 +72,8 @@ pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
         let mut attempted = lock(&state.startup_attempted)?;
         if !*attempted {
             *attempted = true;
-            lock(&state.divine_pride)?.restore_remembered();
+            lock(&state.monster_apis)?
+                .restore_remembered(app.path().app_local_data_dir().ok().as_deref());
             let result = std::env::current_exe()
                 .map_err(|e| e.to_string())
                 .and_then(|exe| portable_data_dir(&exe))

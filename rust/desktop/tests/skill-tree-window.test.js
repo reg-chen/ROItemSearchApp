@@ -48,3 +48,10 @@ test('skill icon is text-only until a real local image decodes successfully',()=
  assert.equal(image.hidden,true);
  assert.equal(image.src,undefined);
 });
+
+test('read-only common skills participate in bounded icon lookup without duplicates',async()=>{
+ const {skillIconIds}=await import('../ui/presentation/skill-tree.js');
+ const view={tree:{nodes:[{id:'6'}],common_nodes:[{id:'1'},{id:'142'},{id:'143'}]},scope:{levels:[{id:'1'},{id:'142'},{id:'681'}]},names:{1:'基本技能',142:'緊急治療',681:'負重量上升R'}};
+ assert.deepEqual(skillIconIds(view),[6,1,142,143,681]);
+ for(const lang of ['zh-TW','en-US'])for(const key of ['skills.commonNovice','skills.commonInherited','skills.noviceOnly'])assert.notEqual(translate(lang,key),key);
+});

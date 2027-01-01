@@ -40,24 +40,28 @@ const signedText=(value,scale=1,suffix='')=>{
  return '—';
 };
 const unchanged=value=>value===0||value==='0';
-export function worksheetLine(prefix,current,worksheet,keys,{format=numericText,scale=1,suffix='',relative=false,range=false,zeroBaseline='—'}={}){
- if(!worksheet||!keys?.length)return prefix+current;
- const rows=keys.map(k=>worksheet[k]);if(rows.some(r=>!r||r.delta?.absolute==null))return prefix+current;
- if(rows.every(r=>unchanged(r.delta.absolute)))return prefix+current;
- const fmt=items=>items.length===2&&String(items[0])!==String(items[1])?format(items[0])+' ~ '+format(items[1]):format(items[0]);
+export function worksheetPresentation(prefix,current,worksheet,keys,{format=numericText,scale=1,suffix='',relative=false,range=false,zeroBaseline='—',pairLabels=null}={}){
+ const plain=()=>({text:prefix+current,comparison:null});
+ if(!worksheet||!keys?.length)return plain();
+ const rows=keys.map(k=>worksheet[k]);if(rows.some(r=>!r||r.delta?.absolute==null))return plain();
+ if(rows.every(r=>unchanged(r.delta.absolute)))return plain();
+ const fmt=items=>pairLabels?items.map(format).join(' + '):items.length===2&&String(items[0])!==String(items[1])?format(items[0])+' ~ '+format(items[1]):format(items[0]);
  const before=rows.map(r=>r.baseline),after=rows.map(r=>r.current);
  const bothSingle=range&&String(before[0])===String(before[1])&&String(after[0])===String(after[1]);
- const parts=(bothSingle?rows.slice(0,1):rows).map(r=>{
-   let text=signedText(r.delta.absolute,scale,suffix);
+ const parts=(bothSingle?rows.slice(0,1):rows).map((r,index)=>{
+   let text=(pairLabels?pairLabels[index]+' ':'')+signedText(r.delta.absolute,scale,suffix);
    if(relative){
      const percent=r.delta.relative_percent;
      text+=' / '+(r.delta.relative_status==='available'&&Number.isFinite(percent)?(percent>0?'+':'')+percent.toFixed(2)+'%':zeroBaseline);
    }
    return text;
  });
- const line=prefix+fmt(before)+' → '+fmt(after);
+ const comparison={before:fmt(before),after:fmt(after),detail:'('+parts.join(pairLabels?' / ':range&&!bothSingle?' ~\n':' ~ ')+')'};
+ const line=prefix+comparison.before+' → '+comparison.after;
  const indent=' '.repeat([...prefix].reduce((n,c)=>n+(c.codePointAt(0)>255?2:1),0));
- if(range&&!bothSingle)return line+'\n'+indent+'('+parts.join(' ~\n'+indent+' ')+')';
- const detail='('+parts.join(' ~ ')+')';
- return line+(range||relative&&line.length+detail.length>50?'\n'+indent:'  ')+detail;
+ if(range&&!bothSingle)return {text:line+'\n'+indent+'('+parts.join(' ~\n'+indent+' ')+')',comparison};
+ const detail='('+parts.join(pairLabels?' / ':' ~ ')+')';
+ return {text:line+(range||relative&&line.length+detail.length>50?'\n'+indent:'  ')+detail,comparison};
 }
+
+export function worksheetLine(...args){return worksheetPresentation(...args).text;}

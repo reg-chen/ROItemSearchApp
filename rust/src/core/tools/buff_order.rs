@@ -12,7 +12,11 @@ pub struct OrderedBuff {
     pub dynamic: bool,
     pub stale: bool,
     pub label: String,
+    pub label_en: Option<String>,
+    pub movement: Option<crate::core::calculation::movement::BuffMovement>,
     pub category: String,
+    /// Stable skill identities for selection UIs; never infer from display labels.
+    pub skill_ids: Vec<u32>,
     pub exclusive_groups: Vec<String>,
     pub sources: Vec<String>,
     pub source_details: Vec<BuffSourceDetail>,
@@ -55,6 +59,7 @@ pub struct BuffOrder {
     pub equipment_resolved: bool,
     pub priority: Vec<OrderedBuff>,
     pub regular: Vec<OrderedBuff>,
+    pub presets: Vec<crate::buffs::BuffSelectionPreset>,
 }
 impl BuffOrder {
     pub fn iter(&self) -> impl Iterator<Item = &OrderedBuff> {
@@ -178,7 +183,10 @@ pub fn project(
                 dynamic: false,
                 stale: false,
                 label: row.label.to_owned(),
+                label_en: row.label_en.map(str::to_owned),
+                movement: row.movement.cloned(),
                 category: row.category.to_owned(),
+                skill_ids: row.skill_ids.to_vec(),
                 exclusive_groups: row.exclusive_groups.to_vec(),
                 source_details: source_details.remove(&id).unwrap_or_default(),
                 source_lines: runtime
@@ -209,7 +217,10 @@ pub fn project(
                 .name_by_id(id)
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("ID:{id}")),
+            label_en: None,
+            movement: None,
             category: "skill".to_owned(),
+            skill_ids: vec![id],
             exclusive_groups: vec![],
             source_details: source_details.remove(&key).unwrap_or_default(),
             source_lines: vec![],
@@ -235,7 +246,10 @@ pub fn project(
                 .name_by_id(id)
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("ID:{id}")),
+            label_en: None,
+            movement: None,
             category: "skill".to_owned(),
+            skill_ids: vec![id],
             exclusive_groups: vec![],
             source_details: vec![],
             source_lines: vec![],
@@ -252,5 +266,6 @@ pub fn project(
         equipment_resolved: auxiliary.is_some(),
         priority,
         regular,
+        presets: runtime.buffs.selection_presets().to_vec(),
     }
 }

@@ -1,3 +1,4 @@
+import {sourceProvider,monsterSourceText} from './monster-source.js';
 import {applyEdit} from '../state/workspace.js';
 import {applyMonsterSnapshot} from '../state/damage-inputs.js';
 import {roRichText,renderRoRichText} from '../presentation/ro-rich-text.js';
@@ -26,7 +27,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const specific=element('div',{class:'native-inline search-specific'});
  const dpLink=button(t('workspace.divinePride'),async()=>{
    const item=session.kind==='monster'&&resolvedMonster?{kind:'monster',id:resolvedMonster.id}:currentRow();if(!item||!divinePride||!isCurrent(project))return;
-   try{await divinePride.open(item.kind??session.kind,item.id);}
+   try{await divinePride.open(item.kind??session.kind,item.id,sourceProvider(resolvedMonster?.result?.source));}
    catch(error){state.textContent=error.message;}
  },true);
  let resolvedMonster=null,querying=false;
@@ -41,7 +42,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
      if(!isCurrent(project)||!searchInput.isConnected||ticket!==session.revision||monsterId.value.trim()!==id||JSON.stringify(project.draft)!==before)return;
      resolvedMonster={id,result,before,ticket};apply.disabled=false;dpLink.disabled=false;
      const m=result.monster;
-     desc.replaceChildren(element('strong',{text:m.name+' #'+id}),element('p',{text:t('monster.apiSource.'+result.source)+(result.fetchedAt?' · '+new Date(result.fetchedAt*1000).toLocaleString():'')}),element('p',{text:'Lv. '+m.level+' · DEF '+m.def_before+'/'+m.def_after+' · MDEF '+m.mdef_before+'/'+m.mdef_after+' · RES '+m.res+' · MRES '+m.mres}));
+     desc.replaceChildren(element('strong',{text:m.name+' #'+id}),element('p',{text:monsterSourceText(result,t)}),element('p',{text:'Lv. '+m.level+' · DEF '+m.def_before+'/'+m.def_after+' · MDEF '+m.mdef_before+'/'+m.mdef_after+' · RES '+m.res+' · MRES '+m.mres}));
      state.textContent=t('monster.apiReady');
    }catch(error){if(searchInput.isConnected&&ticket===session.revision)state.textContent=error.message;}
    finally{querying=false;if(!resolvedMonster)apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();}

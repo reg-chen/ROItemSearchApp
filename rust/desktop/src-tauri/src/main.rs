@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod divine_pride;
+mod monster_api;
 mod monster_window;
 mod query_windows;
 mod skill_icons;
@@ -63,6 +63,9 @@ fn main() {
             skill_tree_window::skill_tree_window_context,
             skill_tree_window::skill_tree_window_icons,
             skill_tree_window::skill_tree_window_edit,
+            skill_tree_window::skill_tree_window_export,
+            skill_tree_window::skill_tree_window_import,
+            skill_tree_window::skill_tree_window_apply_import,
             skill_tree_window::skill_tree_window_pending,
             skill_tree_window::skill_tree_window_finish,
             skill_tree_window::skill_tree_window_ready,
@@ -116,6 +119,9 @@ fn main() {
             commands::analysis::damage_baseline_restore,
             commands::analysis::damage_baseline_save,
             commands::analysis::damage_baseline_sync,
+            commands::analysis::defense_baseline_restore,
+            commands::analysis::defense_baseline_save,
+            commands::analysis::defense_baseline_compare,
             commands::analysis::project_rotation,
             commands::analysis::rotation_catalog,
             commands::workspace::workspace_restore,
@@ -129,6 +135,7 @@ fn main() {
             commands::catalog::available_attack_triggers,
             commands::projects::project_export_roc,
             commands::projects::project_finish_png,
+            commands::projects::project_custom_cover,
             commands::catalog::monster_names,
             commands::catalog::rune_choices,
             commands::projects::project_open,

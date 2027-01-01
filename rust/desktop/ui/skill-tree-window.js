@@ -1,10 +1,14 @@
-import {tooltipPosition} from './presentation/tooltip-position.js';
+import {installScopedSelection} from './presentation/scoped-selection.js';
+import {confirmMessage} from './presentation/confirmation.js';
+import {attachPreparedTooltip,hideTooltip,installTitleTooltips} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 import {roRichText} from './presentation/ro-rich-text.js';
+installTitleTooltips();
+installScopedSelection();
 
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
 let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
@@ -24,24 +28,7 @@ if(typeof tauri?.core?.invoke==='function'){
  const adapter=createNativeHost(tauri.core.invoke).skillTreeWindow;
  const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);
  root.replaceChildren(element('section',{class:'native-tool-surface','aria-label':t('workspace.skillTable')},[body]));
- const tooltip=element('aside',{class:'skill-hover',role:'tooltip',hidden:''});document.body.append(tooltip);
- let tipTimer=null;
- const hideTip=()=>{clearTimeout(tipTimer);tooltip.hidden=true;};
- function showTip(row,card,point=null){
-  hideTip();tipTimer=setTimeout(()=>{
-   if(!view||!card.isConnected)return;
-   const nodes=new Map(view.tree.nodes.map(r=>[r.code,r]));
-   const requirements=(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv '+r.level).join(' · ');
-   tooltip.replaceChildren(element('strong',{text:row.name??row.code}),element('p',{text:t('workspace.skillMax')+': '+row.maximum+(requirements?' · '+requirements:'')}),element('div',{class:'skill-description'},[roRichText(view.descriptions?.[row.code]??[t('workspace.sourceMissing')])]));
-   tooltip.hidden=false;
-   const {left,top}=tooltipPosition({point,rect:card.getBoundingClientRect(),width:tooltip.offsetWidth,height:tooltip.offsetHeight,viewportWidth:innerWidth,viewportHeight:innerHeight});
-   tooltip.style.left=left+'px';tooltip.style.top=top+'px';
-  },300);
- }
- // Tooltip stays visible while the pointer moves onto its scrollable body.
- tooltip.addEventListener('mouseenter',()=>clearTimeout(tipTimer));
- tooltip.addEventListener('mouseleave',hideTip);
- const scheduleHide=()=>{clearTimeout(tipTimer);tipTimer=setTimeout(hideTip,150);};
+ const hideTip=()=>hideTooltip(document);
  let view=null,editing=false,cards=new Map(),allocation=null,activeStage=0;
  function paint(){
   const {scope,tree,result,message}=view,learned=new Map(scope.levels.map(r=>[r.id,r.level]));
@@ -51,6 +38,10 @@ if(typeof tauri?.core?.invoke==='function'){
    card.classList.toggle('learned',level>0);card.querySelector('output').textContent='Lv '+level+'/'+row.maximum;
    card.disabled=!row.id||row.quest||!!message;
   }
+  for(const card of body.querySelectorAll('[data-common-skill-id]')){
+   const row=tree.common_nodes.find(r=>r.id===card.dataset.commonSkillId),level=learned.get(row.id)??0;
+   card.classList.toggle('learned',level>0);card.querySelector('output').textContent='Lv '+level+'/'+row.maximum;
+  }
   for(const [i,p] of (result.report.points??[]).entries()){
    const label=body.querySelector('[data-stage-balance="'+i+'"]');if(!label)continue;
    const balance=skillPointBalance(p);
@@ -59,9 +50,36 @@ if(typeof tauri?.core?.invoke==='function'){
    const tab=body.querySelector('[data-stage-tab="'+i+'"]');
    if(tab){const count=tab.querySelector('output');count.textContent=balance.raw;count.classList.toggle('negative',Number(balance.raw)<0);}
   }
-  const diagnostics=(result.report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1})).join(' · ');
+  const diagnostics=describeViolations(result.report).join(' · ');
   const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
   allocation.textContent=[message?t(message):'',diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
+ }
+ function describeViolations(report){
+  const names=new Map(view.tree.nodes.map(row=>[String(row.id),row.name??row.code]));
+  const name=id=>names.get(String(id))??view.names?.[String(id)]??'#'+id;
+  return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>name(id)));
+ }
+ async function allocationFile(kind){
+  if(editing||!view||view.message)return;
+  editing=true;const token=view.token;
+  try{
+   if(kind==='export'){
+    const count=await adapter.exportAllocation(token);
+    if(count!==null&&view.token===token)allocation.textContent=t('skills.exportDone')+(count?t('skills.exportOutside',{count}):'');
+   }else{
+    const preview=await adapter.importAllocation(token);
+    if(preview===null||view.token!==token)return;
+    const points=(preview.result.report.points??[]).map((p,i)=>stageName(view.tree.groups[i],t,i)+': '+t('skills.stageBalance',{used:p.skill_cost,total:p.maximum,balance:skillPointBalance(p).raw}));
+    const notes=describeViolations(preview.result.report);
+    const message=[t(preview.can_apply?'skills.importConfirm':'skills.importRejected'),...points,...notes,...(preview.result.outside?.length?[t('skills.importOutside',{count:preview.result.outside.length})]:[])].join('\n');
+    const accepted=await confirmMessage(t,message,{title:t('skills.importAllocation'),inform:!preview.can_apply,anchor:null});
+    if(preview.can_apply&&view.token===token){
+     await adapter.applyImport(token,accepted);
+     if(accepted)return; // pending native patch is acknowledged by the main editor
+    }
+   }
+  }catch(error){allocation.textContent=error.message;}
+  finally{editing=false;}
  }
  async function change(row,delta){
   if(editing||!view||view.message||!row.id||row.quest)return;
@@ -74,15 +92,26 @@ if(typeof tauri?.core?.invoke==='function'){
  function build(){
   hideTip();
   const {tree,scope,names}=view;cards=new Map();
+  const common=tree.common_nodes??[],commonByCode=new Map(common.map(row=>[row.code,row]));
   const nodes=new Map(tree.nodes.map(row=>[row.code,row])),grouped=new Map();
   for(const entry of tree.layout??[]){if(!grouped.has(entry.group))grouped.set(entry.group,[]);grouped.get(entry.group).push(entry);}
   if(!grouped.size)grouped.set(0,tree.nodes.map((row,index)=>({code:row.code,index})));
-  function hover(code){
-   for(const card of cards.values())card.querySelector('.skill-prereq').textContent='';
-   if(!code)return;const seen=new Set();
-   const mark=current=>{if(seen.has(current))return;seen.add(current);for(const pre of nodes.get(current)?.requires??[]){const card=cards.get(pre.code);if(card)card.querySelector('.skill-prereq').textContent='+'+pre.level;mark(pre.code);}};mark(code);
+  // Cache every skill's description + prerequisite tree at snapshot build.
+  // Mouse movement performs no Core call or repeated rich text parsing.
+  const prereqCache=new Map();let marked=new Set();
+  function prerequisites(code){
+   if(prereqCache.has(code))return prereqCache.get(code);
+   const result=new Map(),seen=new Set();
+   const mark=current=>{if(seen.has(current))return;seen.add(current);for(const pre of nodes.get(current)?.requires??[]){result.set(pre.code,pre.level);mark(pre.code);}};
+   mark(code);prereqCache.set(code,result);return result;
   }
-  body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+scope.jobId)}),element('span',{text:t('workspace.skillProfileMode')})]));
+  function hover(code){
+   const next=code?prerequisites(code):new Map();
+   for(const old of marked)if(!next.has(old)){const card=cards.get(old);if(card)card.querySelector('.skill-prereq').textContent='';}
+   for(const [pre,level] of next){const card=cards.get(pre);if(card){const target=card.querySelector('.skill-prereq'),text='+'+level;if(target.textContent!==text)target.textContent=text;}}
+   marked=new Set(next.keys());
+  }
+  body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+scope.jobId)}),element('span',{text:t('workspace.skillProfileMode')}),element('button',{type:'button',text:t('skills.importAllocation'),onclick:()=>allocationFile('import')}),element('button',{type:'button',text:t('skills.exportAllocation'),onclick:()=>allocationFile('export')})]));
   const tabs=element('nav',{class:'skill-stage-tabs','aria-label':t('workspace.skillTable')});
   const pages=element('div',{class:'skill-stage-pages'});
   const sections=new Map(),buttons=new Map();
@@ -104,8 +133,17 @@ if(typeof tauri?.core?.invoke==='function'){
   for(const [group,entries] of grouped){
    const grid=element('div',{class:'skill-tree-grid'});
    for(const entry of entries){
+    const shared=commonByCode.get(entry.code);
+    if(shared){
+     const card=readonlyCard(shared,shared.name??shared.code,view.descriptions?.[shared.code],true);
+     card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);continue;
+    }
     const row=nodes.get(entry.code);if(!row)continue;
-    const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'',title:[row.code,...(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv.'+r.level)].join('\n'),onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:e=>{hover(row.code);showTip(row,e.currentTarget,{x:e.clientX,y:e.clientY});},onmouseleave:()=>{hover(null);scheduleHide();},onfocus:e=>showTip(row,e.currentTarget),onblur:hideTip},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
+    const requirements=(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv '+r.level).join(' · ');
+    const content=[element('strong',{text:row.name??row.code}),element('p',{text:t('workspace.skillMax')+': '+row.maximum+(requirements?' · '+requirements:'')}),element('div',{class:'skill-description'},[roRichText(view.descriptions?.[row.code]??[t('workspace.sourceMissing')])])];
+    prerequisites(row.code);
+    const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'', 'aria-label':row.name??row.code,onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:()=>hover(row.code),onmouseleave:()=>hover(null)},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
+    attachPreparedTooltip(card,content);
     card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);cards.set(row.code,card);
    }
    if(!tree.groups?.[group]?.length){for(const card of [...grid.children]){card.style.gridColumn='';card.style.gridRow='';otherGrid.append(card);}}
@@ -113,8 +151,13 @@ if(typeof tauri?.core?.invoke==='function'){
   }
   // A point group without skill positions still receives a signed balance.
   for(const [i,group] of tree.groups.entries())if(!body.querySelector('[data-stage-balance="'+i+'"]'))body.append(element('div',{class:'skill-stage-head'},[element('h3',{text:stageName(group,t,i)}),element('output',{'data-stage-balance':i})]));
-  const knownIds=new Set([...nodes.values()].map(x=>x.id).filter(Boolean));
-  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(element('div',{class:'skill-tree-card learned'},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:names[row.id]??'#'+row.id}),element('output',{text:'Lv '+row.level})]));
+  function readonlyCard(row,name,description,commonSkill=false){
+   const card=element('div',{class:'skill-tree-card'+(row.level>0?' learned':''),tabindex:'0',...(commonSkill?{'data-common-skill-id':row.id}:{}),'aria-label':name},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:name}),element('output',{text:'Lv '+(row.level??0)+(row.maximum?'/'+row.maximum:'')})]);
+   const content=[element('strong',{text:name}),element('p',{text:commonSkill?t(row.code==='NV_TRICKDEAD'?'skills.noviceOnly':'skills.commonInherited'):t('workspace.skillLearned')+': '+row.level}),element('div',{class:'skill-description'},[roRichText(description??[t('workspace.sourceMissing')])])];
+   attachPreparedTooltip(card,content);return card;
+  }
+  const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
+  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,names[row.id]??'#'+row.id,view.extraDescriptions?.[row.id]));
   extraPage.append(otherGrid.children.length?otherGrid:element('p',{text:t('skills.noExtra')}));
   selectStage(sections.has(activeStage)?activeStage:(tree.groups.length?0:'extra'));
   allocation=element('p',{class:'notice','aria-live':'polite'});
@@ -139,7 +182,7 @@ if(typeof tauri?.core?.invoke==='function'){
  }
  async function update(){
   try{
-   const next=await adapter.context(),rebuild=!view||next.token!==view.token;
+   const next=await adapter.context(),extra=snapshot=>{const ids=new Set([...snapshot.tree.nodes,...(snapshot.tree.common_nodes??[])].map(x=>String(x.id)));return JSON.stringify(snapshot.scope.levels.filter(x=>!ids.has(String(x.id))));},rebuild=!view||next.token!==view.token||extra(next)!==extra(view);
    view=next;if(rebuild){build();void loadIcons(next);}paint();
   }catch(error){if(allocation)allocation.textContent=error.message;else body.textContent=error.message;}
   finally{editing=false;}

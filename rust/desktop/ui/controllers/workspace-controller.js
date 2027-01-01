@@ -1,3 +1,5 @@
+import {projectCoverForPreview} from '../presentation/project-cover.js';
+import {openContextMenu} from '../presentation/context-menu.js';
 // Top-level workspace layout, menus, rendering, input dispatch and lifecycle.
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {openPreferences} from '../views/preferences.js';
@@ -67,11 +69,19 @@ export function createWorkspaceController({state,ui,controllers}){
     const select=ui.element('select',{'aria-label':ui.t('language'),onchange:e=>{state.settings.locale=normalizeLocale(e.target.value);try{localStorage.setItem(LOCALE_KEY,state.settings.locale);}catch{/* Optional browser preferences. */}controllers.project.syncNativeTitle();renderAll();}},Object.entries(locales).map(([id,spec])=>ui.element('option',{value:id,text:spec.name})));
     select.value=state.settings.locale;return select;
   }
+  function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}
+  function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;renderAll();}
+  async function previewProject(p){
+    if(state.host.busy||!state.host.client?.toolWindow||!state.workspace.projects.includes(p))return;
+    selectProject(p);
+    const workspace={active:p.id,projects:[{id:p.id,name:p.name,nativeId:p.nativeId??null,draft:structuredClone(p.draft)}]};
+    try{const cover=await projectCoverForPreview(p,state.host.client);if(!state.workspace.projects.includes(p)||state.workspace.active!==p.id)return;await state.host.client.toolWindow.open('project_image',workspace,null,false,cover);}catch(error){state.host.message=error.message??String(error);renderStatus();}
+  }
   function renderProjects(){
-    ui.$('projects').replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':'')},[
-      ui.button(ui.t('projectLabel',{name:p.name})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>{state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;renderAll();}),
+    ui.$('projects').replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':''),oncontextmenu:e=>openContextMenu(e,[{label:ui.t('context.previewProject'),disabled:state.host.busy||!state.host.client?.toolWindow,action:()=>previewProject(p)}])},[
+      ui.button(ui.t('projectLabel',{name:p.name})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>selectProject(p)),
       ui.element('button',{type:'button',class:'close',text:'×','aria-label':ui.t('closeProjectLabel',{name:p.name}),disabled:state.workspace.projects.length<=1||state.host.busy,onclick:e=>controllers.project.closeCurrentProject(p,e.currentTarget.closest('.project'))})
-    ]))),ui.button('＋',controllers.project.newNativeProject,state.host.busy),ui.button(ui.t('workspace.copy'),controllers.project.duplicateCurrent,state.host.busy),ui.button(ui.t('resetLayout'),()=>{state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}));
+    ]))),ui.button('＋',controllers.project.newNativeProject,state.host.busy),ui.button(ui.t('workspace.copy'),controllers.project.duplicateCurrent,state.host.busy),ui.button(ui.t('resetLayout'),resetTabLayout));
   }
   function moveAndRender(id,column,before=null){
     const selected=tabColumn(state.settings.layout,id);
@@ -87,6 +97,10 @@ export function createWorkspaceController({state,ui,controllers}){
       title:ui.t('moveTabHint'),onclick:()=>{state.settings.layout.active[column]=id;persistLayout();renderPanel(column);ui.$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
     const label=ui.element('span',{'data-tab-label':'1',text:node.textContent});
     node.replaceChildren(label);addWorkspaceIcon(node,TAB_ICONS[id]);
+    node.addEventListener('contextmenu',event=>openContextMenu(event,[
+      ...COLUMN_IDS.map(destination=>({label:ui.t('context.move.'+destination),disabled:destination===column,action:()=>moveAndRender(id,destination)})),
+      {separator:true},{label:ui.t('resetLayout'),action:resetTabLayout}
+    ]));
     node.addEventListener('dragstart',e=>{
       draggedTab=id;e.dataTransfer.effectAllowed='move';
       e.dataTransfer.setData('text/plain',id);
@@ -151,7 +165,7 @@ export function createWorkspaceController({state,ui,controllers}){
     const project=current(state.workspace);
     const n=Object.values(project.draft.equipment).filter(x=>x.itemId!==null).length;
     const live=controllers.projection.activeProjection(project),complete=live?.data?.complete;
-    const diagnostic=live?.error||complete===false?ui.t('log.incomplete'):complete===true?(live.data.warnings?.length?ui.t('log.details'):''):project.nativeMetadata?.requiresReview?ui.t('log.details'):'';
+    const diagnostic=live?.error||complete===false?ui.t('log.incomplete'):complete!==true&&project.nativeMetadata?.requiresReview?ui.t('log.reviewRequired'):'';
     ui.$('status').replaceChildren(ui.element('span',{text:ui.t('draftStatus',{count:n})}),ui.element('span',{'aria-live':'polite',text:state.host.message||ui.t(visualProjection(state.projection.character.get(project.id),controllers.projection.projectionKey(project))?.pending?'workspace.calculationUpdating':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':state.host.status&&!state.host.status.catalogReady?'native.catalogPending':state.host.status?.catalogReady?'workspace.dataReady':'pending')}),...(diagnostic?[ui.button(diagnostic,controllers.tools.openLog,!state.host.client?.toolWindow)]:[]));controllers.tools.publishLog();
 
   }

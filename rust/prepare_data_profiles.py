@@ -290,11 +290,65 @@ def parse_buffs(source, skills):
                 "AddExtParam(0,107,10 + math.floor(temp)": "AddExtParam(0,107,10 + math.floor(temp))",
             }
             row["effect_lines"] = [fixes.get(line, line) for line in row["effect_lines"]]
+        # Official TWRO item descriptions 12883 / 23899 and 14886 / 14887,
+        # plus https://ro.gnjoy.com.tw/notice/notice_view.aspx?id=3932,
+        # explicitly grant ALL basic stats +10 in addition to ATK/MATK +30.
+        # Preserve the frozen Python source and stable IDs; correct the
+        # migration output only. No trait-stat bonuses are implied.
+        if row["id"] in {
+            "custom:2d69467e53385de0b910cd9abfe13230",
+            "custom:09b5ec0830555a2b8c6b6d561befefb8",
+        }:
+            if row["effect_lines"] != ["AddExtParam(1, 41, 30)", "AddExtParam(1, 200, 30)"]:
+                raise ValueError("ALL-stat food source changed; review the correction")
+            row["effect_lines"] = row["effect_lines"] + [
+                f"AddExtParam(1, {stat}, 10)" for stat in range(103, 109)
+            ]
+            # The official descriptions exclude the existing mall 10/15
+            # stat foods. Alchemist 20-stat foods use separate statuses.
+            row["exclusive_groups"] += [
+                "food_str", "food_agi", "food_vit", "food_int", "food_dex", "food_luk"
+            ]
+        # The same status is used by the normal/true versions and both
+        # combined consumables. The source descriptions 14766, 100007,
+        # 23475, 100008, 102128 document these omitted effects.
+        if row["id"] == "custom:fb3943eb2d0e51618c01ddbdea14afa4":
+            row["effect_lines"] = row["effect_lines"] + [
+                "SubSPconsumption(5)", "SubSFCTEquipPermill(300, 0)"
+            ]
+        if row["id"] == "custom:6ba4053c7cbb504ba6b156ce99bae671":
+            row["effect_lines"] = row["effect_lines"] + ["NoDispell(1)"]
+        # TWRO 14601 / 100316: Týr's Blessing also grants HIT/FLEE+30.
+        if row["buff_ids"] == [796]:
+            row["effect_lines"] = row["effect_lines"] + [
+                "AddExtParam(1, 49, 30)", "AddExtParam(1, 50, 30)"
+            ]
         rows.append(row)
     if len(rows) != 205 or len({r["id"] for r in rows}) != len(rows):
         raise ValueError("duplicate or missing buff entries")
     assert set(skill_by_label) <= set(entries)
-    return {"schema_version": 1, "entries": rows}
+    # Consumables grant existing status identities, not an extra status.
+    # Recovery/movement are metadata-only until a time-based model exists.
+    common = ["custom:c7782f1791e257d08512112798aed0c6",
+              "custom:fb3943eb2d0e51618c01ddbdea14afa4",
+              "custom:6ba4053c7cbb504ba6b156ce99bae671"]
+    by_status = {status: row["id"] for row in rows for status in row["buff_ids"]}
+    presets = [
+        {"item_id": 102128, "label": "濃縮buff藥水", "seconds": 3600,
+         "member_ids": common,
+         "unmodeled_effects": [{"kind": "movement_speed", "label": "移動速度上升",
+                                "item_id": None, "seconds": 600}]},
+        {"item_id": 100906, "label": "強化料理濃縮液", "seconds": 3600,
+         "member_ids": common + [by_status[685], by_status[796]],
+         "unmodeled_effects": [
+             {"kind": "periodic_hp_recovery", "label": "小型生命水", "item_id": 14534, "seconds": 3600},
+             {"kind": "periodic_hp_recovery", "label": "中型生命水", "item_id": 14535, "seconds": 3600},
+             {"kind": "periodic_hp_recovery", "label": "神聖生命水", "item_id": 12832, "seconds": 3600},
+             {"kind": "periodic_sp_recovery", "label": "小型魔力藥水", "item_id": 23203, "seconds": 3600},
+             {"kind": "movement_speed", "label": "移動速度上升", "item_id": None, "seconds": 3600},
+         ]},
+    ]
+    return {"schema_version": 1, "entries": rows, "selection_presets": presets}
 
 
 def monster_aliases(source):
@@ -349,6 +403,12 @@ def main():
         "equipment_overrides.json": parse_equipment(source),
         "monster_aliases.json": monster_aliases(source),
     }
+    # The single runtime Buff catalog retains the independently reviewed
+    # custom records in the same Entry schema. Only its frozen-source entries
+    # and presets are regenerated from Python/Lua.
+    current_buffs = json.loads((OUT / "buff_entries.json").read_text(encoding="utf-8"))
+    for key in ("category_overrides", "custom_entries", "job_movement"):
+        outputs["buff_entries.json"][key] = current_buffs[key]
     original_equipment = read_text(source / "data/USER_EquipmentProperties.lua")
     script = re.search(r"(?ms)^  \[410211\] = \{.*?^  \},", original_equipment)
     if not script:
@@ -370,7 +430,7 @@ def main():
     supplemental = [
         "skill_tree_profile.json", "placement_profiles.json",
         "legacy_job_names.json", "legacy_confirmed_attachments.json",
-        "roc_job_codes.json", "damage_job_prefixes.json", "npc_buffs.json",
+        "roc_job_codes.json", "damage_job_prefixes.json",
     ]
     files = ["combat_tables.json", "jobs.json", "job_status.json", *outputs, *supplemental]
     on_disk = {path.name for path in OUT.glob("*.json")} - {"rulesets.json"}

@@ -17,7 +17,7 @@ fn real_snapshot_and_allocation() {
     );
     assert!(runtime.monster_snapshot(22669).is_err());
     let boss = runtime.monster_snapshot(21981).unwrap();
-    assert_eq!(boss.monster_c_atk, 30_407);
+    assert_eq!(boss.monster_c_atk, Some(30_407));
     let source = runtime.skill_allocation(4255).unwrap();
     let node = source
         .nodes()

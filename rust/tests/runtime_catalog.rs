@@ -42,6 +42,47 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
     assert_eq!(tree.points, vec![49, 49, 20, 69, 59]);
     assert!(!tree.nodes.is_empty());
     assert!(tree.nodes.iter().any(|n| n.id.is_some() && n.maximum > 0));
+    // Display common novice skills without charging advanced job points or
+    // silently granting a skill which the current occupation cannot learn.
+    for id in catalog.trees.job_ids().filter(|id| *id != 0) {
+        let tree = catalog.trees.for_job(id, &catalog.skills).unwrap();
+        for (code, skill_id, max) in [
+            ("NV_BASIC", "1", 9),
+            ("NV_FIRSTAID", "142", 1),
+            ("NV_TRICKDEAD", "143", 1),
+        ] {
+            let rows = tree
+                .nodes
+                .iter()
+                .chain(&tree.common_nodes)
+                .filter(|r| r.code == code)
+                .collect::<Vec<_>>();
+            assert_eq!(rows.len(), 1, "{id} {code}");
+            assert_eq!(rows[0].id.as_deref(), Some(skill_id));
+            assert_eq!(rows[0].maximum, max);
+            let index = match code {
+                "NV_BASIC" => 0,
+                "NV_FIRSTAID" => 7,
+                "NV_TRICKDEAD" => 14,
+                _ => unreachable!(),
+            };
+            let pos = tree.layout.iter().find(|r| r.code == code).unwrap();
+            assert_eq!((pos.group, pos.index), (0, index));
+            assert_eq!(
+                tree.layout
+                    .iter()
+                    .filter(|r| r.group == 0 && r.index == index)
+                    .count(),
+                1
+            );
+
+            assert!(catalog
+                .skill_descriptions
+                .as_ref()
+                .unwrap()
+                .contains_key(code));
+        }
+    }
     let taekwon = catalog.trees.for_job(4302, &catalog.skills).unwrap();
     for (code, position) in [
         ("TK_RUN", 1),
@@ -65,6 +106,19 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
         catalog.skill_triggers.rule_count()
     );
     assert_eq!(external.skill_descriptions, catalog.skill_descriptions);
+    assert_eq!(external.buffs.job_movement(), catalog.buffs.job_movement());
+    assert_eq!(
+        external
+            .buffs
+            .displays()
+            .filter_map(|r| r.movement)
+            .collect::<Vec<_>>(),
+        catalog
+            .buffs
+            .displays()
+            .filter_map(|r| r.movement)
+            .collect::<Vec<_>>()
+    );
     for id in catalog.trees.job_ids() {
         let expected = catalog.trees.for_job(id, &catalog.skills);
         let actual = external.trees.for_job(id, &external.skills);

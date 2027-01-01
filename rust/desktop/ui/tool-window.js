@@ -1,3 +1,6 @@
+import {coverDataUrl} from './presentation/project-cover.js';
+import {installTitleTooltips} from './views/effect-tooltip.js';
+import {renderProjectImage} from './presentation/project-image.js';
 import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
@@ -12,6 +15,7 @@ import {analysisSession} from './state/analysis-drafts.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
+installTitleTooltips();
 installScopedSelection();
 
 const root=document.getElementById('native-tool-root');
@@ -88,6 +92,22 @@ if(typeof tauri?.core?.invoke==='function'){
     await tauri.event.listen('ro-tool-context',()=>update().catch(error=>root.replaceChildren(element('p',{text:error.message??String(error)}))));
     // Re-read after subscribing so replacing a report while this window is
     // loading cannot strand the old report in the renderer.
+    await update();break;
+   }
+   case 'project_image':{
+    let generation=0;
+    const update=async()=>{
+      const serial=++generation;
+      try{
+        const report=(await host.toolWindow.context()).projectImage;
+        if(!report)throw Error(t('native.diagnosticUnavailable'));
+        const url=report.customCover?coverDataUrl(report.customCover.base64,report.customCover.mime):coverDataUrl(await renderProjectImage(report,locale));if(!url)throw Error(t("workspace.coverInvalid"));
+        if(serial!==generation)return;
+        const preview=element('img',{class:'project-image-preview',src:url,alt:String(report.title??'')});
+        root.replaceChildren(preview);
+      }catch(error){if(serial===generation)root.replaceChildren(element('p',{text:error.message??String(error)}));}
+    };
+    await tauri.event.listen('ro-tool-context',()=>void update());
     await update();break;
    }
    case 'batch':openBatchMigration({...common,adapter:host.batch,player:context.player});break;

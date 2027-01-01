@@ -57,7 +57,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","preferences-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
   const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
@@ -99,6 +99,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'trace-tool':[],
     'about-tool':[],
     'diagnostic-tool':[],
+    'project-image-tool':[],
     'preferences-tool':['divine-pride-preferences','divine-pride-config']
   };
   for(const cap of toolCaps){
@@ -108,7 +109,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
       assert.equal(cap.remote,undefined);continue;
     }
     if(cap.identifier==='skill-tree-tool'){
-      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-skill-tree-window-context','allow-skill-tree-window-icons','allow-skill-tree-window-edit','allow-skill-tree-window-ready','allow-skill-tree-window-close'].sort());
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-skill-tree-window-context','allow-skill-tree-window-icons','allow-skill-tree-window-edit','allow-skill-tree-window-export','allow-skill-tree-window-import','allow-skill-tree-window-apply-import','allow-skill-tree-window-ready','allow-skill-tree-window-close'].sort());
       assert.equal(cap.remote,undefined);continue;
     }
     assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['tool-window-context' ,'tool-window-ready','tool-window-close',...scoped[cap.identifier]].map(s=>'allow-'+s).sort());
@@ -128,7 +129,7 @@ test('Divine Pride bridge is explicit fixed-purpose and credential is never retu
   await host.divinePride.lookup('21064',true);
   assert.equal(await host.divinePride.config(),true);
   assert.deepEqual(calls,[
-    {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993'}},
+    {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993',provider:null}},
     {name:'divine_pride_monster',args:{id:'21064',fresh:true}},
     {name:'divine_pride_config',args:{}}
   ]);
@@ -142,10 +143,14 @@ test('native preferences uses explicit key write or clear and returns only statu
  assert.deepEqual(await host.divinePride.preferences('status'),{configured:true,remembered:true});
  await host.divinePride.preferences('save','synthetic-key',true);
  await host.divinePride.preferences('clear');
+ await host.divinePride.preferences('save','ragna-test-key',true,'ragnaplace');
+ await host.divinePride.preferences('select',null,null,'ragnaplace');
  assert.deepEqual(calls,[
-  {name:'divine_pride_preferences',args:{action:'status',key:null,remember:null}},
-  {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true}},
-  {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null}},
+  {name:'divine_pride_preferences',args:{action:'status',key:null,remember:null,provider:null}},
+  {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true,provider:null}},
+  {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null,provider:null}},
+  {name:'divine_pride_preferences',args:{action:'save',key:'ragna-test-key',remember:true,provider:'ragnaplace'}},
+  {name:'divine_pride_preferences',args:{action:'select',key:null,remember:null,provider:'ragnaplace'}},
  ]);
 });
 
@@ -165,4 +170,35 @@ test('PNG Save As and Current complete the native-selected token; cancel on rend
  },async()=>{throw new Error('render failed');});
  await assert.rejects(failing.saveProject('existing',{},'report'),/render failed/);
  assert.deepEqual(calls.at(-1).args,{token:'43',image:null});
+});
+
+test('skill allocation file bridge carries only a bound token and acceptance',async()=>{
+  const calls=[];
+  const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
+  await host.skillTreeWindow.exportAllocation(7);
+  await host.skillTreeWindow.importAllocation(7);
+  await host.skillTreeWindow.applyImport(7,false);
+  assert.deepEqual(calls,[
+    {name:'skill_tree_window_export',args:{token:7}},
+    {name:'skill_tree_window_import',args:{token:7}},
+    {name:'skill_tree_window_apply_import',args:{token:7,accepted:false}}
+  ]);
+});
+
+test('custom cover uses the bound native save token and the selected raster, not the report renderer',async()=>{
+ const calls=[];
+ const host=createNativeHost(async(name,args)=>{
+  calls.push({name,args});
+  return name==='project_finish_png'?{id:'saved'}:{token:'77',report:null,custom_cover:true};
+ },async()=>{throw new Error('must not render report')});
+ let converted=0;
+ assert.equal((await host.saveProject('existing',{},'character','zh-TW',async()=>{converted++;return 'COVER';})).id,'saved');
+ assert.equal(converted,1);
+ assert.deepEqual(calls[0],{name:'project_save',args:{id:'existing',draft:{},preferredName:'character',customCover:true}});
+ assert.deepEqual(calls[1],{name:'project_finish_png',args:{token:'77',image:'COVER'}});
+});
+
+test('choosing JSON never converts a selected original image',async()=>{
+ const host=createNativeHost(async(name)=>name==='project_save'?{id:'saved-json'}:null);
+ assert.equal((await host.saveProject('existing',{},'character','zh-TW',()=>{throw new Error('unexpected raster conversion');})).id,'saved-json');
 });

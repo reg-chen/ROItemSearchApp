@@ -53,8 +53,33 @@ pub enum SaveResult {
     Saved(Box<ProjectSession>),
     Png {
         token: String,
-        report: Box<PngReport>,
+        report: Option<Box<PngReport>>,
+        custom_cover: bool,
     },
+}
+
+/// Build the same authoritative image report as PNG saving, with no file
+/// selection, write reservation, save token or mutation of the source session.
+pub(crate) async fn project_image_report(
+    app: AppHandle,
+    project: standalone_windows::ProjectInput,
+) -> Result<serde_json::Value, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let _permit = state.calculation_permit()?;
+        let title = match project.name {
+            serde_json::Value::String(s) => s,
+            serde_json::Value::Number(n) if n.is_u64() => n.to_string(),
+            _ => return Err("invalid project preview name".into()),
+        };
+        let (runtime, skills, staged) = state.calculation_input(|p| {
+            p.stage_image_preview(project.native_id.as_deref(), &project.draft, title)
+        })?;
+        let skills = skills.ok_or("Select runtime catalog first")?;
+        let report = staged?.calculate(&runtime, skills.rules())?;
+        serde_json::to_value(report).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 fn prepare_report(
@@ -63,19 +88,26 @@ fn prepare_report(
     id: Option<&str>,
     draft: &Draft,
     current: bool,
+    custom_cover: bool,
 ) -> Result<SaveResult, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let _permit = state.calculation_permit()?;
     let (runtime, skills, staged) =
         state.calculation_input(|p| p.stage_png_save(path, id, draft, current))?;
-    let skills = skills.ok_or("Select runtime catalog first")?;
-    let (save, report) = staged?.calculate(&runtime, skills.rules())?;
+    let (save, report) = if custom_cover {
+        (staged?.use_custom_cover(), None)
+    } else {
+        let skills = skills.ok_or("Select runtime catalog first")?;
+        let (save, report) = staged?.calculate(&runtime, skills.rules())?;
+        (save, Some(Box::new(report)))
+    };
     let token = NEXT.fetch_add(1, Ordering::Relaxed);
     *lock(&state.pending_png)? = Some((token, save));
     Ok(SaveResult::Png {
         token: token.to_string(),
-        report: Box::new(report),
+        report,
+        custom_cover,
     })
 }
 
@@ -85,6 +117,7 @@ pub async fn project_save_current(
     window: WebviewWindow,
     id: String,
     draft: Draft,
+    custom_cover: Option<bool>,
 ) -> Result<SaveResult, String> {
     if window.label() != "main" {
         return Err("Project save is only available in the main window".into());
@@ -93,7 +126,14 @@ pub async fn project_save_current(
         let state = app.state::<HostState>();
         let path = lock(&state.persistence)?.current_png_path(&id)?;
         if let Some(path) = path {
-            return prepare_report(&state, &path, Some(&id), &draft, true);
+            return prepare_report(
+                &state,
+                &path,
+                Some(&id),
+                &draft,
+                true,
+                custom_cover.unwrap_or(false),
+            );
         }
         let result = lock(&state.persistence)?.save_current(&id, &draft, state.eligibility())?;
         Ok(SaveResult::Saved(Box::new(result)))
@@ -148,6 +188,25 @@ pub async fn project_export_roc(
     })
     .await
     .map_err(ro_host_core::roc_export::RocFailure::native)?
+}
+
+/// Get the optional original normalized custom cover from the exact open
+/// project session, never from an arbitrary renderer-provided path.
+#[tauri::command]
+pub async fn project_custom_cover(
+    app: AppHandle,
+    window: WebviewWindow,
+    id: String,
+) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("Project image is only available in the main window".into());
+    }
+    worker(move || {
+        let state = app.state::<HostState>();
+        let result = lock(&state.persistence)?.custom_cover_base64(&id);
+        result
+    })
+    .await
 }
 
 /// Complete (or cancel) the one native-selected PNG save. The renderer only
@@ -220,6 +279,7 @@ pub async fn project_save(
     id: Option<String>,
     draft: Draft,
     preferred_name: Option<String>,
+    custom_cover: Option<bool>,
 ) -> Result<Option<SaveResult>, String> {
     if window.label() != "main" {
         return Err("Project save is only available in the main window".into());
@@ -250,7 +310,15 @@ pub async fn project_save(
             .and_then(|s| s.to_str())
             .is_some_and(|s| s.eq_ignore_ascii_case("png"))
         {
-            return prepare_report(&state, &path, id.as_deref(), &draft, false).map(Some);
+            return prepare_report(
+                &state,
+                &path,
+                id.as_deref(),
+                &draft,
+                false,
+                custom_cover.unwrap_or(false),
+            )
+            .map(Some);
         }
         let result = lock(&state.persistence)?.save_project(
             &path,

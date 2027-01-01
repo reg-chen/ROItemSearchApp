@@ -1,3 +1,6 @@
+#[path = "support/ruleset_fixture.rs"]
+mod ruleset_fixture;
+
 use ro_core::equipment::{parse_blocks, references};
 use ro_core::item_metadata::{ItemKind, ItemMetadata};
 use ro_core::skills::SkillIndex;
@@ -149,7 +152,6 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "job_status",
         "skill_triggers",
         "buff_entries",
-        "npc_buffs",
         "attack_triggers",
         "equipment_overrides",
         "monster_aliases",
@@ -228,17 +230,8 @@ fn external_ruleset_replacement_uses_manifest_and_keeps_snapshot_immutable() {
         }
     }
     let _cleanup = Cleanup(dir.clone());
-    fs::create_dir_all(dir.join("json")).unwrap();
-    fs::create_dir_all(dir.join("lua/custom")).unwrap();
-    for entry in fs::read_dir(source.join("json")).unwrap() {
-        let entry = entry.unwrap();
-        fs::copy(entry.path(), dir.join("json").join(entry.file_name())).unwrap();
-    }
-    fs::copy(
-        source.join("lua/custom/equipment_overrides.lua"),
-        dir.join("lua/custom/equipment_overrides.lua"),
-    )
-    .unwrap();
+    ruleset_fixture::copy_packaged_ruleset(&source, &dir);
+    assert!(!dir.join("json/compiled").exists());
     let old = RulesetAssets::load(&dir).unwrap();
     let path = dir.join("json/placement_profiles.json");
     let mut next: Value =

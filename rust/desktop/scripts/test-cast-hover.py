@@ -15,23 +15,24 @@ try:
         page.evaluate("""async()=>{const {paintCastStatus}=await import('/views/cast-status.js');const {translate}=await import('/presentation/strings.js');
         const root=document.createElement('div');root.id='test-cast';root.style='position:fixed;z-index:500;top:30px;left:40px;width:420px;background:var(--bg)';document.body.append(root);
         const element=(tag,props={},children=[])=>{let n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='text')n.textContent=v;else if(k==='class')n.className=v;else n.setAttribute(k,v)}n.append(...children);return n};
-        const entry={data:{complete:true,castInfo:{noCast:{totalDex:'184',intPart:'77',score:'261',target:'265',reached:false,neededDex:'4',neededInt:'8'},aspd:{rounded:195.182,attacksPerSecond:7.14},timing:{fixedMs:0,fixedBaseMs:1000,fixedFlatDeltaMs:-1000,fixedPercentDelta:-50,variableEquipmentPercentDelta:-100,globalPostPercentDelta:-83,variableMs:0,variableBaseMs:500,globalPostMs:85,globalPostBaseMs:500,cooldownMs:300,cooldownBaseMs:300,castTotalMs:0}}}};
+        const entry={data:{complete:true,castInfo:{noCast:{totalDex:'184',intPart:'77',score:'261',target:'265',reached:false,neededDex:'4',neededInt:'8'},aspd:{rounded:195.182,attacksPerSecond:7.14},timing:{fixedMs:0,fixedBaseMs:1000,fixedFlatDeltaMs:-1000,fixedPercentDelta:-50,variableEquipmentPercentDelta:-100,globalPostPercentDelta:-83,variableMs:0,variableBaseMs:500,globalPostMs:85,globalPostBaseMs:500,cooldownMs:300,cooldownBaseMs:500,cooldownFlatDeltaMs:-200,castTotalMs:0}}}};
         window.__paint=mode=>paintCastStatus(root,entry,mode,{element,t:(k,v)=>translate('zh-TW',k,v)});window.__paint('text');}""")
         root=page.locator("#test-cast")
         assert root.locator(".cast-text-timing-cell").count()==4
         assert "裝備變詠" not in root.inner_text()
         tip=page.locator("#effect-detail-tooltip")
         root.locator(".cast-text-timing-cell").nth(0).hover()
-        expect(tip).to_contain_text("固詠秒數: -1s")
-        expect(tip).to_contain_text("固詠百分比: -50%")
+        expect(tip).to_contain_text("固詠: -1s / -50%")
         root.locator(".cast-text-timing-cell").nth(1).hover()
         expect(tip).to_contain_text("裝備變詠: -100%")
         root.locator(".cast-text-timing-cell").nth(2).hover()
-        expect(tip).to_contain_text("共延百分比: -83%")
+        expect(tip).to_contain_text("共延: -83%")
+        root.locator(".cast-text-timing-cell").nth(3).hover()
+        expect(tip).to_contain_text("技能冷卻: -0.2s")
         page.evaluate("window.__paint('bar')")
         root.locator(".cast-no-cast").hover()
         expect(tip).to_contain_text("裝備變詠: -100%")
-        expect(tip).to_contain_text("共延百分比: -83%")
+        expect(tip).to_contain_text("共延: -83%")
         browser.close()
     print("PASS: both modes retain original layout; themed hover shows actual signed cast/delay fields")
 finally:

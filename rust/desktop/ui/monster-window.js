@@ -1,7 +1,12 @@
+import {installScopedSelection} from './presentation/scoped-selection.js';
+import {sourceProvider,monsterSourceText} from './views/monster-source.js';
+import {installTitleTooltips} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
+installTitleTooltips();
+installScopedSelection();
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
 let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
 const t=(key,params)=>translate(locale,key,params);
@@ -27,14 +32,14 @@ if(typeof tauri?.core?.invoke==='function'){
  const results=el('div',{class:'monster-results'});
  const details=el('div',{class:'monster-results'});
  const detailHeading=el('strong',{text:t('monster.windowLocations')});
- const snapshot=el('div',{class:'monster-snapshot'});
+ const snapshot=el('div',{class:'monster-snapshot','data-selectable-output':''});
  const heading=el('strong',{text:t('monster.windowDetails')});
  const apply=button(t('monster.windowApply'),()=>submit(loaded?.id),true);
- const link=button(t('workspace.divinePride'),()=>adapter.link(context.token,id.value.trim()).catch(showError),true);
+ const link=button(t('workspace.divinePride'),()=>adapter.link(context.token,id.value.trim(),sourceProvider(loaded?.result?.source)).catch(showError),true);
  const queryButton=button(t('monster.apiQuery'),()=>lookup(false),true);
  const freshButton=button(t('monster.apiFresh'),()=>lookup(true),true);
  const clear=button(t('catalog.clearTarget'),()=>submit(null),true);
- const showError=error=>{const message=error.message??String(error);status.textContent=/Divine Pride API key (not configured|invalid or unauthorized)/.test(message)?t('monster.globalKeyRequired')+' · '+message:message;};
+ const showError=error=>{const message=error.message??String(error);status.textContent=/(Divine Pride|RagnaPlace) API key (not configured|invalid or unauthorized)/.test(message)?t('monster.globalKeyRequired')+' · '+message:message;};
  const resetSelection=(value='')=>{
    id.value=value;loaded=null;++lookupRevision;snapshot.replaceChildren();heading.textContent=t('monster.windowDetails');
    refreshControls();
@@ -83,9 +88,9 @@ if(typeof tauri?.core?.invoke==='function'){
  function showSnapshot(result){
    const m=result.monster;heading.textContent=m.name+' #'+m.monster_id;
    const groups={size_id:['small','medium','large'],element_id:['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'],race_id:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class_id:['normal','boss']};
-   const labels={monster_id:'monster.apiId',name:'monster.windowName',level:'monster.windowLevel',size_id:'workspace.size',element_id:'workspace.element',element_lv:'workspace.elementLevel',race_id:'workspace.race',class_id:'workspace.class',def_before:'workspace.defc',def_after:'workspace.def',mdef_before:'workspace.mdefc',mdef_after:'workspace.mdef',res:'workspace.res',mres:'workspace.mres',monster_LUK:'workspace.luk',monster_f_atk:'monster.windowFAtk',monster_c_atk:'monster.windowCAtk',monster_f_matk:'monster.windowFMatk',monster_c_matk:'monster.windowCMatk'};
+   const labels={monster_id:'monster.apiId',name:'monster.windowName',level:'monster.windowLevel',size_id:'workspace.size',element_id:'workspace.element',element_lv:'workspace.elementLevel',race_id:'workspace.race',class_id:'workspace.class',def_before:'workspace.defc',def_after:'workspace.def',mdef_before:'workspace.mdefc',mdef_after:'workspace.mdef',res:'workspace.res',mres:'workspace.mres',monster_LUK:'workspace.luk',monster_f_atk:'monster.windowFAtk',...(m.monster_base_atk!=null?{monster_base_atk:'monster.windowBaseAtk'}:{}),monster_c_atk:'monster.windowCAtk',monster_f_matk:'monster.windowFMatk',...(m.monster_base_matk!=null?{monster_base_matk:'monster.windowBaseMatk'}:{}),monster_c_matk:'monster.windowCMatk'};
    const rows=Object.entries(labels).map(([key,label])=>({cells:[t(label),groups[key]?.[m[key]]?t('target.'+groups[key][m[key]]):key==='monster_LUK'?m[key]/10:m[key]]}));
-   snapshot.replaceChildren(el('p',{text:t('monster.apiSource.'+result.source)+(result.fetchedAt?' · '+new Date(result.fetchedAt*1000).toLocaleString():'')}),table([t('monster.windowField'),t('monster.windowValue')],rows));
+   snapshot.replaceChildren(el('p',{text:monsterSourceText(result,t)}),table([t('monster.windowField'),t('monster.windowValue')],rows));
  }
  async function lookup(fresh){
    const token=context?.token,selected=id.value.trim();

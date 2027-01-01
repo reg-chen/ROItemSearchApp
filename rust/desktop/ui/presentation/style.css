@@ -11,7 +11,12 @@
 :root[data-theme="dark"] { color-scheme:dark; --bg:#202124; --surface:#292a2d; --subtle:#303135; --border:#494b50; --text:#f0f0f0; --muted:#b2b5bd; --accent:#81b7fa; --accent-soft:#263b52; --focus:#81b7fa; --warning:#ffc26a; --button:#343539; --selected:#0b1b32; --tooltip:#343539; --edge:#3c3d42; --shadow:#17181a; }
 :root[data-theme="light"] {color-scheme:light}
 * {box-sizing:border-box}
-body {margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); min-width:760px}
+body {margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); min-width:760px;user-select:none}
+/* Desktop controls are not document text. Explicit output panes and editors
+   retain normal mouse selection, copying and Ctrl+A. */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]),textarea,[contenteditable]:not([contenteditable="false"]),
+.native-textbox,.analysis-table-wrap,.query-description,.query-log-pane,.migration-list,.rotation-timeline,[data-selectable-output],pre {user-select:text}
+button,select,summary,label,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio],input[type=range] {user-select:none}
 button,input,select {font:inherit; color:inherit}
 button,input,select {background:var(--surface); border:1px solid var(--border); border-radius:5px; min-height:30px}
 /* Shared control palette: modules select a variant, never independently paint hover. */
@@ -207,3 +212,51 @@ dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 
 .confirmation-actions button {min-width:70px;border-radius:6px}
 .confirmation-anchor {position:absolute;display:grid;place-items:center;pointer-events:none;overflow:hidden;white-space:nowrap;border:2px solid var(--accent);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:0 0 0 2px var(--bg)}
 .confirmation-anchor[hidden] {display:none}
+
+/* Shared application-owned right-click surface, not a WebView browser menu. */
+.ro-context-menu {position:fixed;z-index:12000;min-width:150px;max-width:min(360px,calc(100vw - 8px));max-height:calc(100vh - 8px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 18px color-mix(in srgb,#000 25%,transparent)}
+.ro-context-menu button {text-align:start;white-space:normal;border:0;border-radius:5px;min-height:28px;--control-bg:transparent}
+.ro-context-menu hr {border:0;border-top:1px solid var(--border);margin:3px}
+
+/* One tooltip style shared by every application window. */
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;background:var(--tooltip);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip[hidden] {display:none}
+.effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
+.effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
+.effect-tip-detail,.effect-tip-muted,.effect-tip-code {margin:2px 0;white-space:pre-wrap}
+.effect-tip-muted {color:var(--muted);font-size:12px}
+.effect-tip-code {font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
+.effect-tooltip p {margin:5px 0 8px}
+
+/* Preferences content is compact and scrolls only when actually taller than the window. */
+.preferences-dialog {display:flex;flex-direction:column;gap:8px;padding:14px;overflow:auto}
+dialog.preferences-dialog:not([open]) {display:none}
+.preferences-dialog>* {flex:none;min-width:0}
+.api-preference-section {display:grid;gap:6px;padding-block:8px;border-block-start:1px solid var(--border)}
+.preferences-dialog .check,.preferences-dialog p {margin:0;line-height:1.4}
+.preferences-dialog .native-inline {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.preferences-notes {display:grid;gap:4px}
+.preferences-error[hidden] {display:none}
+.log-dialog {display:flex;flex-direction:column;min-height:0}
+dialog.log-dialog:not([open]) {display:none}
+.log-controls {flex:none;padding:10px 16px;border-bottom:1px solid var(--border)}
+.log-scroll {flex:1;min-height:0;max-height:calc(94vh - 110px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.log-scroll .analysis-body {max-height:none;overflow:visible;padding:0}
+.log-scroll pre {white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* One native, accessible dropdown appearance across all WebView documents.
+   Older engines retain native option selection and the rounded closed field. */
+select {border-radius:7px}
+@supports (appearance:base-select) and selector(::picker(select)) {
+  select:not([multiple]):not([size]),select[size="1"],select::picker(select) {appearance:base-select}
+  select::picker(select) {
+    border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);
+    padding:3px;box-shadow:0 6px 18px var(--shadow);max-height:min(320px,60vh);overflow:auto;
+  }
+  select::picker-icon {color:var(--muted);margin-inline-start:auto}
+  select:open {border-color:var(--accent)}
+  select option {border-radius:5px;padding:4px 7px;color:var(--text);background:var(--surface)}
+  select option:checked {background:var(--accent-soft)}
+  select option:hover:not(:disabled),select option:focus-visible {background:var(--subtle);color:var(--text)}
+  select option:disabled {opacity:.5}
+}

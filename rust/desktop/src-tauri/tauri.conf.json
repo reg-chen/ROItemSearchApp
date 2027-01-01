@@ -37,6 +37,7 @@
         "monster-tool",
         "about-tool",
         "diagnostic-tool",
+        "project-image-tool",
         "preferences-tool"
       ]
     }

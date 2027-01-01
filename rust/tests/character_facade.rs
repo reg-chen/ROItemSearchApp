@@ -255,3 +255,37 @@ fn reuse_removal_job_change_and_strict_boundary() {
         Err(CharacterError::InvalidInput(_))
     ));
 }
+
+#[test]
+fn survival_magnificat_is_selected_and_does_not_modify_combat_stats() {
+    let cases = fixture().cases;
+    let case = &cases[0];
+    let build = case.build();
+    let runtime = &*RUNTIME;
+    let id = runtime
+        .buffs
+        .displays()
+        .find(|b| b.skill_ids == [74])
+        .unwrap()
+        .id;
+    let clean = runtime.calculate_character(case.request(&build)).unwrap();
+    let active = runtime
+        .calculate_character(CharacterRequest {
+            selected_buffs: &[id],
+            ..case.request(&build)
+        })
+        .unwrap();
+    assert!(active.used_skills.contains(&74));
+    assert_eq!(clean.status, active.status);
+    assert_eq!(
+        clean.effects.character.final_stats.total,
+        active.effects.character.final_stats.total
+    );
+    let a = clean.survival.unwrap();
+    let b = active.survival.unwrap();
+    assert!(a.sp_tick.unwrap() > 0.0);
+    assert_eq!(b.sp_tick.unwrap(), a.sp_tick.unwrap() * 2.0);
+    assert_eq!(a.hp_tick, b.hp_tick);
+    assert_eq!(a.sp_recovery_percent, b.sp_recovery_percent);
+    assert_eq!(a.sp_potion_percent, b.sp_potion_percent);
+}

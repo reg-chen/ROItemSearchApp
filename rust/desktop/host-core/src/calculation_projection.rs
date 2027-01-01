@@ -237,6 +237,7 @@ pub struct CalculationView {
     pub defense: Option<ro_core::defense::DefenseProfile>,
     pub defense_error: Option<String>,
     pub pools: Option<PoolView>,
+    pub survival: Option<ro_core::core::calculation::survival::SurvivalProfile>,
     pub target_source: Option<String>,
 }
 impl CalculationView {
@@ -259,6 +260,7 @@ impl CalculationView {
             damage_error,
             defense: result.defense.ok(),
             defense_error: result.defense.err().map(str::to_owned),
+            survival: result.calculation.character.survival,
             pools: Some(PoolView {
                 hp_max: status.hp.maximum.to_string(),
                 hp_current: status.hp.current.to_string(),

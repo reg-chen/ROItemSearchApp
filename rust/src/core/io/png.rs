@@ -40,6 +40,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 struct Inspection<'a> {
     insert_at: usize,
     project: Option<&'a [u8]>,
+    project_chunk: Option<std::ops::Range<usize>>,
 }
 
 fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
@@ -49,6 +50,7 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
     let mut offset = SIGNATURE.len();
     let mut insert_at = None;
     let mut project = None;
+    let mut project_chunk = None;
     let mut saw_idat = false;
     loop {
         let header = bytes
@@ -103,6 +105,7 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
                         return Err("project metadata exceeds 16 MiB".into());
                     }
                     project = Some(payload);
+                    project_chunk = Some(offset..end);
                 }
             }
         }
@@ -113,6 +116,7 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
             return Ok(Inspection {
                 insert_at: insert_at.unwrap(),
                 project,
+                project_chunk,
             });
         }
         offset = end;
@@ -142,6 +146,16 @@ pub fn read_project_png(bytes: &[u8]) -> Result<Value, String> {
 
 /// Embed into a fresh cover, retaining its original pixel data and chunks.
 pub fn embed_project_png(cover: &[u8], project: &Value) -> Result<Vec<u8>, String> {
+    embed_project_png_with_cover(cover, project, false)
+}
+
+/// Mark an explicitly selected cover independently of the V3 project schema.
+/// Existing version-1 readers still read the unchanged project object.
+pub fn embed_project_png_with_cover(
+    cover: &[u8],
+    project: &Value,
+    custom: bool,
+) -> Result<Vec<u8>, String> {
     let info = inspect(cover)?;
     if info.project.is_some() {
         return Err("cover already contains project metadata".into());
@@ -149,8 +163,11 @@ pub fn embed_project_png(cover: &[u8], project: &Value) -> Result<Vec<u8>, Strin
     if !project.is_object() {
         return Err("project must be a JSON object".into());
     }
-    let payload = serde_json::to_vec(&json!({"version": 1, "project": project}))
-        .map_err(|e| e.to_string())?;
+    let mut envelope = json!({"version": 1, "project": project});
+    if custom {
+        envelope["cover"] = json!("custom");
+    }
+    let payload = serde_json::to_vec(&envelope).map_err(|e| e.to_string())?;
     if payload.len() > MAX_PROJECT {
         return Err("project metadata exceeds 16 MiB".into());
     }
@@ -168,6 +185,29 @@ pub fn embed_project_png(cover: &[u8], project: &Value) -> Result<Vec<u8>, Strin
     output.extend_from_slice(&checksum.to_be_bytes());
     output.extend_from_slice(&cover[info.insert_at..]);
     Ok(output)
+}
+
+/// Restore the selected cover without passing project metadata to the
+/// renderer or embedding it a second time. Legacy/default reports are not
+/// treated as user-selected character images.
+pub fn custom_project_cover(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let info = inspect(bytes)?;
+    let Some(payload) = info.project else {
+        return Ok(None);
+    };
+    let envelope: Value = serde_json::from_slice(payload).map_err(|e| e.to_string())?;
+    if envelope.get("version").and_then(Value::as_u64) != Some(1)
+        || envelope.get("cover").and_then(Value::as_str) != Some("custom")
+    {
+        return Ok(None);
+    }
+    let range = info
+        .project_chunk
+        .ok_or("missing project image metadata range")?;
+    let mut image = Vec::with_capacity(bytes.len() - range.len());
+    image.extend_from_slice(&bytes[..range.start]);
+    image.extend_from_slice(&bytes[range.end..]);
+    Ok(Some(image))
 }
 
 #[cfg(test)]
@@ -196,6 +236,17 @@ mod tests {
         assert_eq!(&output[at + additional..], &image[at..]);
         assert!(read_project_png(&image).is_err());
         assert!(embed_project_png(&output, &payload).is_err());
+    }
+
+    #[test]
+    fn custom_cover_marker_is_outside_v3_and_recovers_exact_pixels() {
+        let image = cover();
+        let project = json!({"_roitemsearch_build":{"version":3},"equipment":[]});
+        let default = embed_project_png(&image, &project).unwrap();
+        assert_eq!(custom_project_cover(&default).unwrap(), None);
+        let custom = embed_project_png_with_cover(&image, &project, true).unwrap();
+        assert_eq!(read_project_png(&custom).unwrap(), project);
+        assert_eq!(custom_project_cover(&custom).unwrap(), Some(image));
     }
 
     #[test]

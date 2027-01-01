@@ -96,6 +96,8 @@ pub struct Query {
 pub struct Row {
     pub id: String,
     pub cells: Vec<Value>,
+    #[serde(rename = "timeMs", skip_serializing_if = "Option::is_none")]
+    pub time_ms: Option<i32>,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,6 +181,7 @@ fn row(id: impl ToString, cells: Vec<Value>) -> Row {
     Row {
         id: id.to_string(),
         cells,
+        time_ms: None,
     }
 }
 fn page_rows(mut rows: Vec<Row>, q: &Query, view: &mut View) {
@@ -440,7 +443,7 @@ impl ReplayViewer {
                     .skip(skip)
                     .take(size)
                     .map(|p| {
-                        row(
+                        let mut packet = row(
                             p.index,
                             vec![
                                 json!(p.timestamp()),
@@ -448,7 +451,9 @@ impl ReplayViewer {
                                 numeric(p.data.len()),
                                 json!(hex(&p.data, 256)),
                             ],
-                        )
+                        );
+                        packet.time_ms = Some(p.time_ms);
+                        packet
                     })
                     .collect();
                 return Ok(view);

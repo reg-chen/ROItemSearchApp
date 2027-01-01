@@ -26,7 +26,7 @@
 | `equipment_overrides.json` | `data/USER_EquipmentProperties.lua` 的 Item、Type、Stat、Combiitem | 以物品 ID 保存原始欄位及套裝 ID；26 筆靜態覆寫。另有兩筆保留原 Lua 語義的記錄（有原始程式、空白占位），其中物品 410211 的程式在獨立自訂 Lua。修改原本自訂裝備時應同步更新兩者，不能把舊 Lua 再載一次。 |
 | `attack_triggers.json` | `data/USER_AttackTriggers.lua`；`ro_core.py` 的 `read_attack_triggers`、`parse_trigger_groups` 等 | 以物品／技能 ID、條件、持續時間、機率及效果行保存攻擊觸發；304 個物品、346 條規則。共用 Core 效果執行器。 |
 | `skill_triggers.json` | `data/USER_SkillTriggers.lua` 的 Bindings／Triggers、`data/skillneme.csv` 的 Code／ID、`rune_data.py` 解析器 | 140 個 Buff 綁定及 83 條觸發規則；技能代碼只保留來源證據，實際識別用 Skill ID。保存裝備、職業、習得等級、精煉／階級、需求及效果行。 |
-| `buff_entries.json` | `data/all_skill_entries.py` 的 `all_skill_entries`；`data/job_dict.py` 的職業代碼；`USER_SkillTriggers.lua` 的綁定 | 205 筆原版技能／料理條目轉為穩定 ID、類別、Buff／Skill／Job ID、互斥群組及效果指令；文字僅用於顯示與舊檔轉譯。仍由原始 `data/skillbuff.lua` 提供對應效果資料，應共同核對。 |
+| `buff_entries.json` | `data/all_skill_entries.py` 的 `all_skill_entries`；`data/job_dict.py` 的職業代碼；`USER_SkillTriggers.lua` 的綁定 | 205 筆原版技能／料理條目及 `custom_entries` 自訂 NPC／移速等條目共用穩定 ID、類別、Buff／Skill／Job ID、互斥群組及效果指令；文字僅用於顯示與舊檔轉譯。仍由原始 `data/skillbuff.lua` 提供對應效果資料，應共同核對。 |
 | `jobs.json` | `data/job_dict.py` 的 `job_dict`，欄位 `TJobMaxPoint` 與 `GetPureJob` | 職業 ID、職業素質補正、職業繼承／裝備職業判斷；不再於正式程式匯入 Python。 |
 | `job_status.json` | `data/job_dict.py` 的 `job_4th_hpsp`、`WPASPDdata`；`ro_core.py:stage20_load_job_status_tables` | 按職業保存 HP、SP 等級序列及武器 ASPD 表。來源缺值仍保留，不自行補數。 |
 | `legacy_job_names.json` | `data/job_dict.py` 的 `job_dict[*].name` | 舊版中文職業名稱與 Job ID 對照，僅供顯示／舊檔轉譯。 |
@@ -37,8 +37,7 @@
 | `placement_profiles.json` | `data/equipment_slot_rules.json`、`equipment_slot_rules.py`、`data/job_dict.py`、`data/iteminfo_new.lua` 和原版部位／職業邏輯；另有來源核對補充 | 位置 ID、職業家族及別名、武器雙持／雙手限制、可精煉飾品、明確可升階武器等。原始 `equipment_slot_rules.json` 仍直接讀取；profile 和官方來源共同建立合法性檢核，不能只更新其中一份便認定合法性已完整。 |
 | `legacy_confirmed_attachments.json` | 原版匿名存檔、RRF 觀測、`data/iteminfo_new.lua`、`data/EquipmentProperties.lua`、`data/ItemDBNameTbl.lua`；新增人工確認與來源佐證 | 舊版相容層限定於部位、孔位、主裝備與附件 ID 的轉譯／保留證據，含純外觀、待確認、殘留未生效投射物。不等於一般官方附魔合法性；新增資料必須有來源或確認，且重新驗證現行程式。詳見 [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。 |
 | `monster_aliases.json` | `ro_core.py:stage18_parse_monster_payload` 的 element／size／race／class aliases | Divine Pride／離線怪物資料的名稱正規化。Core 及獨立解析器共用內嵌表；目前外部 manifest 資源若與 EXE 內嵌表不同，啟動會拒絕。此檔變動須同步發布新 EXE。 |
-| `npc_buffs.json` | 原版 `data/all_skill_entries.py`（既有部分 NPC Buff 分類）、`data/EFSTIDs.lua`、`data/stateiconinfo.lua` 及官方公告（新增 EP21 露那佛瑪祝福、鑽 Buff 等） | 新版獨立 NPC Buff 類別與規則，每條使用穩定 ID、明確效果及適用怪物 ID；沿用原有效果引擎，不假設未知數值。 |
-| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、15 個 Catalog、獨立自訂 Lua 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
+| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、14 個 Catalog、獨立自訂 Lua 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
 
 另外有以下獨立檔案：
 
@@ -132,3 +131,11 @@ navi_map_tw.lub
 - 新增資料版本時應保持 [VALIDATION.md](VALIDATION.md) 中的凍結參考、既有回歸及完整性檢查；不能用替換預期結果讓差分通過。
 
 更新器應直接共用 Core 的載入與驗證能力，UI 不另外實作資料合法性或計算規則。
+
+### 料理組合與來源修正
+
+`buff_entries.json` 仍維持原有穩定狀態識別。官方來源補正六項基本素質、魔幻香水、極限藥水及戰神蒂爾之祝福的缺漏，另包含 `selection_presets`（道具 ID、組合狀態 ID、持續時間及未模擬的恢復／移速資料）。更新時保留原有狀態 ID，不可將道具組合另生成重複的效果程式。詳見 [VALIDATION.md](VALIDATION.md) 料理資料修正段。
+
+### 移動速度規則
+
+`rust/data/json/compiled/movement_rules.json` 為本次新增的 TWRO RRF 實測推導與使用者確認資料，版本化並隨 Rust Core 編譯，並非官方客戶端資料，也不由 `prepare_data_profiles.py` 產生。Updater 不應覆寫它；若需更新其推導規則，應重新建置 Core 並保留實測回歸。**移速消耗道具例外**：`rust/data/json/buff_entries.json` 共用 Buff catalog 的 `custom_entries` 中加入選用 `movement` 欄位，供移速消耗道具、定級／習得技能與詠唱狀態共用；職業被動由同檔 `job_movement` 自動套用。維護者修改自訂資料後重新產生並一併部署 `rulesets.json` 即可，不需重新編譯。舊的 NPC 與移速道具獨立 JSON 已合併，不應再另外維護。原始 `data/` 不受影響；`combat.movement` 為可選、版本可相容的使用者專案狀態，應保留。

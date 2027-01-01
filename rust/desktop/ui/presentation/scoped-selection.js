@@ -1,3 +1,4 @@
+import {installContextMenus} from './context-menu.js';
 // Select one read-only output pane, leaving native text editors and interactive
 // controls untouched. Delegated events survive workspace/tool rerenders.
 const paneSelector=[
@@ -21,6 +22,7 @@ export function selectOutputPane(event, doc=globalThis.document){
 }
 export function installScopedSelection(doc=globalThis.document){
   if(!doc?.documentElement)return;
+  installContextMenus(doc);
   const makeFocusable=root=>{
     const panes=[...(root.matches?.(paneSelector)?[root]:[]),...Array.from(root.querySelectorAll?.(paneSelector)??[])];
     for(const pane of panes)if(!pane.hasAttribute('tabindex'))pane.setAttribute('tabindex','0');

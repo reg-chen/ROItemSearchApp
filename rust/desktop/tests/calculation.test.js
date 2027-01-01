@@ -62,3 +62,69 @@ test('alternating report rows preserve exact plain text, scroll and unchanged DO
  assert.equal(node.scrollTop,123);assert.equal(node.scrollLeft,45);
  paintCalculationText(node,text);assert.equal(replacements,1);
 });
+
+test('semantic UI and legacy text share exact calculation and comparison values',async()=>{
+ const {damageReport,defenseReport}=await import('../ui/views/calculation.js');
+ const segment={label:'main',input:{kind:'magic',attack_element:0},hitMin:'9007199254740993',hitMax:'9007199254740994',hits:1,skillResult:'3000',formula:'300*Lv',steps:[]};
+ const report={damage:{skillName:'test',segments:[segment],totalMin:segment.hitMin,totalMax:segment.hitMax}};
+ const rows=damageReport(report,t);
+ assert.equal(rows.map(r=>r.text).join('\n'),damageText(report,t));
+ const total=rows.find(r=>r.label==='總傷害');
+ assert.equal(total.emphasis,true);
+ assert.equal(total.value,'9,007,199,254,740,993 ~ 9,007,199,254,740,994');
+ assert.ok(rows.some(r=>r.kind==='heading'&&r.label.includes('以下總傷害數值')));
+ const def={defense:{front_def:60,after_def:150,full_magic_multiplier:0}};
+ const defense=defenseReport(def,t);
+ assert.equal(defense.map(r=>r.text).join('\n'),defenseText(def,t));
+ assert.ok(defense.some(r=>r.label==='魔法減免後傷害'&&r.value==='0%'&&r.emphasis));
+ assert.ok(defense.some(r=>r.label==='MDEF'&&r.value==='— + —'));
+});
+
+test('UI rendering is stable and toggling restores the exact plain text',async()=>{
+ const {damageReport,paintCalculationReport,damageText}=await import('../ui/views/calculation.js');
+ const doc={
+   createDocumentFragment:()=>({children:[],append(...c){this.children.push(...c);}}),
+   createTextNode:textContent=>({textContent}),
+   createElement:()=>({textContent:'',className:'',children:[],append(...c){this.children.push(...c);},classList:{contains:k=>k==='calculation-report-line'}})
+ };
+ const classes=new Set(),replaced=[];
+ const node={classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)},dataset:{},ownerDocument:doc,scrollTop:40,scrollLeft:0,firstElementChild:null,textContent:'',
+   replaceChildren(f){replaced.push(f);this.firstElementChild=f.children[0];this.textContent=f.children.map(c=>c.textContent).join('');this.scrollTop=0;}};
+ const input={damage:{skillName:'<文字>',segments:[],totalMin:0,totalMax:0}};
+ const rows=damageReport(input,t);
+ paintCalculationReport(node,rows,'ui');
+ assert.equal(replaced[0].children[0].children[0].children[0].children[1].textContent,'<文字>');
+ assert.equal(node.scrollTop,40);
+ paintCalculationReport(node,rows,'ui');assert.equal(replaced.length,1);
+ paintCalculationReport(node,rows,'text');assert.equal(node.textContent,damageText(input,t));
+ assert.ok(!classes.has('calculation-visual'));
+ const segment={label:'main',input:{kind:'magic',attack_element:0},hitMin:'100',hitMax:'150',hits:2,totalMin:'200',totalMax:'300',steps:[]};
+ const summary=damageReport({damage:{skillName:'test',segments:[segment],totalMin:'200',totalMax:'300'}},t);
+ paintCalculationReport(node,summary,'ui');
+ const card=replaced[2].children.find(c=>c.className.includes('is-summary'));
+ assert.ok(card);
+ assert.match(card.children[0].textContent,/傷害摘要/);
+ assert.equal(card.children[1].children[0].children[0].textContent,'總傷害');
+ assert.equal(card.children[1].children[0].children[1].textContent,'200 ~ 300');
+ assert.ok(card.children[1].children[0].className.includes('is-emphasis'));
+ const worksheet={totalMin:{baseline:'100',current:'200',delta:{absolute:'100',relative_status:'available',relative_percent:100}},totalMax:{baseline:'150',current:'300',delta:{absolute:'150',relative_status:'available',relative_percent:100}}};
+ const compared=damageReport({damage:{skillName:'test',segments:[segment],totalMin:'200',totalMax:'300'}},t,false,worksheet);
+ paintCalculationReport(node,compared,'ui');
+ const comparisonCard=replaced[3].children.find(c=>c.className.includes('is-summary'));
+ const value=comparisonCard.children[1].children[0].children[1];
+ assert.deepEqual(value.children.map(c=>c.textContent),['100 ~ 150',' → ','200 ~ 300','(+100 / +100.00% ~\n+150 / +100.00%)']);
+});
+
+test('survival summary uses Core fields, distinguishes missing values and formats mitigation',async()=>{
+ const {survivalRows}=await import('../ui/views/calculation.js');
+ const data={survival:{hpFlat:1000,hpPercent:20,spFlat:15,spPercent:5,flee:367,perfectDodge:12,hpRecoveryPercent:25,spRecoveryPercent:0,spConsumptionPercent:-10,hpTick:30,spTick:null,hpPerSecond:6.25,spPerSecond:null,hpPotionPercent:366,spPotionPercent:220},defense:{front_def:216,after_def:1688,def_multiplier:.2724,front_mdef:282,body_mdef:135,mdef_multiplier:.483,full_melee_multiplier:.1658,full_range_multiplier:.167,full_magic_multiplier:.2904}};
+ const rows=Object.fromEntries(survivalRows(data));
+ assert.equal(rows['HP 加成'],'+20% / 1,000');
+ assert.equal(rows['DEF 減傷'],'72.76%');
+ assert.equal(rows['近距離承傷'],'16.58%');
+ assert.equal(rows['魔法承傷'],'29.04%');
+ assert.equal(rows['SP 消耗量變動'],'-10%');
+ assert.equal(rows['SP 恢復 / 8秒'],'—');
+ assert.equal(rows['HP 平均 / 秒'],'6.25');
+ assert.deepEqual(survivalRows({}),[]);
+});

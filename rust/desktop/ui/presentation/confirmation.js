@@ -73,6 +73,7 @@ export function workspacePrompt(kind,locale,options={}){
   workspace_close_unrecovered:['prompt.closeApp','workspace.closeWithoutRecovery'],
   close_tab:['prompt.closeProject',options.name?'prompt.closeNamed':'workspace.confirmCloseTab'],
   save_baseline:['workspace.saveCompare','workspace.confirmCompareBaseline'],
+  save_defense_baseline:['workspace.saveCompare','workspace.confirmDefenseBaseline'],
   baseline_saved:['prompt.saved','workspace.compareSaved'],
   rrf_review:['workspace.rrfReviewMenu','workspace.rrfReviewExplain']
  };

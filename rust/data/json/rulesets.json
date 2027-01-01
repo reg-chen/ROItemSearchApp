@@ -25,7 +25,7 @@
         },
         "buff_entries": {
           "path": "buff_entries.json",
-          "sha256": "096711615873d2a17ec08e71e9e5375c3bfac13226282964ddfa9358d8fc9e39"
+          "sha256": "0ddf272d71bfc23d564306f83248892140fcac4f17d921c00c00a443fc58ed9c"
         },
         "attack_triggers": {
           "path": "attack_triggers.json",
@@ -62,10 +62,6 @@
         "damage_job_prefixes": {
           "path": "damage_job_prefixes.json",
           "sha256": "8d26222eb98432946970e0f45c3efe7f1105cd730075885c8b3852c785cf5f8b"
-        },
-        "npc_buffs": {
-          "path": "npc_buffs.json",
-          "sha256": "6035fe4bea05405578e6367f1474716e3a99b780c41990740b9261bf17d82d0c"
         }
       },
       "migration_sources": [

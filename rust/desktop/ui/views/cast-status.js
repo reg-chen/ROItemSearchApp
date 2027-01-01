@@ -37,11 +37,12 @@ export function paintCastStatus(node,entry,mode,{element,t}){
   return;
  }
  const no=info.noCast,aspd=info.aspd,timing=info.timing;
+ const uninterrupted=info.uninterruptibleCast===true?' '+t('cast.uninterruptible'):'';
  const gapText=no&&(no.reached?t('cast.excess',{value:exact(no.excess)}):t('cast.gap',{dex:exact(no.neededDex),int:exact(no.neededInt)}));
  if(no&&mode==='text'){
   content.push(element('div',{class:'cast-text-no-cast'},[
    element('div',{class:'cast-text-no-cast-heading'},[
-    element('span',{class:'cast-text-label',text:t('cast.noCastLabel')}),
+    element('span',{class:'cast-text-label',text:t('cast.noCastLabel')+uninterrupted}),
     element('span',{class:'cast-text-status '+(no.reached?'is-reached':'is-unreached'),text:t(no.reached?'cast.reached':'cast.notReached')})
    ]),
    element('div',{class:'cast-text-score'},[
@@ -52,21 +53,22 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    element('div',{class:'cast-text-gap',text:gapText})
   ]));
  }else if(no){
-  content.push(element('p',{class:'cast-no-cast',text:t('cast.noCast',{dex:exact(no.totalDex),int:exact(no.intPart),score:exact(no.score),target:exact(no.target),status:t(no.reached?'cast.reached':'cast.notReached')})}),
+  content.push(element('p',{class:'cast-no-cast',text:t('cast.noCast',{dex:exact(no.totalDex),int:exact(no.intPart),score:exact(no.score),target:exact(no.target),status:t(no.reached?'cast.reached':'cast.notReached')})+uninterrupted}),
    element('p',{class:'cast-no-cast-detail',text:gapText}));
- }else content.push(element('p',{class:'muted',text:t('cast.noCastUnavailable')+': '+reason(t,info.statusError)}));
+ }else content.push(element('p',{class:'muted',text:t('cast.noCastUnavailable')+uninterrupted+': '+reason(t,info.statusError)}));
  const signed=(value,suffix)=>Number.isFinite(value)?(value>0?'+':'')+n(value,3)+suffix:'—';
  const detailLine=(label,value)=>({kind:'detail',text:t(label)+': '+value});
  const modifiers=timing?{
-  'cast.fixed':[detailLine('cast.fixedFlat',signed(timing.fixedFlatDeltaMs/1000,'s')),detailLine('cast.fixedPercent',signed(timing.fixedPercentDelta,'%'))],
+  'cast.fixed':[detailLine('cast.fixed',signed(timing.fixedFlatDeltaMs/1000,'s')+' / '+signed(timing.fixedPercentDelta,'%'))],
   'cast.variable':[detailLine('cast.equipmentVariable',signed(timing.variableEquipmentPercentDelta,'%'))],
-  'cast.gcd':[detailLine('cast.globalPostPercent',signed(timing.globalPostPercentDelta,'%'))]
+  'cast.gcd':[detailLine('cast.gcdModifier',signed(timing.globalPostPercentDelta,'%'))],
+  'cast.cooldown':[detailLine('cast.cooldown',timing.cooldownFlatDeltaMs===0?'-0s':signed(Number.isFinite(timing.cooldownFlatDeltaMs)?timing.cooldownFlatDeltaMs/1000:NaN,'s'))]
  }:{};
  const tooltip=(control,label,lines)=>{
    if(!lines.length)return control;
    // The shared themed tooltip is used by the real document; plain title is
    // also useful for detached presentation test nodes.
-   if(control.ownerDocument?.body)attachEffectTooltip(control,label,lines,{passive:true});
+   if(control.ownerDocument?.body)attachEffectTooltip(control,label,lines);
    return control;
  };
  if(timing&&content[0]){
@@ -106,7 +108,7 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    const detail=row.id==='cast'?pair('cast.fixed',row.parts[0],row.parts[1])+' / '+pair('cast.variable',row.parts[2],row.parts[3]):row.id==='aspd'?aspdText:pair('cast.'+row.id,row.parts[0],row.parts[1]);
    const fill=element('span',{class:'cast-track-fill','aria-hidden':'true'});
    const track=element('div',{class:'cast-track cast-track-'+row.id,title:detail,'data-cast-track':row.id},[fill,element('span',{class:'cast-track-text'},[element('span',{text:label}),element('span',{text:row.id==='aspd'?n(aspd.rounded)+' ('+n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+')':row.id==='cast'?secs(row.parts[0])+' + '+secs(row.parts[2]):secs(row.parts[0])+' ('+secs(row.parts[1])+')'}),element('span',{text:secs(row.ms)})])]);
-   const details=row.id==='cast'?[...(modifiers['cast.fixed']??[]),...(modifiers['cast.variable']??[])]:row.id==='gcd'?(modifiers['cast.gcd']??[]):[];
+   const details=row.id==='cast'?[...(modifiers['cast.fixed']??[]),...(modifiers['cast.variable']??[])]:(modifiers['cast.'+row.id]??[]);
    if(details.length){track.setAttribute('tabindex','0');tooltip(track,label,[{kind:'detail',text:detail},...details]);}
    tracks.append(track);
    if(animate&&typeof fill.animate==='function'){

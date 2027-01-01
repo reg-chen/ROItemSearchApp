@@ -9,6 +9,7 @@ pub mod project_json;
 pub mod roc;
 pub mod rrf;
 pub mod rulesets;
+pub mod skill_allocation_json;
 
 use legacy_json::{import_json, LegacyInput, META};
 use serde_json::Value;

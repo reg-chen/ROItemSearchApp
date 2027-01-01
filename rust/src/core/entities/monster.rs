@@ -102,9 +102,13 @@ pub struct Monster {
     pub res: i64,
     pub mres: i64,
     pub monster_f_atk: i64,
-    pub monster_c_atk: i64,
+    pub monster_c_atk: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monster_base_atk: Option<i64>,
     pub monster_f_matk: i64,
-    pub monster_c_matk: i64,
+    pub monster_c_matk: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monster_base_matk: Option<i64>,
     #[serde(rename = "monster_LUK")]
     pub luck: i64,
 }
@@ -185,6 +189,20 @@ impl Monster {
     /// snapshots use the existing compatibility adapter instead; missing fields
     /// in raw data must never silently become zero via the permissive parser.
     pub fn parse_complete_snapshot(data: &Value, id: u32) -> Result<Self, &'static str> {
+        Self::parse_snapshot(data, id, false)
+    }
+
+    /// Providers may report a base attack but omit damage bounds. Those
+    /// values are informational only and are not inputs to BattleTarget.
+    /// Do not weaken validation of any calculation-relevant fields.
+    pub fn parse_snapshot_with_optional_attack_ranges(
+        data: &Value,
+        id: u32,
+    ) -> Result<Self, &'static str> {
+        Self::parse_snapshot(data, id, true)
+    }
+
+    fn parse_snapshot(data: &Value, id: u32, optional_attacks: bool) -> Result<Self, &'static str> {
         if data["id"].as_u64() != Some(u64::from(id))
             || data["region"].as_str() != Some("twRO")
             || data["name"]
@@ -239,6 +257,9 @@ impl Monster {
             return Err("monster snapshot unknown element");
         }
         for key in ["attackRange", "magicAttackRange"] {
+            if optional_attacks && data[key].is_null() {
+                continue;
+            }
             let text = data[key]
                 .as_str()
                 .ok_or("monster snapshot missing attack range")?;
@@ -259,7 +280,29 @@ impl Monster {
                 return Err("monster snapshot invalid attack range");
             }
         }
-        Self::parse(data)
+        let mut monster = Self::parse(data)?;
+        if optional_attacks {
+            let base = |key: &str| -> Result<Option<i64>, &'static str> {
+                let value = &data[key];
+                if value.is_null() {
+                    return Ok(None);
+                }
+                value
+                    .as_i64()
+                    .filter(|n| (0..=i64::from(u32::MAX)).contains(n))
+                    .map(Some)
+                    .ok_or("monster snapshot invalid base attack")
+            };
+            monster.monster_base_atk = base("baseAttack")?;
+            monster.monster_base_matk = base("baseMagicAttack")?;
+            if data["attackRange"].is_null() {
+                monster.monster_c_atk = None;
+            }
+            if data["magicAttackRange"].is_null() {
+                monster.monster_c_matk = None;
+            }
+        }
+        Ok(monster)
     }
 
     pub fn id(&self) -> Option<MonsterId> {
@@ -311,9 +354,11 @@ impl Monster {
             res: integer(&stats["res"]),
             mres: integer(field("mres", "mRes")),
             monster_f_atk: level + integer(&stats["str"]),
-            monster_c_atk: maximum(field("attack", "attackRange")),
+            monster_c_atk: Some(maximum(field("attack", "attackRange"))),
+            monster_base_atk: None,
             monster_f_matk: level + int,
-            monster_c_matk: maximum(field("magicAttack", "magicAttackRange")),
+            monster_c_matk: Some(maximum(field("magicAttack", "magicAttackRange"))),
+            monster_base_matk: None,
             luck: integer(&stats["luk"]) * 10,
         })
     }
