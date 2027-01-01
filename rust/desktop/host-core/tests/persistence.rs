@@ -2690,3 +2690,66 @@ fn forced_removed_body_keeps_typed_attachments_through_host_roundtrip() {
     invalid.equipment.get_mut(&4).unwrap().cards[0] = Some("999999999".into());
     assert!(host.resolve_draft(Some(&reopened.id), &invalid).is_err());
 }
+
+#[test]
+fn removed_real_weapon_card_calculates_in_live_projection() {
+    use ro_host_core::status_projection::project_live;
+    let runtime = test_runtime();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let opened = host
+        .open_project(&root.join("rust/fixtures/real_builds/case-040.json"), None)
+        .unwrap();
+    let mut draft = opened.draft.clone();
+    assert_eq!(draft.equipment[&4].cards[0].as_deref(), Some("300455"));
+    assert!(!draft.force);
+    draft.equipment.get_mut(&4).unwrap().item_id = None;
+    let live =
+        |draft: &Draft| project_live(&host, Some(&opened.id), draft, &runtime.skill_rules).unwrap();
+    let strict = live(&draft);
+    assert_eq!(
+        strict.calculation.damage_error.as_deref(),
+        Some("slot 4 item Some(ItemId(Official(300455))) socket Some(0): AttachmentWithoutHost")
+    );
+    assert!(strict.calculation.damage.is_none());
+
+    // The UI body-clear edit now submits both the empty body and force=true.
+    // Compare actual displayed damage against the same loadout without the
+    // card, with the target explicitly set to Small. No weapon effects remain.
+    draft.force = true;
+    draft.combat_settings.insert("size".into(), json!(0));
+    let view = live(&draft);
+    assert!(view.calculation.damage_error.is_none());
+    let effects = view.effects.as_ref().unwrap();
+    assert!(!effects
+        .items
+        .iter()
+        .any(|i| i.slot == 4 && i.position == "equipment"));
+    let card = effects
+        .items
+        .iter()
+        .find(|i| i.slot == 4 && i.item_id == "300455" && i.socket == Some(0))
+        .unwrap();
+    assert_eq!(card.position, "card");
+    assert_eq!(card.rows.len(), 2);
+    for id in [
+        "damage:physical/size:0/outgoing/percent",
+        "damage:magical/size:0/outgoing/percent",
+    ] {
+        assert!(card
+            .rows
+            .iter()
+            .any(|row| row.id == id && row.display == "+15%"));
+    }
+    assert!(view
+        .issues
+        .iter()
+        .any(|i| i.code == "attachment_without_host" && !i.blocks_completion()));
+    assert_eq!(view.calculation.damage.unwrap().total_max, "288805776");
+    draft.equipment.get_mut(&4).unwrap().cards[0] = None;
+    assert_eq!(
+        live(&draft).calculation.damage.unwrap().total_max,
+        "261402246"
+    );
+}

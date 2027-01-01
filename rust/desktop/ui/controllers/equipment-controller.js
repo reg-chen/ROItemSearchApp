@@ -39,7 +39,7 @@ export function createEquipmentController({state,ui,controllers}){
     if(functionColumn!==column&&state.settings.layout.active[functionColumn]==='function')controllers.workspace.renderPanel(functionColumn);
     ui.$(column).querySelector('input[type=search]')?.focus({preventScroll:true});
   }
-  function clearSearchField(){if(state.selection.slot===null)return;const session=searchSession(state.sessions.search,current(state.workspace));controllers.workspace.commit(d=>{if(session.kind==='equipment'){const host=session.sharedHost;if(host&&d.equipment[host.hostSlot]?.itemId===host.hostId){d.equipment[host.hostSlot].itemId=null;d.equipment[host.hostSlot].cards=[null,null,null,null];d.equipment[host.hostSlot].enchants=[null,null,null,null];}else if(!host)replaceEquipmentItem(d,state.selection.slot,null);}else if(['card','enchant','attachment'].includes(session.kind)){const socket=state.selection.socket??0;if(d.equipment[state.selection.slot])replaceEquipmentAttachment(d,state.selection.slot,socket,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==state.selection.slot||r.socket!==socket);}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')clearMonster(d);},true);}
+  function clearSearchField(){if(state.selection.slot===null)return;const session=searchSession(state.sessions.search,current(state.workspace));controllers.workspace.commit(d=>{if(session.kind==='equipment'){const host=session.sharedHost;if(host&&d.equipment[host.hostSlot]?.itemId===host.hostId)replaceEquipmentItem(d,host.hostSlot,null);else if(!host)replaceEquipmentItem(d,state.selection.slot,null);}else if(['card','enchant','attachment'].includes(session.kind)){const socket=state.selection.socket??0;if(d.equipment[state.selection.slot])replaceEquipmentAttachment(d,state.selection.slot,socket,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==state.selection.slot||r.socket!==socket);}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')clearMonster(d);},true);}
   function refreshEquipmentFields(){
    const draft=current(state.workspace).draft;
    for(const key of ['refine','grade']){
@@ -77,7 +77,7 @@ export function createEquipmentController({state,ui,controllers}){
         const grade=ui.element('select',{class:'short-grade','data-grade-slot':occupied.hostSlot,'aria-label':ui.t('grade'),onchange:e=>patch(occupied.hostSlot,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>ui.element('option',{value:i,text:name})));grade.value=String(host.grade);
         section.append(ui.element('div',{class:'native-inline'},[
           nameBox(ui.t('workspace.equipmentName'),host.itemId,id),
-          ui.button(ui.t('clear'),()=>controllers.workspace.commit(x=>{const p=x.equipment[occupied.hostSlot];p.itemId=null;p.cards=[null,null,null,null];p.enchants=[null,null,null,null];},true)),refine,grade
+          ui.button(ui.t('clear'),()=>controllers.workspace.commit(x=>replaceEquipmentItem(x,occupied.hostSlot,null),true)),refine,grade
         ]));
         for(let i=0;i<4;i++){
           const independent=id>=41&&id<=43,physical=independent?id:occupied.hostSlot;

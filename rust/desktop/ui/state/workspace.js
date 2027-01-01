@@ -21,8 +21,13 @@ export function emptyEquipment() {
 // Selecting a different item does not erase the user's requested enhancement
 // preferences. Native validation determines the effective values for that item.
 export function replaceEquipmentItem(draft,slot,itemId){
-  draft.equipment[slot]??=emptyEquipment();
-  draft.equipment[slot].itemId=itemId;
+  const piece=draft.equipment[slot]??=emptyEquipment();
+  // Removing only the body is an explicit hypothetical loadout edit.
+  // Retained sockets require the same forced placement policy as searching
+  // for an attachment without a host. Do not silently erase them or send a
+  // strict request that cannot calculate. The user can still turn force off.
+  if(piece.itemId!==null&&itemId===null&&[...piece.cards,...piece.enchants].some(id=>id!=null))draft.force=true;
+  piece.itemId=itemId;
 }
 // Explicit two-handed selection is an atomic edit of the real left-hand slot.
 export function clearOffhand(draft){

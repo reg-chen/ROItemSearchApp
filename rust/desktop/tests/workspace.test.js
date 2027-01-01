@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,current,applyEdit,undo,redo,addProject,duplicateProjectName,closeProject,parseOfficialId,emptyEquipment} from '../ui/state/workspace.js';
+import {newWorkspace,current,applyEdit,undo,redo,addProject,duplicateProjectName,closeProject,parseOfficialId,emptyEquipment,replaceEquipmentItem} from '../ui/state/workspace.js';
 import {catalog} from '../ui/presentation/catalog.js';
 import {zhTW} from '../ui/presentation/strings.js';
 
@@ -42,4 +42,22 @@ test('duplicate labels are localized, unique, and do not rename the original',()
  addProject(w,true).name=name;
  assert.equal(duplicateProjectName(w,source.name,'複製'),'裝備.json複製 (2)');
  assert.equal(source.name,'裝備.json');
+});
+
+test('clearing a physical body retains attachments and enables forced calculation atomically',()=>{
+ const p=current(newWorkspace());
+ replaceEquipmentItem(p.draft,4,'640034');
+ p.draft.equipment[4].cards[0]='300455';
+ p.draft.equipment[4].enchants[3]='310853';
+ p.draft.equipment[4].refine=12;
+ assert.equal(p.draft.force,false);
+ assert.equal(applyEdit(p,d=>replaceEquipmentItem(d,4,null)),true);
+ assert.equal(p.draft.force,true);
+ assert.deepEqual(p.draft.equipment[4],{itemId:null,refine:12,grade:0,cards:['300455',null,null,null],enchants:[null,null,null,'310853'],note:''});
+ undo(p);assert.equal(p.draft.force,false);assert.equal(p.draft.equipment[4].itemId,'640034');
+ redo(p);assert.equal(p.draft.force,true);assert.equal(p.draft.equipment[4].itemId,null);
+ // User may explicitly return to strict mode; clearing an already empty body
+ // or a body with no attached items must not enable force.
+ p.draft.force=false;replaceEquipmentItem(p.draft,4,null);assert.equal(p.draft.force,false);
+ replaceEquipmentItem(p.draft,6,'100');replaceEquipmentItem(p.draft,6,null);assert.equal(p.draft.force,false);
 });
