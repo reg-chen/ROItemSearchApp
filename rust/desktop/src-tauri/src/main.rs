@@ -3,7 +3,6 @@
 mod commands;
 mod divine_pride;
 mod monster_window;
-mod prompt_window;
 mod query_windows;
 mod skill_icons;
 mod skill_tree_window;
@@ -17,7 +16,6 @@ fn main() {
         .manage(commands::HostState::default())
         .manage(window_geometry::WindowGeometry::default())
         .manage(monster_window::MonsterWindow::default())
-        .manage(prompt_window::PromptWindow::default())
         .manage(query_windows::QueryWindows::default())
         .manage(standalone_windows::StandaloneWindows::default())
         .manage(skill_tree_window::SkillTreeWindow::default())
@@ -29,23 +27,13 @@ fn main() {
                     let _ = window.emit("ro-workspace-close", ());
                 }
             }
-            if window.label() == prompt_window::LABEL
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
-            {
-                prompt_window::closing(window.app_handle());
-            }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
                     for (label, child) in window.app_handle().webview_windows() {
-                        if label.starts_with("query-")
-                            || label.starts_with("tool-")
-                            || label == prompt_window::LABEL
-                        {
+                        if label.starts_with("query-") || label.starts_with("tool-") {
                             let _ = child.close();
                         }
                     }
-                } else if window.label() == prompt_window::LABEL {
-                    prompt_window::closed(window.app_handle());
                 } else if window.label().starts_with("query-") {
                     query_windows::closed(window.app_handle(), window.label());
                 } else if window.label() == "tool-monster" {
@@ -132,10 +120,6 @@ fn main() {
             commands::analysis::rotation_catalog,
             commands::workspace::workspace_restore,
             commands::workspace::workspace_close,
-            commands::workspace::workspace_prompt,
-            prompt_window::prompt_window_context,
-            prompt_window::prompt_window_ready,
-            prompt_window::prompt_window_answer,
             commands::projects::project_new,
             commands::projects::project_import_rrf,
             commands::projects::project_review_rrf,
@@ -144,7 +128,7 @@ fn main() {
             commands::catalog::buff_choices,
             commands::catalog::available_attack_triggers,
             commands::projects::project_export_roc,
-            commands::projects::project_export_png,
+            commands::projects::project_finish_png,
             commands::catalog::monster_names,
             commands::catalog::rune_choices,
             commands::projects::project_open,

@@ -4,6 +4,7 @@ ROItemSearchApp's shared Rust calculation engine, data and format adapters, and
 portable desktop application. Official item/skill identities are numeric; names
 are for display, search and loss-aware migration.
 
+- [重構技術與維護總說明（繁體中文）](TECHNICAL_OVERVIEW.md)
 - [Architecture and runtime data](ARCHITECTURE.md)
 - [Public calculation contracts and diagnostics](CORE_CALCULATION_CONTRACT.md)
 - [Project compatibility, RRF and ROC](COMPATIBILITY.md)

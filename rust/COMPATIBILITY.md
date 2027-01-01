@@ -34,9 +34,11 @@
   empty-slot attachment. Shared costume occupancy counts one physical host,
   retaining independent slot attachments without double execution.
 - Explicit Save of a safely representable legacy JSON converts in place to
-  V3; Save As writes a new file without changing its source. PNG/duplicated
-  projects require a new save destination. Native IO owns safe replacement
-  and file dialogs. Preset naming, migration and scope are described in
+  V3; Save As writes a new file without changing its source. PNG Save As uses
+  a completed Core result to render a local report raster and embed the same
+  canonical V3 snapshot; explicit Save Current preserves PNG format only
+  after verifying the original bytes. Duplicated sessions require Save As.
+  Native IO owns safe replacement and file dialogs. Preset naming, migration and scope are described in
   [EQUIPMENT_PRESETS.md](EQUIPMENT_PRESETS.md).
 
 ## RRF

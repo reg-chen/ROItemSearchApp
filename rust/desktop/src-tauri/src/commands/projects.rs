@@ -1,7 +1,7 @@
 //! Native project lifecycle, import/export and legacy diagnostics.
 use super::{lock, selected, worker, HostState};
 use crate::standalone_windows;
-use ro_host_core::persistence::{Draft, LegacyDiagnostic, ProjectSession};
+use ro_host_core::persistence::{Draft, LegacyDiagnostic, PngReport, ProjectSession};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -47,16 +47,56 @@ pub async fn project_import_rrf(
 pub fn project_new(state: State<'_, HostState>) -> Result<ProjectSession, String> {
     lock(&state.persistence)?.new_project()
 }
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum SaveResult {
+    Saved(Box<ProjectSession>),
+    Png {
+        token: String,
+        report: Box<PngReport>,
+    },
+}
+
+fn prepare_report(
+    state: &HostState,
+    path: &std::path::Path,
+    id: Option<&str>,
+    draft: &Draft,
+    current: bool,
+) -> Result<SaveResult, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let _permit = state.calculation_permit()?;
+    let (runtime, skills, staged) =
+        state.calculation_input(|p| p.stage_png_save(path, id, draft, current))?;
+    let skills = skills.ok_or("Select runtime catalog first")?;
+    let (save, report) = staged?.calculate(&runtime, skills.rules())?;
+    let token = NEXT.fetch_add(1, Ordering::Relaxed);
+    *lock(&state.pending_png)? = Some((token, save));
+    Ok(SaveResult::Png {
+        token: token.to_string(),
+        report: Box::new(report),
+    })
+}
+
 #[tauri::command]
 pub async fn project_save_current(
     app: AppHandle,
+    window: WebviewWindow,
     id: String,
     draft: Draft,
-) -> Result<ProjectSession, String> {
+) -> Result<SaveResult, String> {
+    if window.label() != "main" {
+        return Err("Project save is only available in the main window".into());
+    }
     worker(move || {
         let state = app.state::<HostState>();
+        let path = lock(&state.persistence)?.current_png_path(&id)?;
+        if let Some(path) = path {
+            return prepare_report(&state, &path, Some(&id), &draft, true);
+        }
         let result = lock(&state.persistence)?.save_current(&id, &draft, state.eligibility())?;
-        Ok(result)
+        Ok(SaveResult::Saved(Box::new(result)))
     })
     .await
 }
@@ -110,31 +150,35 @@ pub async fn project_export_roc(
     .map_err(ro_host_core::roc_export::RocFailure::native)?
 }
 
+/// Complete (or cancel) the one native-selected PNG save. The renderer only
+/// provides the bounded raster, never the path, title or embedded V3 data.
 #[tauri::command]
-pub async fn project_export_png(app: AppHandle, id: String) -> Result<Option<()>, String> {
+pub async fn project_finish_png(
+    app: AppHandle,
+    window: WebviewWindow,
+    token: String,
+    image: Option<String>,
+) -> Result<Option<ProjectSession>, String> {
+    if window.label() != "main" {
+        return Err("Project save is only available in the main window".into());
+    }
     worker(move || {
-        let Some(cover) = selected(
-            app.dialog()
-                .file()
-                .add_filter("PNG cover", &["png"])
-                .blocking_pick_file(),
-        )?
-        else {
-            return Ok(None);
-        };
-        let Some(output) = selected(
-            app.dialog()
-                .file()
-                .add_filter("RO project PNG", &["png"])
-                .set_file_name("character.png")
-                .blocking_save_file(),
-        )?
-        else {
-            return Ok(None);
-        };
         let state = app.state::<HostState>();
-        lock(&state.persistence)?.export_png(&id, &cover, &output)?;
-        Ok(Some(()))
+        let pending = {
+            let mut pending = lock(&state.pending_png)?;
+            if !pending
+                .as_ref()
+                .is_some_and(|(expected, _)| expected.to_string() == token)
+            {
+                return Err("unknown or expired project image save".into());
+            }
+            pending.take().unwrap().1
+        };
+        let Some(image) = image else {
+            return Ok(None);
+        };
+        let result = lock(&state.persistence)?.commit_png_base64(pending, &image)?;
+        Ok(Some(result))
     })
     .await
 }
@@ -172,30 +216,49 @@ pub async fn project_open(
 #[tauri::command]
 pub async fn project_save(
     app: AppHandle,
+    window: WebviewWindow,
     id: Option<String>,
     draft: Draft,
     preferred_name: Option<String>,
-) -> Result<Option<ProjectSession>, String> {
+) -> Result<Option<SaveResult>, String> {
+    if window.label() != "main" {
+        return Err("Project save is only available in the main window".into());
+    }
     worker(move || {
         let filename = ro_host_core::persistence::project_save_filename(preferred_name.as_deref());
+        let filename = filename.strip_suffix(".json").unwrap_or(&filename);
         let Some(path) = selected(
             app.dialog()
                 .file()
+                .set_parent(&window)
                 .add_filter("RO project JSON", &["json"])
-                .set_file_name(&filename)
+                .add_filter("RO project PNG", &["png"])
+                .set_file_name(filename)
                 .blocking_save_file(),
         )?
         else {
             return Ok(None);
         };
         let state = app.state::<HostState>();
+        let path = if path.extension().is_none() {
+            path.with_extension("json")
+        } else {
+            path
+        };
+        if path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("png"))
+        {
+            return prepare_report(&state, &path, id.as_deref(), &draft, false).map(Some);
+        }
         let result = lock(&state.persistence)?.save_project(
             &path,
             id.as_deref(),
             &draft,
             state.eligibility(),
         )?;
-        Ok(Some(result))
+        Ok(Some(SaveResult::Saved(Box::new(result))))
     })
     .await
 }

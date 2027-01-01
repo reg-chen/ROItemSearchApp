@@ -1,72 +1,194 @@
-# Verification and frozen reference
+# 驗證與凍結參考基準
 
-The immutable Python reference is
-[`699d06cb35eac5f1b1651f56493b8877d01a3273`](BASELINE).
-CI checks out this exact revision; retain it even when grouping later commits.
-The original JSON inputs and frozen oracle results are not edited to make a
-Rust regression pass. Goal: the same valid inputs and correct domain semantics,
-not reproduction of known Python errors.
+不可變更的 Python 參考基準為
+[`699d06cb35eac5f1b1651f56493b8877d01a3273`](BASELINE)。
+CI 固定取用此 revision；即使整理後續 commit 歷史，也必須保留它。
+不得為了讓 Rust 回歸測試通過而修改原始 JSON 輸入或凍結 oracle 結果。
+驗證目標是合法輸入下的正確領域語義，而非重現已知的 Python 錯誤。
 
-## What is verified
+## 已驗證範圍
 
-- The bounded Lua parser and lowering preserve source identity, opcode
-  operands, condition priority, control flow, intermediate values, effects and
-  order. Character/skill/equipment tests compare individual effect and damage
-  stages, not only the final damage.
-- Fixed real anonymized projects validate original JSON import, V3 encoding
-  and reopen, canonical calculation and recorded refusal/partial diagnostics.
-  The checked-in [gap ledger](fixtures/real_build_calculation_gaps.json) records
-  55/55 roundtrips with comparable results or rejection; 40 frozen-calculable
-  cases include 35 equal and five reviewed differences, and defense/ROC
-  projections match 40/40 and 37/40 respectively. Fourteen frozen placement
-  rejections and one empty project remain distinct. Do not interpret the
-  ledger as proof that every possible build or optional source is complete.
-- Known reviewed differences: 002/035 avoid erroneous legacy skill-name
-  substring collision; 018 excludes stale cannonball selection and the
-  phantom Lv.0 skill 5312 effect; 042/054 preserve dormant editor settings
-  but calculate only effective equipment. The original results and evidence
-  remain unchanged. Source confirmations and unresolved IDs are documented
-  in [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md).
-- Retain legal seeded loadout differentials and permanent minimized
-  regressions. Equipment removal, job switching, trigger/skill overlays,
-  concurrent calculation and fresh Context equivalence are required.
-  Compare errors and diagnostics as well as successful values; incomplete
-  results must not appear complete.
-- RRF synthetic transport/analytics/viewer tests retain malformed/partial
-  observations rather than invent values. Real private recordings are
-  acceptance inputs only and are never committed. A reviewed capture is not
-  proof that all game state was present in that capture.
-- Desktop Node tests and portable native-host/renderer integration validate
-  real Core and persistence contracts; native Windows WebView2, file dialogs,
-  geometry, focus and visual acceptance remain separate.
+- 受限 Lua 解析器與中介表示轉換保留來源身分、opcode 運算元、條件優先序、控制流程、中間值、效果與順序。角色、技能及裝備測試比對各個效果與傷害階段，不只比較最終傷害。
+- 固定的匿名化真實專案驗證原始 JSON 匯入、V3 編碼及重新讀取、正式計算，以及拒絕或部分結果的診斷。
+  已提交的[差異紀錄](fixtures/real_build_calculation_gaps.json)保存 55/55 份往返後可比對的結果或拒絕狀態。
+  原版可計算的 40 份中，35 份等價、5 份為已審查差異；減傷與 ROC 投影分別 40/40、37/40 等價。
+  原版因部位檢核拒絕的 14 份，在 Rust 均已完整計算（14/14，包含限定範圍的 M042 及純外觀 M066）。
+  另有 1 份空白專案。因此 54/54 非空白專案可完整計算；14 份沒有原版計算結果可供直接數值比對。
+  不應將這份紀錄視為所有可能配裝或所有選用資料來源皆已完整驗證的證明。
+- 已審查的差異：002/035 避免舊版技能名稱子字串比對誤判；018 排除殘留加農砲彈及未習得（Lv.0）技能 5312 誤生效；042/054 保留未生效的編輯器設定，但僅計算實際有效裝備。原始結果與證據均維持不變。已確認的來源與未解決 ID 詳見 [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。
+- 保留固定種子的合法配裝差分與最小化永久回歸案例。必須驗證脫裝、轉換職業、觸發與技能覆寫、並行計算及新建 Context 的等價性。除了成功值，也比較錯誤與診斷；不完整的結果不得標示為完整。
+- RRF 合成傳輸、分析及檢視器測試保留格式異常或不完整的觀測資料，不自行推定數值。真實私人錄影僅作驗收輸入，不納入 Git。即使人工審查過錄影，也不能據此認定錄影包含完整遊戲狀態。
+- 桌面 Node 測試與可攜式原生 Host／渲染器整合測試驗證實際 Core 及持久化契約。Windows 原生 WebView2、檔案對話框、視窗位置與尺寸、焦點及視覺驗收仍屬獨立測試。
 
-## How to verify
+## 驗證方式
 
-Run the locked Core and desktop-host tests plus Clippy and fmt checks; run
-`npm --prefix rust/desktop test` for the desktop renderer. The workflow
-[`rust-baseline.yml`](../.github/workflows/rust-baseline.yml) is the complete
-ordered reference/evaluation/desktop/fuzz verification recipe and builds the
-portable Windows artifact.
+執行鎖定依賴版本的 Core 與 Desktop Host 測試、Clippy 及 fmt 檢查；
+桌面渲染器則執行 `npm --prefix rust/desktop test`。
+[`rust-baseline.yml`](../.github/workflows/rust-baseline.yml)
+包含完整有序的 reference、evaluation、desktop、fuzz 驗證流程，並建置 Windows 可攜式產物。
 
-The frozen checkout must match the BASELINE SHA:
+凍結 checkout 必須符合 BASELINE SHA：
 
 ```sh
 python rust/prepare_data_profiles.py --source frozen --check
 python rust/verify.py frozen
 ```
 
-These are checks, not instructions to regenerate checked-in expected outputs.
-The formal real-build calculation audit uses the cached original calculations
-and checks the gap ledger rather than silently updating it. If a difference
-is discovered, retain the source, first divergent stage, seed/minimal case,
-reason and whether it is an original defect, a source ambiguity, or a new
-Rust problem. Fix general rules and scope, not individual fixture exceptions.
+上述為驗證指令，不是重新生成已提交預期值的指令。
+正式真實專案稽核使用快取的原始計算結果，比對差異紀錄而非無聲覆寫。
+發現差異時應保留來源、第一個分歧階段、種子／最小重現案例、原因，
+以及屬於原版缺陷、資料來源歧義或新的 Rust 問題。
+修正共通規則及適用範圍，不為個別測試案例加入特殊分支。
 
-Cache fixed Python oracle data and legal inputs once against their full
-identity, source tree, dependencies and hashes; verify cache integrity
-before use and rerun Rust against the cached inputs. Never cache a pass/fail
-result, relax coverage, or repeatedly regenerate the same fixed Python
-samples. Additional fresh fuzz seeds are an explicit verification operation.
-Keep CI bounded, with all required tests, Windows build and artifacts. No
-regeneration of original references or changes in formula semantics during
-mechanical file moves or history cleanup.
+依完整來源身分、source tree、依賴版本及雜湊，一次性快取固定 Python oracle 與合法輸入；
+使用前驗證快取完整性，再針對這些輸入重新執行 Rust。
+不得快取測試通過／失敗結果、降低涵蓋率，或反覆重新生成相同的固定 Python 樣本。
+新增 fuzz 種子是獨立的驗證操作。
+CI 應維持有限執行範圍，保留所有必要測試、Windows 建置與 artifact。
+單純搬移檔案或整理歷史時，不重新生成原始參考值，也不改變公式語義。
+
+## 選用的擴充合法情境驗證（2026-12-29）
+
+以已整合的計算基準 `7b49f8a1140edbeaab759ba9b673e29d6d4668c1`
+進行獨立本機 Core-only 稽核。新種子為 `20261229075856`；
+凍結 Python 原始碼未改動。
+
+- 裝備效果：以既有凍結產生器中 2,491 個可合法穿戴的套裝 ID 各定向生成一次，其他欄位隨機填入，再加上 512 組隨機配裝，共 3,003 組。
+  實際執行全部 2,491 個定向套裝、全部 20 個職業與產生器的 13 個部位；
+  涵蓋 3,582/4,226 個合格裝備 ID、1,134/1,135 個合格卡片 ID、86 種追蹤 opcode、830 種型別化效果 key、300,855 個追蹤步驟與 162,897 次效果事件。
+- 既有比較器：2,992/3,003 通過，其中 620 份為已審查的舊版差異。
+  另外 11 份的第一個分歧均追溯至凍結來源：6 份將不同技能 ID 5316、5382 以同名合併（物品 700066 及相關套裝）；5 份產生 `MHP% --12%` 或 `SP消耗 +-19%` 等無效套裝字串，遭凍結版套裝聚合跳過。
+  另以僅供測試的投影驗證確切 opcode、運算元、標籤、目標及帶正負號的值，不修改凍結原始預期結果。
+  11 份重新驗證皆完成；定向原生回歸驗證不同技能 ID 各自獨立、MHP +12% 及 SP 消耗 -19%。
+- 隨機合法習得技能與 Buff：3,003 組原始配裝均通過較嚴格的 Core 部位及技能點數配置檢核。
+  可重現的合法點數配置涵蓋 1,094 個技能 ID、20 個職業、215 個已選 Buff ID，並由實際 Buff Catalog 執行互斥規則。
+  另有 512 組真實隨機習得技能等級及裝備執行的差分，在套用已審查的舊版投影後通過。
+- 固定十種完整本機怪物快照：
+  21064、20381、21955、21379、22155、22144、22146、22148、21981、22178。
+  每組配裝均使用相同十種目標，不在各次執行隨機變更。
+  涵蓋三種體型、一般／BOSS 階級、多種種族及屬性、DEF/MDEF/RES/MRES；不代表涵蓋全部屬性或怪物。
+- 後續來源缺漏稽核前，Core 回報 30,030/30,030 完整，包含 59,980 個別技能結果（239 個被接受的不同 ID）。
+  通過精確的單技能／多技能傷害等價性、角色 Context 隔離、無 Buff 重播及減傷計算檢查。
+  20 個技能／目標結果回報選用時間資料缺漏，但傷害計算仍完成。
+  後續來源審查查出 1,550 個情境包含至少一筆缺主公式或明確等級的官方資料列；28,480 個情境僅包含完整來源規則。
+  不得將不完整資料列計為公式涵蓋成功。
+  **這不是 30,030 組 Python 傷害差分**：隨機完整戰鬥驗證 Core 完整性與不變量，只有裝備效果測試使用凍結 Python 比較器。
+
+產生器不隨機填入附魔、寵物、符文、投射物或任意服飾槽位；合格物品數量指經來源證實的產生器資料池，並非全部官方物品。已選的地圖專屬 Buff 在非適用目標上可能不生效。
+此輪測試未為配合結果而修改正式規則。額外涵蓋測試為選用操作，不新增自動 Windows CI job。
+
+若要重跑十種目標的不變量檢查且不重新計算 Python，可使用既有合法配裝 JSONL（包含固定的 oracle-loadouts 語料）或 gzip 版本：
+
+```sh
+cargo build --locked --release --manifest-path rust/Cargo.toml --example coverage_scenarios
+python rust/scenario_audit.py <previous-corpus.jsonl.gz> --probe rust/target/release/examples/coverage_scenarios --out <new-output-dir>
+```
+
+Windows 下請將 probe 路徑加上 `.exe`。
+選用的全新 oracle 快取與各情境的大型報告應保留在 Git 之外，並記錄來源身分及雜湊；
+不得將測試通過／失敗當成可重用 oracle。
+原有固定 CI 語料維持不變。
+
+### 擴充涵蓋率及附魔補充驗證
+
+- 凍結的合格程式語料：7,852 個來源程式；觀測到 9,573/10,063 個條件判斷位置（95.13%），以及 14,422/20,126 個靜態 true/false 結果（71.66%）。
+  某些靜態結果可能無法從合法配裝觸及。
+  觀測到 35,296/40,796 個原始呼叫位置（86.52%），86/86 種不同頂層 opcode。
+  合計前述 3,003 組及 512 組隨機習得技能的裝備差分，並非所有 Buff 或被動技能腳本的普查。
+- 傷害來源稽核：原版讀取器接受 256 筆候選 CSV 資料，其中 33 筆缺明確等級或主公式。20 個職業中，兩欄皆完整的 217/217 筆均已執行；239/246 個被接受的 ID 包含不完整來源，不能計為公式涵蓋率。
+  實際特殊主公式 53/86、連段 12/12、特殊連段 2/5、選用暴擊公式規則 69/74、特殊 ATK 1/1、回合加成 2/2。
+  暴擊／ATK 規則被選用不代表數值加成非零。兩個選用時間缺漏為技能 ID 421 及 368（各十種目標）。
+- 補充附魔取樣保留原裝備、習得技能、Buff 及固定目標，只選用經來源解析且通過 Core 驗證的空槽，優先選取尚未出現的 ID。
+  2,129 組配裝新增附魔；取樣涵蓋 1,921/2,169 個可觸及輸出 ID（88.57%），或 1,921/2,429 個來源解析後可執行輸出 ID（79.09%）。
+  來源缺漏重新分類之前，額外 30,030/30,030 個戰鬥情境回報完整；同樣適用不完整規則的限制。
+  此為 Core 不變量驗證，並非另一次 Python oracle 生成。
+  選用稽核指令支援 `--sample-enchants`。
+- 42 個傷害階段均被執行，34 個至少有一次數值變動。
+  隨機樣本未變動的階段：AttributeSeal、Betelgeuse、Cannonball、ElementTolerance、LexAeterna、MagicSpecial、PhysicalSpecial、TargetMultiplier。
+  這些條件需要定向正反例驗證；單靠隨機取樣並非完整分支或規則涵蓋的證明。
+
+下表統計已執行的傷害分段／乘區次數，而非角色或獨立公式的百分比。
+僅當取整後的輸出在最小／最大值任一分支與前一值不同，該階段才算實際生效。
+兩組統計分別為原始及補充附魔的 30,030 個情境。
+
+| 傷害乘區 | 原始實際變動 / 執行次數 | 加入附魔後實際變動 / 執行次數 | 合併生效率 |
+| --- | ---: | ---: | ---: |
+| `AtkPercent` | 69,560/88,720 | 71,660/88,720 | 79.59% |
+| `AttributeSeal` | 0/154,240 | 0/154,240 | 0.00% |
+| `AuraBlade` | 3,410/88,720 | 3,410/88,720 | 3.84% |
+| `Betelgeuse` | 0/154,650 | 0/154,650 | 0.00% |
+| `Cannonball` | 0/88,720 | 0/88,720 | 0.00% |
+| `Class` | 35,732/154,240 | 37,266/154,240 | 23.66% |
+| `CriticalDamage` | 9,899/88,720 | 11,259/88,720 | 11.92% |
+| `CriticalRate` | 23,110/88,720 | 23,110/88,720 | 26.05% |
+| `Def` | 69,943/88,970 | 69,943/88,970 | 78.61% |
+| `DefFlat` | 88,500/88,970 | 88,500/88,970 | 99.47% |
+| `DelayedRanged` | 430/88,720 | 450/88,720 | 0.50% |
+| `Edp` | 3,130/88,720 | 3,130/88,720 | 3.53% |
+| `ElementMultiplier` | 31,966/154,490 | 32,032/154,490 | 20.71% |
+| `ElementTolerance` | 0/154,490 | 0/154,490 | 0.00% |
+| `FrontAtk` | 88,677/88,720 | 88,677/88,720 | 99.95% |
+| `HitDamage` | 2,590/88,720 | 3,050/88,720 | 3.18% |
+| `KamuiAtk` | 4,540/88,720 | 4,540/88,720 | 5.12% |
+| `LexAeterna` | 0/154,240 | 0/154,240 | 0.00% |
+| `MagicElement` | 48,810/65,520 | 50,300/65,520 | 75.63% |
+| `MagicSpecial` | 0/65,520 | 0/65,520 | 0.00% |
+| `MasteryAtk` | 29,000/88,720 | 29,000/88,720 | 32.69% |
+| `MatkPercent` | 55,400/65,520 | 56,210/65,520 | 85.17% |
+| `Mdef` | 54,752/65,520 | 54,752/65,520 | 83.57% |
+| `MdefFlat` | 65,520/65,520 | 65,520/65,520 | 100.00% |
+| `Mres` | 48,901/65,520 | 48,901/65,520 | 74.64% |
+| `NearFar` | 69,613/88,970 | 71,813/88,970 | 79.48% |
+| `Patk` | 88,677/88,720 | 88,677/88,720 | 99.95% |
+| `PhysicalSpecial` | 0/88,720 | 0/88,720 | 0.00% |
+| `Race` | 51,048/154,240 | 59,918/154,240 | 35.97% |
+| `Res` | 67,684/88,970 | 67,684/88,970 | 76.08% |
+| `SgHate` | 2,820/88,720 | 2,820/88,720 | 3.18% |
+| `Size` | 84,344/154,240 | 89,678/154,240 | 56.41% |
+| `SkillEquipment` | 14,920/154,490 | 15,140/154,490 | 9.73% |
+| `SkillMultiplier` | 151,695/154,490 | 151,695/154,490 | 98.19% |
+| `SkillPassive` | 160/154,490 | 160/154,490 | 0.10% |
+| `SkillSpecialAtk` | 600/154,650 | 600/154,650 | 0.39% |
+| `Smatk` | 64,595/65,520 | 64,625/65,520 | 98.61% |
+| `SpecificMonster` | 2,176/154,240 | 2,176/154,240 | 1.41% |
+| `SplitHits` | 22,200/22,250 | 22,200/22,250 | 99.78% |
+| `TargetElement` | 60,891/154,240 | 65,216/154,240 | 40.88% |
+| `TargetMultiplier` | 0/154,650 | 0/154,650 | 0.00% |
+| `TkPower` | 3,560/88,720 | 3,560/88,720 | 4.01% |
+
+### 小分母項目的定向涵蓋率與來源缺漏
+
+選用的[定向涵蓋案例](fixtures/directed_coverage_cases.jsonl)
+為合成合法配裝及明確源自資料的測試請求；
+`directed_coverage` 使用相同的 Core，而非另寫公式。
+本機執行方式：
+
+```sh
+cargo run --locked --release --manifest-path rust/Cargo.toml --example directed_coverage < rust/fixtures/directed_coverage_cases.jsonl
+```
+
+必須區分以實際 Catalog 驅動的戰鬥，與明確提供已宣告施放技能條件的規則單元測試。
+後者證明公式可以執行，但不能證明使用者操作介面已可實際觸發。
+
+- 嚴格驗證來源後，同一固定語料使用 3,003 組合法配裝 × 10 種固定目標：
+  30,030/30,030 完整戰鬥結果、精確單／多技能一致性、Context 隔離及減傷檢查；選用時間缺漏為零。
+  未重新生成 Python oracle。隨機選擇涵蓋 216/217 個具有完整來源、可習得的攻擊規則；
+  定向技能 5225 及五個官方屬性變體（主技能 5380）補全為 222/222 個實際攻擊 ID，不包含 ID 1（基本明確零值）。
+- 嚴格隨機與定向實際特殊主公式合計涵蓋 79/90（含五個屬性變體）；明確宣告條件的規則執行為 89/90。
+  技能 2336 有特殊公式但無宣告啟用條件。其餘十個 Catalog 啟用缺口為 2233、2236、2284、2317、2332、2413、2414、5244、5355、5356（施放技能觸發 ID 2234、5314、2320、2328、5357、5241）。
+  不自行推定 Buff 效果。
+- 特殊連段涵蓋率現為 5/5。Core 修正 2170610 將特殊連段選擇器與特殊主公式存在與否解耦，
+  技能 ID 5235 及 5316 均能產生實際 SpecialCombo 結果。
+  保留凍結舊版輸出並記錄修正後的差異（含案例 035）；前述 30,030 組嚴格驗證早於此定向選擇器修正。
+- 七個手動控制各自令先前未觀測到變動的傷害階段生效：屬性紋章、目標倍率、參宿四減傷、天使之怒、屬性耐性、物理特殊增傷及魔法特殊增傷。
+  加農砲彈 18000 起初在部位 110 未通過穿戴檢核，但有實際程式中繼資料。
+  經來源佐證的砲彈註冊及實際習得的砲擊技能 2261、2477、6508（各兩組合法配裝）補全第八個階段；
+  42/42 個階段均至少有一筆定向或隨機正例。
+  既有凍結案例 018（職業 4260／右手武器 510139／18000）仍為未生效狀態，移除該未生效欄位後傷害一致。
+  其他不支援的投射物類型仍須明確回報。
+
+這些定向驗證結果與前表的隨機取樣統計頻率是不同的指標。
+
+載入器現將 33 筆不完整官方來源（27 筆同時缺主公式與最高等級，6 筆有公式但無明確最高等級）與 223 筆可執行官方規則分開保存。
+使用者覆寫必須明確提供完整且通過檢核的規則。
+先前測得的涵蓋數量保留並註明來源缺漏，而非回溯改變原始測量語料。

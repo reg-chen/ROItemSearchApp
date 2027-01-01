@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn exact_scope_only_and_pending_is_not_positive() {
         let e = LegacyAttachmentEvidence::embedded().unwrap();
-        assert_eq!(e.counts(), (52, 23));
+        assert_eq!(e.counts(), (53, 23));
         for (socket, item, ledger) in [
             (1, 300066, "RRF001"),
             (2, 4751, "RRF002"),
@@ -198,6 +198,7 @@ mod tests {
             assert!(!e.confirmed_executable(10, socket, 400040, item));
             assert!(!e.confirmed_executable(11, socket, 400039, item));
         }
+        assert!(e.visual_only(29144));
         assert!(e.visual_only(314172));
         assert!(e.visual_only(300385));
         assert!(!e.visual_only(4700));
@@ -211,6 +212,12 @@ mod tests {
         );
         assert_eq!(e.confirmed_record(10, 3, 19482, 4700), Some(("M026", true)));
         assert_eq!(e.confirmed_record(10, 3, 19482, 4768), None);
+        assert!(e.confirmed_executable(10, 3, 19484, 4750));
+        assert!(!e.confirmed_executable(10, 2, 19484, 4750));
+        assert!(!e.confirmed_executable(10, 3, 19482, 4750));
+        assert!(!e.confirmed_executable(10, 3, 19484, 4783));
+        assert!(e.confirmed_inactive(43, 3, 20034, 29144));
+        assert!(!e.confirmed_executable(43, 3, 20034, 29144));
         assert!(e.confirmed_executable(10, 1, 19482, 29074));
         assert!(!e.confirmed_executable(10, 0, 19482, 29074));
         assert!(!e.confirmed_executable(10, 1, 19484, 29074));

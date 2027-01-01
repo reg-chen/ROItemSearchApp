@@ -30,6 +30,7 @@ struct Overlay {
 pub struct SkillLabelView {
     pub id: String,
     pub name: String,
+    pub code: Option<String>,
 }
 pub fn skill_labels(index: &ro_core::skills::SkillIndex) -> Vec<SkillLabelView> {
     let mut seen = std::collections::BTreeSet::new();
@@ -44,6 +45,12 @@ pub fn skill_labels(index: &ro_core::skills::SkillIndex) -> Vec<SkillLabelView> 
             index.name_by_id(id).map(|name| SkillLabelView {
                 id: id.to_string(),
                 name: name.to_owned(),
+                code: index
+                    .labels()
+                    .iter()
+                    .filter(|other| other.id == row.id)
+                    .all(|other| other.code == row.code)
+                    .then(|| row.code.clone()),
             })
         })
         .collect()
@@ -54,6 +61,10 @@ pub struct SkillRow {
     pub name: String,
     pub source: String,
     pub spec: Option<SkillRuleSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_draft: Option<SkillRuleSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_gap: Option<ro_core::skill_rules::SkillSourceGap>,
 }
 #[derive(Clone)]
 pub struct SkillStore {
@@ -98,7 +109,7 @@ impl SkillStore {
             let r = record.map_err(|e| e.to_string())?;
             let key = r.get(0).unwrap_or("").trim();
             if let Ok(skill) = id(key) {
-                if official.get(&skill).is_some() {
+                if official.contains_source_rule(&skill) {
                     names.insert(key.to_owned(), r.get(2).unwrap_or(key).to_owned());
                 }
             }
@@ -112,7 +123,7 @@ impl SkillStore {
         let official = runtime.skill_rules.clone();
         let mut names = BTreeMap::new();
         for row in runtime.skills.source_names() {
-            if row.canonical_id && official.get(&SkillId(Id::Official(row.id))).is_some() {
+            if row.canonical_id && official.contains_source_rule(&SkillId(Id::Official(row.id))) {
                 names.insert(row.id.to_string(), row.name.clone());
             }
         }
@@ -150,7 +161,7 @@ impl SkillStore {
         for (key, entry) in &overlay.rules {
             let skill = id(key)?;
             let custom = matches!(skill.0, Id::Custom(_));
-            if !custom && self.official.get(&skill).is_none() {
+            if !custom && !self.official.contains_source_rule(&skill) {
                 return Err(format!("unknown official skill {key}"));
             }
             if entry.name.len() > 256 || entry.name.trim().is_empty() {
@@ -206,7 +217,11 @@ impl SkillStore {
                 let source = if key.starts_with("custom:") {
                     "custom"
                 } else if spec.is_none() {
-                    "disabled"
+                    if self.overlay.rules.contains_key(&key) {
+                        "disabled"
+                    } else {
+                        "incomplete"
+                    }
                 } else if self.overlay.rules.contains_key(&key) {
                     "override"
                 } else {
@@ -217,6 +232,8 @@ impl SkillStore {
                     name,
                     source: source.into(),
                     spec,
+                    source_draft: self.official.source_draft(&skill).cloned(),
+                    source_gap: self.official.source_gap(&skill),
                 })
             })
             .collect()
@@ -275,7 +292,9 @@ impl SkillStore {
         self.replace(next)
     }
     pub fn restore(&mut self, key: &str) -> Result<(), String> {
-        self.official(key)?;
+        if !self.official.contains_source_rule(&id(key)?) {
+            return Err("unknown official skill".into());
+        }
         let mut next = self.overlay.clone();
         next.rules.remove(key);
         self.replace(next)
@@ -288,18 +307,25 @@ mod tests {
     #[test]
     fn conditional_skill_labels_include_non_damage_and_reject_ambiguous_names() {
         let index = ro_core::skills::SkillIndex::read(
-            b"ID,Code,Name,Slv,Calculation\n1,A,Attack,5,100\n2,B,Buff,,\n2,B,Buff,,\n3,C,First,,\n3,D,Second,,\n",
+            b"ID,Code,Name,Slv,Calculation\n1,A,Attack,5,100\n2,B,Buff,,\n2,B,Buff,,\n3,C,First,,\n3,D,Second,,\n4,E,Same,,\n4,F,Same,,\n",
         ).unwrap();
         assert_eq!(
             skill_labels(&index),
             vec![
                 SkillLabelView {
                     id: "1".into(),
-                    name: "Attack".into()
+                    name: "Attack".into(),
+                    code: Some("A".into())
                 },
                 SkillLabelView {
                     id: "2".into(),
-                    name: "Buff".into()
+                    name: "Buff".into(),
+                    code: Some("B".into())
+                },
+                SkillLabelView {
+                    id: "4".into(),
+                    name: "Same".into(),
+                    code: None
                 }
             ]
         );
@@ -310,7 +336,12 @@ mod tests {
         let file = dir.join("rules.json");
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data");
         let mut store = SkillStore::load(&data, file.clone()).unwrap();
-        let key = store.rows()[0].id.clone();
+        let key = store
+            .rows()
+            .into_iter()
+            .find(|r| r.spec.is_some())
+            .unwrap()
+            .id;
         let official = store.official(&key).unwrap();
         let mut bad = official.clone();
         bad.formula = "__import__(1)".into();
@@ -333,6 +364,37 @@ mod tests {
         opened.restore(&key).unwrap();
         opened.remove(custom).unwrap();
         assert!(opened.rows().iter().all(|r| r.id != custom));
+        // Real incomplete official row remains named/editable but non-executable.
+        let key = "2278";
+        let skill = id(key).unwrap();
+        let row = opened.rows().into_iter().find(|r| r.id == key).unwrap();
+        assert_eq!(row.source, "incomplete");
+        assert!(row.spec.is_none());
+        assert!(row.source_gap.unwrap().missing_max_level);
+        assert!(opened.official(key).is_err());
+        let mut spec = row.source_draft.unwrap();
+        assert_eq!(spec.max_level, 0);
+        assert!(opened
+            .set(key.into(), "ignored".into(), spec.clone())
+            .is_err());
+        spec.max_level = 5;
+        spec.formula = "100".into();
+        opened.set(key.into(), "ignored".into(), spec).unwrap();
+        assert_eq!(opened.rules().get(&skill).unwrap().spec().max_level, 5);
+        let mut reopened = SkillStore::load(&data, dir.join("rules.json")).unwrap();
+        assert!(reopened.rules().get(&skill).is_some());
+        reopened.restore(key).unwrap();
+        assert!(reopened.rules().get(&skill).is_none());
+        assert_eq!(
+            reopened
+                .rows()
+                .into_iter()
+                .find(|r| r.id == key)
+                .unwrap()
+                .source,
+            "incomplete"
+        );
+
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

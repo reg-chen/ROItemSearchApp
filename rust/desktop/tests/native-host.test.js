@@ -57,10 +57,10 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","preferences-tool","prompt-window"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","preferences-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
-  const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window|prompt_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
+  const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
   const manifest=[...build.matchAll(/"([a-z_]+)"/g)].map(x=>x[1]).sort();
   assert.deepEqual(commands,registrations);
   // Every feature handler is registered from its defining module, not via a
@@ -102,11 +102,6 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'preferences-tool':['divine-pride-preferences','divine-pride-config']
   };
   for(const cap of toolCaps){
-    if(cap.identifier==='prompt-window'){
-      assert.deepEqual(cap.windows,['workspace-prompt']);
-      assert.deepEqual(cap.permissions.slice().sort(),['allow-prompt-window-context','allow-prompt-window-ready','allow-prompt-window-answer'].sort());
-      assert.equal(cap.remote,undefined);continue;
-    }
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
     if(cap.identifier==='monster-tool'){
       assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-monster-window-context','allow-monster-window-search','allow-monster-window-locations','allow-monster-window-presets','allow-monster-window-lookup','allow-monster-window-link','allow-monster-window-submit','allow-monster-window-ready','allow-monster-window-close'].sort());
@@ -152,4 +147,22 @@ test('native preferences uses explicit key write or clear and returns only statu
   {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true}},
   {name:'divine_pride_preferences',args:{action:'clear',key:null,remember:null}},
  ]);
+});
+
+test('PNG Save As and Current complete the native-selected token; cancel on render failure',async()=>{
+ const calls=[],report={title:'report',view:{complete:true}};
+ const host=createNativeHost(async(name,args)=>{
+   calls.push({name,args});
+   return name==='project_finish_png'?{id:'saved',canSave:true}:{token:'42',report};
+ },async (actual,locale)=>{assert.equal(actual,report);assert.equal(locale,'en-US');return 'PNG';});
+ assert.equal((await host.saveProject('existing',{},'report','en-US')).id,'saved');
+ assert.equal((await host.saveCurrent('saved',{},'en-US')).id,'saved');
+ assert.deepEqual(calls.map(c=>c.name),['project_save','project_finish_png','project_save_current','project_finish_png']);
+ assert.deepEqual(calls[1].args,{token:'42',image:'PNG'});
+ const failing=createNativeHost(async(name,args)=>{
+   calls.push({name,args});
+   return name==='project_finish_png'?null:{token:'43',report};
+ },async()=>{throw new Error('render failed');});
+ await assert.rejects(failing.saveProject('existing',{},'report'),/render failed/);
+ assert.deepEqual(calls.at(-1).args,{token:'43',image:null});
 });

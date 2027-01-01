@@ -1,7 +1,7 @@
-//! Native workspace recovery, close and fixed-purpose prompts.
+//! Native workspace recovery and close.
 use super::{lock, worker, HostState};
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager};
 
 fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
@@ -9,18 +9,6 @@ fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("workspace-session.json"))
-}
-
-// Fixed-purpose confirmation is rendered by a separately themed owned
-// WebView, not the main renderer or an OS message box.
-#[tauri::command]
-pub async fn workspace_prompt(
-    app: AppHandle,
-    window: WebviewWindow,
-    kind: String,
-    locale: String,
-) -> Result<bool, String> {
-    crate::prompt_window::open(app, window, &kind, &locale).await
 }
 
 #[tauri::command]

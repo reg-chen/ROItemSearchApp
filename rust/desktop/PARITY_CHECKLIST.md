@@ -6,7 +6,7 @@ No changes to source damage formulas or frozen oracle outputs.
 
 | Original surface | Current behavior / validation |
 | --- | --- |
-| Top menu/appearance and project tabs | Same ordered menu groups, themes and Undo/Redo in top-right, project controls below. Actual native open/save-as/save-current/duplicate/close, legacy JSON migrates in place only on explicit Save Current; Save As preserves source. |
+| Top menu/appearance and project tabs | Same ordered menu groups, themes and Undo/Redo in top-right, project controls below. Actual native open/save-as/save-current/duplicate/close, legacy JSON migrates in place only on explicit Save Current; Save As preserves source; native JSON/PNG Save As and guarded PNG Save Current render a real report and embed canonical V3. |
 | Character pane | Base/job fields, actual stat/trait allocation points from frozen reference, skill table, HPSP and controls; distinct aligned job/equipment/other/total columns, real Core stat projection, partial warnings. Narrow dark/light viewport geometry checked. |
 | Equipment pane | Original per-slot preset strip, name/clear/refine/grade/socket controls; rune/pet/skill same compact preset row and real categorized IO, original shared equip_presets directory and per-slot manager, legacy name prefixes accepted for reads; explicit legacy saves atomically write stable English slot-code filenames and numeric IDs before retiring only the matching old file. Rune groups and pet intimacy dropdowns. |
 | Equipment lookup | Clicking occupied field selects complete correct context, clears keyword, preselects existing result. All-items checkbox browses full source (does not bypass legality), actual apply and clear; one editable selection. Rich text uses safe DOM-only RO format decoder. |
@@ -26,7 +26,8 @@ Visual validation is performed against real source data in Chromium with a porta
 Rust host harness: platform-only dialog/window events simulated, not the catalog,
 calculation, persistence or selected result. Windows x64 native shell is
 cross-compiled and linked; OS-level WebView2 rendering/focus needs Windows
-acceptance. Workspace confirmation and information prompts are independent
-themed Tauri children (the OS message box is no longer used); shared hover tips
+acceptance. Workspace confirmation and information prompts use the same compact rounded
+modal and blurred backdrop in their originating renderer; independent tools
+remain native windows. The OS message box is not used. Shared hover tips
 anchor beside the pointer and reverse placement at viewport boundaries. The original full executable is not replaced by this test package
 without user testing.

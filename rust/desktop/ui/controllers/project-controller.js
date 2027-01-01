@@ -1,3 +1,4 @@
+import {workspacePrompt,confirmMessage} from '../presentation/confirmation.js';
 // Native lifecycle and project file operations.
 import {openAboutReport,openDiagnosticReport} from '../views/report-tools.js';
 import {setNativeSnapshot,snapshotMatches} from '../state/native-project.js';
@@ -18,10 +19,9 @@ export function createProjectController({state,ui,controllers}){
   let workspaceRecovered=false;
   let workspaceClosing=false;
   let workspacePromptBusy=false;
-  async function promptWorkspace(kind,fallback,inform=false){
-   if(state.host.client?.workspacePrompt)return state.host.client.workspacePrompt(kind,state.settings.locale);
-   if(inform){globalThis.alert(ui.t(fallback));return true;}
-   return globalThis.confirm(ui.t(fallback));
+  async function promptWorkspace(kind,_fallback,options){
+   const prompt=state.host.client?.workspacePrompt??workspacePrompt;
+   return options?prompt(kind,state.settings.locale,options):prompt(kind,state.settings.locale);
   }
   async function requestWorkspaceClose(){
    if(state.host.busy||workspaceClosing||!state.host.client?.closeWorkspace)return;
@@ -29,12 +29,12 @@ export function createProjectController({state,ui,controllers}){
    try{
      const dirty=state.workspace.projects.some(p=>!p.nativeCanSave||!snapshotMatches(p));
      const kind=!workspaceRecovered?'workspace_close_unrecovered':dirty?'workspace_close_dirty':'workspace_close';
-     if(!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery')){workspaceClosing=false;return;}
+     if(!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery',{anchor:null})){workspaceClosing=false;return;}
      await state.host.client.closeWorkspace(workspaceRecovered?workspaceRequest(state.workspace):null);
    }catch(error){
      workspaceClosing=false;
      state.host.message=ui.t('workspace.closeFailed')+' '+(error.message??String(error));
-     controllers.workspace.renderStatus();globalThis.alert(state.host.message);
+     controllers.workspace.renderStatus();await confirmMessage(ui.t,state.host.message,{title:ui.t('prompt.closeApp'),inform:true,anchor:null});
    }
   }
   function syncNativeTitle(){
@@ -124,7 +124,7 @@ export function createProjectController({state,ui,controllers}){
   function saveNativeProject(as=false){return nativeOperation(async()=>{
     const project=current(state.workspace),draft=structuredClone(project.draft);
     if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
-    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name));
+    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft,state.settings.locale):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name),state.settings.locale);
     if(!result)return;
     if(!state.workspace.projects.includes(project)){await state.host.client.closeProject(result.id);return;}
     const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
@@ -143,10 +143,10 @@ export function createProjectController({state,ui,controllers}){
       catch(error){await state.host.client.closeProject(result.id);throw error;}
     });
   }
-  async function closeCurrentProject(project){
+  async function closeCurrentProject(project,anchor){
     if(state.workspace.projects.length<=1||workspacePromptBusy||state.host.busy)return;
     workspacePromptBusy=true;
-    try{if(!await promptWorkspace('close_tab','workspace.confirmCloseTab'))return;}catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();return;}finally{workspacePromptBusy=false;}
+    try{if(!await promptWorkspace('close_tab','workspace.confirmCloseTab',{name:project.name,anchor,highlight:true}))return;}catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();return;}finally{workspacePromptBusy=false;}
     if(!state.workspace.projects.includes(project)||state.workspace.projects.length<=1)return;
     const close=()=>{if(closeProject(state.workspace,project.id)){state.sessions.analysis.delete(project.id);state.sessions.search.delete(project.id);state.catalog.enhancements.release(project.id);state.projection.buffOrder.delete(project.id);const projection=state.projection.character.get(project.id);if(projection?.timer)clearTimeout(projection.timer);state.projection.character.delete(project.id);state.projection.damageChoice.delete(project.id);state.projection.damageGroups.delete(project.id);}controllers.workspace.renderAll();};
     if(!project.nativeId){close();return;}

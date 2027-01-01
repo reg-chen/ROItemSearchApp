@@ -354,7 +354,51 @@ fn plan_check(name: &str, case: &Case, catalog: &SkillRuleCatalog) -> SkillDamag
         plan.segments[0].source, source,
         "{name} main formula source"
     );
-    for (i, (a, b)) in plan.segments.iter().zip(&case.segments).enumerate() {
+    // Frozen Python ro_core.py:8007–8018, 8118–8126 gates the combo
+    // on a main special formula. Only the two proven combo-only rules have
+    // this defect. Verify the corrected plan against the CSV's independent
+    // special formula, then compare a test-only ordinary-combo projection
+    // against the *unchanged* frozen trace, including every downstream stage.
+    let legacy_combo_trigger = match case.skill_context.skill_id {
+        5235 => Some(5232),
+        5316 => Some(5316),
+        _ => None,
+    };
+    let mut oracle_plan = plan.clone();
+    let mut corrected_segments = Vec::new();
+    if let Some(trigger) = legacy_combo_trigger
+        .filter(|trigger| ctx.used.contains(trigger) && rule.spec().special_formula.is_none())
+    {
+        assert_eq!(rule.spec().special_buffs, vec![trigger], "{name}");
+        let combo = rule.spec().combo.as_ref().expect("source combo");
+        let ordinary = compile_skill_formula(&combo.formula)
+            .unwrap()
+            .number(&ctx, ro_core::skill_formula::FormulaMode::Main)
+            .unwrap();
+        let corrected = compile_skill_formula(combo.special_formula.as_ref().unwrap())
+            .unwrap()
+            .number(&ctx, ro_core::skill_formula::FormulaMode::Main)
+            .unwrap();
+        for (i, (actual, oracle)) in plan
+            .segments
+            .iter()
+            .zip(&mut oracle_plan.segments)
+            .enumerate()
+        {
+            if actual.label == SegmentLabel::Main {
+                continue;
+            }
+            assert_eq!(actual.source, FormulaSource::SpecialCombo, "{name}");
+            assert_eq!(actual.input.formula_result, corrected, "{name}");
+            // Do not copy any frozen expected value into the computation.
+            oracle.input.formula_result = ordinary;
+            corrected_segments.push(i);
+            println!("{name}.segment-{i}: known frozen combo gate defect (skill {}, trigger {trigger}): {ordinary} -> {corrected}",
+                case.skill_context.skill_id);
+        }
+        assert!(!corrected_segments.is_empty(), "{name}: missing combo");
+    }
+    for (i, (a, b)) in oracle_plan.segments.iter().zip(&case.segments).enumerate() {
         let path = format!("{name}.segment-{i}");
         assert_eq!(a.round, b.round, "{path} round");
         assert_eq!(
@@ -413,7 +457,7 @@ fn plan_check(name: &str, case: &Case, catalog: &SkillRuleCatalog) -> SkillDamag
         learned: &first.enabled,
         used: &first.used,
     };
-    let result = plan
+    let result = oracle_plan
         .calculate(&env)
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     assert_eq!(result.total_damage, case.total_damage, "{name} total max");
@@ -429,7 +473,30 @@ fn plan_check(name: &str, case: &Case, catalog: &SkillRuleCatalog) -> SkillDamag
             false,
         );
     }
-    result
+    if corrected_segments.is_empty() {
+        return result;
+    }
+    let corrected = plan
+        .calculate(&env)
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    for (i, (actual, legacy)) in corrected
+        .raw_segments
+        .iter()
+        .zip(&result.raw_segments)
+        .enumerate()
+    {
+        if !corrected_segments.contains(&i) {
+            assert_eq!(actual, legacy, "{name}: unrelated segment {i}");
+        }
+    }
+    println!(
+        "{name}: original total [{}, {}], corrected [{}, {}]",
+        result.total_damage_min,
+        result.total_damage,
+        corrected.total_damage_min,
+        corrected.total_damage
+    );
+    corrected
 }
 #[test]
 #[ignore = "requires frozen skill plan and damage stage trace"]

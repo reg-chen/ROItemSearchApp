@@ -132,6 +132,14 @@
       "program_status": "missing"
     },
     {
+      "ledger_id": "M042",
+      "slot": 10,
+      "socket": 3,
+      "host_id": 19484,
+      "item_id": 4750,
+      "program_status": "present"
+    },
+    {
       "ledger_id": "M043",
       "slot": 4,
       "socket": 2,
@@ -606,18 +614,6 @@
   ],
   "pending": [
     {
-      "ledger_id": "M042",
-      "slot": 10,
-      "socket": 3,
-      "host_ids": [
-        19484
-      ],
-      "candidate_item_ids": [
-        4750,
-        4783
-      ]
-    },
-    {
       "ledger_id": "M099",
       "slot": 44,
       "socket": 0,
@@ -742,6 +738,7 @@
     314813
   ],
   "source_visual_only_item_ids": [
+    29144,
     29160,
     29727,
     300419,

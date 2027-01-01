@@ -135,3 +135,74 @@ fn investigate_flag_registers_used_skill_without_duplicate_display() {
     assert!(effects.flags.contains(&Flag::Investigate));
     assert!(effects.used_skills.contains(&266));
 }
+
+#[test]
+fn source_proven_same_name_skill_and_double_sign_effects_stay_distinct() {
+    use ro_core::effects::{DamageKind, Direction, Metric, SelectorKind};
+    use ro_core::execute::ResolvedTarget;
+
+    // Frozen actual calls: item 700066 (IDs 5316 / 5382 use the same
+    // Chinese label), set 2000000536 (SubExtParam with negative operand)
+    // and set 2000000703 (negative global SP consumption).
+    // The original name-key merge and malformed "--12%"/"+-19%" strings
+    // are not numeric rules. Preserve the source IDs and signed operands.
+    let mut context = Context::default();
+    let reports = [
+        run(
+            "AddDamage_SKID(1, 5316, 5)\nAddDamage_SKID(1, 5382, 5)",
+            &mut context,
+        ),
+        run(
+            "AddDamage_SKID(1, 5382, 15)\nSubExtParam(0, 111, -12)",
+            &mut context,
+        ),
+        run("AddSPconsumption(-19)", &mut context),
+    ];
+    let effects = aggregate(&reports).unwrap();
+    assert_eq!(effects.totals.len(), 4);
+    let find = |metric, target, direction| {
+        let total = effects
+            .totals
+            .iter()
+            .find(|entry| {
+                entry.key.metric == metric
+                    && entry.key.target == target
+                    && entry.key.direction == direction
+                    && entry.key.unit == AggregateUnit::Percent
+            })
+            .expect("the numeric effect must not disappear or merge by name");
+        (total.exact.numerator(), total.exact.divisor())
+    };
+    assert_eq!(
+        find(
+            Metric::Damage(DamageKind::SkillEquipment),
+            ResolvedTarget::Selected(SelectorKind::Skill, 5316),
+            Direction::Outgoing,
+        ),
+        (5, 1)
+    );
+    assert_eq!(
+        find(
+            Metric::Damage(DamageKind::SkillEquipment),
+            ResolvedTarget::Selected(SelectorKind::Skill, 5382),
+            Direction::Outgoing,
+        ),
+        (20, 1)
+    );
+    assert_eq!(
+        find(
+            Metric::Parameter(111),
+            ResolvedTarget::Global,
+            Direction::Neutral
+        ),
+        (12, 1)
+    );
+    assert_eq!(
+        find(
+            Metric::SpConsumption,
+            ResolvedTarget::Global,
+            Direction::Neutral
+        ),
+        (-19, 1)
+    );
+}

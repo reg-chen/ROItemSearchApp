@@ -352,6 +352,8 @@ pub async fn tool_window_open(
                 700.
             } else if kind == Kind::About {
                 780.
+            } else if kind == Kind::Skills {
+                820.
             } else {
                 1120.
             },
@@ -361,6 +363,8 @@ pub async fn tool_window_open(
                 500.
             } else if kind == Kind::About {
                 600.
+            } else if kind == Kind::Skills {
+                850.
             } else {
                 780.
             },

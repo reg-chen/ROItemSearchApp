@@ -45,8 +45,28 @@ static DATA: LazyLock<Data> = LazyLock::new(|| {
     .unwrap();
     let codes = item_db(&read("ItemDBNameTbl.lua")).unwrap();
     let tables = parse_occurrences(&read("EnchantList.lua")).unwrap();
-    let placement =
-        OfficialPlacements::register(&items, &programs, &rules, &codes, &tables).unwrap();
+    let csv = read("skillneme.csv");
+    let skills = ro_core::skills::SkillIndex::read(csv.as_bytes()).unwrap();
+    let skill_rules = ro_core::skill_rules::SkillRuleCatalog::read_csv(csv.as_bytes()).unwrap();
+    let trees = ro_core::core::io::runtime_catalog::SkillTreeCatalog::read(
+        include_bytes!("../data/json/skill_tree_profile.json"),
+        csv.as_bytes(),
+    )
+    .unwrap();
+    let allocations = trees
+        .job_ids()
+        .map(|id| (id, trees.allocation(id, &skills)))
+        .collect();
+    let placement = OfficialPlacements::register(
+        &items,
+        &programs,
+        &rules,
+        &codes,
+        &tables,
+        &allocations,
+        &skill_rules,
+    )
+    .unwrap();
     Data {
         items,
         programs,

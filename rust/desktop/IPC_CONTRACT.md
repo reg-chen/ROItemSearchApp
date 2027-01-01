@@ -19,7 +19,11 @@ permission sets.
   Save validates, merges changes with the source snapshot and uses a safe file
   commit. Check the originally opened bytes before replacement. Do not modify
   a source merely by reading, closing or previewing it. Explicit Save As
-  uses a selected new path. See [native project compatibility](../COMPATIBILITY.md)
+  uses a selected new path. PNG Save As / Save Current uses the same immutable
+  calculation snapshot; a one-use native token retains destination and V3 data
+  while the local renderer paints a bounded PNG raster. Native checks its
+  container and embeds canonical metadata, then atomically saves. Incomplete
+  damage cannot produce an image. See [native project compatibility](../COMPATIBILITY.md)
   and [equipment presets](../EQUIPMENT_PRESETS.md).
 - Preserve requested refine/grade independently of effective equipment stats
   to avoid forcing users to refill controls on every equipment swap. Exact
@@ -76,7 +80,7 @@ available for inspection. No parser or game simulation executes in JS.
 
 Replay project import is independent from replay damage analysis. It uses the
 reusable Core IO adaptation and a native new-editing-session wrapper;
-the compact independent themed review prompt acknowledges omissions while raw warnings stay in Log, but never manufactures missing equipment or
+the compact themed modal in the originating window acknowledges omissions while raw warnings stay in Log, but never manufactures missing equipment or
 skill observations. The native file service remains responsible for privacy,
 size bounds, selection and saving.
 

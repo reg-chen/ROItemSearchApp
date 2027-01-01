@@ -1,3 +1,4 @@
+import {confirmMessage} from '../presentation/confirmation.js';
 import {presets} from '../presentation/skin-presets.js';
 import {COLOR_FIELDS,MODES,restoreAppearance,saveCustom,deleteCustom,effectiveMode,cssTokens} from '../state/theme-model.js';
 
@@ -66,8 +67,8 @@ function editSkin(el,t,button,onChange){
     }
   }
   const overwrite=button(t('skinOverwrite'),()=>save(true));
-  const remove=button(t('skinDelete'),()=>{
-    if(!appearance.custom.some(x=>x.id===template)||!confirm(t('skinDeleteConfirm')))return;
+  const remove=button(t('skinDelete'),async()=>{
+    if(!appearance.custom.some(x=>x.id===template)||!await confirmMessage(t,t('skinDeleteConfirm'),{title:t('editSkin')}))return;
     deleteCustom(appearance,template);paintApp();onChange();
     if(storeResult())dialog.close();
   });

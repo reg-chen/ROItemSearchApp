@@ -87,3 +87,54 @@ test('standalone editor saves actual form DTO through native adapter and can sav
  await clicked('skillForm.saveClose');
  assert.match(calls[1].id,/^custom:[a-f0-9]{32}$/);assert.equal(calls[1].name,'測試規則');assert.equal(calls[1].spec.hits,'-5');assert.equal(calls[1].spec.formula,'100*Sklv');assert.equal(changed,2);assert.equal(closed,true);
 });
+
+test('incomplete official source is visible and editable without claiming a compiled rule',async()=>{
+ const root=new Node('main'),draft={...fixture(),max_level:0,formula:''};
+ const rows=[{id:'116',name:'地雷陷阱',source:'incomplete',spec:null,source_draft:draft,source_gap:{missing_max_level:true,missing_main_formula:true}}],calls=[];
+ const t=key=>translate('zh-TW',key),el=(...args)=>new Node(...args),button=(text,action)=>el('button',{text,onclick:action});
+ const adapter={rows:async()=>structuredClone(rows),set:async(id,name,spec)=>{calls.push({id,name,spec});rows[0]={...rows[0],spec,source:'override'};}};
+ const modal=openSkillEditor({element:el,t,button,adapter,hostContainer:root});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const input=k=>find(modal,node=>node.props?.['aria-label']===t('skillForm.'+k)&&['input','textarea','select'].includes(node.tag));
+ assert.equal(input('max_level').value,'0');assert.equal(input('formula').value,'');
+ const selection=find(modal,node=>node.props?.class==='skill-editor-selection');
+ assert.match(selection.textContent,/官方來源缺少欄位/);
+ input('max_level').value='5';input('max_level').fire('input');
+ input('formula').value='100*Sklv';input('formula').fire('input');
+ await find(modal,node=>node.tag==='button'&&node.textContent===t('save')).fire('click');
+ assert.equal(calls[0].id,'116');assert.equal(calls[0].spec.max_level,5);assert.equal(calls[0].spec.formula,'100*Sklv');
+});
+
+test('legacy fill order, projectile context, multi-ID input and signed round notation',()=>{
+ const input={...fixture(),combo:null,round_bonus:{mode:'none'},special_buffs:[]},t=key=>translate('zh-TW',key);
+ const form=skillRuleForm({el:(...args)=>new Node(...args),t,spec:input,rows:[{id:'2213',name:'毀滅慧星'}],onDirty:()=>{}});
+ const get=k=>find(form.node,node=>node.props?.['aria-label']===t('skillForm.'+k)&&['input','textarea','select'].includes(node.tag));
+ const fields=form.node.children.map(n=>n.children[0]?.textContent);
+ assert.deepEqual(fields.slice(0,10),['kind','ranged','delayed_ranged','skill_cannon','special_ranged_weapons','max_level','formula','element','hits','critical_formula'].map(k=>t('skillForm.'+k)));
+ assert.equal(get('combo_formula').value,'');assert.equal(get('combo_hits').value,'');
+ assert.equal(get('round_initial').value,'');assert.deepEqual(form.read(),input);
+ const edit=(k,value)=>{const control=get(k);control.value=value;control.fire(control.tag==='select'?'change':'input');};
+ edit('combo_formula','Sklv*100');edit('combo_hits','-3');edit('special_buffs','2213,2053|5076');
+ edit('round_initial','*1');edit('round_step','-0.1');
+ let result=form.read();assert.deepEqual(result.combo,{formula:'Sklv*100',hits:'-3',element:null,special_formula:null});
+ assert.deepEqual(result.special_buffs,[2213,2053,5076]);assert.deepEqual(result.round_bonus,{mode:'multiply',initial:1,step:-0.1});
+ edit('round_initial','+800');edit('round_step','-100');result=form.read();
+ assert.deepEqual(result.round_bonus,{mode:'add',initial:800,step:-100});
+ edit('combo_formula','');edit('combo_hits','');edit('round_initial','');edit('round_step','');
+ result=form.read();assert.equal(result.combo,null);assert.deepEqual(result.round_bonus,{mode:'none'});
+ const projectile=find(form.node,n=>n.props?.class==='skill-form-element');
+ assert.equal(projectile.children[1].hidden,true);assert.equal(projectile.children[2].hidden,false);
+ edit('kind','physical');
+ assert.equal(projectile.children[1].hidden,false);assert.equal(projectile.children[2].hidden,true);
+});
+test('legacy toolbar uses one search/dropdown and shows official code read-only',async()=>{
+ const root=new Node('main'),rows=[{id:'2213',name:'毀滅慧星',source:'official',spec:fixture()}];
+ const t=key=>translate('zh-TW',key),el=(...args)=>new Node(...args),button=(text,action)=>el('button',{text,onclick:action});
+ const modal=openSkillEditor({element:el,t,button,adapter:{rows:async()=>rows,labels:async()=>[{id:'2213',name:'毀滅慧星',code:'WL_COMET'}]},hostContainer:root});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const field=k=>find(modal,node=>node.props?.['aria-label']===t('skillForm.'+k)&&node.tag==='input');
+ assert.equal(field('id').value,'2213');assert.equal(field('code').value,'WL_COMET');
+ assert.equal(field('id').props.readonly,'');assert.equal(field('code').props.readonly,'');
+ const list=find(modal,n=>n.tag==='select'&&n.props?.['aria-label']===t('skills.select'));
+ assert.equal(list.props.size,undefined);assert.equal(list.value,'2213');
+});

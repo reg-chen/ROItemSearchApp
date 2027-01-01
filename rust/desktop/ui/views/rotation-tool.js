@@ -100,9 +100,9 @@ export function openRotationTool(workspace,project,session,{element:el,t,button,
  }
  function renderPicker(){
   const rows=rotationPickerRows(catalog,project.draft,query,attackOnly);
-  const picker=select([['',t('rotation.choose')],...rows.map(r=>[r.key,r.name+' Lv.'+r.level+(r.variant==='learned'?' ('+t('skills.learned')+')':'')+(!r.formulaAvailable?' · '+t('rotation.noFormula'):'')])],pick,v=>pick=v);
+  const picker=select([['',t('rotation.choose')],...rows.map(r=>[r.key,r.name+' Lv.'+(r.level??'—')+(r.variant==='learned'?' ('+t('skills.learned')+')':'')+(!r.formulaAvailable?' · '+t('rotation.noFormula'):'')])],pick,v=>pick=v);
   const search=el('input',{type:'search',placeholder:t('tool.skillSearch'),value:query,oninput:e=>{query=e.target.value;pick='';updatePicker();}});
-  function updatePicker(){const rows=rotationPickerRows(catalog,project.draft,query,attackOnly);picker.replaceChildren(el('option',{value:'',text:t('rotation.choose')}),...rows.map(r=>el('option',{value:r.key,text:r.name+' Lv.'+r.level+(r.variant==='learned'?' ('+t('skills.learned')+')':'')+(!r.formulaAvailable?' · '+t('rotation.noFormula'):'')})));picker.value=pick;}
+  function updatePicker(){const rows=rotationPickerRows(catalog,project.draft,query,attackOnly);picker.replaceChildren(el('option',{value:'',text:t('rotation.choose')}),...rows.map(r=>el('option',{value:r.key,text:r.name+' Lv.'+(r.level??'—')+(r.variant==='learned'?' ('+t('skills.learned')+')':'')+(!r.formulaAvailable?' · '+t('rotation.noFormula'):'')})));picker.value=pick;}
   controls.replaceChildren(el('div',{class:'rotation-picker'},[picker,button(t('rotation.addSkill'),()=>add(rotationPickerRows(catalog,project.draft,query,attackOnly).find(r=>r.key===pick))),button(t('rotation.currentSkill'),addCurrent)]),search,el('div',{class:'native-inline'},[select([['attack',t('rotation.attackOnly')],['all',t('rotation.allSkills')]],attackOnly?'attack':'all',v=>{attackOnly=v==='attack';pick='';updatePicker();}),el('span',{class:'muted',text:t('rotation.searchHint')})]));
  }
  function renderCards(){

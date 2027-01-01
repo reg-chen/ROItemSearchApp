@@ -250,12 +250,13 @@ pub fn rotation_catalog(
     store: &crate::skill_store::SkillStore,
     job_id: u32,
 ) -> Value {
-    let job = crate::damage_choices::choices(
+    let job = crate::damage_choices::choices_with_rules(
         runtime,
         &Draft {
             job_id,
             ..Default::default()
         },
+        store.rules(),
     )
     .into_iter()
     .map(|r| r.id)
@@ -276,8 +277,13 @@ pub fn rotation_catalog(
         let effective = store.rules().get(&id).map(|r| r.spec());
         let formula =
             effective.is_some_and(|r| !r.formula.trim().is_empty() && r.formula.trim() != "0");
-        rows.push(json!({"id":key,"name":name,"code":label.code,"maximum":label.damage_max.unwrap_or(1),
-            "profession":job.contains(&key),"attack":label.formula_present||formula,"formulaAvailable":formula,
+        let gap = runtime.skill_rules.source_gap(&id);
+        let maximum = effective
+            .map(|s| s.max_level)
+            .or(label.damage_max)
+            .or_else(|| gap.is_none().then_some(1));
+        rows.push(json!({"id":key,"name":name,"code":label.code,"maximum":maximum,
+            "profession":job.contains(&key),"attack":label.formula_present||formula,"formulaAvailable":formula,"sourceGap":gap,
             "originalElement":original.map(|r|r.element),"configuredElement":effective.map(|r|r.element),
             "timingAvailable":runtime.skill_timing.as_ref().ok().and_then(|c|c.get(label.id.get())).is_some()}));
     }

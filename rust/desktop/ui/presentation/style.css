@@ -195,3 +195,15 @@ button.analysis-baseline {--control-bg:var(--accent-soft)}
 @media(max-width:880px){.rotation-split{grid-template-columns:minmax(0,1fr)}}
 .rotation-body input[type=search]{width:100%;box-sizing:border-box;margin:4px 0}
 .rotation-body .native-inline{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+
+/* Short confirmations share the theme in every renderer. Independent tool
+   windows still have their own native title bars and lifecycles. */
+dialog.confirmation-layer {position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:transparent;color:var(--text);overflow:hidden}
+dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 38%,transparent);backdrop-filter:blur(3px)}
+.confirmation-card {position:absolute;z-index:1;width:max-content;min-width:min(320px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--accent);border-radius:12px;padding:16px;box-shadow:0 8px 28px color-mix(in srgb,#000 28%,transparent)}
+.confirmation-title {font-size:14px;font-weight:650;margin:0 0 12px}
+.confirmation-message {line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;margin:0 0 16px}
+.confirmation-actions {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.confirmation-actions button {min-width:70px;border-radius:6px}
+.confirmation-anchor {position:absolute;display:grid;place-items:center;pointer-events:none;overflow:hidden;white-space:nowrap;border:2px solid var(--accent);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:0 0 0 2px var(--bg)}
+.confirmation-anchor[hidden] {display:none}
