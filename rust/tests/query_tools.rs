@@ -926,25 +926,40 @@ fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
             initial_item_id: None,
             goal_item_id: None,
             any_goal: false,
-            goal_item_ids: vec![id("Neev_INT_1"), id("Neev_INT_2")],
+            goal_item_ids: vec![id("Neev_INT_1"), id("Neev_INT_2"), id("Neev_INT_3")],
             mode: Some(Mode::Random),
         }],
     };
     let math = compare(&runtime, &request, |_| panic!("math cannot draw")).unwrap();
     let case = &math.cases[0];
-    assert_eq!(case.acquired.len(), 2);
+    assert_eq!(case.acquired.len(), 3);
     let p1 = case
         .acquired
         .iter()
         .find(|a| a.item_id == id("Neev_INT_1"))
         .unwrap()
         .probability;
-    assert!((p1 - 1300.0 / 2100.0).abs() < 1e-12);
+    assert!((p1 - 1300.0 / 2700.0).abs() < 1e-12);
+    let suggested: Vec<_> = case
+        .upgrade_bases
+        .iter()
+        .filter(|base| base.suggested)
+        .collect();
+    assert_eq!(suggested.len(), 1);
+    assert_eq!(suggested[0].item_id, id("Neev_INT_1"));
     let quote = case
         .upgrade_options
         .iter()
-        .find(|u| u.target_item_id == id("Neev_INT_3"))
+        .find(|u| u.source_item_id == id("Neev_INT_1") && u.target_item_id == id("Neev_INT_3"))
         .unwrap();
+    assert_eq!(
+        quote
+            .path
+            .iter()
+            .map(|n| n.item_id.clone())
+            .collect::<Vec<_>>(),
+        [id("Neev_INT_1"), id("Neev_INT_2"), id("Neev_INT_3")]
+    );
     let material = |quote: &ro_core::core::tools::enchant_budget::UpgradeOption, code| {
         quote
             .materials
@@ -954,9 +969,66 @@ fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
             .quantity
             .clone()
     };
-    assert_eq!(material(quote, "Pow_Meteorite_Fragment"), "685.71");
-    assert_eq!(material(quote, "Silvervine"), "61.90");
-    assert_eq!(material(quote, "Enchant_Ticket"), "1.00");
+    assert_eq!(material(quote, "Pow_Meteorite_Fragment"), "800");
+    assert_eq!(material(quote, "Silvervine"), "100");
+    assert_eq!(material(quote, "Enchant_Ticket"), "1");
+    let lower = case
+        .upgrade_options
+        .iter()
+        .find(|u| u.source_item_id == id("Neev_INT_1") && u.target_item_id == id("Neev_INT_2"))
+        .unwrap();
+    assert_eq!(material(lower, "Pow_Meteorite_Fragment"), "300");
+    // An independently owned base is selectable even if it was not rolled.
+    assert!(case
+        .upgrade_bases
+        .iter()
+        .any(|b| b.item_id == id("Inteligence5") && !b.suggested));
+    let manual = case
+        .upgrade_options
+        .iter()
+        .find(|u| u.source_item_id == id("Inteligence5") && u.target_item_id == id("Neev_INT_1"))
+        .unwrap();
+    assert_eq!(material(manual, "Pow_Meteorite_Fragment"), "200");
+
+    request.slots[0].goal_item_ids.push(id("Inteligence5"));
+    let math = compare(&runtime, &request, |_| panic!("math cannot draw")).unwrap();
+    let case = &math.cases[0];
+    let suggested: Vec<_> = case.upgrade_bases.iter().filter(|b| b.suggested).collect();
+    assert_eq!(suggested.len(), 1);
+    assert_eq!(suggested[0].item_id, id("Inteligence5"));
+    let target = case
+        .upgrade_options
+        .iter()
+        .find(|u| u.source_item_id == id("Inteligence5") && u.target_item_id == id("Neev_INT_2"))
+        .unwrap();
+    assert_eq!(material(target, "Pow_Meteorite_Fragment"), "500");
+    assert_eq!(
+        target
+            .path
+            .iter()
+            .map(|n| n.item_id.clone())
+            .collect::<Vec<_>>(),
+        [id("Inteligence5"), id("Neev_INT_1"), id("Neev_INT_2")]
+    );
+    assert!(!case
+        .upgrade_options
+        .iter()
+        .any(|u| u.source_item_id == id("Neev_INT_3") && u.target_item_id == id("Neev_INT_2")));
+
+    // Two distinct upgrade families have no single lowest base.
+    request.slots[0].goal_item_ids.push(id("Neev_STR_1"));
+    let math = compare(&runtime, &request, |_| panic!("math cannot draw")).unwrap();
+    let suggested: std::collections::BTreeSet<_> = math.cases[0]
+        .upgrade_bases
+        .iter()
+        .filter(|b| b.suggested)
+        .map(|b| b.item_id.clone())
+        .collect();
+    assert_eq!(
+        suggested,
+        [id("Inteligence5"), id("Neev_STR_1")].into_iter().collect()
+    );
+    request.slots[0].goal_item_ids = vec![id("Neev_INT_1"), id("Neev_INT_2")];
     request.method = Method::Simulation;
     let mut outcomes = std::collections::BTreeSet::new();
     for roll in [0, 2099] {
@@ -965,10 +1037,18 @@ fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
         assert_eq!(case.acquired.len(), 1);
         let got = &case.acquired[0].item_id;
         outcomes.insert(got.clone());
+        assert_eq!(
+            case.upgrade_bases
+                .iter()
+                .filter(|b| b.suggested)
+                .map(|b| &b.item_id)
+                .collect::<Vec<_>>(),
+            [got]
+        );
         let quote = case
             .upgrade_options
             .iter()
-            .find(|u| u.target_item_id == id("Neev_INT_3"))
+            .find(|u| u.source_item_id == *got && u.target_item_id == id("Neev_INT_3"))
             .unwrap();
         assert_eq!(
             material(quote, "Pow_Meteorite_Fragment"),
@@ -981,6 +1061,24 @@ fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
         assert_eq!(material(quote, "Enchant_Ticket"), "1");
     }
     assert_eq!(outcomes.len(), 2);
+    // At the highest realised level, retain the real base and allow the
+    // independent base selector without pretending a downgrade exists.
+    request.slots[0].goal_item_ids = vec![id("Neev_INT_3")];
+    let sim = compare(&runtime, &request, |_| Ok(0)).unwrap();
+    let case = &sim.cases[0];
+    assert_eq!(case.acquired[0].item_id, id("Neev_INT_3"));
+    assert!(case
+        .upgrade_bases
+        .iter()
+        .any(|b| b.item_id == id("Neev_INT_3") && b.suggested));
+    assert!(!case
+        .upgrade_options
+        .iter()
+        .any(|u| u.source_item_id == id("Neev_INT_3")));
+    assert!(case
+        .upgrade_options
+        .iter()
+        .any(|u| u.source_item_id == id("Inteligence5") && u.target_item_id == id("Neev_INT_1")));
     request.target_id = id("Bar_Ab_E_Suits");
     request.table_id = "10026".into();
     request.slots[0].goal_item_ids.clear();
@@ -994,7 +1092,7 @@ fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
     let quote = case
         .upgrade_options
         .iter()
-        .find(|u| u.target_item_id == id("Flame_R_5"))
+        .find(|u| u.source_item_id == id("Flame_R_1") && u.target_item_id == id("Flame_R_5"))
         .unwrap();
     assert_eq!(material(quote, "Bar_D_Fl_Energy"), "150");
     assert_eq!(material(quote, "Bar_D_Fl_Crystal"), "50");
@@ -1002,7 +1100,7 @@ fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
     assert!(!case
         .upgrade_options
         .iter()
-        .any(|u| u.target_item_id == id("Ice_R_5")));
+        .any(|u| u.source_item_id == id("Flame_R_1") && u.target_item_id == id("Ice_R_5")));
 }
 
 #[test]

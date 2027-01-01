@@ -147,7 +147,7 @@ fn compare_all_raw_twro_blocks() {
                 statements += lines.len();
                 let program = lower_equipment(NonZeroU64::new(id).unwrap(), lines);
                 for line in program {
-                    match line.instruction {
+                    match line.instruction.as_ref() {
                         Instruction::Mapped(call) => {
                             mapped += 1;
                             semantic_counts

@@ -131,7 +131,7 @@ fn run(rt: &RuntimeCatalog, r: Request) -> Result<Value, String> {
     let mut buffs: Vec<BuffId> = Vec::new();
     if r.mode == "special" {
         for d in rt.buffs.displays() {
-            let matches=rt.buffs.display_program(d.id).is_some_and(|p|p.iter().any(|i|match &i.instruction{
+            let matches=rt.buffs.display_program(d.id).is_some_and(|p|p.iter().any(|i|match i.instruction.as_ref(){
      Instruction::Mapped(m)=>m.actions.iter().any(|a|matches!(a, Action::UseSkill(SelectorValue::Id(id)) if spec.special_buffs.contains(id))),
      _=>false
    }));

@@ -58,7 +58,7 @@ fn main() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                if window.label().starts_with("query-") || window.label() == "tool-item-reference" {
+                if window.label().starts_with("query-") {
                     commands::catalog::close_scope(window.app_handle(), window.label());
                 }
                 window
@@ -100,6 +100,7 @@ fn main() {
             item_window::item_reference_search,
             item_window::item_reference_detail,
             item_window::item_reference_link,
+            item_window::item_reference_related_scope,
             item_window::item_reference_related,
             item_window::item_reference_related_open,
             item_window::item_reference_ready,

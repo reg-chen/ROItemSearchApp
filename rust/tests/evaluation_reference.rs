@@ -304,7 +304,7 @@ fn compare_frozen_execution() {
             );
             assert!(!program.is_empty(), "empty Rust script for item {last}");
             for line in &program {
-                if let Instruction::Mapped(mapped) = &line.instruction {
+                if let Instruction::Mapped(mapped) = line.instruction.as_ref() {
                     let opcode = &mapped.call.opcode;
                     *all_opcodes.entry(opcode.clone()).or_default() += 1;
                     all_calls.insert((last, line.line), (opcode.clone(), line.source.clone()));

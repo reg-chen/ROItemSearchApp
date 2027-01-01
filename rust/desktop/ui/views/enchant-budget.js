@@ -180,19 +180,30 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  }
  function upgradeState(c){
   let state=upgradeStates.get(c);
-  if(!state){state={targets:new Map(),computed:false};upgradeStates.set(c,state);}
+  if(!state){
+   state={bases:new Map(),targets:new Map(),computed:false};
+   const suggested=new Map();for(const base of c.upgradeBases??[]){if(base.suggested){if(!suggested.has(base.socket))suggested.set(base.socket,[]);suggested.get(base.socket).push(base.itemId);}}
+   for(const [socket,ids] of suggested)if(ids.length===1)state.bases.set(socket,ids[0]);
+   upgradeStates.set(c,state);
+  }
   return state;
  }
  function selectedUpgrades(c){
   const state=upgradeStates.get(c);
   if(!state)return [];
-  return (c.upgradeOptions??[]).filter(u=>state.targets.get(u.socket)===u.targetItemId);
+  return (c.upgradeOptions??[]).filter(u=>state.bases.get(u.socket)===u.sourceItemId&&state.targets.get(u.socket)===u.targetItemId);
  }
  const materialCell=m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}})]);
  function upgradePanel(c){
   if(!c.upgradeOptions?.length)return null;
-  const state=upgradeState(c),output=el('div',{class:'budget-upgrade-output'});
-  const rows=new Map();for(const option of c.upgradeOptions){if(!rows.has(option.socket))rows.set(option.socket,[]);rows.get(option.socket).push(option);}
+  const state=upgradeState(c),output=el('div',{class:'budget-upgrade-output'}),basisSummary=el('p',{class:'muted budget-upgrade-bases'});
+  const rows=new Map();for(const base of c.upgradeBases??[]){if(!rows.has(base.socket))rows.set(base.socket,[]);rows.get(base.socket).push(base);}
+  const slotLabel=socket=>fields.find(f=>f.socket===socket)?.label??String(socket);
+  const acquisition=(c.acquired??[]).filter(a=>rows.has(a.socket));
+  const acquisitionSummary=acquisition.length?el('p',{class:'muted budget-upgrade-acquired',text:t('q.budgetUpgradeAcquired')+'：'+[...rows.keys()].map(socket=>{
+   const outcomes=acquisition.filter(a=>a.socket===socket);
+   return outcomes.length?slotLabel(socket)+' '+outcomes.map(a=>formatDisplayName(a.label,a.itemId)+(c.method==='mathematical'?' ('+(100*a.probability).toLocaleString('en-US',{maximumFractionDigits:3})+'%)':'')).join(' / '):'';
+  }).filter(Boolean).join('；')}):null;
   let reports=[];
   const action=button(t('q.budgetUpgradeCalculate'),()=>{state.computed=true;paint();},!selectedUpgrades(c).length);
   function clearReports(){
@@ -205,24 +216,50 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
    action.disabled=!selected.length;
    if(!state.computed||!selected.length)return;
    const materials=budgetAcquisitionRows(selected.flatMap(u=>u.materials),new Map());
-   const combined=budgetAcquisitionRows([...c.materials,...selected.flatMap(u=>u.materials)],new Map());
-   if(!materials||!combined)return;
-   for(const [title,values] of [['q.budgetUpgradeCost',materials],['q.budgetUpgradeCombined',combined]]){
+   const matchesAcquisition=selected.every(u=>(c.acquired??[]).some(a=>a.socket===u.socket&&a.itemId===u.sourceItemId));
+   const combined=matchesAcquisition?budgetAcquisitionRows([...c.materials,...selected.flatMap(u=>u.materials)],new Map()):null;
+   if(!materials)return;
+   for(const u of selected){
+    const label=fields.find(f=>f.socket===u.socket)?.label??String(u.socket);
+    output.append(el('p',{class:'muted',text:label+' · '+u.path.map(n=>formatDisplayName(n.label,n.itemId)).join(' → ')}));
+   }
+   const combinedTitle=c.method==='mathematical'?'q.budgetUpgradeCombinedMath':'q.budgetUpgradeCombined';
+   for(const [title,values] of [['q.budgetUpgradeCost',materials],...(combined?[[combinedTitle,combined]]:[])]){
     const report=priceEditor.report({materials:values,materialCell,quantityCell:m=>el('td',{text:formatBudgetQuantity(m.quantity,m.itemId===null)})});
     reports.push(report);priceOutputs.push(report);
     output.append(el('h4',{class:'budget-case-title',text:t(title)}),report.node);
    }
+   if(!matchesAcquisition)output.append(el('p',{class:'muted',text:t('q.budgetUpgradeCustomBase')}));
   }
-  const controls=[...rows].map(([socket,options])=>{
-   const label=fields.find(f=>f.socket===socket)?.label??String(socket);
-   const sources=(c.acquired??[]).filter(a=>a.socket===socket).map(a=>formatDisplayName(a.label,a.itemId)+(c.method==='mathematical'?' ('+(100*a.probability).toLocaleString('en-US',{maximumFractionDigits:3})+'%)':'')).join(' / ');
-   const select=el('select',{'aria-label':label+' '+t('q.budgetUpgradeTarget'),value:state.targets.get(socket)??'',onchange:()=>{
-    if(select.value)state.targets.set(socket,select.value);else state.targets.delete(socket);
+  function updateBasisSummary(){
+   basisSummary.textContent=t('q.budgetUpgradeCurrentBases')+'：'+[...rows].map(([socket,bases])=>{
+    const selected=bases.find(b=>b.itemId===state.bases.get(socket));
+    return slotLabel(socket)+' '+(selected?formatDisplayName(selected.label,selected.itemId):t('q.budgetUpgradeSelectBase'));
+   }).join(' / ');
+  }
+  const controls=[...rows].map(([socket,bases])=>{
+   const label=slotLabel(socket);
+   const source=el('select',{'aria-label':label+' '+t('q.budgetUpgradeBase'),value:state.bases.get(socket)??'',onchange:()=>{
+    if(source.value)state.bases.set(socket,source.value);else state.bases.delete(socket);
+    state.targets.delete(socket);refreshTargets();state.computed=false;updateBasisSummary();paint();renderPrices();
+   }},[el('option',{value:'',text:t('q.budgetUpgradeSelectBase')}),...bases.map(b=>el('option',{value:b.itemId,text:formatDisplayName(b.label,b.itemId)}))]);
+   const target=el('select',{'aria-label':label+' '+t('q.budgetUpgradeTarget'),onchange:()=>{
+    if(target.value)state.targets.set(socket,target.value);else state.targets.delete(socket);
     state.computed=false;paint();renderPrices();
-   }},[el('option',{value:'',text:t('q.budgetNoUpgrade')}),...options.map(u=>el('option',{value:u.targetItemId,text:formatDisplayName(u.label,u.targetItemId)}))]);
-   return el('label',{class:'field'},[el('span',{text:label+' · '+sources}),select]);
+   }});
+   function refreshTargets(){
+    const options=c.upgradeOptions.filter(u=>u.socket===socket&&u.sourceItemId===state.bases.get(socket));
+    target.replaceChildren(el('option',{value:'',text:t('q.budgetNoUpgrade')}),...options.map(u=>el('option',{value:u.targetItemId,text:formatDisplayName(u.label,u.targetItemId)})));
+    target.value=state.targets.get(socket)??'';target.disabled=!options.length;
+   }
+   refreshTargets();
+   return el('div',{class:'budget-upgrade-row'},[
+    el('label',{class:'field'},[el('span',{text:label+' · '+t('q.budgetUpgradeBase')}),source]),
+    el('label',{class:'field'},[el('span',{text:label+' · '+t('q.budgetUpgradeTarget')}),target])
+   ]);
   });
-  const node=el('details',{class:'budget-upgrade-panel',open:state.computed},[el('summary',{text:t('q.budgetUpgradeCalculate')}),...controls,action,output]);
+  updateBasisSummary();
+  const node=el('details',{class:'budget-upgrade-panel',open:state.computed},[el('summary',{text:t('q.budgetUpgradeCalculate')}),basisSummary,...(acquisitionSummary?[acquisitionSummary]:[]),...controls,action,output]);
   paint();return node;
  }
  function render(){

@@ -93,7 +93,7 @@
         },
         "refinement_budget": {
           "path": "refinement_budget.json",
-          "sha256": "b2a05240202d8407d0d46ac4cc804acce7be9c677b95e97eae3611821f188e7f"
+          "sha256": "e71936f7b5cd82467dbc65629a5421e693eb073213b69a2cfdb75a0d09a18af9"
         }
       },
       "migration_sources": [
@@ -666,7 +666,7 @@
       },
       {
         "path": "data/ruleset/json/refinement_budget.json",
-        "size": 121705
+        "size": 131344
       },
       {
         "path": "data/ruleset/json/replay_noncombat_statuses.json",

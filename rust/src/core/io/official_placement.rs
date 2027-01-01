@@ -607,7 +607,7 @@ impl SourceRules {
     ) -> Result<Requirements, UnresolvedReason> {
         let minimum_base_level = facts.minimum_level.ok_or(UnresolvedReason::UnknownLevel)?;
         let jobs = match &facts.jobs {
-            Some(set) if !set.is_empty() => Jobs::Only(set.clone()),
+            Some(set) if !set.is_empty() => Jobs::Only(set.clone().into()),
             Some(_) => return Err(UnresolvedReason::UnknownOccupation),
             None if equipment => return Err(UnresolvedReason::UnknownOccupation),
             None => Jobs::Any,
@@ -656,7 +656,7 @@ impl SourceRules {
             placements: vec![Placement {
                 slot,
                 requirements: Requirements {
-                    jobs: Jobs::Only(jobs),
+                    jobs: Jobs::Only(jobs.into()),
                     minimum_base_level: facts
                         .minimum_level
                         .ok_or(UnresolvedReason::UnknownLevel)?,
@@ -745,7 +745,7 @@ impl SourceRules {
                     slot: left,
                     card_target: right,
                     requirements: Requirements {
-                        jobs: Jobs::Only(dual),
+                        jobs: Jobs::Only(dual.into()),
                         ..requirements.clone()
                     },
                     exclusive_slots: HashSet::new(),

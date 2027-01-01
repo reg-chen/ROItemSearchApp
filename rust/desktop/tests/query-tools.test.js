@@ -232,7 +232,7 @@ test('enchant budget uses current baseline inputs, compares only native availabl
  const calls=[];
  const adapter={
    loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'},fromItem:{id:'99',label:'initial'}},{outputItem:{id:'101',label:'alternative'}}]}),
-   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2',weight:80000,range:100000}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null,acquired:[{socket:3,itemId:'100',label:'goal',probability:1}],upgradeOptions:[{socket:3,targetItemId:'102',label:'Upgrade Lv2',materials:[{itemId:'22',name:'Material',quantity:'3'},{itemId:'23',name:'Upgrade token',quantity:'1'}]}]}],unavailable:[]};}
+   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2',weight:80000,range:100000}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null,acquired:request.method==='mathematical'?[{socket:3,itemId:'99',label:'initial',probability:.4},{socket:3,itemId:'100',label:'goal',probability:.6}]:[{socket:3,itemId:'100',label:'goal',probability:1}],upgradeBases:[{socket:3,itemId:'100',label:'goal',suggested:request.method!=='mathematical'},{socket:3,itemId:'99',label:'initial',suggested:request.method==='mathematical'}],upgradeOptions:[{socket:3,sourceItemId:'100',sourceLabel:'goal',targetItemId:'102',label:'Upgrade Lv2',path:[{itemId:'100',label:'goal'},{itemId:'102',label:'Upgrade Lv2'}],materials:[{itemId:'22',name:'Material',quantity:'3'},{itemId:'23',name:'Upgrade token',quantity:'1'}]},{socket:3,sourceItemId:'99',sourceLabel:'initial',targetItemId:'100',label:'goal',path:[{itemId:'99',label:'initial'},{itemId:'100',label:'goal'}],materials:[{itemId:'22',name:'Material',quantity:'2'}]},{socket:3,sourceItemId:'99',sourceLabel:'initial',targetItemId:'102',label:'Upgrade Lv2',path:[{itemId:'99',label:'initial'},{itemId:'100',label:'goal'},{itemId:'102',label:'Upgrade Lv2'}],materials:[{itemId:'22',name:'Material',quantity:'5'},{itemId:'23',name:'Upgrade token',quantity:'1'}]}]}],unavailable:[]};}
  };
  try{
   await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter,
@@ -252,7 +252,8 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   assert.equal(find(dialog,n=>n.text==='q.budgetActions').length,1);
   assert.equal(find(dialog,n=>n.class?.includes('budget-action-luck')&&n.text==='🌚').length,1);
   const panel=find(dialog,n=>n.class==='budget-upgrade-panel')[0];
-  const upgrade=find(panel,n=>n.tag==='select')[0],upgradeButton=find(panel,n=>n.tag==='button')[0];
+  const [upgradeBase,upgrade]=find(panel,n=>n.tag==='select'),upgradeButton=find(panel,n=>n.tag==='button')[0];
+  assert.equal(upgradeBase.value,'100');assert.match(find(panel,n=>n.class==='muted budget-upgrade-bases')[0].textContent,/goal/);
   assert.equal(upgradeButton.disabled,true);
   assert.equal(find(panel,n=>n.class?.includes('budget-material-table')).length,0);
   upgrade.value='102';upgrade.onchange();assert.equal(upgradeButton.disabled,false);
@@ -263,6 +264,13 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   assert.equal(upgradeTables.length,2);
   assert.equal(find(upgradeTables[0],n=>n.tag==='td'&&n.text==='3').length,1);
   assert.equal(find(upgradeTables[1],n=>n.tag==='td'&&n.text==='10').length,1);
+  upgradeBase.value='99';upgradeBase.onchange();assert.equal(upgrade.value,'');
+  assert.equal(upgradeButton.disabled,true);assert.match(find(panel,n=>n.class==='muted budget-upgrade-bases')[0].textContent,/initial/);
+  assert.deepEqual(upgrade.children.map(n=>n.value),['','100','102']);
+  upgrade.value='100';upgrade.onchange();upgradeButton.onclick();
+  assert.equal(calls.length,1);assert.equal(find(panel,n=>n.class?.includes('budget-material-table')).length,1);
+  assert.equal(find(panel,n=>n.text==='q.budgetUpgradeCustomBase').length,1);
+
 
   const math=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0];
   math.onclick();await new Promise(resolve=>setImmediate(resolve));
@@ -270,6 +278,13 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   assert.equal(find(dialog,n=>n.class==='enchant-budget-case').length,2);
   const baseline=find(dialog,n=>n.class==='enchant-budget-baseline')[0];
   assert.deepEqual(baseline.children.slice(1).map(c=>c.children[0].text),['q.budgetMath','q.budgetSimulation']);
+  const mathPanel=find(baseline.children[1],n=>n.class==='budget-upgrade-panel')[0];
+  const [mathBase,mathTarget]=find(mathPanel,n=>n.tag==='select');
+  assert.equal(mathBase.value,'99');assert.deepEqual(mathTarget.children.map(n=>n.value),['','100','102']);
+  mathTarget.value='100';mathTarget.onchange();find(mathPanel,n=>n.tag==='button')[0].onclick();
+  assert.equal(find(mathPanel,n=>n.class?.includes('budget-material-table')).length,2);
+  assert.equal(find(mathPanel,n=>n.text==='q.budgetUpgradeCombinedMath').length,1);
+
   assert.equal(find(dialog,n=>n.text==='😳').length,1);
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical','simulation']);
@@ -397,12 +412,15 @@ test('acquisition projection selects recipes without collapsing missing ingredie
 });
 
 
-test('enchant budget responsive columns pair methods within each full-width baseline, not separate baselines',async()=>{
+test('both budget tools center single results and pair only adjacent method cards in wide containers',async()=>{
  const {readFile}=await import('node:fs/promises');
  const css=await readFile(new URL('../ui/presentation/style.css',import.meta.url),'utf8');
  assert.match(css,/\.budget-results,\.enchant-budget-baseline\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
- assert.match(css,/@container budget-workspace \(min-width:1012px\)\{\s*\.refinement-results,\.enchant-budget-baseline:has\(>\.enchant-budget-case:nth-child\(3\)\)\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/@container budget-workspace \(min-width:1012px\)\{\s*:is\(\.refinement-results,\.enchant-budget-baseline\):has\(>\.enchant-budget-case\+\.enchant-budget-case\)\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
  assert.match(css,/\.enchant-budget-baseline>h3\{grid-column:1\/-1/);
+ assert.match(css,/\.refinement-results>\.enchant-budget-case,\.enchant-budget-baseline>\.enchant-budget-case\{[^}]*justify-self:center/);
+ assert.match(css,/:is\(\.refinement-results,\.enchant-budget-baseline\):has\(>\.enchant-budget-case\+\.enchant-budget-case\)>\.enchant-budget-case\{justify-self:start/);
+
  assert.doesNotMatch(css,/@container budget-workspace \(min-width:1012px\)\{\s*\.budget-results\{/);
 });
 
@@ -425,4 +443,25 @@ test('material acquisition preferences persist independently and never override 
   assert.deepEqual(JSON.parse(stored.get(BUDGET_ITEM_PRIORITIES_KEY)),{'20':'exchange'});
   assert.deepEqual(budgetAcquisitionRows(rows,prices,costs,budgetItemPriorities()).map(m=>[m.itemId,m.quantity]),[['10','2'],['1','6'],[null,'600']]);
  }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+});
+
+test('price editor links request numeric focus, while ordinary item references do not',async()=>{
+ const {budgetPriceEditor}=await import('../ui/views/budget-price-editor.js');
+ const {itemReference}=await import('../ui/views/item-reference.js');
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;}});
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ const openCalls=[],open=(...args)=>{openCalls.push(args);};
+ const editor=budgetPriceEditor({element:node,t:key=>key,onChange:()=>{},openItem:open});
+ const id='9007199254740993',material={itemId:id,name:'M',quantity:'1'};
+ editor.render([{materials:[material]}]);
+ const link=find(editor.node,n=>n['data-item-id']===id)[0];
+ const click=n=>n.onclick({stopPropagation(){}});
+ click(link);await new Promise(r=>setImmediate(r));
+ assert.deepEqual(openCalls,[[id,{focusPrice:true}]]);
+ const report=editor.report({materials:[material],materialCell:m=>node('td',{},[itemReference({element:node,t:key=>key,id:m.itemId,content:node('span',{text:m.name}),open})]),quantityCell:m=>node('td',{text:m.quantity})});
+ const refs=find(report.node,n=>n['data-item-id']===id);
+ assert.equal(refs.length,2);
+ click(refs[0]);click(refs[1]);await new Promise(r=>setImmediate(r));
+ assert.deepEqual(openCalls,[[id,{focusPrice:true}],[id],[id,{focusPrice:true}]]);
+ editor.dispose();
 });

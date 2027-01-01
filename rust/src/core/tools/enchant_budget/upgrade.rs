@@ -20,11 +20,32 @@ pub struct AcquiredEnchant {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UpgradeBase {
+    pub socket: u8,
+    pub item_id: String,
+    pub label: String,
+    /// A lowest acquired base. Multiple incomparable suggestions require
+    /// the user to select a branch; none are silently prioritized by ID.
+    pub suggested: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UpgradeOption {
     pub socket: u8,
+    pub source_item_id: String,
+    pub source_label: String,
     pub target_item_id: String,
     pub label: String,
     pub materials: Vec<BudgetMaterial>,
+    pub path: Vec<UpgradeNode>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpgradeNode {
+    pub item_id: String,
+    pub label: String,
 }
 
 fn edge_distribution(edge: &Edge) -> (f64, Distribution) {
@@ -172,93 +193,164 @@ pub(super) fn trial_distributions(
         .collect()
 }
 
-fn upgrade_cost(
-    graph: &SlotGraph,
-    sources: &Distribution,
-    target: u64,
-    method: Method,
-    resolve: &impl Fn(&str) -> Option<u64>,
-    label: &impl Fn(u64) -> String,
-) -> Option<Vec<BudgetMaterial>> {
-    let mut changed = false;
-    let mut expected = Expected::new();
-    let mut exact = Exact::new();
-    for (&source, &probability) in sources {
-        let route = path(&graph.edges, Some(source), target, Mode::Direct).ok()?;
-        changed |= !route.is_empty();
-        for edge in &route {
-            if method == Method::Mathematical {
-                add_weight(&mut expected, &edge.cost, probability, resolve).ok()?;
-            } else {
-                // Simulation and specified source have exactly one realised
-                // endpoint, never round a stochastic amount into an integer.
-                if sources.len() != 1 || probability != 1.0 {
-                    return None;
-                }
-                add_exact(&mut exact, &edge.cost, resolve).ok()?;
+// Reachability defines the order of actual source identities, not item IDs,
+// localized names or a numeric "Lv" suffix. Only guaranteed upgrade edges
+// participate. This also handles ordinary stat enchants that upgrade into Neev.
+fn reachable_sources(edges: &[Edge], source: u64) -> BTreeSet<u64> {
+    let mut seen = BTreeSet::from([source]);
+    let mut pending = vec![source];
+    while let Some(from) = pending.pop() {
+        for to in edges
+            .iter()
+            .filter(|edge| edge.mode == Mode::Direct && edge.from == Some(from))
+            .filter_map(|edge| edge.to)
+        {
+            if seen.insert(to) {
+                pending.push(to);
             }
         }
     }
-    if !changed {
-        return None;
+    seen
+}
+
+// A guaranteed upgrade is an exact scenario quote even when acquisition
+// itself was mathematical. Never average the selected base with a higher
+// random outcome or round a stochastic quantity into an exact material.
+fn upgrade_cost(
+    route: &[Edge],
+    resolve: &impl Fn(&str) -> Option<u64>,
+    label: &impl Fn(u64) -> String,
+) -> Option<Vec<BudgetMaterial>> {
+    let mut exact = Exact::new();
+    for edge in route {
+        add_exact(&mut exact, &edge.cost, resolve).ok()?;
     }
-    let project = |id: MaterialKey, quantity| BudgetMaterial {
-        item_id: id.map(|id| id.to_string()),
-        name: id.map(label).unwrap_or_else(|| "Zeny".into()),
-        quantity,
-    };
-    Some(if method == Method::Mathematical {
-        expected
-            .into_iter()
-            .filter_map(|(key, qty)| match key {
-                Metric::Material(id) if qty > 0.0 => Some(project(id, format!("{qty:.2}"))),
-                _ => None,
-            })
-            .collect()
-    } else {
+    Some(
         exact
             .into_iter()
-            .filter_map(|(key, qty)| match key {
-                Metric::Material(id) => Some(project(id, qty.to_string())),
+            .filter_map(|(key, quantity)| match key {
+                Metric::Material(id) => Some(BudgetMaterial {
+                    item_id: id.map(|id| id.to_string()),
+                    name: id.map(label).unwrap_or_else(|| "Zeny".into()),
+                    quantity: quantity.to_string(),
+                }),
                 _ => None,
             })
-            .collect()
-    })
+            .collect(),
+    )
 }
 
 pub(super) fn options(
     graphs: &SlotGraphs,
     distribution: &SlotDistributions,
-    method: Method,
     resolve: &impl Fn(&str) -> Option<u64>,
     label: &impl Fn(u64) -> String,
-) -> (Vec<AcquiredEnchant>, Vec<UpgradeOption>) {
+) -> (Vec<AcquiredEnchant>, Vec<UpgradeBase>, Vec<UpgradeOption>) {
     let mut acquired = vec![];
+    let mut bases = vec![];
     let mut upgrades = vec![];
-    for (&socket, sources) in distribution {
+    for (&socket, graph) in graphs {
+        if matches!(graph.goal, Goal::Skip) {
+            continue;
+        }
+        let empty = Distribution::new();
+        let sources = distribution.get(&socket).unwrap_or(&empty);
         acquired.extend(sources.iter().map(|(&id, &probability)| AcquiredEnchant {
             socket,
             item_id: id.to_string(),
             label: label(id),
             probability,
         }));
-        let graph = &graphs[&socket];
         let targets: BTreeSet<_> = graph
             .edges
             .iter()
             .filter(|edge| edge.mode == Mode::Direct && edge.from.is_some())
             .filter_map(|edge| edge.to)
             .collect();
-        for target in targets {
-            if let Some(materials) = upgrade_cost(graph, sources, target, method, resolve, label) {
+        if targets.is_empty() {
+            continue;
+        }
+        // Users can substitute an independently owned, verified upgrade
+        // source; the random result is a convenient starting point only.
+        let possible_bases: BTreeSet<_> = graph
+            .edges
+            .iter()
+            .filter(|edge| edge.mode == Mode::Direct && edge.to.is_some())
+            .filter_map(|edge| edge.from)
+            .chain(sources.keys().copied())
+            .collect();
+        let reach: BTreeMap<_, _> = possible_bases
+            .iter()
+            .map(|&id| (id, reachable_sources(&graph.edges, id)))
+            .collect();
+
+        let acquired_ids: BTreeSet<_> = sources
+            .iter()
+            .filter(|(_, probability)| **probability > 0.0)
+            .map(|(&id, _)| id)
+            .collect();
+        let mut suggested: BTreeSet<_> = acquired_ids
+            .iter()
+            .copied()
+            .filter(|&id| {
+                !acquired_ids.iter().any(|&lower| {
+                    lower != id && reach[&lower].contains(&id) && !reach[&id].contains(&lower)
+                })
+            })
+            .collect();
+        // In a pooled draw only upgrade-capable incomparable roots are
+        // suggestions if any exist. A single realised max-level result still
+        // remains the default even when it has no further upgrade.
+        if suggested.iter().any(|id| reach[id].len() > 1) {
+            suggested.retain(|id| reach[id].len() > 1);
+        }
+        let mut verified = BTreeSet::new();
+        for (&source, descendants) in &reach {
+            for &target in targets.intersection(descendants) {
+                if source == target {
+                    continue;
+                }
+                let Ok(route) = path(&graph.edges, Some(source), target, Mode::Direct) else {
+                    // Ambiguous recipes cannot be quoted.
+                    continue;
+                };
+                let Some(materials) = upgrade_cost(&route, resolve, label) else {
+                    continue;
+                };
+                let path = std::iter::once(source)
+                    .chain(route.iter().filter_map(|edge| edge.to))
+                    .map(|id| UpgradeNode {
+                        item_id: id.to_string(),
+                        label: label(id),
+                    })
+                    .collect();
+                verified.insert(source);
                 upgrades.push(UpgradeOption {
                     socket,
+                    source_item_id: source.to_string(),
+                    source_label: label(source),
                     target_item_id: target.to_string(),
                     label: label(target),
                     materials,
+                    path,
+                });
+            }
+        }
+        if verified.is_empty() {
+            continue;
+        }
+        for id in possible_bases {
+            // Include actual acquisitions even if no further upgrade exists;
+            // arbitrary non-acquisition sources must have a verified route.
+            if verified.contains(&id) || acquired_ids.contains(&id) {
+                bases.push(UpgradeBase {
+                    socket,
+                    item_id: id.to_string(),
+                    label: label(id),
+                    suggested: suggested.contains(&id),
                 });
             }
         }
     }
-    (acquired, upgrades)
+    (acquired, bases, upgrades)
 }

@@ -4,11 +4,15 @@ use super::budget_cost::{material_lines, BudgetMaterial, MaterialKey};
 use super::enchant::Cost;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+mod exact;
 mod hammer;
 mod optimizer;
+mod receipt;
 mod special;
+use exact::{integer, probability, quantity, solve, Amount};
 pub use hammer::{HammerRequest, HammerRule, HammerSummary};
-pub use optimizer::{OptimizationChoice, OptimizationPrices, OptimizationSummary};
+use num_traits::{One, Zero};
+pub use optimizer::{ExpectedCost, OptimizationChoice, OptimizationPrices, OptimizationSummary};
 pub use special::{RefineEquipment, SpecialRule};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
@@ -27,8 +31,16 @@ impl EnhancementState {
 #[serde(rename_all = "camelCase", tag = "kind", deny_unknown_fields)]
 pub enum Failure {
     Stay,
-    Drop { refine: u8 },
+    Drop {
+        refine: u8,
+    },
     Replace,
+    Mixed {
+        refine: u8,
+        #[serde(rename = "breakWeight")]
+        break_weight: u64,
+        range: u64,
+    },
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -64,6 +76,10 @@ pub struct StepCount {
     pub attempts: String,
     pub successes: String,
     pub failures: String,
+    pub stay_failures: String,
+    pub drop_failures: String,
+    pub break_failures: String,
+    pub other_failures: String,
     pub failure: Failure,
     pub weight: u64,
     pub range: u64,
@@ -97,6 +113,20 @@ struct Step {
     failure: Failure,
     outcomes: Vec<Outcome>,
 }
+impl Step {
+    // A replacement chain has no intervening jumps, drops or grade changes.
+    // Both the optimizer and the accounting pass must use the same test.
+    fn advances_or_replaces(&self, from: EnhancementState, base: EnhancementState) -> bool {
+        self.outcomes.iter().all(|o| {
+            if o.success {
+                o.next.grade == from.grade && o.next.refine == from.refine + 1
+            } else {
+                o.destroyed && o.next == base
+            }
+        })
+    }
+}
+
 struct Plan {
     initial: EnhancementState,
     goal: EnhancementState,
@@ -134,36 +164,80 @@ fn rule_step(
     priced_base: bool,
     resolve: &impl Fn(&str) -> Option<u64>,
 ) -> Result<Step, &'static str> {
+    let split = match rule.failure {
+        Failure::Mixed {
+            range,
+            break_weight,
+            refine,
+        } => {
+            if range <= 1
+                || break_weight == 0
+                || break_weight >= range
+                || refine >= rule.from.refine
+            {
+                return Err("invalidRule");
+            }
+            Some((range, break_weight, refine))
+        }
+        _ => None,
+    };
+    let scale = split.map_or(1, |(range, _, _)| range);
+    let range = rule.range.checked_mul(scale).ok_or("overflow")?;
+    let weight = rule.weight.checked_mul(scale).ok_or("overflow")?;
     let mut outcomes = vec![Outcome {
         next: rule.success,
-        weight: rule.weight,
+        weight,
         success: true,
         destroyed: false,
         hammer_refine: None,
     }];
     if rule.weight < rule.range {
-        let next = match rule.failure {
-            Failure::Stay => rule.from,
-            Failure::Replace if priced_base => initial,
-            Failure::Replace => return Err("unsafeRefinement"),
-            Failure::Drop { refine } => EnhancementState {
-                grade: rule.from.grade,
-                refine,
-            },
+        let failures = rule.range - rule.weight;
+        let mut add_failure = |next, weight, destroyed| {
+            outcomes.push(Outcome {
+                next,
+                weight,
+                success: false,
+                destroyed,
+                hammer_refine: None,
+            })
         };
-        outcomes.push(Outcome {
-            next,
-            weight: rule.range - rule.weight,
-            success: false,
-            destroyed: rule.failure == Failure::Replace,
-            hammer_refine: None,
-        });
+        let drop_to = |refine| EnhancementState {
+            grade: rule.from.grade,
+            refine,
+        };
+        match rule.failure {
+            Failure::Stay => add_failure(rule.from, failures, false),
+            Failure::Replace if priced_base => add_failure(initial, failures, true),
+            Failure::Replace => return Err("unsafeRefinement"),
+            Failure::Drop { refine } => add_failure(drop_to(refine), failures, false),
+            Failure::Mixed {
+                refine,
+                break_weight,
+                range,
+            } if priced_base => {
+                // The split is conditional on failure, not on all attempts.
+                add_failure(
+                    initial,
+                    failures.checked_mul(break_weight).ok_or("overflow")?,
+                    true,
+                );
+                add_failure(
+                    drop_to(refine),
+                    failures
+                        .checked_mul(range - break_weight)
+                        .ok_or("overflow")?,
+                    false,
+                );
+            }
+            Failure::Mixed { .. } => return Err("unsafeRefinement"),
+        }
     }
     Ok(Step {
         method: rule.method.clone(),
         materials: material_lines(&rule.cost, resolve)?,
-        weight: rule.weight,
-        range: rule.range,
+        weight,
+        range,
         failure: rule.failure,
         outcomes,
     })
@@ -189,7 +263,7 @@ fn prepare(
                         && rule.weight == rule.range
                         && rule.success.refine > rule.from.refine)))
                 || rule.success.grade == rule.from.grade + 1)
-            || matches!(rule.failure,Failure::Drop{refine} if refine>=rule.from.refine)
+            || matches!(rule.failure,Failure::Drop{refine} | Failure::Mixed{refine,..} if refine>=rule.from.refine)
             || rules.insert(rule.from, rule).is_some()
         {
             return Err("invalidRule");
@@ -246,39 +320,6 @@ fn line(id: MaterialKey, quantity: String, label: &impl Fn(u64) -> String) -> Bu
         quantity,
     }
 }
-// Expected visits solve (I - Pᵀ) v = start for the finite, absorbing state
-// graph. Pivoting rejects genuinely singular/non-finite policies.
-fn solve(mut matrix: Vec<Vec<f64>>) -> Result<Vec<f64>, &'static str> {
-    let n = matrix.len();
-    for i in 0..n {
-        let pivot = (i..n)
-            .max_by(|&a, &b| matrix[a][i].abs().total_cmp(&matrix[b][i].abs()))
-            .unwrap();
-        matrix.swap(i, pivot);
-        let scale = matrix[i][i];
-        if scale == 0.0 || !scale.is_finite() {
-            return Err("overflow");
-        }
-        for value in &mut matrix[i][i..=n] {
-            *value /= scale;
-        }
-        let row = matrix[i].clone();
-        for (j, other) in matrix.iter_mut().enumerate() {
-            if j == i {
-                continue;
-            }
-            let factor = other[i];
-            for k in i..=n {
-                other[k] -= factor * row[k];
-            }
-        }
-    }
-    let visits: Vec<_> = matrix.iter().map(|r| r[n]).collect();
-    if visits.iter().any(|v| !v.is_finite() || *v < 0.0) {
-        return Err("overflow");
-    }
-    Ok(visits)
-}
 pub fn mathematical(
     policy: &RefinementPolicy,
     resolve: impl Fn(&str) -> Option<u64>,
@@ -286,13 +327,25 @@ pub fn mathematical(
 ) -> Result<RefinementResult, &'static str> {
     mathematical_with_hammer(policy, resolve, label, None)
 }
-fn mathematical_with_hammer(
-    policy: &RefinementPolicy,
-    resolve: impl Fn(&str) -> Option<u64>,
-    label: impl Fn(u64) -> String,
-    hammer: Option<&hammer::HammerPlan>,
-) -> Result<RefinementResult, &'static str> {
-    let plan = prepare(policy, &resolve, hammer)?;
+fn expected_visits(plan: &Plan) -> Result<Vec<Amount>, &'static str> {
+    if plan.priced_base
+        && plan.initial.grade == plan.goal.grade
+        && plan
+            .steps
+            .iter()
+            .all(|(&state, step)| step.advances_or_replaces(state, plan.initial))
+    {
+        // Each attempt on the next level requires one success on this one.
+        // Start with the single terminal success and work backwards.
+        let mut needed = Amount::one();
+        let mut visits = Vec::with_capacity(plan.steps.len());
+        for step in plan.steps.values().rev() {
+            needed /= probability(step.weight, step.range);
+            visits.push(needed.clone());
+        }
+        visits.reverse();
+        return Ok(visits);
+    }
     let positions: BTreeMap<_, _> = plan
         .steps
         .keys()
@@ -300,43 +353,68 @@ fn mathematical_with_hammer(
         .map(|(i, &s)| (s, i))
         .collect();
     let n = positions.len();
-    let mut matrix = vec![vec![0.0; n + 1]; n];
+    // Expected visits solve (I - Pᵀ) v = start. The same exact transition
+    // probabilities are used for strategy selection and final projections.
+    let mut matrix = vec![vec![Amount::zero(); n]; n];
+    let mut starts = vec![[Amount::zero()]; n];
     for (state, &i) in &positions {
-        matrix[i][i] += 1.0;
+        matrix[i][i] = Amount::one();
         if *state == plan.initial {
-            matrix[i][n] = 1.0;
+            starts[i][0] = Amount::one();
         }
         let step = &plan.steps[state];
         for outcome in &step.outcomes {
             if let Some(&j) = positions.get(&outcome.next) {
-                matrix[j][i] -= outcome.weight as f64 / step.range as f64;
+                matrix[j][i] -= probability(outcome.weight, step.range);
             }
         }
     }
-    let visits = solve(matrix)?;
-    let mut materials = BTreeMap::<MaterialKey, f64>::new();
+    Ok(solve(matrix, starts)?.into_iter().map(|[v]| v).collect())
+}
+
+fn mathematical_with_hammer(
+    policy: &RefinementPolicy,
+    resolve: impl Fn(&str) -> Option<u64>,
+    label: impl Fn(u64) -> String,
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<RefinementResult, &'static str> {
+    let plan = prepare(policy, &resolve, hammer)?;
+    let visits = expected_visits(&plan)?;
+    let mut materials = BTreeMap::<MaterialKey, Amount>::new();
     let mut actions = Vec::new();
-    let mut attempts = 0.0;
-    let mut copies = if plan.priced_base { 1.0 } else { 0.0 };
-    let mut hammer_counts = [0.0; 11];
-    let (mut hammer_attempts, mut hammer_success, mut hammer_down, mut hammer_other) =
-        (0.0, 0.0, 0.0, 0.0);
-    for (&state, &i) in &positions {
-        let step = &plan.steps[&state];
-        let count = visits[i];
-        let success = count * step.weight as f64 / step.range as f64;
-        let failures = (count - success).max(0.0);
+    let mut attempts = Amount::zero();
+    let mut copies = integer(u64::from(plan.priced_base));
+    let mut hammer_counts = vec![Amount::zero(); 11];
+    let (mut hammer_attempts, mut hammer_success, mut hammer_down, mut hammer_other) = (
+        Amount::zero(),
+        Amount::zero(),
+        Amount::zero(),
+        Amount::zero(),
+    );
+    for ((&state, step), count) in plan.steps.iter().zip(&visits) {
+        let success = count * probability(step.weight, step.range);
+        let failures = count - &success;
         attempts += count;
         for &(id, qty) in &step.materials {
-            *materials.entry(id).or_default() += qty as f64 * count;
+            *materials.entry(id).or_default() += integer(qty) * count;
         }
+        let (mut stay, mut drop, mut broken) = (Amount::zero(), Amount::zero(), Amount::zero());
         for outcome in &step.outcomes {
-            let value = count * outcome.weight as f64 / step.range as f64;
+            let value = count * probability(outcome.weight, step.range);
+            if !outcome.success && outcome.hammer_refine.is_none() {
+                if outcome.destroyed {
+                    broken += &value;
+                } else if outcome.next.refine < state.refine {
+                    drop += &value;
+                } else {
+                    stay += &value;
+                }
+            }
             if outcome.destroyed {
-                copies += value;
+                copies += &value;
             }
             if let Some(rolled) = outcome.hammer_refine {
-                hammer_counts[rolled as usize] += value;
+                hammer_counts[rolled as usize] += &value;
                 if !outcome.success {
                     if rolled < state.refine {
                         hammer_down += value;
@@ -361,16 +439,17 @@ fn mathematical_with_hammer(
             special_item_id: (step.method == "specialRefine")
                 .then(|| step.materials[0].0.unwrap().to_string()),
             success_refine: (step.method == "specialRefine").then(|| step.outcomes[0].next.refine),
-            attempts: format!("{count:.2}"),
-            successes: format!("{success:.2}"),
-            failures: format!("{failures:.2}"),
+            attempts: quantity(count),
+            successes: quantity(&success),
+            failures: quantity(&failures),
+            stay_failures: quantity(&stay),
+            drop_failures: quantity(&drop),
+            break_failures: quantity(&broken),
+            other_failures: quantity(&Amount::zero()),
             failure: step.failure,
             weight: step.weight,
             range: step.range,
         });
-    }
-    if !attempts.is_finite() || !copies.is_finite() || materials.values().any(|v| !v.is_finite()) {
-        return Err("overflow");
     }
     let hammer = hammer.map(|h| {
         actions.insert(
@@ -381,9 +460,13 @@ fn mathematical_with_hammer(
                 special_item_id: None,
                 selected_item_id: Some(h.item_id.to_string()),
                 success_refine: None,
-                attempts: format!("{hammer_attempts:.2}"),
-                successes: format!("{hammer_success:.2}"),
-                failures: format!("{:.2}", (hammer_attempts - hammer_success).max(0.0)),
+                attempts: quantity(&hammer_attempts),
+                successes: quantity(&hammer_success),
+                failures: quantity(&(&hammer_attempts - &hammer_success)),
+                stay_failures: quantity(&Amount::zero()),
+                drop_failures: quantity(&hammer_down),
+                break_failures: quantity(&Amount::zero()),
+                other_failures: quantity(&hammer_other),
                 failure: Failure::Stay,
                 weight: h.weight,
                 range: hammer::HAMMER_RANGE,
@@ -391,21 +474,21 @@ fn mathematical_with_hammer(
         );
         HammerSummary {
             target_refine: h.threshold,
-            outcomes: hammer_counts.iter().map(|n| format!("{n:.2}")).collect(),
-            downgrades: format!("{hammer_down:.2}"),
-            other_failures: format!("{hammer_other:.2}"),
+            outcomes: hammer_counts.iter().map(quantity).collect(),
+            downgrades: quantity(&hammer_down),
+            other_failures: quantity(&hammer_other),
             final_refine: None,
         }
     });
     Ok(RefinementResult {
         materials: materials
             .into_iter()
-            .filter(|(_, n)| *n > 0.0)
-            .map(|(id, n)| line(id, format!("{n:.2}"), &label))
+            .filter(|(_, n)| !n.is_zero())
+            .map(|(id, n)| line(id, quantity(&n), &label))
             .collect(),
         actions,
-        attempts: format!("{attempts:.2}"),
-        base_equipment_count: format!("{copies:.2}"),
+        attempts: quantity(&attempts),
+        base_equipment_count: quantity(&copies),
         hammer,
         optimization: None,
     })
@@ -430,7 +513,7 @@ fn trial_with_hammer(
     let plan = prepare(policy, &resolve, hammer)?;
     let mut state = plan.initial;
     let mut materials = BTreeMap::<MaterialKey, u128>::new();
-    let mut counts = BTreeMap::<EnhancementState, (u128, u128)>::new();
+    let mut counts = BTreeMap::<EnhancementState, [u128; 5]>::new();
     let mut attempts = 0u128;
     let mut copies = if plan.priced_base { 1u128 } else { 0 };
     let mut hammer_counts = [0u128; 11];
@@ -481,10 +564,17 @@ fn trial_with_hammer(
             }
         } else {
             let count = counts.entry(state).or_default();
-            count.0 += 1;
-            if outcome.success {
-                count.1 += 1;
-            }
+            count[0] += 1;
+            let bucket = if outcome.success {
+                1
+            } else if outcome.destroyed {
+                4
+            } else if outcome.next.refine < state.refine {
+                3
+            } else {
+                2
+            };
+            count[bucket] += 1;
         }
         if outcome.destroyed {
             copies = copies.checked_add(1).ok_or("overflow")?;
@@ -493,7 +583,7 @@ fn trial_with_hammer(
     }
     let mut actions: Vec<_> = counts
         .into_iter()
-        .map(|(from, (attempts, successes))| {
+        .map(|(from, [attempts, successes, stay, drop, broken])| {
             let step = &plan.steps[&from];
             StepCount {
                 from,
@@ -509,6 +599,10 @@ fn trial_with_hammer(
                 attempts: attempts.to_string(),
                 successes: successes.to_string(),
                 failures: (attempts - successes).to_string(),
+                stay_failures: stay.to_string(),
+                drop_failures: drop.to_string(),
+                break_failures: broken.to_string(),
+                other_failures: "0".into(),
                 failure: step.failure,
                 weight: step.weight,
                 range: step.range,
@@ -527,6 +621,10 @@ fn trial_with_hammer(
                 attempts: hammer_attempts.to_string(),
                 successes: hammer_success.to_string(),
                 failures: (hammer_attempts - hammer_success).to_string(),
+                stay_failures: "0".into(),
+                drop_failures: hammer_down.to_string(),
+                break_failures: "0".into(),
+                other_failures: hammer_other.to_string(),
                 failure: Failure::Stay,
                 weight: h.weight,
                 range: hammer::HAMMER_RANGE,
@@ -633,8 +731,9 @@ mod tests {
     }
 }
 
-// Reviewed TWRO source tables contain only the selected non-destructive
-// materials and paths. No other server's refinement mechanics are inferred.
+// User-supplied TWRO tables define the supported outcomes and success rates.
+// Conditional weights for ambiguous mixed failures are explicitly user-authorized
+// assumptions stored in the external catalog, not official distributions.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RefineStage {
@@ -642,6 +741,8 @@ pub struct RefineStage {
     rate: u64,
     item_id: u64,
     drop: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure_split: Option<FailureSplit>,
     blessing: u64,
     require_blessing: bool,
     #[serde(default)]
@@ -653,6 +754,15 @@ struct RefineOre {
     item_id: u64,
     rate: u64,
     drop: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure_split: Option<FailureSplit>,
+}
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct FailureSplit {
+    drop: u8,
+    break_weight: u64,
+    range: u64,
 }
 impl RefineStage {
     fn ores(&self) -> impl Iterator<Item = RefineOre> + '_ {
@@ -660,6 +770,7 @@ impl RefineStage {
             item_id: self.item_id,
             rate: self.rate,
             drop: self.drop,
+            failure_split: self.failure_split,
         })
         .chain(self.alternatives.iter().copied())
     }
@@ -672,6 +783,9 @@ pub struct RefineProfile {
     pub max_refine: u8,
     pub grade: bool,
     pub replacement_from: Option<u8>,
+    /// Legacy optional-blessing regime: protected routes cannot destroy or drop below this floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_protection_floor: Option<u8>,
     stages: Vec<RefineStage>,
     #[serde(default)]
     pub early_stages: Vec<RefineStage>,
@@ -689,6 +803,8 @@ pub struct GradeStep {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RefinementCatalog {
+    #[serde(skip)]
+    receipts: receipt::Signer,
     source: String,
     schema_version: u32,
     blessing_item_id: u64,
@@ -871,6 +987,36 @@ impl crate::core::io::runtime_catalog::RuntimeCatalog {
     }
 }
 
+fn reachable_replacement(
+    rules: &[RefinementRule],
+    initial: EnhancementState,
+    goal: EnhancementState,
+) -> bool {
+    let by_state: BTreeMap<_, _> = rules.iter().map(|rule| (rule.from, rule)).collect();
+    let mut queue = VecDeque::from([initial]);
+    let mut seen = BTreeSet::new();
+    while let Some(state) = queue.pop_front() {
+        if state == goal || !seen.insert(state) {
+            continue;
+        }
+        let Some(rule) = by_state.get(&state) else {
+            continue;
+        };
+        queue.push_back(rule.success);
+        if rule.weight < rule.range {
+            match rule.failure {
+                Failure::Replace | Failure::Mixed { .. } => return true,
+                Failure::Drop { refine } => queue.push_back(EnhancementState {
+                    grade: state.grade,
+                    refine,
+                }),
+                Failure::Stay => {}
+            }
+        }
+    }
+    false
+}
+
 fn refine_material(id: u64, quantity: u64) -> crate::enchant_source::RecipeMaterial {
     crate::enchant_source::RecipeMaterial {
         code: format!("npc-id:{id}"),
@@ -901,6 +1047,16 @@ impl RefinementCatalog {
             {
                 return Err("invalid refinement stage inventory".into());
             }
+            if profile.legacy_protection_floor.is_some_and(|floor| {
+                profile.grade
+                    || profile.min_initial != 0
+                    || profile.replacement_from.is_some()
+                    || !profile.early_stages.is_empty()
+                    || floor == 0
+                    || floor >= profile.max_refine
+            }) {
+                return Err("invalid legacy protection floor".into());
+            }
             if !profile.early_stages.is_empty()
                 && (profile.grade
                     || profile
@@ -928,8 +1084,18 @@ impl RefinementCatalog {
                         || ore.rate < 100
                             && ore.drop.is_none()
                             && !stage.require_blessing
+                            && ore.failure_split.is_none()
+                            && profile.legacy_protection_floor.is_none()
                             && !profile.replacement_from.is_some_and(|r| stage.from >= r)
                         || ore.drop.is_some_and(|d| d > stage.from)
+                        || ore.failure_split.is_some_and(|split| {
+                            ore.drop.is_some()
+                                || split.drop == 0
+                                || split.drop > stage.from
+                                || split.break_weight == 0
+                                || split.break_weight >= split.range
+                                || split.range > u64::MAX / 100
+                        })
                     {
                         return Err("invalid refinement stage rule".into());
                     }
@@ -1070,12 +1236,25 @@ impl RefinementCatalog {
         ore: RefineOre,
         use_blessing: bool,
         priced_base: bool,
+        protection_floor: Option<u8>,
     ) -> Result<RefinementRule, &'static str> {
         if stage.require_blessing && !use_blessing || use_blessing && stage.blessing == 0 {
             return Err("unsafeRefinement");
         }
-        let failure = if use_blessing || ore.rate == 100 {
+        let failure = if use_blessing || ore.rate == 100 || ore.drop == Some(0) {
             Failure::Stay
+        } else if let Some(split) = ore.failure_split {
+            if !priced_base {
+                return Err("unsafeRefinement");
+            }
+            Failure::Mixed {
+                refine: stage
+                    .from
+                    .checked_sub(split.drop)
+                    .ok_or("invalidRefinementRange")?,
+                break_weight: split.break_weight,
+                range: split.range,
+            }
         } else if priced_base && ore.drop.is_none() {
             Failure::Replace
         } else {
@@ -1086,6 +1265,16 @@ impl RefinementCatalog {
                     .ok_or("invalidRefinementRange")?,
             }
         };
+        if let Some(floor) =
+            protection_floor.filter(|&floor| stage.from >= floor && stage.blessing > 0)
+        {
+            // Never alter a real failure transition to simulate protection.
+            if matches!(failure, Failure::Replace | Failure::Mixed { .. })
+                || matches!(failure, Failure::Drop { refine } if refine < floor)
+            {
+                return Err("unsafeRefinement");
+            }
+        }
         let mut materials = vec![refine_material(ore.item_id, 1)];
         if use_blessing {
             materials.push(refine_material(self.blessing_item_id, stage.blessing));
@@ -1198,6 +1387,7 @@ impl RefinementCatalog {
                     || request.goal_grade != 0
                     || !using_hammer
                         && !special_selected
+                        && profile.legacy_protection_floor.is_none()
                         && request.initial_refine != profile.min_initial)
             || profile.grade && !(7..=10).contains(&request.blessing_from)
         {
@@ -1230,7 +1420,19 @@ impl RefinementCatalog {
         let base_refine = profile
             .replacement_from
             .filter(|&base| request.goal_refine > base);
-        let priced_base = using_hammer || base_refine.is_some();
+        let fixed_priced_base = using_hammer || base_refine.is_some();
+        let legacy = profile.legacy_protection_floor.is_some();
+        let can_replace = fixed_priced_base || legacy;
+        let explicit_ordinary = request
+            .selections
+            .iter()
+            .filter(|(&from, selection)| special(selection.item_id, from).is_none())
+            .map(|(_, selection)| selection);
+        let protect_legacy = explicit_ordinary.clone().next().is_none()
+            || explicit_ordinary
+                .clone()
+                .any(|selection| selection.blessing);
+        let protection_floor = profile.legacy_protection_floor.filter(|_| protect_legacy);
         if let Some(base) = base_refine {
             if !using_hammer
                 && (request.initial_refine != base || request.initial_grade != request.goal_grade)
@@ -1305,10 +1507,19 @@ impl RefinementCatalog {
                     stage.ores().next().ok_or("invalidRefinementSelection")?
                 };
                 let use_blessing = selection.map_or(
-                    stage.blessing > 0 && (!profile.grade || stage.from >= request.blessing_from),
+                    stage.blessing > 0
+                        && (!legacy || protect_legacy)
+                        && (!profile.grade || stage.from >= request.blessing_from),
                     |selected| selected.blessing,
                 );
-                rules.push(self.ordinary_rule(grade, stage, ore, use_blessing, priced_base)?);
+                rules.push(self.ordinary_rule(
+                    grade,
+                    stage,
+                    ore,
+                    use_blessing,
+                    can_replace,
+                    protection_floor,
+                )?);
             }
             if grade < goal.grade {
                 let step = self
@@ -1319,6 +1530,10 @@ impl RefinementCatalog {
                 rules.push(Self::grade_rule(step));
             }
         }
+        // A legacy base is priced only when the selected reachable route can
+        // actually consume a replacement. Its destruction resumes at the selected +N base.
+        let priced_base =
+            fixed_priced_base || (legacy && reachable_replacement(&rules, initial, goal));
         Ok(RefinementPolicy {
             initial,
             goal,
@@ -1348,14 +1563,72 @@ mod official_tests {
         }
     }
     #[test]
+    fn legacy_plus_seven_voucher_is_a_real_minimum_cost_start_action() {
+        let catalog = catalog();
+        let gift_ids = [
+            22909, 22910, 22911, 22912, 22913, 22915, 22916, 22917, 22918, 22919, 22920, 22921,
+            22922, 22923, 22924, 22925, 22926, 22927, 22928, 22930, 22931, 22932, 22933, 22934,
+            22935, 22936, 22937, 22938, 22943, 22944,
+        ];
+        let material_ids = catalog.material_ids();
+        assert!(gift_ids.iter().all(|id| !material_ids.contains(id)));
+        for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
+            let voucher = if profile == "armor1" { 6234 } else { 6230 };
+            let prices = || OptimizationPrices {
+                unit_prices: material_ids
+                    .iter()
+                    .map(|&id| (id, if id == voucher { "1" } else { "10000" }.into()))
+                    .collect(),
+                incomplete_items: BTreeSet::new(),
+                excluded_items: BTreeSet::new(),
+                base_price: None,
+                strategy: None,
+            };
+            let mut r = request(profile, 0, 7);
+            r.optimization = Some(prices());
+            let quote = catalog
+                .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+                .unwrap();
+            assert_eq!(quote.materials.len(), 1);
+            assert_eq!(quote.materials[0].item_id, Some(voucher.to_string()));
+            assert_eq!(quote.materials[0].quantity, "1.00");
+            let strategy = quote.optimization.unwrap().strategy;
+            assert!(strategy.iter().any(|choice| {
+                choice.from.refine == 0
+                    && choice.method == "specialRefine"
+                    && choice.item_id == Some(voucher)
+            }));
+            r.method = RefineMethod::Simulation;
+            r.optimization.as_mut().unwrap().strategy = Some(strategy);
+            let simulated = catalog
+                .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+                .unwrap();
+            assert_eq!(simulated.materials[0].quantity, "1");
+
+            // An already-owned +7 base must never charge a +7 voucher.
+            let mut owned = request(profile, 7, 8);
+            owned.optimization = Some(prices());
+            let quote = catalog
+                .calculate(&owned, resolve, |id| id.to_string(), |_| Ok(0), || false)
+                .unwrap();
+            assert!(quote
+                .materials
+                .iter()
+                .all(|m| m.item_id != Some(voucher.to_string())));
+        }
+    }
+
+    #[test]
     fn legacy_vouchers_are_profile_scoped_single_material_jumps() {
         let catalog = catalog();
         for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
             let weapon = profile.starts_with("weapon");
-            let voucher = if weapon { 6228 } else { 6232 };
-            let envelope = if weapon { 22913 } else { 22928 };
-            for item_id in [voucher, envelope] {
-                let mut r = request(profile, 0, 9);
+            for (target, item_id) in if weapon {
+                [(7, 6230), (9, 6228)]
+            } else {
+                [(7, 6234), (9, 6232)]
+            } {
+                let mut r = request(profile, 0, target);
                 r.selections.insert(
                     0,
                     RefineSelection {
@@ -1378,6 +1651,17 @@ mod official_tests {
                     .unwrap();
                 assert_eq!(m.materials[0].quantity, "1");
             }
+            // Gift envelopes contain one voucher; they cannot be applied
+            // directly and are intentionally not a separate priced material.
+            let mut envelope = request(profile, 0, 9);
+            envelope.selections.insert(
+                0,
+                RefineSelection {
+                    item_id: if weapon { 22913 } else { 22928 },
+                    blessing: false,
+                },
+            );
+            assert!(catalog.policy(&envelope).is_err());
         }
         for profile in ["armor1", "weapon5", "armor2", "shadowArmor", "shadowWeapon"] {
             let mut r = request(profile, 0, 9);
@@ -1392,7 +1676,7 @@ mod official_tests {
         }
         let mut r = request("armor1", 0, 12);
         r.equipment_id = Some("18971".into());
-        for item_id in [100270, 6585, 22931] {
+        for item_id in [100270, 6585] {
             r.selections.insert(
                 0,
                 RefineSelection {
@@ -1508,7 +1792,12 @@ mod official_tests {
                 blessing: false,
             },
         );
-        assert!(cat.policy(&legacy).is_err());
+        let p = cat.policy(&legacy).unwrap();
+        assert_eq!(
+            p.rules.iter().find(|r| r.from.refine == 7).unwrap().failure,
+            Failure::Replace
+        );
+        assert!(p.priced_base);
         legacy.selections.get_mut(&7).unwrap().blessing = true;
         let p = cat.policy(&legacy).unwrap();
         assert_eq!(

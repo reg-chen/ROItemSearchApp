@@ -618,7 +618,7 @@ pub fn from_observations(
                         !lowered.is_empty()
                             && lowered
                                 .iter()
-                                .all(|i| matches!(i.instruction, Instruction::Mapped(_)))
+                                .all(|i| matches!(i.instruction.as_ref(), Instruction::Mapped(_)))
                     }) {
                         notes.push(note);
                     } else {

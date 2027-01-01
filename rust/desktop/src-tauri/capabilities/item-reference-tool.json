@@ -10,6 +10,7 @@
     "allow-item-reference-search",
     "allow-item-reference-detail",
     "allow-item-reference-link",
+    "allow-item-reference-related-scope",
     "allow-item-reference-related",
     "allow-item-reference-related-open",
     "allow-item-reference-ready",

@@ -289,7 +289,7 @@ pub(crate) fn execute_with_scope(
     let mut branches: Vec<Branch<'_>> = Vec::new();
     for line in program {
         let active = branches.iter().all(|branch| branch.active);
-        match &line.instruction {
+        match line.instruction.as_ref() {
             Instruction::Control(Statement::If(expr)) => {
                 let condition = active && report.condition(line, expr, context, &scope, tracing);
                 branches.push(Branch {

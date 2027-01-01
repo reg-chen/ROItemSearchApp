@@ -404,12 +404,13 @@ select:not([multiple]):not([size]),select[size="1"] {
 .budget-mode-options .check{margin:0;white-space:nowrap;min-width:0}
 .budget-results,.enchant-budget-baseline{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
 .refinement-results>.enchant-budget-case,.enchant-budget-baseline>.enchant-budget-case{min-width:0;width:100%;max-width:var(--budget-card-width);justify-self:center}
-/* A baseline is a full row; only the two methods within it share columns. */
+/* Both tools center a single result. Only adjacent result cards in the
+   same group may use two columns; an enchant baseline remains a full row. */
 .enchant-budget-results>.enchant-budget-baseline{min-width:0;width:100%;max-width:var(--budget-card-width);justify-self:center}
 @container budget-workspace (min-width:1012px){
- .refinement-results,.enchant-budget-baseline:has(>.enchant-budget-case:nth-child(3)){grid-template-columns:repeat(2,minmax(0,1fr))}
- .enchant-budget-results>.enchant-budget-baseline:has(>.enchant-budget-case:nth-child(3)){max-width:var(--budget-content-width)}
- .refinement-results>.enchant-budget-case,.enchant-budget-baseline:has(>.enchant-budget-case:nth-child(3))>.enchant-budget-case{justify-self:start}
+ :is(.refinement-results,.enchant-budget-baseline):has(>.enchant-budget-case+.enchant-budget-case){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .enchant-budget-results>.enchant-budget-baseline:has(>.enchant-budget-case+.enchant-budget-case){max-width:var(--budget-content-width)}
+ :is(.refinement-results,.enchant-budget-baseline):has(>.enchant-budget-case+.enchant-budget-case)>.enchant-budget-case{justify-self:start}
 }
 .budget-results:empty{display:none}
 /* A shared row highlight for both read-only cost and action reports; no layout changes. */
@@ -423,6 +424,11 @@ select:not([multiple]):not([size]),select[size="1"] {
 .enchant-budget-case details>summary{cursor:pointer;font-weight:650}
 .enchant-budget-case details[open]>summary{margin-bottom:8px}
 .enchant-budget-case ul{padding-inline-start:20px;margin:4px 0;overflow-wrap:anywhere}
+.budget-upgrade-panel[open]{display:grid;gap:8px}
+.budget-upgrade-bases,.budget-upgrade-acquired,.budget-upgrade-output p{overflow-wrap:anywhere}
+.budget-upgrade-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+.budget-upgrade-row .field,.budget-upgrade-row select{min-width:0;width:100%}
+.budget-upgrade-output{display:grid;gap:8px}
 .budget-material-table th:first-child{width:38%}
 .budget-material-table:has(th:nth-child(5)) th:first-child{width:32%}
 .budget-material-table tfoot td{text-align:right;background:var(--subtle);font-weight:650;padding:9px 8px}
@@ -432,6 +438,12 @@ select:not([multiple]):not([size]),select[size="1"] {
 .refinement-results .enchant-budget-actions th:nth-child(2){width:22%}
 .refinement-results .enchant-budget-actions tfoot{font-weight:650;background:var(--subtle)}
 .refinement-results .enchant-budget-actions :is(td,th):nth-child(2){text-align:left}
+.refinement-strategy>p{margin-bottom:8px}
+.refinement-strategy-table th:first-child{width:29%}
+.refinement-strategy-table th:last-child{width:22%}
+.refinement-strategy-method,.refinement-strategy-material{display:block;min-width:0;overflow-wrap:anywhere}
+.refinement-strategy-method{color:var(--muted);font-size:.9em}
+.refinement-strategy-material .item-reference-button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .enchant-budget-luck{display:inline-block;margin-inline-start:5px;font-size:.9em;line-height:1;vertical-align:baseline}
 .enchant-budget-pricing>summary{cursor:pointer;font-weight:650}
 .enchant-budget-pricing[open]>summary{margin-bottom:8px}
@@ -441,6 +453,8 @@ select:not([multiple]):not([size]),select[size="1"] {
 .budget-material-strategy>.item-reference-button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .budget-price-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px 14px;align-items:start}
 .budget-material-price{min-width:0;width:100%}
+.budget-material-exclusion{display:flex;align-items:center;gap:6px;font-size:.9em;color:var(--muted);width:fit-content}
+.budget-material-strategy>.budget-material-exclusion{grid-column:1/-1}
 .budget-material-price .item-reference-button{width:100%;min-width:0;text-align:left}
 .budget-material-price-content{display:flex;justify-content:space-between;gap:6px;min-width:0;width:100%}
 .budget-material-price-content>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

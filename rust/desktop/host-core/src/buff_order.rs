@@ -93,7 +93,7 @@ fn context_free(program: &[EquipmentInstruction]) -> bool {
     }
     let mut locals = HashSet::new();
     !program.is_empty()
-        && program.iter().all(|line| match &line.instruction {
+        && program.iter().all(|line| match line.instruction.as_ref() {
             Instruction::Control(Statement::Assign { name, value }) if constant(value, &locals) => {
                 locals.insert(name.clone());
                 true

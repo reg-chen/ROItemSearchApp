@@ -1,5 +1,5 @@
 //! Compile equipment metadata, programs, overrides and set references.
-use crate::effects::{lower_equipment, EquipmentInstruction};
+use crate::effects::{lower_equipment, EquipmentInstruction, InstructionPool};
 use crate::equipment::{equip_script, parse_blocks, parse_unique_blocks, Sets};
 use crate::item_metadata::{ItemKind, ItemMetadata, MetadataError};
 use crate::trigger_rules::AttackTriggerCatalog;
@@ -62,12 +62,15 @@ impl LoadoutCatalog {
         sets: Sets,
         mut programs: HashMap<u64, ItemProgram>,
     ) -> Result<Self, String> {
+        let mut pool = InstructionPool::default();
         for (&id, block) in blocks {
             let item = NonZeroU64::new(id).ok_or("zero item ID")?;
+            let mut instructions = lower_equipment(item, equip_script(block)?);
+            pool.share(&mut instructions);
             programs.insert(
                 id,
                 ItemProgram {
-                    instructions: lower_equipment(item, equip_script(block)?),
+                    instructions,
                     metadata: ItemMetadata::parse(block),
                 },
             );

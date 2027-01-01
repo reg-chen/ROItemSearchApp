@@ -28,9 +28,11 @@ export function budgetPriceInput({element:el,label,value='',placeholder='—',cu
 
 // One shared, user-priced material catalog for both cost tools, with exact
 // decimal totals. No editor changes trigger native calculations.
-export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editable=false}){
+export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editable=false,onExclusionsChange}){
  const prices=budgetPrices(),priorities=budgetItemPriorities();
  const fields=new Map(),recipeFields=new Map(),expanded=new Map(),linkFields=new Map(),priorityFields=new Map();
+ const excluded=new Set();
+ let exclusionCandidates=new Set(),exclusionKey=null;
  let disposed=false,costs={},names={},renderKey=null,plannedMaterials=[],strategyKey=null,strategyGrid=null,priceGrid=null;
  const unpriced=()=>t('q.budgetUnpriced');
  // A missing price is not a zero price. Keep the same neutral, accessible
@@ -75,7 +77,7 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
    draft=value;dirty=normalized(draft)!==saved();save.disabled=!dirty||draft==='1';
   }});
   if(!fields.has(id))fields.set(id,new Set());
-  fields.get(id).add({refresh:value=>{
+  fields.get(id).add({focus:()=>{field.focus?.();field.select?.();},refresh:value=>{
    if(!dirty){draft=value;field.value=formatBudgetPrice(value);}
    dirty=normalized(draft)!==value;save.disabled=!dirty||draft==='1';
   }});
@@ -83,7 +85,7 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  }
  function link(id,name){
   const label=formatDisplayName(name,id);
-  return itemReference({element:el,t,id,content:el('span',{text:label,title:label}),open:openItem,onError});
+  return itemReference({element:el,t,id,content:el('span',{text:label,title:label}),open:openItem,onError,focusPrice:true});
  }
  function recipeEditor(id,cost){
   const output=el('output',{class:'budget-exchange-unit','aria-live':'polite'});
@@ -101,6 +103,24 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
    ...rows,el('div',{class:'budget-exchange-fee',text:t('q.budgetExchangeFee',{amount:formatBudgetQuantity(cost.zeny,true)})}),output
   ]);
  }
+ function setExclusionCandidates(ids){
+  const next=[...new Set((ids??[]).map(String))].sort();
+  const key=JSON.stringify(next);
+  if(key===exclusionKey)return;
+  exclusionKey=key;exclusionCandidates=new Set(next);strategyKey=null;renderKey=null;
+ }
+ function exclusionControl(id,name){
+  const label=t('refine.excludeMaterial');
+  return el('label',{class:'budget-material-exclusion'},[
+   el('input',{type:'checkbox',checked:excluded.has(id),'aria-label':formatDisplayName(name,id)+' '+label,'data-exclude-material':id,onchange:event=>{
+    if(event.target.checked)excluded.add(id);else excluded.delete(id);
+    onExclusionsChange?.();onChange();
+   }}),el('span',{text:label})
+  ]);
+ }
+ function acquisitionRows(id){
+  return budgetAcquisitionRows([{itemId:id,name:names[id]??'#'+id,quantity:'1'}],prices,costs,priorities,names);
+ }
  function renderPriceList(){
   const projected=budgetAcquisitionRows(plannedMaterials.map(m=>({...m,quantity:'1'})),prices,costs,priorities,names)??[];
   const materials=projected.filter(m=>m.itemId!==null);
@@ -115,7 +135,9 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
    node.replaceChildren(el('summary',{text:t('q.budgetPrices')}),strategyGrid,priceGrid);
   }
   const recipes=plannedMaterials.filter(m=>Object.hasOwn(costs,String(m.itemId)));
-  const nextStrategy=JSON.stringify(recipes.map(m=>[m.itemId,m.name]));
+  const recipeIds=new Set(recipes.map(m=>String(m.itemId)));
+  const eligibleLeaves=new Set([...exclusionCandidates].flatMap(id=>(acquisitionRows(id)??[]).filter(row=>row.itemId!==null&&row.quantity!=='0').map(row=>String(row.itemId))));
+  const nextStrategy=JSON.stringify(recipes.map(m=>[m.itemId,m.name,exclusionCandidates.has(String(m.itemId))]));
   if(nextStrategy!==strategyKey){
    strategyKey=nextStrategy;priorityFields.clear();strategyGrid.hidden=!recipes.length;
    strategyGrid.replaceChildren(...recipes.map(m=>{
@@ -125,10 +147,11 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
      else{select.value=priorities.get(id)??'direct';onError?.(Error(t('itemLookup.priceSaveFailed')));}
     }},['direct','exchange'].map(value=>el('option',{value,text:t('q.budgetPriority.'+value)})));
     priorityFields.set(id,select);
-    return el('div',{class:'budget-material-strategy'},[link(id,m.name),select]);
+    return el('div',{class:'budget-material-strategy'},[link(id,m.name),select,...(exclusionCandidates.has(id)?[exclusionControl(id,m.name)]:[])]);
    }));
   }
-  const key=JSON.stringify(materials.map(m=>[m.itemId,m.name]));
+  const eligible=id=>eligibleLeaves.has(String(id))&&!(recipeIds.has(String(id))&&exclusionCandidates.has(String(id)));
+  const key=JSON.stringify(materials.map(m=>[m.itemId,m.name,eligible(m.itemId)]));
   if(key===renderKey)return;
   renderKey=key;linkFields.clear();priceGrid.hidden=!materials.length;
   priceGrid.replaceChildren(...materials.map(({itemId:id,name})=>{
@@ -137,7 +160,7 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
    renderPrice(value,prices.has(id)?formatBudgetQuantity(prices.get(id),true):null);
    linkFields.set(id,value);
    const content=el('span',{class:'budget-material-price-content'},[el('span',{text:label,title:label}),value]);
-   return el('div',{class:'budget-material-price'},[itemReference({element:el,t,id,content,open:openItem,onError})]);
+   return el('div',{class:'budget-material-price'},[itemReference({element:el,t,id,content,open:openItem,onError,focusPrice:true}),...(eligible(id)?[exclusionControl(id,name)]:[])]);
   }));
  }
  function render(cases){
@@ -160,11 +183,11 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  // Both tools project actual acquisition materials for every comparison.
  // Rebuild atomically only if the projected rows or comparison quantities
  // change; price-only edits update the same text nodes.
- function report({materials,materialCell,quantityCell,previousCell=null,previousMaterials=null,expectedMaterials=null,base=null}){
+ function report({materials,materialCell,quantityCell,previousCell=null,previousMaterials=null,expectedMaterials=null,base=null,authoritativeTotal=null}){
   let cells=[],rowKey=null;
   function row(material,baseRow=false,expected,previous){
    const unit=el('span',{}),subtotal=el('td',{class:'budget-report-subtotal'});
-   const priceLink=baseRow||material.itemId===null?unit:itemReference({element:el,t,id:material.itemId,content:unit,open:openItem,onError});
+   const priceLink=baseRow||material.itemId===null?unit:itemReference({element:el,t,id:material.itemId,content:unit,open:openItem,onError,focusPrice:true});
    const unitCell=el('td',{class:'budget-report-unit'},[priceLink]);
    cells.push({unit,subtotal});
    return el('tr',{},[
@@ -199,19 +222,24 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
     renderPrice(cell.unit,line?(line.unitPrice==='—'?null:line.unitPrice):'—');
     renderPrice(cell.subtotal,line?(line.total==='—'?null:line.total):'—');
    }
-   total.textContent=result?t(result.missing?'q.budgetPricePartial':'q.budgetPriceTotal',{amount:result.amount,missing:result.missing}):t('q.budgetUnavailable');
+   // The minimum-cost solver's exact expectation is authoritative. Per-row
+   // displayed quantities are rounded independently and may not sum to it.
+   const exact=authoritativeTotal?.();
+   const amount=typeof exact==='string'&&/^\d+$/.test(exact)?formatBudgetQuantity(exact,true):result?.amount;
+   total.textContent=result?t(result.missing?'q.budgetPricePartial':'q.budgetPriceTotal',{amount,missing:result.missing}):t('q.budgetUnavailable');
   }
   update();return {node:table,update};
  }
  function optimizationPrices(ids,basePrice){
-  const unitPrices={},incompleteItems=[];
+  const unitPrices={},incompleteItems=[],excludedItems=[];
   for(const id of [...new Set(ids.map(String))].sort((a,b)=>a.localeCompare(b))){
-   const rows=budgetAcquisitionRows([{itemId:id,name:names[id]??'#'+id,quantity:'1'}],prices,costs,priorities,names);
+   const rows=acquisitionRows(id);
+   if(excluded.has(id)||rows?.some(row=>row.itemId!==null&&row.quantity!=='0'&&excluded.has(String(row.itemId))))excludedItems.push(Number(id));
    const result=rows&&budgetPriceBreakdown(rows,prices);
    if(result){unitPrices[id]=result.amount.replaceAll(',','');if(result.missing)incompleteItems.push(Number(id));}
    else incompleteItems.push(Number(id));
   }
-  return {unitPrices,incompleteItems,basePrice:basePrice||null};
+  return {unitPrices,incompleteItems,excludedItems,basePrice:basePrice||null};
  }
  function storageChanged(event){
   if(disposed)return;
@@ -222,5 +250,5 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  }
  globalThis.addEventListener?.('storage',storageChanged);
  function dispose(){disposed=true;globalThis.removeEventListener?.('storage',storageChanged);fields.clear();recipeFields.clear();linkFields.clear();priorityFields.clear();}
- return {node,render,report,dispose,configureExchange,optimizationPrices,priceStatus:(value,prefix='')=>{const output=el('span',{});renderPrice(output,value,prefix);return output;},purchasePrice:id=>prices.get(String(id))??'',effectivePrice:id=>budgetEffectivePrices(prices,costs,priorities).get(String(id))??''};
+ return {node,render,report,dispose,configureExchange,setExclusionCandidates,optimizationPrices,isExcluded:id=>excluded.has(String(id)),focusPrice:id=>fields.get(String(id))?.values().next().value?.focus(),priceStatus:(value,prefix='')=>{const output=el('span',{});renderPrice(output,value,prefix);return output;},purchasePrice:id=>prices.get(String(id))??'',effectivePrice:id=>budgetEffectivePrices(prices,costs,priorities).get(String(id))??''};
 }

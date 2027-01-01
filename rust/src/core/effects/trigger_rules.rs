@@ -214,7 +214,7 @@ impl SkillTriggerCatalog {
                     origin: EffectOrigin::SkillTrigger(row.rule_code.0),
                     line: line.line,
                     source: line.source,
-                    instruction,
+                    instruction: std::sync::Arc::new(instruction),
                 });
             }
             if !branches.is_empty() || program.is_empty() {
@@ -612,7 +612,7 @@ impl AttackTriggerCatalog {
                 );
                 if let Some(line) = program.iter().find(|line| {
                     matches!(
-                        &line.instruction,
+                        line.instruction.as_ref(),
                         Instruction::Unmapped { .. }
                             | Instruction::Control(Statement::Unsupported(_))
                     )

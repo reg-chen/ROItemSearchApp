@@ -7,7 +7,7 @@ use crate::enchant_source::resolve_item_code;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod upgrade;
-pub use upgrade::{AcquiredEnchant, UpgradeOption};
+pub use upgrade::{AcquiredEnchant, UpgradeBase, UpgradeNode, UpgradeOption};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -96,6 +96,7 @@ pub struct BudgetCase {
     pub simulation: Option<Simulation>,
     pub actions: Vec<BudgetAction>,
     pub acquired: Vec<AcquiredEnchant>,
+    pub upgrade_bases: Vec<UpgradeBase>,
     pub upgrade_options: Vec<UpgradeOption>,
 }
 #[derive(Debug, Clone, Serialize)]
@@ -1420,8 +1421,8 @@ pub fn compare_with_cancel(
         for (socket, edge) in &route {
             emit_steps(*socket, edge, &label, &mut steps);
         }
-        let (acquired, upgrade_options) =
-            upgrade::options(&graphs, &distribution, method, &resolve, &label);
+        let (acquired, upgrade_bases, upgrade_options) =
+            upgrade::options(&graphs, &distribution, &resolve, &label);
         result.cases.push(BudgetCase {
             baseline,
             method,
@@ -1430,6 +1431,7 @@ pub fn compare_with_cancel(
             simulation,
             actions,
             acquired,
+            upgrade_bases,
             upgrade_options,
         });
     }

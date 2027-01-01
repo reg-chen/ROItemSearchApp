@@ -26,7 +26,7 @@ test('independent refinement tool uses only official stage choices and scoped tr
  const changed=(key,value)=>{stored.set(key,JSON.stringify(value));for(const listener of listeners)listener({key});};
  const priceKey='ro-budget-zeny-prices-v1';
  
- const adapter={options:async()=>({profiles:data.profiles,shadowEquipment:[{id:"8001",name:"影子測試鎧甲",armor:true,weapon:false},{id:"8002",name:"影子測試手套",armor:false,weapon:true}],gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,blessingItemId:6635,exchangeCosts:{1000332:{materials:{984:'1',1000322:'1'},zeny:'10000'},1000325:{materials:{720:'1',1000322:'15'},zeny:'400000'}},materialNames:{1000332:'乙太神之金屬',1000334:'濃縮乙太神之金屬',984:'神之金屬',1000322:'乙太星塵',6635:'鐵匠的祝福',1000325:'乙太天藍寶石',720:'天藍寶石'}}),openItem:async id=>opened.push(id),budgetBegin:async()=>{calls.push(['begin']);return '1';},budgetCancel:async id=>calls.push(['cancel',id]),budget:async(request,id)=>{calls.push([request,id]);return {materials:[{name:'乙太神之金屬',itemId:'1000332',quantity:'7'}],actions:[{from:{grade:0,refine:7},method:'refine',attempts:'3',successes:'1',failures:'2',failure:{kind:'drop',refine:6},weight:40,range:100}],attempts:'3',baseEquipmentCount:'2'};}};
+ const adapter={options:async()=>({profiles:data.profiles,shadowEquipment:[{id:"8001",name:"影子測試鎧甲",armor:true,weapon:false},{id:"8002",name:"影子測試手套",armor:false,weapon:true}],gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,blessingItemId:6635,exchangeCosts:{1000332:{materials:{984:'1',1000322:'1'},zeny:'10000'},1000325:{materials:{720:'1',1000322:'15'},zeny:'400000'}},materialNames:{1000332:'乙太神之金屬',1000334:'濃縮乙太神之金屬',984:'神之金屬',1000322:'乙太星塵',6635:'鐵匠的祝福',1000325:'乙太天藍寶石',720:'天藍寶石'}}),openItem:async (id,opts)=>opened.push(opts?[id,opts]:id),budgetBegin:async()=>{calls.push(['begin']);return '1';},budgetCancel:async id=>calls.push(['cancel',id]),budget:async(request,id)=>{calls.push([request,id]);return {materials:[{name:'乙太神之金屬',itemId:'1000332',quantity:'7'}],actions:[{from:{grade:0,refine:7},method:'refine',attempts:'3',successes:'1',failures:'2',failure:{kind:'drop',refine:6},weight:40,range:100}],attempts:'3',baseEquipmentCount:'2'};}};
  await openRefinementTool({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
  assert.equal(find(root,n=>n.class==='budget-workspace').length,1);
  const get=key=>find(root,n=>(n.tag==='select'||n.type==='range')&&n['aria-label']===key)[0];
@@ -40,7 +40,7 @@ test('independent refinement tool uses only official stage choices and scoped tr
  assert.equal(find(root,n=>n.class==='enchant-budget-pricing')[0].hidden,false);
  assert.equal(calls.length,0);
  assert.ok(find(root,n=>n['data-item-id']==='6635').length);assert.equal(find(root,n=>n.type==='text'&&n['aria-label']==='鐵匠的祝福 q.budgetUnitPrice').length,0);
- assert.equal(get('refine.initial').value,'7');assert.equal(get('refine.initial').disabled,true);assert.equal(get('refine.initial').hidden,true);
+ assert.equal(get('refine.initial').value,'0');assert.equal(get('refine.initial').disabled,false);assert.equal(get('refine.initial').hidden,false);
  set('refine.profile','shadowArmor');assert.equal(get('refine.initial').value,'4');assert.equal(get('refine.initial').hidden,true);assert.equal(get('refine.goal').max,'10');assert.equal(find(root,n=>n['aria-label']==='refine.blessing').length,0);
  set('refine.profile','weapon5');assert.equal(get('refine.initial').value,'0');
  set('refine.goalGrade',2);set('refine.goal',0);set('refine.initial',9);assert.equal(get('refine.initial').value,'9');
@@ -61,6 +61,10 @@ test('independent refinement tool uses only official stage choices and scoped tr
  assert.ok(find(root,n=>n['data-item-id']==='1000332').length>=2);
  assert.equal(find(root,n=>n.class==='budget-report-subtotal')[0].textContent,'0');
  const firstUnit=()=>find(root,n=>n.class==='budget-report-unit')[0];
+ const pricedLink=find(firstUnit(),n=>n['data-item-id'])[0];assert.ok(pricedLink);
+ pricedLink.onclick({stopPropagation(){}});
+ await new Promise(r=>setImmediate(r));assert.deepEqual(opened.at(-1),[pricedLink['data-item-id'],{focusPrice:true}]);
+
  const unpriced=n=>find(n,x=>x.class==='budget-unpriced-icon');
  assert.equal(unpriced(firstUnit())[0]['aria-label'],'q.budgetUnpriced');
  assert.equal(unpriced(firstUnit())[0].title,'q.budgetUnpriced');
@@ -104,6 +108,9 @@ test('independent refinement tool uses only official stage choices and scoped tr
  const search=find(root,n=>n.type==='search'&&n['aria-label']==='refine.shadowSearch')[0];
  search.value='8001';search.oninput();assert.deepEqual(shadow.children.map(n=>n.value),['','8001']);
  shadow.value='8001';shadow.onchange();
+ find(find(root,n=>n.class==='refinement-shadow-info')[0],n=>n['data-item-id']==='8001')[0].onclick({stopPropagation(){}});
+ await new Promise(r=>setImmediate(r));assert.deepEqual(opened.at(-1),['8001',{focusPrice:true}]);
+
  changed(priceKey,{'1000332':'884000','8001':'4000'});
  const toggle=find(root,n=>n.type==='checkbox'&&n['aria-label']==='refine.useHammer')[0];
  assert.equal(toggle.checked,false);assert.equal(toggle.disabled,false);
@@ -156,7 +163,7 @@ test('equipment selects its native refinement profile and fixed methods include 
  const initial=get('refine.initial');initial.value='0';initial.oninput();
  const jump=find(root,n=>n.class==='refinement-stage-row'&&n.children[0].textContent==='+0 → +12')[0];
  assert.ok(jump);assert.equal(jump.children[1].value,'100270');
- assert.ok(jump.children[1].children.some(n=>n.value===6585));assert.ok(jump.children[1].children.some(n=>n.value===22931));assert.ok(!jump.children[1].children.some(n=>n.value===6584));
+ assert.ok(jump.children[1].children.some(n=>n.value===6585));assert.ok(!jump.children[1].children.some(n=>n.value===22931));assert.ok(!jump.children[1].children.some(n=>n.value===6584));
  find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(r=>setImmediate(r));
  assert.equal(requests[1].initialRefine,0);assert.equal(requests[1].equipmentId,'18971');assert.deepEqual(requests[1].selections[0],{itemId:100270,blessing:false});
  const picker=get('refine.equipment');picker.value='';picker.onchange();
@@ -178,10 +185,21 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
  globalThis.addEventListener=(type,fn)=>{if(type==='storage')listeners.add(fn);};globalThis.removeEventListener=(type,fn)=>listeners.delete(fn);
  const root=node('root'),requests=[];
- const strategy=[{from:{grade:0,refine:7},method:'specialRefine',itemId:6228}];
+ const strategy=[{from:{grade:0,refine:8},method:'refineBlessed',itemId:7620},{from:{grade:0,refine:7},method:'specialRefine',itemId:6228}];
+ const advancedStrategy=[
+  {from:{grade:1,refine:0},method:'refine',itemId:1000332},
+  {from:{grade:0,refine:9},method:'grade',itemId:1000325},
+  {from:{grade:0,refine:8},method:'refineBlessed',itemId:1000334},
+  {from:{grade:0,refine:7},method:'refine',itemId:1000332}
+ ];
+ const hammerStrategy=[
+  {from:{grade:0,refine:7},method:'refine',itemId:6241},
+  {from:{grade:0,refine:6},method:'hammer',itemId:23436},
+  {from:{grade:0,refine:0},method:'hammer',itemId:23436}
+ ];
  const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{6228:'武器精煉能力+9券',1000332:'乙太神之金屬',984:'神之金屬'},exchangeCosts:{1000332:{materials:{984:'1',1000322:'1'},zeny:'10000'}}};
- const adapter={options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async(request)=>{requests.push(request);return {materials:[{itemId:'6228',name:'精煉券',quantity:request.method==='simulation'?'1':'1.00'}],actions:[{from:{grade:0,refine:7},method:'specialRefine',specialItemId:'6228',successRefine:9,attempts:'1',successes:'1',failures:'0',failure:{kind:'stay'},weight:100,range:100}],attempts:'1',baseEquipmentCount:'0',optimization:{strategy,unpricedCandidates:1,unpricedBase:false}};}};
- await openRefinementTool({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
+ const adapter={options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async(request)=>{requests.push(request);if(request.hammer&&request.optimization?.excludedItems.includes(request.hammer.itemId))throw Error('excludedMaterialsNoPath');return {materials:[{itemId:'6228',name:'精煉券',quantity:request.method==='simulation'?'1':'1.00'}],actions:[{from:{grade:0,refine:7},method:'specialRefine',specialItemId:'6228',successRefine:9,attempts:'1',successes:'1',failures:'0',failure:{kind:'stay'},weight:100,range:100}],attempts:'1',baseEquipmentCount:'0',optimization:{strategy:request.profileId==='weapon5'?advancedStrategy:request.profileId==='shadowArmor'?hammerStrategy:strategy,unpricedCandidates:1,unpricedBase:false,expectedCost:{numerator:'3001',denominator:'3',roundedZeny:'1000'}},...(request.profileId==='shadowArmor'?{hammer:{targetRefine:7,outcomes:Array(11).fill('0'),downgrades:'0',otherFailures:'0'}}:{})};}};
+ await openRefinementTool({element:node,t:(key,p)=>key==='q.budgetPriceTotal'||key==='q.budgetPricePartial'?key+':'+p.amount:key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
  const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
  const get=key=>find(root,n=>n['aria-label']===key)[0],btn=key=>find(root,n=>n.tag==='button'&&n.text===key)[0];
  const mode=get('refine.routeMode');mode.value='minimum';mode.onchange();
@@ -190,11 +208,25 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
  assert.equal(requests[0].optimization.unitPrices['6228'],'100');assert.equal(requests[0].optimization.strategy,undefined);
  assert.equal(btn('q.budgetSimulation').disabled,false);
+ const totals=()=>find(root,n=>n.class==='budget-report-total');
+ assert.equal(totals()[0].textContent,'q.budgetPriceTotal:1,000');
+ assert.equal(find(root,n=>n.class==='budget-report-subtotal')[0].textContent,'100');
+ const policy=()=>find(root,n=>n.class==='refinement-strategy')[0];
+ const rows=()=>find(policy(),n=>n.tag==='tbody')[0].children;
+ assert.equal(policy().open,true);assert.equal(policy().hidden,false);
+ assert.deepEqual(rows().map(r=>r.children[0].text),['+7 → +9','+8 → +9']);
+ assert.deepEqual(rows().map(r=>r.children[2].text),['—','refine.strategyBlessed ×2']);
+ assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['6228','7620']);
  btn('q.budgetSimulation').onclick();await new Promise(r=>setImmediate(r));
  assert.deepEqual(requests[1].optimization.strategy,strategy);
  assert.deepEqual(requests[1].optimization.unitPrices,requests[0].optimization.unitPrices);
+ assert.equal(find(root,n=>n.class==='refinement-strategy').length,1);
+ assert.equal(policy().hidden,false);
+
  storage.set('ro-budget-zeny-prices-v1',JSON.stringify({'6228':'200'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});
  assert.equal(btn('q.budgetSimulation').disabled,true);
+ assert.equal(policy().hidden,true);
+ assert.equal(totals()[0].textContent,'q.budgetPriceTotal:200');
  mode.value='custom';mode.onchange();assert.equal(find(root,n=>n.class==='refinement-matrix')[0].hidden,false);
  assert.equal(btn('q.budgetSimulation').disabled,false);
  storage.set('ro-budget-zeny-prices-v1',JSON.stringify({'984':'20'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});
@@ -202,4 +234,121 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  mode.value='minimum';mode.onchange();btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
  assert.equal(requests[2].optimization.unitPrices['1000332'],'10020');
  assert.ok(requests[2].optimization.incompleteItems.includes(1000332));
+ assert.deepEqual(rows().map(r=>r.children[0].text),['N +7 → N +8','N +8 → N +9','N +9 → D +0','D +0 → D +1']);
+ assert.deepEqual(rows().map(r=>r.children[2].text),['refine.strategyUnblessed','refine.strategyBlessed ×2','—','refine.strategyUnblessed']);
+ assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['1000332','1000334','1000325','1000332']);
+ get('refine.profile').value='shadowArmor';get('refine.profile').onchange();
+ const hammer=get('refine.useHammer');hammer.checked=true;hammer.onchange();
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.deepEqual(rows().map(r=>r.children[0].text),['+0 → refine.strategyHammerTarget','+6 → refine.strategyHammerTarget','+7 → +8']);
+ assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['23436','23436','6241']);
+
+ // Material exclusions are automatic-mode constraints, not price edits.
+ const exclusion=id=>find(root,n=>n['data-exclude-material']===id)[0];
+ const toggle=(id,checked)=>{const field=exclusion(id);assert.ok(field);field.checked=checked;field.onchange({target:field});};
+ toggle('23436',true);
+ assert.equal(btn('q.budgetSimulation').disabled,true);
+ assert.equal(policy(),undefined);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.ok(requests.at(-1).optimization.excludedItems.includes(23436));
+ assert.equal(find(root,n=>n.role==='status')[0].textContent,'refine.error.excludedMaterialsNoPath');
+ assert.equal(policy(),undefined);
+ assert.equal(exclusion('23436').checked,true);
+ mode.value='custom';mode.onchange();
+ assert.equal(find(root,n=>n['data-exclude-material']).length,0);
+ mode.value='minimum';mode.onchange();
+ assert.equal(exclusion('23436').checked,true);
+ get('refine.profile').value='weapon5';get('refine.profile').onchange();
+ // A canonical item and its chosen recipe ingredient can both be excluded independently.
+ assert.ok(exclusion('1000332'));
+ assert.ok(exclusion('984'));
+ toggle('984',true);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.ok(requests.at(-1).optimization.excludedItems.includes(1000332));
+ assert.equal(requests.at(-1).optimization.unitPrices['1000332'],'10020');
+ // Explicit direct purchase is not blocked by an excluded exchange ingredient.
+ storage.set('ro-budget-zeny-prices-v1',JSON.stringify({'984':'20','1000332':'50'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.ok(!requests.at(-1).optimization.excludedItems.includes(1000332));
+ toggle('1000332',true);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.ok(requests.at(-1).optimization.excludedItems.includes(1000332));
+ assert.equal(requests.at(-1).optimization.unitPrices['1000332'],'50');
+});
+
+test('legacy voucher bases start at +0 with unique level-sorted vouchers and no gift packaging',async()=>{
+ const data=JSON.parse(await readFile(new URL('../../data/json/refinement_budget.json',import.meta.url),'utf8'));
+ const node=(tag,props={},children=[])=>{
+  const n={tag,...props,children:[...children],append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'');},addEventListener(){},setAttribute(k,v){this[k]=String(v);},remove(){}};
+  if(tag==='select'&&props.value==null)n.value=String(children[0]?.value??'');return n;
+ };
+ globalThis.localStorage={getItem:()=>null,setItem(){}};
+ globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};
+ const root=node('root'),requests=[];
+ const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:data.blessing_item_id,equipment:[],materialNames:{}};
+ const adapter={options:async()=>options,openItem:async()=>{},budget:async request=>{requests.push(request);return {materials:[],actions:[],attempts:'0',baseEquipmentCount:'0',...(request.optimization?{optimization:{strategy:[],unpricedCandidates:0,unpricedBase:false}}:{})};}};
+ await openRefinementTool({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ const get=key=>find(root,n=>n['aria-label']===key)[0];
+ const set=(key,value)=>{const f=get(key);f.value=String(value);(f.oninput??f.onchange)();};
+ const stage=level=>find(root,n=>n.class==='refinement-stage-row'&&n.children[0].textContent.startsWith('+'+level+' →'))[0];
+ const prices=()=>find(find(root,n=>n.class==='budget-price-grid')[0],n=>n['data-item-id']).map(n=>Number(n['data-item-id']));
+ const math=()=>find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0];
+ for(const profile of ['weapon1','weapon2','weapon3','weapon4','armor1']){
+  set('refine.profile',profile);set('refine.routeMode','custom');assert.equal(get('refine.initial').value,'0');
+  const allVouchers=data.special_rules.filter(r=>r.profile_ids?.includes(profile)&&r.output.kind==='fixed');
+  const giftIds=new Set([22909,22910,22911,22912,22913,22915,22916,22917,22918,22919,22920,22921,22922,22923,22924,22925,22926,22927,22928,22930,22931,22932,22933,22934,22935,22936,22937,22938,22943,22944]);
+  for(let level=5;level<=19;level++){
+   const rows=allVouchers.filter(r=>r.output.refine===level);
+   assert.equal(rows.length,1);assert.ok(!giftIds.has(rows[0].item_id));
+   assert.deepEqual(rows[0].materials,[{item_id:rows[0].item_id,quantity:1}]);
+  }
+  const vouchers=allVouchers.filter(r=>r.output.refine<=12).sort((a,b)=>a.output.refine-b.output.refine);
+  const ids=vouchers.map(r=>r.item_id),voucher=vouchers.find(r=>r.output.refine===7).item_id;
+  const starter=stage(0);assert.ok(starter);
+  assert.deepEqual(starter.children[1].children.map(n=>n.value).filter(id=>ids.includes(id)),ids);
+  assert.ok(starter.children[1].children.some(n=>!ids.includes(n.value)));
+  assert.equal(starter.children[1].value,String(voucher));assert.equal(starter.children[0].textContent,'+0 → +7');
+  math().onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).initialRefine,0);
+  assert.deepEqual(requests.at(-1).selections[0],{itemId:voucher,blessing:false});
+  set('refine.routeMode','minimum');assert.deepEqual(prices().filter(id=>ids.includes(id)),ids);
+  assert.ok(prices().every(id=>!giftIds.has(id)));
+  math().onclick();await new Promise(r=>setImmediate(r));
+  assert.ok(Object.hasOwn(requests.at(-1).optimization.unitPrices,String(voucher)));
+  assert.ok([...giftIds].every(id=>!Object.hasOwn(requests.at(-1).optimization.unitPrices,String(id))));
+  set('refine.initial',7);assert.ok(!prices().includes(voucher));
+  math().onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).initialRefine,7);
+  assert.ok(!Object.hasOwn(requests.at(-1).optimization.unitPrices,String(voucher)));
+  set('refine.routeMode','custom');assert.equal(stage(0),undefined);
+ }
+});
+
+test('legacy lower base price follows selected refine and no blessing unlocks actual recovery candidates',async()=>{
+ const data=JSON.parse(await readFile(new URL('../../data/json/refinement_budget.json',import.meta.url),'utf8'));
+ const node=(tag,props={},children=[])=>{const n={tag,...props,children:[...children],append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'');},addEventListener(){},setAttribute(k,v){this[k]=String(v);},remove(){}};if(tag==='select'&&props.value==null)n.value=String(children[0]?.value??'');return n;};
+ globalThis.localStorage={getItem:()=>null,setItem(){}};globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};
+ const root=node('root'),requests=[];
+ const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:data.blessing_item_id,equipment:[],materialNames:{}};
+ const adapter={options:async()=>options,openItem:async()=>{},budget:async request=>{requests.push(request);const actions=request.optimization?.excludedItems.includes(data.blessing_item_id)?[{from:{grade:0,refine:10},method:'refine',attempts:'6.00',successes:'1.00',failures:'5.00',stayFailures:'0.00',dropFailures:'2.50',breakFailures:'2.50',otherFailures:'0.00',failure:{kind:'mixed',refine:7,breakWeight:1,range:2},weight:16,range:200}]:[];return {materials:[],actions,attempts:actions.length?'6.00':'0',baseEquipmentCount:actions.length?'3.50':'0',optimization:{strategy:[],unpricedCandidates:0,unpricedBase:false}};}};
+ await openRefinementTool({element:node,t:(key,p)=>key==='refine.mixedFailureAssumption'?JSON.stringify(p):key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ const get=key=>find(root,n=>n['aria-label']===key)[0];
+ const set=(key,value)=>{const f=get(key);f.value=String(value);(f.oninput??f.onchange)();};
+ const math=()=>find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0];
+ const exclusions=id=>find(root,n=>n['data-exclude-material']===String(id))[0];
+ set('refine.profile','armor1');set('refine.initial',5);set('refine.goal',14);set('refine.routeMode','minimum');
+ const price=get('refine.legacyBaseState');assert.ok(price);price.value='12345';price.oninput({target:price});assert.equal(price.value,'12,345');
+ math().onclick();await new Promise(r=>setImmediate(r));assert.equal(requests.at(-1).initialRefine,5);assert.equal(requests.at(-1).optimization.basePrice,'12345');
+ set('refine.initial',8);assert.equal(price.value,'');assert.ok(!exclusions(6234));
+ const bless=exclusions(data.blessing_item_id);assert.ok(bless);bless.checked=true;bless.onchange({target:bless});
+ assert.ok(exclusions(6234)); // downgrade to +6 can require a +7 voucher.
+ math().onclick();await new Promise(r=>setImmediate(r));assert.ok(requests.at(-1).optimization.excludedItems.includes(data.blessing_item_id));assert.equal(requests.at(-1).initialRefine,8);
+ const mixedRow=find(root,n=>n.tag==='table'&&n.class.includes('enchant-budget-actions'))[0].children[1].children[0];
+ assert.deepEqual(mixedRow.children.slice(-3).map(n=>n.text),['0.00','2.50','2.50']);
+ assert.ok(find(root,n=>n.tag==='p'&&n.text===JSON.stringify({levels:3,breakRate:'50',dropRate:'50'})).length);
+ set('refine.routeMode','custom');
+ const row=find(root,n=>n.class==='refinement-stage-row'&&n.children[0].textContent==='+8 → +9')[0];
+ assert.ok(row);assert.equal(row.children[3].children[0].disabled,false);
 });

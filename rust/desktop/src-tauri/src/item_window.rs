@@ -14,7 +14,59 @@ const LABEL: &str = "tool-item-reference";
 #[derive(Default)]
 pub struct ItemReference {
     open: Mutex<()>,
-    id: Mutex<Option<String>>,
+    selection: Mutex<ItemReferenceSelection>,
+    related_scope: Mutex<RelatedScopeLifecycle>,
+}
+#[derive(Default, Clone)]
+struct ItemReferenceSelection {
+    id: Option<String>,
+    focus_price: bool,
+}
+
+#[derive(Default)]
+struct RelatedScopeLifecycle {
+    generation: u32,
+    alive: bool,
+    registered: bool,
+}
+impl RelatedScopeLifecycle {
+    fn start(&mut self) -> Result<u32, String> {
+        self.generation = self
+            .generation
+            .checked_add(1)
+            .ok_or("item reference generation exhausted")?;
+        self.alive = true;
+        self.registered = false;
+        Ok(self.generation)
+    }
+    fn matches(&self, generation: u32) -> bool {
+        self.alive && self.generation == generation
+    }
+    fn register(&mut self, generation: u32) {
+        if self.matches(generation) {
+            self.registered = true;
+        }
+    }
+    fn can_scope(&self, generation: u32) -> bool {
+        self.matches(generation) && self.registered
+    }
+    fn retire(&mut self, generation: u32) -> bool {
+        if !self.matches(generation) {
+            return false;
+        }
+        self.alive = false;
+        self.registered = false;
+        true
+    }
+}
+fn close_related_generation(app: &AppHandle, generation: u32) {
+    let state = app.state::<ItemReference>();
+    let Ok(mut lifecycle) = lock(&state.related_scope) else {
+        return;
+    };
+    if lifecycle.retire(generation) {
+        crate::commands::catalog::close_scope(app, LABEL);
+    }
 }
 
 fn valid_id(id: &str) -> Result<u64, String> {
@@ -38,6 +90,7 @@ pub async fn item_reference_open(
     app: AppHandle,
     window: WebviewWindow,
     id: Option<String>,
+    focus_price: Option<bool>,
 ) -> Result<(), String> {
     if ![
         "main",
@@ -61,7 +114,10 @@ pub async fn item_reference_open(
     // Serialize creation, but never hold the context lock while building or
     // notifying the WebView: the page can read its context immediately.
     let _open = lock(&state.open)?;
-    *lock(&state.id)? = id;
+    *lock(&state.selection)? = ItemReferenceSelection {
+        focus_price: id.is_some() && focus_price.unwrap_or(false),
+        id,
+    };
     if let Some(child) = app.get_webview_window(LABEL) {
         child
             .emit("ro-item-reference-context", ())
@@ -69,28 +125,66 @@ pub async fn item_reference_open(
         crate::window_shell::focus_visible(&child)?;
         return Ok(());
     }
-    crate::commands::catalog::open_scope(&app, LABEL)?;
-    let result = crate::window_shell::create_hidden(
+    let generation = {
+        let mut lifecycle = lock(&state.related_scope)?;
+        // Replacing a destroyed window must never inherit its resident scope.
+        crate::commands::catalog::close_scope(&app, LABEL);
+        lifecycle.start()?
+    };
+    let child = match crate::window_shell::create_hidden(
         &app,
         LABEL,
         "item-window.html",
         "物品查詢工具",
         (940., 680.),
         (560., 380.),
-    );
-    if let Err(error) = result {
+    ) {
+        Ok(child) => child,
+        Err(error) => {
+            close_related_generation(&app, generation);
+            return Err(error.to_string());
+        }
+    };
+    let handle = app.clone();
+    child.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            close_related_generation(&handle, generation);
+        }
+    });
+    // The parent can close a hidden child while we register its listener.
+    // No panel can hold a resident scope until the listener is installed.
+    let present = app.get_webview_window(LABEL).is_some();
+    let mut lifecycle = lock(&state.related_scope)?;
+    if present {
+        lifecycle.register(generation);
+    } else if lifecycle.retire(generation) {
         crate::commands::catalog::close_scope(&app, LABEL);
-        return Err(error.to_string());
     }
     Ok(())
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemReferenceContext {
+    id: Option<String>,
+    focus_price: bool,
+    window_generation: u32,
 }
 #[tauri::command]
 pub fn item_reference_context(
     window: WebviewWindow,
     state: State<'_, ItemReference>,
-) -> Result<Option<String>, String> {
+) -> Result<ItemReferenceContext, String> {
     require_child(&window)?;
-    Ok(lock(&state.id)?.clone())
+    let lifecycle = lock(&state.related_scope)?;
+    if !lifecycle.alive {
+        return Err("item reference window closed".into());
+    }
+    let selection = lock(&state.selection)?.clone();
+    Ok(ItemReferenceContext {
+        id: selection.id,
+        focus_price: selection.focus_price,
+        window_generation: lifecycle.generation,
+    })
 }
 #[tauri::command]
 pub async fn item_reference_search(
@@ -141,6 +235,32 @@ pub struct RelatedPage {
     rows: Vec<RelatedReference>,
     total: usize,
     offset: usize,
+}
+// Keep the optional catalog resident only while the related-items panel is
+// expanded. Individual queries already hold an independent in-flight lease.
+#[tauri::command]
+pub fn item_reference_related_scope(
+    app: AppHandle,
+    window: WebviewWindow,
+    active: bool,
+    window_generation: u32,
+) -> Result<(), String> {
+    require_child(&window)?;
+    let state = app.state::<ItemReference>();
+    // The generation check and scope mutation share the same lock as the
+    // Destroyed handler. Neither stale opens nor stale closes can affect a
+    // later native window reusing this label.
+    let present = app.get_webview_window(LABEL).is_some();
+    let lifecycle = lock(&state.related_scope)?;
+    if !present || !lifecycle.can_scope(window_generation) {
+        return Err("item reference window closed".into());
+    }
+    if active {
+        crate::commands::catalog::open_scope(&app, LABEL)
+    } else {
+        crate::commands::catalog::close_scope(&app, LABEL);
+        Ok(())
+    }
 }
 #[tauri::command]
 pub async fn item_reference_related(
@@ -230,6 +350,27 @@ pub fn item_reference_ready(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stale_related_scope_generation_cannot_affect_reopened_window() {
+        let mut lifecycle = RelatedScopeLifecycle::default();
+        let first = lifecycle.start().unwrap();
+        assert!(lifecycle.matches(first));
+        assert!(!lifecycle.can_scope(first));
+        lifecycle.register(first);
+        assert!(lifecycle.can_scope(first));
+        assert!(lifecycle.retire(first));
+        assert!(!lifecycle.matches(first));
+        let second = lifecycle.start().unwrap();
+        assert!(!lifecycle.matches(first));
+        assert!(!lifecycle.retire(first));
+        assert!(lifecycle.matches(second));
+        lifecycle.register(first);
+        assert!(!lifecycle.can_scope(second));
+        lifecycle.register(second);
+        assert!(lifecycle.can_scope(second));
+        assert!(lifecycle.retire(second));
+        assert!(!lifecycle.matches(second));
+    }
     #[test]
     fn canonical_identity_is_not_a_path_or_lossy_number() {
         for id in ["1", "9007199254740993", "18446744073709551615"] {

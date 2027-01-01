@@ -14,8 +14,13 @@ html,body{margin:0;min-width:0;width:100%;height:100%;overflow:hidden}
 
 
 
-.item-reference-related{flex:0 1 42%;min-height:80px;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:5px;padding:7px;overflow:hidden}
-.item-reference-related[hidden]{display:none}
+.item-reference-related{flex:none;min-height:0;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:5px;padding:7px;overflow:hidden}
+.item-reference-related:has(.item-reference-related-toggle[aria-expanded=true]){flex:0 1 42%;min-height:80px}
+.item-reference-related[hidden],.item-reference-related-body[hidden]{display:none}
+.item-reference-related-toggle{text-align:left;font-weight:600;flex:none}
+.item-reference-related-toggle::before{content:'▸';margin-inline-end:6px}
+.item-reference-related-toggle[aria-expanded=true]::before{content:'▾'}
+.item-reference-related-body{display:flex;flex-direction:column;gap:5px;min-height:0;flex:1}
 .item-reference-related-rows{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .item-reference-related-link{text-align:left;white-space:normal;overflow-wrap:anywhere;flex:none;display:flex;flex-direction:column;gap:2px}
 .item-reference-related-link span{font-size:12px}

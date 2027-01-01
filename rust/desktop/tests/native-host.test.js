@@ -113,7 +113,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
     if(cap.identifier==='item-reference-tool'){
-      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['context','search','detail','link','related','related-open','ready'].map(s=>'allow-item-reference-'+s).sort());
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['context','search','detail','link','related','related-open','related-scope','ready'].map(s=>'allow-item-reference-'+s).sort());
       assert.equal(cap.remote,undefined);continue;
     }
     if(cap.identifier==='monster-tool'){
@@ -277,8 +277,8 @@ test('PNG Save As presents the content choice before opening the native file dia
 
 test('item reference has fixed narrow commands and preserves exact string IDs',async()=>{
  const calls=[];const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
- await host.itemReference.open();await host.itemReference.open('9007199254740993');await host.itemReference.search('描述',100);await host.itemReference.detail('9007199254740993');await host.database.open({kind:'item',id:'9007199254740993',scope:'itemReference'});
- assert.deepEqual(calls,[{name:'item_reference_open',args:{id:null}},{name:'item_reference_open',args:{id:'9007199254740993'}},{name:'item_reference_search',args:{query:'描述',offset:100,category:null}},{name:'item_reference_detail',args:{id:'9007199254740993'}},{name:'item_reference_link',args:{id:'9007199254740993'}}]);
+ await host.itemReference.open();await host.itemReference.open('9007199254740993');await host.itemReference.open('9007199254740993',{focusPrice:true});await host.itemReference.search('描述',100);await host.itemReference.detail('9007199254740993');await host.database.open({kind:'item',id:'9007199254740993',scope:'itemReference'});
+ assert.deepEqual(calls,[{name:'item_reference_open',args:{id:null}},{name:'item_reference_open',args:{id:'9007199254740993'}},{name:'item_reference_open',args:{id:'9007199254740993',focusPrice:true}},{name:'item_reference_search',args:{query:'描述',offset:100,category:null}},{name:'item_reference_detail',args:{id:'9007199254740993'}},{name:'item_reference_link',args:{id:'9007199254740993'}}]);
  assert.equal(host.itemReference.openUrl,undefined);
 });
 

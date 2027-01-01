@@ -319,7 +319,7 @@ pub(crate) fn describe(
         if output.len() >= 64 {
             break;
         }
-        match &line.instruction {
+        match line.instruction.as_ref() {
             Instruction::Control(Statement::Assign { name, value }) => {
                 let translated = amount_text(runtime, value, &values);
                 // Bound recursive textual substitution on arbitrary user data.

@@ -4,6 +4,7 @@ use crate::loadout::LoadoutCatalog;
 use crate::{Equipment, Id, ItemId};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 /// Both socket vectors index the same four physical positions (not compact
 /// arrays of cards and enchants). This agrees with the v3/preset IO contract.
@@ -55,7 +56,68 @@ pub struct Player {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Jobs {
     Any,
-    Only(HashSet<u32>),
+    Only(JobSet),
+}
+
+/// Sorted immutable job IDs. Clones share the allocation; identical sets are
+/// interned within each catalog (never in a process-global cache).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobSet(Arc<[u32]>);
+
+impl From<HashSet<u32>> for JobSet {
+    fn from(ids: HashSet<u32>) -> Self {
+        ids.into_iter().collect()
+    }
+}
+
+impl<const N: usize> From<[u32; N]> for JobSet {
+    fn from(ids: [u32; N]) -> Self {
+        ids.into_iter().collect()
+    }
+}
+
+impl FromIterator<u32> for JobSet {
+    fn from_iter<T: IntoIterator<Item = u32>>(ids: T) -> Self {
+        let mut ids: Vec<_> = ids.into_iter().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Self(ids.into())
+    }
+}
+
+impl JobSet {
+    pub fn contains(&self, id: &u32) -> bool {
+        self.0.binary_search(id).is_ok()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &u32> {
+        self.0.iter()
+    }
+
+    pub fn is_subset(&self, jobs: &HashSet<u32>) -> bool {
+        self.iter().all(|id| jobs.contains(id))
+    }
+}
+
+#[derive(Default)]
+struct JobSetPool(HashSet<Arc<[u32]>>);
+
+impl JobSetPool {
+    fn intern(&mut self, requirements: &mut Requirements) {
+        if let Jobs::Only(ids) = &mut requirements.jobs {
+            if let Some(shared) = self.0.get(&ids.0) {
+                ids.0 = shared.clone();
+            } else {
+                self.0.insert(ids.0.clone());
+            }
+        }
+    }
+}
+
+fn add_requirement(rows: &mut Vec<Requirements>, requirement: &Requirements) {
+    if !rows.contains(requirement) {
+        rows.push(requirement.clone());
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -232,8 +294,9 @@ impl PlacementCatalog {
                 Ok(())
             }
         };
+        let mut pool = JobSetPool::default();
         let mut hosts = HashMap::new();
-        for rule in equipment {
+        for mut rule in equipment {
             let mut slots = HashSet::new();
             if rule.placements.is_empty()
                 || usize::from(rule.card_sockets) > PHYSICAL_SOCKETS
@@ -242,7 +305,7 @@ impl PlacementCatalog {
             {
                 return Err(format!("invalid equipment rule {:?}", rule.item));
             }
-            for placement in &rule.placements {
+            for placement in &mut rule.placements {
                 if placement.slot == 0
                     || placement.card_target == 0
                     || placement.exclusive_slots.contains(&0)
@@ -257,17 +320,19 @@ impl PlacementCatalog {
                     return Err(format!("invalid/duplicate placement {:?}", rule.item));
                 }
                 check_requirements(&placement.requirements)?;
+                pool.intern(&mut placement.requirements);
             }
             if hosts.insert(rule.item.clone(), rule).is_some() {
                 return Err("duplicate equipment rule".into());
             }
         }
         let mut card_index = HashMap::new();
-        for rule in cards {
+        for mut rule in cards {
             if rule.targets.is_empty() || rule.targets.contains(&0) {
                 return Err(format!("invalid card targets {:?}", rule.item));
             }
             check_requirements(&rule.requirements)?;
+            pool.intern(&mut rule.requirements);
             if hosts.contains_key(&rule.item)
                 || card_index.insert(rule.item.clone(), rule).is_some()
             {
@@ -275,7 +340,7 @@ impl PlacementCatalog {
             }
         }
         let mut routes = HashMap::new();
-        for rule in enchants {
+        for mut rule in enchants {
             let host = hosts
                 .get(&rule.host)
                 .ok_or("enchant references unknown host")?;
@@ -289,6 +354,7 @@ impl PlacementCatalog {
                 ));
             }
             check_requirements(&rule.requirements)?;
+            pool.intern(&mut rule.requirements);
             if routes
                 .insert((rule.host, rule.socket, rule.item), rule.requirements)
                 .is_some()
@@ -301,17 +367,15 @@ impl PlacementCatalog {
         let mut known_enchants = HashMap::<_, Vec<_>>::new();
         for ((host, socket, item), requirements) in &routes {
             enchant_table_hosts.insert(host.clone());
-            known_enchants
-                .entry(item.clone())
-                .or_default()
-                .push(requirements.clone());
+            add_requirement(
+                known_enchants.entry(item.clone()).or_default(),
+                requirements,
+            );
             for placement in &hosts[host].placements {
                 let row = fallback_enchants
                     .entry((placement.slot, *socket, item.clone()))
                     .or_default();
-                if !row.contains(requirements) {
-                    row.push(requirements.clone());
-                }
+                add_requirement(row, requirements);
             }
         }
         Ok(Self {
@@ -330,21 +394,25 @@ impl PlacementCatalog {
     /// Register source-authorized slot-scoped enchant rules. This deliberately
     /// requires a distinct source, never a missing host as a fallback.
     pub fn with_slot_enchants(mut self, rules: Vec<SlotEnchantRule>) -> Result<Self, String> {
-        for rule in rules {
+        let mut pool = JobSetPool::default();
+        for mut rule in rules {
             if rule.slot == 0
                 || self.equipment.contains_key(&rule.item)
                 || matches!(&rule.requirements.jobs, Jobs::Only(ids) if !ids.is_subset(&self.jobs))
             {
                 return Err("invalid slot-scoped enchant rule".into());
             }
-            self.known_slot_enchants
-                .entry(rule.item.clone())
-                .or_default()
-                .push(rule.requirements.clone());
-            self.known_enchants
-                .entry(rule.item.clone())
-                .or_default()
-                .push(rule.requirements.clone());
+            pool.intern(&mut rule.requirements);
+            add_requirement(
+                self.known_slot_enchants
+                    .entry(rule.item.clone())
+                    .or_default(),
+                &rule.requirements,
+            );
+            add_requirement(
+                self.known_enchants.entry(rule.item.clone()).or_default(),
+                &rule.requirements,
+            );
             if self
                 .slot_enchants
                 .insert((rule.slot, rule.item), rule.requirements)
@@ -1225,5 +1293,52 @@ mod tests {
             checks
         );
         assert!(checks > 100_000);
+    }
+}
+
+#[cfg(test)]
+mod job_set_sharing_tests {
+    use super::*;
+
+    #[test]
+    fn equivalent_job_sets_share_but_empty_does_not_mean_any() {
+        let mut pool = JobSetPool::default();
+        let mut a = Requirements {
+            jobs: Jobs::Only([7, 1, 7].into()),
+            minimum_base_level: 10,
+        };
+        let mut b = Requirements {
+            jobs: Jobs::Only([1, 7].into()),
+            minimum_base_level: 20,
+        };
+        pool.intern(&mut a);
+        pool.intern(&mut b);
+        let (Jobs::Only(a_ids), Jobs::Only(b_ids)) = (&a.jobs, &b.jobs) else {
+            unreachable!()
+        };
+        assert!(Arc::ptr_eq(&a_ids.0, &b_ids.0));
+        assert!(a_ids.contains(&7));
+        assert!(!a_ids.contains(&2));
+        let player = Player {
+            job_id: 1,
+            base_level: 15,
+        };
+        assert!(a.check(player).is_ok());
+        assert_eq!(
+            b.check(player),
+            Err(Violation::BaseLevel {
+                actual: 15,
+                minimum: 20
+            })
+        );
+        let empty = Requirements {
+            jobs: Jobs::Only([].into()),
+            minimum_base_level: 1,
+        };
+        assert_eq!(empty.check(player), Err(Violation::WrongJob(1)));
+        let mut rows = vec![a.clone()];
+        add_requirement(&mut rows, &a);
+        add_requirement(&mut rows, &b);
+        assert_eq!(rows.len(), 2);
     }
 }

@@ -7,6 +7,7 @@ fn main() {
             "item_reference_search",
             "item_reference_detail",
             "item_reference_link",
+            "item_reference_related_scope",
             "item_reference_related",
             "item_reference_related_open",
             "item_reference_ready",

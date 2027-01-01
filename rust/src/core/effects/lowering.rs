@@ -1,6 +1,8 @@
 //! Semantic lowering for the frozen equipment parser. No evaluation or aggregation.
 use crate::script::{Call, Expr, ScriptLine, Statement};
+use std::collections::HashMap;
 use std::num::NonZeroU64;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sign {
@@ -694,7 +696,30 @@ pub struct EquipmentInstruction {
     pub origin: EffectOrigin,
     pub line: usize,
     pub source: String,
-    pub instruction: Instruction,
+    pub instruction: Arc<Instruction>,
+}
+
+/// Catalog-local immutable AST/action pool. The key is merely a lookup
+/// accelerator: structural equality decides sharing, including unknown syntax.
+#[derive(Default)]
+pub(crate) struct InstructionPool(HashMap<String, Vec<Arc<Instruction>>>);
+
+impl InstructionPool {
+    pub(crate) fn share(&mut self, program: &mut [EquipmentInstruction]) {
+        for line in program {
+            let key = line.source.split("--").next().unwrap_or("").trim();
+            if let Some(entries) = self.0.get_mut(key) {
+                if let Some(existing) = entries.iter().find(|entry| **entry == line.instruction) {
+                    line.instruction = existing.clone();
+                } else {
+                    entries.push(line.instruction.clone());
+                }
+            } else {
+                self.0
+                    .insert(key.to_owned(), vec![line.instruction.clone()]);
+            }
+        }
+    }
 }
 
 /// Keep the program's control flow rather than flattening inactive branches.
@@ -718,8 +743,53 @@ pub fn lower_program(origin: EffectOrigin, lines: Vec<ScriptLine>) -> Vec<Equipm
                 origin,
                 line: line.line,
                 source: line.source,
-                instruction,
+                instruction: Arc::new(instruction),
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod sharing_tests {
+    use super::*;
+    use crate::script::parse_lines;
+
+    #[test]
+    fn shared_semantics_keep_per_occurrence_origin_and_source() {
+        let mut pool = InstructionPool::default();
+        let a = NonZeroU64::new(1).unwrap();
+        let b = NonZeroU64::new(2).unwrap();
+        let mut first = lower_equipment(a, parse_lines("AddDamage_SKID(1, 5227, 7) -- first", 1));
+        let mut second =
+            lower_equipment(b, parse_lines(" AddDamage_SKID(1, 5227, 7) -- second", 20));
+        let mut different = lower_equipment(b, parse_lines("AddDamage_SKID(1, 5227, 8)", 20));
+        assert!(matches!(
+            first[0].instruction.as_ref(),
+            Instruction::Mapped(_)
+        ));
+        pool.share(&mut first);
+        pool.share(&mut second);
+        pool.share(&mut different);
+        assert!(Arc::ptr_eq(&first[0].instruction, &second[0].instruction));
+        assert!(!Arc::ptr_eq(
+            &first[0].instruction,
+            &different[0].instruction
+        ));
+        assert_eq!(first[0].origin, EffectOrigin::Item(a));
+        assert_eq!(second[0].origin, EffectOrigin::Item(b));
+        assert_eq!(second[0].line, 20);
+        assert_eq!(second[0].source, " AddDamage_SKID(1, 5227, 7) -- second");
+    }
+
+    #[test]
+    fn identical_lookup_key_does_not_alias_different_instructions() {
+        let mut pool = InstructionPool::default();
+        let item = NonZeroU64::new(1).unwrap();
+        let mut first = lower_equipment(item, parse_lines("if 1 then", 1));
+        let mut second = lower_equipment(item, parse_lines("if 2 then", 2));
+        second[0].source = first[0].source.clone();
+        pool.share(&mut first);
+        pool.share(&mut second);
+        assert_ne!(first[0].instruction, second[0].instruction);
+    }
 }

@@ -18,6 +18,7 @@ const t=(key,params)=>translate(locale,key,params);
 installScopedSelection();
 if(typeof tauri?.core?.invoke==='function'){
  const host=createNativeHost(tauri.core.invoke),api=host.itemReference;
+ let completeReady;const windowReady=new Promise(resolve=>{completeReady=resolve;});
  let request=0,detailRequest=0,relatedRequest=0,contextRequest=0,offset=0,category=null,equipGroup=null,slot=null,weaponClass=null,selected=null,timer=null,queued=null,searching=false;
  const status=el('p',{class:'item-reference-feedback','aria-live':'polite'});
  const query=el('input',{type:'search',placeholder:t('itemLookup.search'),'aria-label':t('itemLookup.search'),maxlength:'170',oninput:()=>{clearTimeout(timer);request++;queued=null;clearDetail();rows.disabled=true;previous.disabled=true;next.disabled=true;status.textContent=t('itemLookup.loading');timer=setTimeout(()=>search(0),180);}});
@@ -69,15 +70,34 @@ if(typeof tauri?.core?.invoke==='function'){
  const relatedPrevious=el('button',{type:'button',text:t('itemLookup.previous'),disabled:true,onclick:()=>loadRelated(selected,Math.max(0,relatedOffset-100))});
  const relatedNext=el('button',{type:'button',text:t('itemLookup.next'),disabled:true,onclick:()=>loadRelated(selected,relatedOffset+100)});
  const relatedStatus=el('p',{class:'item-reference-feedback','aria-live':'polite'});
- let relatedOffset=0;
- const related=el('section',{class:'item-reference-related','aria-label':t('itemLookup.related')},[el('strong',{text:t('itemLookup.related')}),relatedStatus,relatedRows,el('div',{class:'item-reference-actions'},[relatedPrevious,relatedCount,relatedNext])]);
- related.hidden=true;
+ let relatedOffset=0,relatedExpanded=false,scopeQueue=Promise.resolve(),windowGeneration=null;
+ const relatedToggle=el('button',{type:'button',class:'item-reference-related-toggle',text:t('itemLookup.related'),'aria-expanded':'false','aria-controls':'item-reference-related-body',onclick:()=>relatedExpanded?collapseRelated():expandRelated()});
+ const relatedBody=el('div',{id:'item-reference-related-body',class:'item-reference-related-body',hidden:true},[relatedStatus,relatedRows,el('div',{class:'item-reference-actions'},[relatedPrevious,relatedCount,relatedNext])]);
+ const related=el('section',{class:'item-reference-related','aria-label':t('itemLookup.related'),hidden:true},[relatedToggle,relatedBody]);
+ // Serialize scope transitions independently of the query. A collapse can
+ // release the resident catalog immediately while an in-flight query owns
+ // its own lease; stale responses must never restore rows or reopen scope.
+ function setRelatedScope(active){
+  const generation=windowGeneration;
+  scopeQueue=scopeQueue.catch(()=>{}).then(()=>api.relatedScope(active,generation));
+  return scopeQueue;
+ }
+ function collapseRelated(){
+  relatedRequest++;relatedOffset=0;relatedBody.hidden=true;relatedToggle.setAttribute('aria-expanded','false');
+  relatedRows.replaceChildren();relatedCount.textContent='';relatedStatus.textContent='';relatedPrevious.disabled=true;relatedNext.disabled=true;
+  if(relatedExpanded){relatedExpanded=false;void setRelatedScope(false).catch(()=>{});}
+ }
+ function expandRelated(){
+  if(!selected||relatedExpanded)return;
+  relatedExpanded=true;relatedBody.hidden=false;relatedToggle.setAttribute('aria-expanded','true');
+  return loadRelated(selected,0,setRelatedScope(true));
+ }
  const external=el('button',{type:'button',text:t('itemLookup.external'),disabled:true,onclick:async()=>{const id=selected;if(!id)return;try{await host.database.open({kind:'item',id,scope:'itemReference'});}catch(error){if(selected===id)detailStatus.textContent=t('itemLookup.failed',{message:error.message});}}});
  root.append(el('section',{class:'item-reference-list lookup-pane'},[el('div',{class:'lookup-category-buttons','aria-label':t('itemLookup.categories')},categoryButtons),subtypes,query,rows,el('div',{class:'item-reference-actions'},[previous,count,next]),status]),el('section',{class:'item-reference-detail lookup-pane'},[external,el('div',{class:'native-textbox item-reference-output','data-selectable-output':''},[title,priceEditor.node,description,detailStatus]),related]));
  function clearDetail(message=t('itemLookup.select')){
-  detailRequest++;relatedRequest++;related.hidden=true;relatedRows.replaceChildren();relatedCount.textContent='';relatedStatus.textContent='';selected=null;external.disabled=true;priceEditor.render([]);title.textContent=message;description.replaceChildren();detailStatus.textContent='';
+  detailRequest++;collapseRelated();related.hidden=true;selected=null;external.disabled=true;priceEditor.render([]);title.textContent=message;description.replaceChildren();detailStatus.textContent='';
  }
- async function show(id){
+ async function show(id,focusPrice=false){
   clearDetail(t('itemLookup.loading'));
   if(!id){clearDetail();return;}
   const ticket=detailRequest;
@@ -90,17 +110,23 @@ if(typeof tauri?.core?.invoke==='function'){
    priceEditor.render([{materials:[{itemId:id,name:item.name,equipment:item.equipment}]}]);
    renderRoRichText(description,item.description?.length?item.description:t('itemLookup.noDescription'));
    if(item.truncated)detailStatus.textContent=t('itemLookup.truncated');
-   void loadRelated(id,0);
+   related.hidden=false;
+   if(focusPrice){
+    await windowReady;
+    if(ticket===detailRequest&&selected===id)priceEditor.focusPrice(id);
+   }
   }catch(error){if(ticket===detailRequest){clearDetail(t('itemLookup.missing'));detailStatus.textContent=t('itemLookup.failed',{message:error.message});}}
  }
- async function loadRelated(id,start){
-  if(!id||selected!==id)return;
+ async function loadRelated(id,start,scopeReady=scopeQueue){
+  if(!id||selected!==id||!relatedExpanded)return;
   const ticket=++relatedRequest;
-  related.hidden=false;relatedStatus.textContent=t('itemLookup.loading');relatedRows.replaceChildren();
+  relatedStatus.textContent=t('itemLookup.loading');relatedRows.replaceChildren();
   relatedPrevious.disabled=true;relatedNext.disabled=true;
   try{
+   await scopeReady;
+   if(ticket!==relatedRequest||selected!==id||!relatedExpanded)return;
    const result=await api.related(id,start);
-   if(ticket!==relatedRequest||selected!==id)return;
+   if(ticket!==relatedRequest||selected!==id||!relatedExpanded)return;
    relatedOffset=result.offset;
    if(!result.rows.length)relatedStatus.textContent=t('itemLookup.noRelated');
    else relatedStatus.textContent='';
@@ -113,15 +139,15 @@ if(typeof tauri?.core?.invoke==='function'){
    }},[el('strong',{text:t('itemLookup.kind.'+edge.kind)+' · '+edge.roles.map(role=>t('itemLookup.role.'+role)).join(' / ')}),el('span',{text:[formatDisplayName(edge.targetLabel,edge.targetId,{includeId:true,idStyle:'parenthesizedHash'}),edge.routeLabel].filter(Boolean).join(' · ')})])));
   }catch(error){if(ticket===relatedRequest&&selected===id){relatedStatus.textContent=t('itemLookup.relatedFailed',{message:error.message});relatedCount.textContent='';}}
  }
- function search(start,desired=null){
+ function search(start,desired=null,focusPrice=false){
   const ticket=++request;clearDetail();status.textContent=t('itemLookup.loading');rows.disabled=true;previous.disabled=true;next.disabled=true;
-  queued={ticket,start,desired,text:query.value,category:activeCategory(),slot,weaponClass};return drain();
+  queued={ticket,start,desired,focusPrice,text:query.value,category:activeCategory(),slot,weaponClass};return drain();
  }
  async function drain(){
   if(searching)return;
   searching=true;
   try{while(queued){
-   const {ticket,start,desired,text,category,slot,weaponClass}=queued;queued=null;
+   const {ticket,start,desired,focusPrice,text,category,slot,weaponClass}=queued;queued=null;
    try{
     const result=await api.search(text,start,category,slot,weaponClass);
     if(ticket!==request)continue;
@@ -130,20 +156,20 @@ if(typeof tauri?.core?.invoke==='function'){
     count.textContent=t('itemLookup.count',{start:result.rows.length?offset+1:0,end:offset+result.rows.length,total:result.total});
     previous.disabled=offset===0;next.disabled=!result.truncated;status.textContent=result.rows.length?'':t('itemLookup.empty');
     if(desired!==null){
-     if(result.rows.some(r=>r.id===desired)){rows.value=desired;void show(desired);}
+     if(result.rows.some(r=>r.id===desired)){rows.value=desired;void show(desired,focusPrice);}
      else clearDetail(t('itemLookup.missing'));
     }
    }catch(error){if(ticket===request){rows.replaceChildren();count.textContent='';status.textContent=t('itemLookup.failed',{message:error.message});}}
   }}finally{searching=false;}
  }
- function selectItem(id){
-  clearTimeout(timer);category=null;equipGroup=null;slot=null;weaponClass=null;paintCategory();query.value=exactItemQuery(id);return search(0,id);
+ function selectItem(id,{focusPrice=false}={}){
+  clearTimeout(timer);category=null;equipGroup=null;slot=null;weaponClass=null;paintCategory();query.value=exactItemQuery(id);return search(0,id,focusPrice);
  }
  async function refresh(){
   const ticket=++contextRequest;request++;queued=null;clearDetail();rows.disabled=true;previous.disabled=true;next.disabled=true;
   try{
-   const id=await api.context();if(ticket!==contextRequest)return;
-   clearTimeout(timer);await selectItem(id);
+   const context=await api.context();if(ticket!==contextRequest)return;
+   windowGeneration=context.windowGeneration;clearTimeout(timer);await selectItem(context.id,{focusPrice:context.focusPrice===true});
   }catch(error){if(ticket===contextRequest)status.textContent=t('itemLookup.failed',{message:error.message});}
  }
  // Register before reading initial context, so reused native windows cannot
@@ -151,5 +177,5 @@ if(typeof tauri?.core?.invoke==='function'){
  await tauri.event.listen('ro-item-reference-context',refresh);
  // Paint controls promptly even if catalog query is still running.
  void refresh();
- await afterFirstPaint();await api.ready(windowBackground(),locale);
+ try{await afterFirstPaint();await api.ready(windowBackground(),locale);}finally{completeReady();}
 }else root.textContent=t('itemLookup.failed',{message:'Native host unavailable'});

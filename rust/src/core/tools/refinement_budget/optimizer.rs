@@ -1,6 +1,6 @@
-//! Stochastic shortest path on the same legal actions and failure graph as
-//! custom refinement. Policy iteration solves the whole expected cost, not
-//! the cost of the next attempt; equal-cost policies prefer fewer attempts.
+//! Minimize expected cost, then attempts, on the shared refinement graph.
+//! Pure replacement chains use a forward recurrence. Other actions use
+//! exact stochastic shortest path policy iteration.
 use super::*;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -9,6 +9,8 @@ pub struct OptimizationPrices {
     pub unit_prices: BTreeMap<u64, String>,
     #[serde(default)]
     pub incomplete_items: BTreeSet<u64>,
+    #[serde(default)]
+    pub excluded_items: BTreeSet<u64>,
     #[serde(default)]
     pub base_price: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20,6 +22,29 @@ pub struct OptimizationSummary {
     pub strategy: Vec<OptimizationChoice>,
     pub unpriced_candidates: usize,
     pub unpriced_base: bool,
+    /// Mathematical result only. Missing prices contribute zero, as
+    /// indicated by the two unpriced fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_cost: Option<ExpectedCost>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpectedCost {
+    pub numerator: String,
+    pub denominator: String,
+    /// Nearest whole Zeny, rounded once after summing the full expectation.
+    pub rounded_zeny: String,
+}
+
+impl From<&Amount> for ExpectedCost {
+    fn from(value: &Amount) -> Self {
+        Self {
+            numerator: value.numer().to_string(),
+            denominator: value.denom().to_string(),
+            rounded_zeny: value.round().to_integer().to_string(),
+        }
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -27,24 +52,30 @@ pub struct OptimizationChoice {
     pub from: EnhancementState,
     pub method: String,
     pub item_id: Option<u64>,
+    /// First row only. Clients must round-trip the entire ordered array.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<[u8; 32]>,
 }
 struct Candidate {
     rule: Option<RefinementRule>,
     step: Step,
-    cost: f64,
+    material_cost: Amount,
 }
 
-fn parse_price(value: &str) -> Result<f64, &'static str> {
+impl Candidate {
+    fn item_id(&self) -> Option<u64> {
+        self.step.materials.iter().find_map(|(id, _)| *id)
+    }
+}
+
+fn parse_price(value: &str) -> Result<Amount, &'static str> {
     if value.is_empty() || value.len() > 64 || !value.bytes().all(|c| c.is_ascii_digit()) {
         return Err("invalidOptimizationPrice");
     }
-    let price = value
-        .parse::<f64>()
-        .map_err(|_| "invalidOptimizationPrice")?;
-    if !price.is_finite() {
-        return Err("invalidOptimizationPrice");
-    }
-    Ok(price)
+    value
+        .parse::<num_bigint::BigInt>()
+        .map(Amount::from_integer)
+        .map_err(|_| "invalidOptimizationPrice")
 }
 
 pub(super) fn optimize(
@@ -89,7 +120,12 @@ pub(super) fn optimize(
         return Err("invalidRefinementRange");
     }
     let base_refine = profile.replacement_from.filter(|&base| goal.refine > base);
-    let priced_base = hammer.is_some() || base_refine.is_some();
+    let fixed_priced_base = hammer.is_some() || base_refine.is_some();
+    let legacy = profile.legacy_protection_floor.is_some();
+    let can_replace = fixed_priced_base || legacy;
+    let protection_floor = profile
+        .legacy_protection_floor
+        .filter(|_| !prices.excluded_items.contains(&catalog.blessing_item_id));
     if hammer.is_none()
         && base_refine.is_some_and(|base| initial.refine != base || initial.grade != goal.grade)
     {
@@ -105,22 +141,36 @@ pub(super) fn optimize(
         .as_deref()
         .map(parse_price)
         .transpose()?
-        .unwrap_or(0.0);
+        .unwrap_or_default();
     let make = |rule: Option<RefinementRule>, step: Step| -> Candidate {
-        let cost = step
+        let material_cost = step
             .materials
             .iter()
-            .map(|&(id, qty)| {
-                id.map_or(1.0, |id| unit_prices.get(&id).copied().unwrap_or(0.0)) * qty as f64
+            .map(|&(id, qty)| match id {
+                None => integer(qty),
+                Some(id) => unit_prices
+                    .get(&id)
+                    .map_or_else(Amount::zero, |price| price * integer(qty)),
             })
-            .sum::<f64>()
-            + step
-                .outcomes
-                .iter()
-                .filter(|o| o.destroyed)
-                .map(|o| o.weight as f64 / step.range as f64 * base_price)
-                .sum::<f64>();
-        Candidate { rule, step, cost }
+            .sum();
+        Candidate {
+            rule,
+            step,
+            material_cost,
+        }
+    };
+    // A material exclusion is a hard feasibility constraint, not a price.
+    // Filter the shared Step costs before reachability/recurrence/SSP.
+    let allowed = |step: &Step| {
+        !step
+            .materials
+            .iter()
+            .any(|(id, qty)| *qty > 0 && id.is_some_and(|id| prices.excluded_items.contains(&id)))
+    };
+    let no_path = if prices.excluded_items.is_empty() {
+        "unreachableGoal"
+    } else {
+        "excludedMaterialsNoPath"
     };
     let mut all = BTreeMap::<EnhancementState, Vec<Candidate>>::new();
     for grade in initial.grade..=goal.grade {
@@ -142,7 +192,10 @@ pub(super) fn optimize(
                 continue;
             }
             if let Some(h) = hammer.filter(|h| grade == 0 && refine < h.threshold) {
-                all.insert(state, vec![make(None, hammer_step(h, goal))]);
+                let step = hammer_step(h, goal);
+                if allowed(&step) {
+                    all.insert(state, vec![make(None, step)]);
+                }
                 continue;
             }
             let mut rules = Vec::new();
@@ -160,9 +213,14 @@ pub(super) fn optimize(
                     {
                         for ore in stage.ores() {
                             for blessing in [false, true] {
-                                if let Ok(rule) =
-                                    catalog.ordinary_rule(grade, stage, ore, blessing, priced_base)
-                                {
+                                if let Ok(rule) = catalog.ordinary_rule(
+                                    grade,
+                                    stage,
+                                    ore,
+                                    blessing,
+                                    can_replace,
+                                    protection_floor,
+                                ) {
                                     rules.push(rule);
                                 }
                             }
@@ -189,13 +247,14 @@ pub(super) fn optimize(
                     rules.push(RefinementCatalog::grade_rule(step));
                 }
             }
-            let candidates = rules
+            let mut candidates = rules
                 .into_iter()
                 .map(|rule| {
-                    let step = rule_step(&rule, initial, priced_base, resolve)?;
+                    let step = rule_step(&rule, initial, can_replace, resolve)?;
                     Ok(make(Some(rule), step))
                 })
                 .collect::<Result<Vec<_>, &str>>()?;
+            candidates.retain(|candidate| allowed(&candidate.step));
             if !candidates.is_empty() {
                 all.insert(state, candidates);
             }
@@ -216,7 +275,7 @@ pub(super) fn optimize(
         }
     }
     if initial != goal && !all.contains_key(&initial) {
-        return Err("unreachableGoal");
+        return Err(no_path);
     }
     let mut queue = VecDeque::from([initial]);
     let mut reachable = BTreeSet::new();
@@ -224,11 +283,17 @@ pub(super) fn optimize(
         if state == goal || !reachable.insert(state) {
             continue;
         }
-        for action in all.get(&state).ok_or("unreachableGoal")? {
+        for action in all.get(&state).ok_or(no_path)? {
             queue.extend(action.step.outcomes.iter().map(|o| o.next));
         }
     }
     all.retain(|s, _| reachable.contains(s));
+    let priced_base = fixed_priced_base
+        || (legacy
+            && all
+                .values()
+                .flatten()
+                .any(|a| a.step.outcomes.iter().any(|o| o.destroyed)));
     let missing: BTreeSet<_> = all
         .values()
         .flatten()
@@ -237,119 +302,225 @@ pub(super) fn optimize(
         .collect();
 
     let states: Vec<_> = all.keys().copied().collect();
-    let positions: BTreeMap<_, _> = states.iter().enumerate().map(|(i, &s)| (s, i)).collect();
-    let actions: Vec<_> = states.iter().map(|s| &all[s]).collect();
-    let mut policy = vec![0usize; states.len()];
-    let provided = prices.strategy.as_ref();
-    if request.method == RefineMethod::Simulation && provided.is_none() {
-        return Err("optimizationRequiresMath");
-    }
-    if request.method == RefineMethod::Mathematical && provided.is_some() {
-        return Err("invalidOptimizationStrategy");
-    }
-    let identity = |a: &Candidate| a.step.materials.iter().find_map(|(id, _)| *id);
-    if let Some(strategy) = provided {
-        let choices: BTreeMap<_, _> = strategy.iter().map(|c| (c.from, c)).collect();
-        if choices.len() != states.len() || strategy.len() != states.len() {
-            return Err("invalidOptimizationStrategy");
-        }
-        for (i, state) in states.iter().enumerate() {
-            let choice = choices.get(state).ok_or("invalidOptimizationStrategy")?;
-            policy[i] = actions[i]
-                .iter()
-                .position(|a| a.step.method == choice.method && identity(a) == choice.item_id)
-                .ok_or("invalidOptimizationStrategy")?;
-        }
-    }
-
-    let n = states.len();
-    let evaluate = |policy: &[usize], cost: bool| -> Result<Vec<f64>, &str> {
-        let mut matrix = vec![vec![0.0; n + 1]; n];
-        for (i, choices) in actions.iter().enumerate() {
-            let a = &choices[policy[i]];
-            matrix[i][i] = 1.0;
-            matrix[i][n] = if cost { a.cost } else { 1.0 };
-            for outcome in &a.step.outcomes {
-                if let Some(&j) = positions.get(&outcome.next) {
-                    matrix[i][j] -= outcome.weight as f64 / a.step.range as f64;
-                }
+    let actions: Vec<_> = states.iter().map(|s| all[s].as_slice()).collect();
+    let (policy, strategy, expected_cost) = match (request.method, &prices.strategy) {
+        (RefineMethod::Simulation, None) => return Err("optimizationRequiresMath"),
+        (RefineMethod::Mathematical, Some(_)) => return Err("invalidOptimizationStrategy"),
+        (RefineMethod::Simulation, Some(provided)) => {
+            if provided.len() != states.len() {
+                return Err("invalidOptimizationStrategy");
             }
-        }
-        solve(matrix)
-    };
-    let q = |a: &Candidate, values: &[f64], immediate: f64| {
-        immediate
-            + a.step
-                .outcomes
+            let mut strategy = provided.clone();
+            catalog
+                .receipts
+                .authenticate(request, prices, &mut strategy, true)?;
+            let policy = strategy
                 .iter()
-                .filter_map(|o| {
-                    positions
-                        .get(&o.next)
-                        .map(|&j| o.weight as f64 / a.step.range as f64 * values[j])
+                .enumerate()
+                .map(|(i, c)| {
+                    actions[i]
+                        .iter()
+                        .position(|a| {
+                            c.from == states[i]
+                                && c.method == a.step.method
+                                && c.item_id == a.item_id()
+                        })
+                        .ok_or("invalidOptimizationStrategy")
                 })
-                .sum::<f64>()
+                .collect::<Result<Vec<_>, _>>()?;
+            (policy, strategy, None)
+        }
+        (RefineMethod::Mathematical, None) => {
+            let (policy, total) = if states.is_empty() {
+                (vec![], Amount::zero())
+            } else if base_refine.is_some()
+                && hammer.is_none()
+                && replacement_chain(&states, &actions, initial, goal)
+            {
+                // Armor 2 / weapon 5 above their replacement threshold.
+                optimize_replacements(&actions, base_price)
+            } else {
+                // Includes protected stages, grade resets, legacy downgrades,
+                // hammer distributions and any future multi-level jumps.
+                optimize_graph(
+                    &states,
+                    &actions,
+                    initial,
+                    if priced_base {
+                        base_price
+                    } else {
+                        Amount::zero()
+                    },
+                )?
+            };
+            let mut strategy = states
+                .iter()
+                .enumerate()
+                .map(|(i, &from)| {
+                    let a = &actions[i][policy[i]];
+                    OptimizationChoice {
+                        from,
+                        method: a.step.method.clone(),
+                        item_id: a.item_id(),
+                        receipt: None,
+                    }
+                })
+                .collect::<Vec<_>>();
+            catalog
+                .receipts
+                .authenticate(request, prices, &mut strategy, false)?;
+            (policy, strategy, Some(ExpectedCost::from(&total)))
+        }
     };
-    let less = |a: f64, b: f64| a < b - (a.abs().max(b.abs()).max(1.0) * 64.0 * f64::EPSILON);
-    for _ in 0..256 {
-        let values = evaluate(&policy, true)?;
-        let attempts = evaluate(&policy, false)?;
-        let mut changed = false;
-        for (i, choices) in actions.iter().enumerate() {
-            let mut best = policy[i];
-            let mut best_cost = q(&choices[best], &values, choices[best].cost);
-            let mut best_attempts = q(&choices[best], &attempts, 1.0);
-            for (j, c) in choices.iter().enumerate() {
-                let cost = q(c, &values, c.cost);
-                let count = q(c, &attempts, 1.0);
-                if less(cost, best_cost)
-                    || (!less(best_cost, cost)
-                        && !less(cost, best_cost)
-                        && less(count, best_attempts))
-                {
-                    best = j;
-                    best_cost = cost;
-                    best_attempts = count;
-                }
+    let summary = OptimizationSummary {
+        unpriced_candidates: missing.len(),
+        unpriced_base: priced_base && prices.base_price.is_none(),
+        strategy,
+        expected_cost,
+    };
+    let rules = actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, choices)| choices[policy[i]].rule.clone())
+        .collect();
+    Ok((
+        RefinementPolicy {
+            initial,
+            goal,
+            priced_base,
+            rules,
+        },
+        summary,
+    ))
+}
+
+// Only use the linear recurrence when every failure buys the same base
+// and every success advances exactly one level. A voucher or a drop must
+// keep its own transition, even above a profile's replacement threshold.
+fn replacement_chain(
+    states: &[EnhancementState],
+    actions: &[&[Candidate]],
+    initial: EnhancementState,
+    goal: EnhancementState,
+) -> bool {
+    initial.grade == goal.grade
+        && states.len() == usize::from(goal.refine - initial.refine)
+        && states.iter().zip(actions).all(|(state, choices)| {
+            choices
+                .iter()
+                .all(|a| a.step.advances_or_replaces(*state, initial))
+        })
+}
+
+/// C[r] includes the initial base. Each attempt at r consumes an item at
+/// r and an ore. A failure starts the whole prefix over, so divide their
+/// combined cost (and, independently, attempt count) by the success rate.
+fn optimize_replacements(actions: &[&[Candidate]], base: Amount) -> (Vec<usize>, Amount) {
+    let mut prefix = [base, Amount::zero()];
+    let mut policy = Vec::with_capacity(actions.len());
+    for choices in actions {
+        let (best, next) = choices
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let p = probability(a.step.weight, a.step.range);
+                let cost = (&prefix[0] + &a.material_cost) / &p;
+                let attempts = (&prefix[1] + Amount::one()) / p;
+                (i, [cost, attempts])
+            })
+            .min_by(|a, b| a.1.cmp(&b.1))
+            .expect("viability pruning leaves nonempty action sets");
+        policy.push(best);
+        prefix = next;
+    }
+    let [total, _] = prefix;
+    (policy, total)
+}
+
+struct Action {
+    immediate: Amount,
+    transitions: Vec<(usize, Amount)>,
+}
+
+impl Action {
+    fn score(&self, values: &[[Amount; 2]]) -> [Amount; 2] {
+        let mut score = [self.immediate.clone(), Amount::one()];
+        for &(j, ref p) in &self.transitions {
+            for (x, future) in score.iter_mut().zip(&values[j]) {
+                *x += p * future;
             }
-            if best != policy[i] {
-                policy[i] = best;
-                changed = true;
+        }
+        score
+    }
+}
+
+/// Exact lexicographic policy iteration. Every surviving action has a
+/// positive chance of forward progress on the finite graph. Strictly
+/// improving cost, or attempts at equal cost, cannot revisit a policy.
+fn optimize_graph(
+    states: &[EnhancementState],
+    actions: &[&[Candidate]],
+    initial: EnhancementState,
+    base: Amount,
+) -> Result<(Vec<usize>, Amount), &'static str> {
+    let n = states.len();
+    let positions: BTreeMap<_, _> = states.iter().enumerate().map(|(i, &s)| (s, i)).collect();
+    let graph: Vec<Vec<Action>> = actions
+        .iter()
+        .map(|choices| {
+            choices
+                .iter()
+                .map(|a| {
+                    let mut immediate = a.material_cost.clone();
+                    let mut transitions = Vec::new();
+                    for outcome in &a.step.outcomes {
+                        let p = probability(outcome.weight, a.step.range);
+                        if outcome.destroyed {
+                            immediate += &p * &base;
+                        }
+                        if let Some(&j) = positions.get(&outcome.next) {
+                            transitions.push((j, p));
+                        }
+                    }
+                    Action {
+                        immediate,
+                        transitions,
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let mut policy = vec![0usize; n];
+    for _ in 0..256 {
+        let mut matrix = vec![vec![Amount::zero(); n]; n];
+        let mut rhs = Vec::with_capacity(n);
+        for (i, choices) in graph.iter().enumerate() {
+            let a = &choices[policy[i]];
+            matrix[i][i] = Amount::one();
+            for &(j, ref p) in &a.transitions {
+                matrix[i][j] -= p;
+            }
+            rhs.push([a.immediate.clone(), Amount::one()]);
+        }
+        let values = solve(matrix, rhs)?;
+        let mut changed = false;
+        for (i, choices) in graph.iter().enumerate() {
+            let current = policy[i];
+            let mut best = values[i].clone();
+            for (j, action) in choices.iter().enumerate() {
+                if j == current {
+                    continue;
+                }
+                let score = action.score(&values);
+                if score < best {
+                    best = score;
+                    policy[i] = j;
+                    changed = true;
+                }
             }
         }
         if !changed {
-            let summary = OptimizationSummary {
-                unpriced_candidates: missing.len(),
-                unpriced_base: priced_base && prices.base_price.is_none(),
-                strategy: states
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &from)| {
-                        let a = &actions[i][policy[i]];
-                        OptimizationChoice {
-                            from,
-                            method: a.step.method.clone(),
-                            item_id: identity(a),
-                        }
-                    })
-                    .collect(),
-            };
-            let rules = actions
-                .iter()
-                .enumerate()
-                .filter_map(|(i, choices)| choices[policy[i]].rule.clone())
-                .collect();
-            return Ok((
-                RefinementPolicy {
-                    initial,
-                    goal,
-                    priced_base,
-                    rules,
-                },
-                summary,
-            ));
-        }
-        if provided.is_some() {
-            return Err("invalidOptimizationStrategy");
+            return Ok((policy, &values[positions[&initial]][0] + base));
         }
     }
     Err("optimizationDidNotConverge")
@@ -379,6 +550,7 @@ mod tests {
         OptimizationPrices {
             unit_prices: entries.iter().map(|&(id, p)| (id, p.to_string())).collect(),
             incomplete_items: BTreeSet::new(),
+            excluded_items: BTreeSet::new(),
             base_price: None,
             strategy: None,
         }
@@ -394,6 +566,301 @@ mod tests {
     }
 
     #[test]
+    fn legacy_protection_exclusion_and_selected_base_use_real_failure_transitions() {
+        let mut c = test_catalog();
+        c.profiles.push(RefineProfile {
+            id: "legacySynthetic".into(),
+            min_initial: 0,
+            max_refine: 9,
+            grade: false,
+            replacement_from: None,
+            legacy_protection_floor: Some(7),
+            early_stages: vec![],
+            stages: (0..9)
+                .map(|from| RefineStage {
+                    from,
+                    rate: if from < 6 { 100 } else { 50 },
+                    item_id: 101,
+                    drop: if from < 6 { Some(0) } else { None },
+                    failure_split: None,
+                    blessing: if from == 7 {
+                        1
+                    } else if from == 8 {
+                        10
+                    } else {
+                        0
+                    },
+                    require_blessing: false,
+                    alternatives: if from >= 7 {
+                        vec![RefineOre {
+                            item_id: 102,
+                            rate: 50,
+                            drop: Some(1),
+                            failure_split: None,
+                        }]
+                    } else {
+                        vec![]
+                    },
+                })
+                .collect(),
+        });
+        let entries = [(101, 1), (102, 1), (c.blessing_item_id, 100)];
+        let mut r = request("legacySynthetic", 6, 7);
+        let mut p = prices(&entries);
+        p.base_price = Some("100".into());
+        r.optimization = Some(p);
+        let result = math(&c, &r);
+        assert_eq!(result.base_equipment_count, "2.00");
+        assert_eq!(
+            result
+                .optimization
+                .unwrap()
+                .expected_cost
+                .unwrap()
+                .rounded_zeny,
+            "202"
+        );
+
+        // A +8 start may legitimately downgrade to +7. The protected graph
+        // chooses blessing at +7 but the lower-cost downgrade at +8.
+        r.initial_refine = 8;
+        r.goal_refine = 9;
+        let result = math(&c, &r);
+        assert_eq!(result.base_equipment_count, "0.00");
+        assert_eq!(
+            result
+                .actions
+                .iter()
+                .find(|a| a.from.refine == 7)
+                .unwrap()
+                .method,
+            "refineBlessed"
+        );
+        let action = result.actions.iter().find(|a| a.from.refine == 8).unwrap();
+        assert_eq!(action.failure, Failure::Drop { refine: 7 });
+        assert_eq!(action.selected_item_id.as_deref(), Some("102"));
+        assert_eq!(
+            result
+                .optimization
+                .as_ref()
+                .unwrap()
+                .expected_cost
+                .as_ref()
+                .unwrap()
+                .rounded_zeny,
+            "204"
+        );
+
+        // Excluding blessing unlocks the raw destruction transition, not a
+        // fabricated floor. Replacement reacquires exactly the selected +7.
+        r.initial_refine = 7;
+        r.goal_refine = 8;
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .unit_prices
+            .insert(102, "10000".into());
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .excluded_items
+            .insert(c.blessing_item_id);
+        let result = math(&c, &r);
+        assert_eq!(result.actions[0].failure, Failure::Replace);
+        assert_eq!(result.base_equipment_count, "2.00");
+        let summary = result.optimization.unwrap();
+        assert_eq!(summary.expected_cost.unwrap().rounded_zeny, "202");
+        r.method = RefineMethod::Simulation;
+        r.optimization.as_mut().unwrap().strategy = Some(summary.strategy);
+        let mut rolls = [99, 0].into_iter();
+        let result = c
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| Ok(rolls.next().unwrap()),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(result.base_equipment_count, "2");
+        assert_eq!(result.actions[0].attempts, "2");
+        assert_eq!(result.actions[0].from.refine, 7);
+        assert_eq!(result.actions[0].failure, Failure::Replace);
+
+        // Custom explicit no-blessing permits the same real transition.
+        r.method = RefineMethod::Mathematical;
+        r.optimization = None;
+        r.selections.insert(
+            7,
+            RefineSelection {
+                item_id: 101,
+                blessing: false,
+            },
+        );
+        let result = math(&c, &r);
+        assert_eq!(result.actions[0].failure, Failure::Replace);
+        assert_eq!(result.base_equipment_count, "2.00");
+        // A mixed custom protected regime must reject an unsafe method.
+        r.goal_refine = 9;
+        r.selections.insert(
+            7,
+            RefineSelection {
+                item_id: 101,
+                blessing: true,
+            },
+        );
+        r.selections.insert(
+            8,
+            RefineSelection {
+                item_id: 101,
+                blessing: false,
+            },
+        );
+        assert!(matches!(c.policy(&r), Err("unsafeRefinement")));
+        r.selections.insert(
+            8,
+            RefineSelection {
+                item_id: 102,
+                blessing: false,
+            },
+        );
+        assert!(c.policy(&r).is_ok());
+    }
+
+    #[test]
+    fn official_legacy_normal_high_ore_uses_mixed_failure_and_blessing_overrides() {
+        let c = test_catalog();
+        for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
+            let raw_ore = if profile == "armor1" { 6223 } else { 6224 };
+            let mut r = request(profile, 14, 15);
+            r.selections.insert(
+                14,
+                RefineSelection {
+                    item_id: raw_ore,
+                    blessing: false,
+                },
+            );
+            let p = c.policy(&r).unwrap();
+            assert_eq!(
+                p.rules
+                    .iter()
+                    .find(|rule| rule.from.refine == 14)
+                    .unwrap()
+                    .failure,
+                Failure::Mixed {
+                    refine: 11,
+                    break_weight: 1,
+                    range: 2
+                }
+            );
+            let mut r = request(profile, 10, 11);
+            r.selections.insert(
+                10,
+                RefineSelection {
+                    item_id: raw_ore,
+                    blessing: true,
+                },
+            );
+            let p = c.policy(&r).unwrap();
+            assert_eq!(
+                p.rules
+                    .iter()
+                    .find(|rule| rule.from.refine == 10)
+                    .unwrap()
+                    .failure,
+                Failure::Stay
+            );
+        }
+    }
+
+    #[test]
+    fn mixed_failure_uses_exact_conditional_weights_and_tracks_each_outcome() {
+        let mut c = test_catalog();
+        c.profiles.push(RefineProfile {
+            id: "mixedLegacy".into(),
+            min_initial: 0,
+            max_refine: 11,
+            grade: false,
+            replacement_from: None,
+            legacy_protection_floor: Some(7),
+            early_stages: vec![],
+            stages: (0..11)
+                .map(|from| RefineStage {
+                    from,
+                    rate: if from == 10 { 50 } else { 100 },
+                    item_id: 101,
+                    drop: None,
+                    failure_split: (from == 10).then_some(FailureSplit {
+                        drop: 3,
+                        break_weight: 1,
+                        range: 2,
+                    }),
+                    blessing: if from == 10 { 1 } else { 0 },
+                    require_blessing: false,
+                    alternatives: vec![],
+                })
+                .collect(),
+        });
+        let mut r = request("mixedLegacy", 10, 11);
+        let mut p = prices(&[(101, 10), (c.blessing_item_id, 100)]);
+        p.base_price = Some("100".into());
+        r.optimization = Some(p);
+        let protected = math(&c, &r);
+        assert_eq!(protected.actions[0].method, "refineBlessed");
+        assert_eq!(protected.actions[0].failure, Failure::Stay);
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .excluded_items
+            .insert(c.blessing_item_id);
+        let result = math(&c, &r);
+        let a = result.actions.iter().find(|a| a.from.refine == 10).unwrap();
+        assert_eq!((a.weight, a.range), (100, 200));
+        assert_eq!(a.attempts, "2.00");
+        assert_eq!(a.successes, "1.00");
+        assert_eq!(a.failures, "1.00");
+        assert_eq!(a.drop_failures, "0.50");
+        assert_eq!(a.break_failures, "0.50");
+        assert_eq!(a.stay_failures, "0.00");
+        assert_eq!(result.base_equipment_count, "1.50");
+        let summary = result.optimization.unwrap();
+        // Base 1.5*100 + 2 attempts*10 + 0.5 downgrades*3 recovery steps*10.
+        assert_eq!(summary.expected_cost.unwrap().rounded_zeny, "185");
+        r.method = RefineMethod::Simulation;
+        r.optimization.as_mut().unwrap().strategy = Some(summary.strategy);
+        // At +10 rolls [100,149] destroy and [150,199] downgrade.
+        let mut draws = [100, 150, 0, 0, 0, 0].into_iter();
+        let result = c
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| Ok(draws.next().unwrap()),
+                || false,
+            )
+            .unwrap();
+        let a = result.actions.iter().find(|a| a.from.refine == 10).unwrap();
+        assert_eq!(
+            (
+                a.attempts.as_str(),
+                a.successes.as_str(),
+                a.failures.as_str()
+            ),
+            ("3", "1", "2")
+        );
+        assert_eq!(
+            (
+                a.drop_failures.as_str(),
+                a.break_failures.as_str(),
+                a.stay_failures.as_str()
+            ),
+            ("1", "1", "0")
+        );
+        assert_eq!(result.attempts, "6");
+        assert_eq!(result.base_equipment_count, "2");
+    }
+
+    #[test]
     fn minimum_cost_counts_downstream_downgrades_and_blessing() {
         let mut c = test_catalog();
         c.profiles.push(RefineProfile {
@@ -402,6 +869,7 @@ mod tests {
             max_refine: 2,
             grade: true,
             replacement_from: None,
+            legacy_protection_floor: None,
             early_stages: vec![],
             stages: vec![
                 RefineStage {
@@ -409,6 +877,7 @@ mod tests {
                     rate: 100,
                     item_id: 101,
                     drop: None,
+                    failure_split: None,
                     blessing: 0,
                     require_blessing: false,
                     alternatives: vec![],
@@ -418,12 +887,14 @@ mod tests {
                     rate: 10,
                     item_id: 102,
                     drop: Some(1),
+                    failure_split: None,
                     blessing: 1,
                     require_blessing: false,
                     alternatives: vec![RefineOre {
                         item_id: 103,
                         rate: 50,
                         drop: Some(1),
+                        failure_split: None,
                     }],
                 },
             ],
@@ -475,6 +946,66 @@ mod tests {
                 .as_deref(),
             Some("103")
         );
+        // A previously valid receipt must not replay an excluded material.
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .excluded_items
+            .insert(999_999);
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("invalidOptimizationStrategy")
+        ));
+        r.optimization.as_mut().unwrap().excluded_items.clear();
+        r.optimization.as_mut().unwrap().excluded_items.insert(103);
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("invalidOptimizationStrategy")
+        ));
+        r.method = RefineMethod::Mathematical;
+        r.optimization.as_mut().unwrap().strategy = None;
+        let result = c
+            .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+            .unwrap();
+        assert_eq!(
+            result
+                .actions
+                .iter()
+                .find(|a| a.from.refine == 1)
+                .unwrap()
+                .selected_item_id
+                .as_deref(),
+            Some("102")
+        );
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .excluded_items
+            .insert(c.blessing_item_id);
+        let result = c
+            .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+            .unwrap();
+        assert_eq!(
+            result
+                .actions
+                .iter()
+                .find(|a| a.from.refine == 1)
+                .unwrap()
+                .method,
+            "refine"
+        );
+        assert!(result
+            .materials
+            .iter()
+            .all(|m| m.item_id.as_deref() != Some("6635")));
+        r.optimization.as_mut().unwrap().excluded_items.insert(102);
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("excludedMaterialsNoPath")
+        ));
+        r.method = RefineMethod::Simulation;
+        r.optimization.as_mut().unwrap().excluded_items.clear();
+        r.optimization.as_mut().unwrap().strategy = Some(strategy.clone());
         // A caller cannot relabel a more expensive policy as the optimum.
         let choice = r
             .optimization
@@ -501,6 +1032,7 @@ mod tests {
             max_refine: 2,
             grade: true,
             replacement_from: None,
+            legacy_protection_floor: None,
             early_stages: vec![],
             stages: (0..2)
                 .map(|from| RefineStage {
@@ -508,6 +1040,7 @@ mod tests {
                     rate: 100,
                     item_id: 101,
                     drop: None,
+                    failure_split: None,
                     blessing: 0,
                     require_blessing: false,
                     alternatives: vec![],
@@ -553,6 +1086,11 @@ mod tests {
             .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
             .unwrap();
         assert_eq!(result.optimization.unwrap().unpriced_candidates, 1);
+        r.optimization.as_mut().unwrap().excluded_items.insert(201);
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("excludedMaterialsNoPath")
+        ));
     }
     #[test]
     fn real_legacy_voucher_can_win_against_ordinary_paths_and_receipt_roundtrips() {
@@ -576,6 +1114,35 @@ mod tests {
             .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
             .unwrap();
         assert_eq!(result.materials[0].quantity, "1");
+        r.method = RefineMethod::Mathematical;
+        r.optimization.as_mut().unwrap().strategy = None;
+        r.optimization.as_mut().unwrap().excluded_items.insert(6228);
+        let result = c
+            .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+            .unwrap();
+        assert!(result
+            .materials
+            .iter()
+            .all(|m| m.item_id.as_deref() != Some("6228")));
+    }
+    #[test]
+    fn excluded_required_hammer_has_no_route() {
+        let c = test_catalog();
+        let mut r = request("shadowArmor", 0, 10);
+        r.hammer = Some(HammerRequest {
+            item_id: 23436,
+            target_refine: 7,
+        });
+        r.optimization = Some(prices(&[]));
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .excluded_items
+            .insert(23436);
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("excludedMaterialsNoPath")
+        ));
     }
     #[test]
     fn advanced_real_catalog_global_route_beats_custom_and_can_be_replayed() {
@@ -656,6 +1223,55 @@ mod tests {
         }
     }
     #[test]
+    fn dedicated_hammer_recipe_cannot_consume_excluded_secondary_material() {
+        let c = test_catalog();
+        let mut r = request("weapon5", 9, 10);
+        r.equipment_id = Some("550152".into());
+        let entries: Vec<_> = c
+            .material_ids()
+            .into_iter()
+            .map(|id| {
+                (
+                    id,
+                    if matches!(id, 103308 | 6635 | 1001556) {
+                        1
+                    } else {
+                        10000
+                    },
+                )
+            })
+            .collect();
+        r.optimization = Some(prices(&entries));
+        let result = math(&c, &r);
+        assert_eq!(
+            result
+                .optimization
+                .unwrap()
+                .strategy
+                .iter()
+                .find(|s| s.from.refine == 9)
+                .unwrap()
+                .item_id,
+            Some(103308)
+        );
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .excluded_items
+            .insert(1001556);
+        let result = math(&c, &r);
+        assert!(result
+            .optimization
+            .unwrap()
+            .strategy
+            .iter()
+            .all(|s| s.item_id != Some(103308)));
+        assert!(result
+            .materials
+            .iter()
+            .all(|m| m.item_id.as_deref() != Some("1001556")));
+    }
+    #[test]
     fn real_level_five_weapon_uses_low_rate_ore_and_mixes_blessing_by_state() {
         let c = test_catalog();
         let mut r = request("weapon5", 0, 11);
@@ -683,5 +1299,357 @@ mod tests {
         assert_eq!(action(9).method, "refineBlessed");
         assert_eq!(action(10).method, "refineBlessed");
         assert_eq!(result.optimization.unwrap().unpriced_candidates, 0);
+    }
+    fn math(c: &RefinementCatalog, r: &RefineRequest) -> RefinementResult {
+        c.calculate(
+            r,
+            resolve,
+            |id| id.to_string(),
+            |_| panic!("unexpected random draw"),
+            || false,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn exact_repurchase_chain_keeps_cheaper_first_ore_across_six_levels() {
+        let c = test_catalog();
+        for (profile, first, cheap, later) in [
+            ("weapon5", 1000336, 1000368, 1000369),
+            ("armor2", 1000335, 1000370, 1000371),
+        ] {
+            let mut r = request(profile, 14, 20);
+            r.initial_grade = 4;
+            r.goal_grade = 4;
+            let mut p = prices(&[
+                (first, 18_571_429),
+                (cheap, 10_000_000),
+                (later, 10_000_000),
+            ]);
+            p.base_price = Some("10000000".into());
+            r.optimization = Some(p);
+            let result = math(&c, &r);
+            let summary = result.optimization.unwrap();
+            // Independent exhaustive minimum over all 64 strategies. The
+            // previously selected 10% ore costs another 300000000 / 343.
+            assert_eq!(summary.strategy[0].item_id, Some(cheap));
+            assert!(summary.strategy[1..]
+                .iter()
+                .all(|s| s.item_id == Some(later)));
+            assert_eq!(
+                summary.expected_cost.unwrap(),
+                ExpectedCost {
+                    numerator: "20777749000000000".into(),
+                    denominator: "343".into(),
+                    rounded_zeny: "60576527696793".into()
+                }
+            );
+            assert_eq!(result.attempts, "3142200.87");
+            // Increasing base price by one makes the two routes exactly
+            // equal in cost. Only then should the faster method win.
+            r.optimization.as_mut().unwrap().base_price = Some("10000001".into());
+            assert_eq!(
+                math(&c, &r).optimization.unwrap().strategy[0].item_id,
+                Some(first)
+            );
+            r.method = RefineMethod::Simulation;
+            r.optimization.as_mut().unwrap().strategy = Some(summary.strategy);
+            assert!(matches!(
+                c.calculate(&r, resolve, |id| id.to_string(), |_| panic!(), || false),
+                Err("invalidOptimizationStrategy")
+            ));
+            r.optimization.as_mut().unwrap().base_price = Some("10000000".into());
+            let mut draws = [0, 99].into_iter();
+            let trial = c
+                .calculate(
+                    &r,
+                    resolve,
+                    |id| id.to_string(),
+                    |_| Ok(draws.next().unwrap_or(0)),
+                    || false,
+                )
+                .unwrap();
+            assert_eq!(trial.base_equipment_count, "2");
+            assert_eq!(trial.actions[0].attempts, "2");
+            assert_eq!(trial.actions[0].from.grade, 4);
+            assert_eq!(trial.actions[0].from.refine, 14);
+
+            // Exclusions apply equally to the dedicated replacement recurrence.
+            r.method = RefineMethod::Mathematical;
+            let prices = r.optimization.as_mut().unwrap();
+            prices.strategy = None;
+            prices.excluded_items.insert(cheap);
+            let constrained = math(&c, &r).optimization.unwrap();
+            assert_eq!(constrained.strategy[0].item_id, Some(first));
+            r.method = RefineMethod::Simulation;
+            r.optimization.as_mut().unwrap().strategy = Some(constrained.strategy);
+            let trial = c
+                .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+                .unwrap();
+            assert_eq!(trial.actions[0].selected_item_id, Some(first.to_string()));
+            r.method = RefineMethod::Mathematical;
+            let prices = r.optimization.as_mut().unwrap();
+            prices.strategy = None;
+            prices.excluded_items.insert(first);
+            assert!(matches!(
+                c.calculate(&r, resolve, |id| id.to_string(), |_| panic!(), || false),
+                Err("excludedMaterialsNoPath")
+            ));
+        }
+    }
+
+    #[test]
+    fn legacy_voucher_can_recover_a_downgrade_without_buying_a_new_base() {
+        let c = test_catalog();
+        for name in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
+            let armor = name == "armor1";
+            let (ticket, ore) = if armor { (6877, 6225) } else { (6871, 6226) };
+            let rate = if matches!(name, "weapon4" | "armor1") {
+                7
+            } else {
+                17
+            };
+            let entries: Vec<_> = c
+                .material_ids()
+                .into_iter()
+                .map(|i| {
+                    (
+                        i,
+                        if i == ticket || i == ore {
+                            10
+                        } else {
+                            1_000_000
+                        },
+                    )
+                })
+                .collect();
+            let mut r = request(name, 7, 15);
+            let mut p = prices(&entries);
+            p.base_price = Some("123".into());
+            r.optimization = Some(p);
+            let result = math(&c, &r);
+            // The initial selected base is priced, but the chosen route buys no replacement.
+            assert_eq!(result.base_equipment_count, "1.00");
+            let summary = result.optimization.unwrap();
+            assert_eq!(
+                summary.expected_cost.unwrap(),
+                ExpectedCost::from(&(probability(2000, rate) + integer(123)))
+            );
+            r.method = RefineMethod::Simulation;
+            r.optimization.as_mut().unwrap().strategy = Some(summary.strategy);
+            let mut draws = [0, 99, 0, 0].into_iter();
+            let trial = c
+                .calculate(
+                    &r,
+                    resolve,
+                    |id| id.to_string(),
+                    |_| Ok(draws.next().unwrap()),
+                    || false,
+                )
+                .unwrap();
+            assert_eq!(trial.base_equipment_count, "1");
+            assert_eq!(trial.attempts, "4");
+            assert_eq!(trial.actions[1].from.refine, 13);
+            assert_eq!(trial.actions[1].special_item_id, Some(ticket.to_string()));
+            assert_eq!(trial.actions[2].failure, Failure::Drop { refine: 13 });
+        }
+    }
+
+    #[test]
+    fn bind_receipt_to_snapshot_inputs_and_exact_strategy_before_drawing() {
+        let c = test_catalog();
+        let mut r = request("weapon4", 7, 8);
+        let mut p = prices(
+            &c.material_ids()
+                .into_iter()
+                .map(|id| (id, 50000))
+                .collect::<Vec<_>>(),
+        );
+        for id in [7620, 6240, 6635] {
+            p.unit_prices.insert(id, "10".into());
+        }
+        r.optimization = Some(p);
+        let issued = math(&c, &r).optimization.unwrap().strategy;
+        assert_eq!(issued[0].item_id, Some(7620));
+        r.method = RefineMethod::Simulation;
+        let wire = serde_json::to_vec(&issued).unwrap();
+        r.optimization.as_mut().unwrap().strategy = Some(serde_json::from_slice(&wire).unwrap());
+        let reject = |cat: &RefinementCatalog, r: &RefineRequest| {
+            assert!(matches!(
+                cat.calculate(r, resolve, |id| id.to_string(), |_| panic!(), || false),
+                Err("invalidOptimizationStrategy")
+            ));
+        };
+        reject(&test_catalog(), &r);
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .unit_prices
+            .insert(6635, "90".into());
+        reject(&c, &r);
+        r.optimization
+            .as_mut()
+            .unwrap()
+            .unit_prices
+            .insert(6635, "10".into());
+        r.optimization.as_mut().unwrap().strategy.as_mut().unwrap()[0].item_id = Some(6240);
+        reject(&c, &r);
+        r.optimization.as_mut().unwrap().strategy.as_mut().unwrap()[0].item_id = Some(7620);
+        let ok = c
+            .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+            .unwrap();
+        assert_eq!(ok.attempts, "1");
+        r.optimization.as_mut().unwrap().strategy.as_mut().unwrap()[0].receipt = None;
+        reject(&c, &r);
+    }
+
+    #[test]
+    fn grade_paths_choose_blessing_independently_and_charge_no_replacement_base() {
+        let c = test_catalog();
+        for (profile, basic, rich, high, low) in [
+            ("weapon5", 1000332, 1000334, 1000336, 1000368),
+            ("armor2", 1000331, 1000333, 1000335, 1000370),
+        ] {
+            let mut r = request(profile, 0, 14);
+            r.goal_grade = 4;
+            let mut p = prices(&[
+                (basic, 200000),
+                (rich, 1000),
+                (high, 200000),
+                (low, 1000),
+                (6635, 3500),
+                (1000325, 100000),
+                (1000326, 100000),
+                (1000327, 100000),
+                (1000328, 100000),
+            ]);
+            p.base_price = Some("9999999999".into());
+            r.optimization = Some(p);
+            let result = math(&c, &r);
+            assert_eq!(result.base_equipment_count, "0.00");
+            let summary = result.optimization.unwrap();
+            assert_eq!(
+                summary.expected_cost.unwrap(),
+                ExpectedCost::from(&probability(440028125, 21))
+            );
+            let methods: Vec<_> = summary
+                .strategy
+                .iter()
+                .filter(|s| s.from.grade == 4 && s.from.refine >= 7)
+                .map(|s| s.method.as_str())
+                .collect();
+            assert_eq!(
+                methods,
+                [
+                    "refineBlessed",
+                    "refine",
+                    "refineBlessed",
+                    "refineBlessed",
+                    "refineBlessed",
+                    "refineBlessed",
+                    "refineBlessed"
+                ]
+            );
+            assert_eq!(
+                result
+                    .actions
+                    .iter()
+                    .filter(|a| a.method == "grade")
+                    .map(|a| a.from.refine)
+                    .collect::<Vec<_>>(),
+                [11; 4]
+            );
+        }
+    }
+
+    #[test]
+    fn round_cost_once_after_summing_unrounded_materials() {
+        let c = test_catalog();
+        let mut r = request("weapon5", 10, 11);
+        r.optimization = Some(prices(&[(1000336, 18349), (1000368, 9600), (6635, 100)]));
+        let result = math(&c, &r);
+        assert_eq!(result.attempts, "6.67");
+        assert_eq!(
+            result.optimization.unwrap().expected_cost.unwrap(),
+            ExpectedCost {
+                numerator: "374980".into(),
+                denominator: "3".into(),
+                rounded_zeny: "124993".into()
+            }
+        );
+    }
+
+    #[test]
+    fn exact_policy_comparison_avoids_a_three_ore_cycle_and_respects_zero_drop() {
+        let mut c = test_catalog();
+        let stages = &mut c
+            .profiles
+            .iter_mut()
+            .find(|p| p.id == "weapon5")
+            .unwrap()
+            .stages;
+        stages[0] = RefineStage {
+            from: 0,
+            item_id: 1,
+            rate: 100,
+            drop: Some(0),
+            failure_split: None,
+            blessing: 0,
+            require_blessing: false,
+            alternatives: vec![
+                RefineOre {
+                    item_id: 2,
+                    rate: 90,
+                    drop: Some(0),
+                    failure_split: None,
+                },
+                RefineOre {
+                    item_id: 3,
+                    rate: 80,
+                    drop: Some(0),
+                    failure_split: None,
+                },
+            ],
+        };
+        let mut r = request("weapon5", 0, 1);
+        r.optimization = Some(prices(&[
+            (1, 1_000_000_000_000_020),
+            (2, 900_000_000_000_009),
+            (3, 800_000_000_000_000),
+        ]));
+        let result = math(&c, &r);
+        assert_eq!(result.actions[0].failure, Failure::Stay);
+        assert_eq!(result.optimization.unwrap().strategy[0].item_id, Some(3));
+    }
+
+    #[test]
+    fn rare_restarts_preserve_all_digits_of_base_cost_and_material_counts() {
+        let mut c = test_catalog();
+        let profile = c.profiles.iter_mut().find(|p| p.id == "weapon5").unwrap();
+        profile.replacement_from = Some(0);
+        for s in &mut profile.stages[..8] {
+            s.rate = 1;
+            s.drop = None;
+            s.item_id = 1;
+            s.alternatives.clear();
+            s.blessing = 0;
+            s.require_blessing = false;
+        }
+        let mut r = request("weapon5", 0, 8);
+        let mut p = prices(&[(1, 1)]);
+        p.base_price = Some("1".into());
+        r.optimization = Some(p);
+        let result = math(&c, &r);
+        assert_eq!(result.attempts, "10101010101010100.00");
+        assert_eq!(result.base_equipment_count, "10000000000000000.00");
+        assert_eq!(
+            result
+                .optimization
+                .unwrap()
+                .expected_cost
+                .unwrap()
+                .rounded_zeny,
+            "20101010101010100"
+        );
     }
 }

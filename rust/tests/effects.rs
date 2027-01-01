@@ -115,10 +115,10 @@ fn preserve_source_control_flow_and_unmapped_calls() {
         .iter()
         .all(|line| line.origin == ro_core::effects::EffectOrigin::Item(item)));
     assert!(matches!(
-        &program[0].instruction,
+        program[0].instruction.as_ref(),
         Instruction::Control(Statement::If(_))
     ));
-    let Instruction::Mapped(mapped) = &program[1].instruction else {
+    let Instruction::Mapped(mapped) = program[1].instruction.as_ref() else {
         panic!("missing mapped attack");
     };
     let [Action::Modify(modifier)] = mapped.actions.as_slice() else {
@@ -129,7 +129,7 @@ fn preserve_source_control_flow_and_unmapped_calls() {
     assert_eq!(modifier.unit, Unit::Percent);
     assert!(matches!(&modifier.amount, Expr::Binary(_, _, _)));
     assert!(
-        matches!(&program[3].instruction, Instruction::Unmapped { call, .. } if call.opcode == "FutureOpcode")
+        matches!(program[3].instruction.as_ref(), Instruction::Unmapped { call, .. } if call.opcode == "FutureOpcode")
     );
     assert_eq!(program[3].line, 14);
     assert_eq!(program[3].source, "FutureOpcode(1)");
