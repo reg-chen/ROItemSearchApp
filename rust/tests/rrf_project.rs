@@ -108,3 +108,88 @@ fn identical_two_handed_replay_rows_are_one_physical_weapon() {
         .iter()
         .any(|w| w.contains("Slot 3 item")));
 }
+
+#[test]
+fn shared_head_observation_preserves_explicit_middle_stone_before_generic_route() {
+    use ro_core::{
+        legality::{Attachment, Player},
+        Id, ItemId,
+    };
+    use std::num::NonZeroU64;
+    let runtime = RuntimeCatalog::load_with_embedded_profiles(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"),
+    )
+    .unwrap();
+    let item = |id| ItemId(Id::Official(NonZeroU64::new(id).unwrap()));
+    let player = Player {
+        job_id: 4255,
+        base_level: 260,
+    };
+    let rules = &runtime.placements.catalog;
+    // Source: actual shared upper/middle costume and explicit middle stone.
+    // Generic no-table host fallback is independently legal for the editor.
+    assert!(rules.shared_head_occupancy(player, 41, 42, &item(430001)));
+    assert!(rules
+        .attachment_candidate(
+            player,
+            41,
+            &item(430001),
+            1,
+            Attachment::Enchant,
+            &item(310665)
+        )
+        .is_ok());
+    assert!(rules
+        .validate_slot_enchant(&runtime.programs, player, 41, 1, &item(310665))
+        .is_err());
+    assert!(rules
+        .validate_slot_enchant(&runtime.programs, player, 42, 1, &item(310665))
+        .is_ok());
+    let gear = |slot| ObservedGear {
+        slot,
+        item: 430001,
+        cards: [29517, 310665, 0, 0],
+        refine: 0,
+        grade: 0,
+        random_options: vec![],
+        unparsed_options: vec![],
+    };
+    let observed = |gear| ObservedBuild {
+        job: Some(4255),
+        base_level: Some(260),
+        job_level: Some(60),
+        gear,
+        ..Default::default()
+    };
+    let project = from_observations(&runtime, observed(vec![gear(41), gear(42)]))
+        .unwrap()
+        .project;
+    assert_eq!(project.equipment.len(), 1);
+    assert_eq!(project.equipment[0].slot, 41);
+    assert_eq!(
+        project.equipment[0].enchants[0],
+        Some(StoredId::Official(29517))
+    );
+    assert_eq!(project.equipment[0].enchants[1], None);
+    assert_eq!(project.details.slot_enchants.len(), 1);
+    assert_eq!(project.details.slot_enchants[0].slot, 42);
+    assert_eq!(project.details.slot_enchants[0].socket, 1);
+    assert_eq!(
+        project.details.slot_enchants[0].item,
+        StoredId::Official(310665)
+    );
+    assert_eq!(project.details.shared_occupancy.len(), 1);
+    assert_eq!(project.details.shared_occupancy[0].occupied_slot, 42);
+    project.validate().unwrap();
+
+    // Without a second observed row, no explicit alternate ownership is
+    // invented: normal generic fallback still applies to the observed host.
+    let single = from_observations(&runtime, observed(vec![gear(41)]))
+        .unwrap()
+        .project;
+    assert_eq!(
+        single.equipment[0].enchants[1],
+        Some(StoredId::Official(310665))
+    );
+    assert!(single.details.slot_enchants.is_empty());
+}

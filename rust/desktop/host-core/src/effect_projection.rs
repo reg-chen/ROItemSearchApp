@@ -2,7 +2,10 @@
 //! calculation and no parsing of raw source text to infer numeric effects.
 use ro_core::{
     aggregation::{aggregate_reports, AggregateUnit, AggregatedEffects, EffectKey},
-    core::io::runtime_catalog::RuntimeCatalog,
+    core::io::{
+        item_sources::{ActiveSetSource, SetMember},
+        runtime_catalog::RuntimeCatalog,
+    },
     effects::{DamageKind, DefenseKind, Direction, Flag, Metric, Pool, SelectorKind, Sign},
     execute::{EvaluatedAction, Report, ResolvedTarget},
     loadout::{
@@ -189,6 +192,8 @@ pub struct ItemEffects {
 #[derive(Debug, Serialize)]
 pub struct SetEffects {
     pub id: String,
+    pub name: Option<String>,
+    pub members: Vec<SetMember>,
     pub rows: Vec<EffectRow>,
 }
 #[derive(Debug, Serialize)]
@@ -698,12 +703,28 @@ fn views(
     runtime: &RuntimeCatalog,
     loadout: &LoadoutResult,
     full: Option<&CharacterEffectResult>,
+    active_sources: Vec<ActiveSetSource>,
 ) -> Result<EffectViews, String> {
     let pass = &loadout.effects;
     let mut slots: BTreeMap<u16, Vec<&Report>> = BTreeMap::new();
     let mut notes: BTreeMap<u16, Vec<&Report>> = BTreeMap::new();
     let mut sets: BTreeMap<u64, Vec<&Report>> = BTreeMap::new();
     let mut set_reports = Vec::new();
+    let mut set_sources = BTreeMap::new();
+    let mut active_indexes = BTreeSet::new();
+    for active in active_sources {
+        let i = active.invocation_index;
+        let inv = pass.invocations.get(i).ok_or("set invocation missing")?;
+        pass.reports.get(i).ok_or("set report missing")?;
+        if !inv.combo
+            || inv.slot != active.slot
+            || inv.item.to_string() != active.source.id
+            || !active_indexes.insert(i)
+        {
+            return Err("set source does not match its report invocation".into());
+        }
+        set_sources.entry(inv.item).or_insert(active.source);
+    }
     let mut items = Vec::new();
     let mut item_truncated = false;
     if let Some(full) = full {
@@ -713,8 +734,11 @@ fn views(
                     let inv = pass.invocations.get(i).ok_or("effect invocation missing")?;
                     let report = pass.reports.get(i).ok_or("effect report missing")?;
                     if inv.combo {
+                        if !active_indexes.remove(&i) {
+                            return Err("active set source missing".into());
+                        }
                         set_reports.push(report);
-                        sets.entry(inv.item).or_default().push(report)
+                        sets.entry(inv.item).or_default().push(report);
                     } else {
                         slots.entry(inv.slot).or_default().push(report);
                         let (item, t) = item_view(runtime, inv, report)?;
@@ -755,6 +779,9 @@ fn views(
             }
         }
     }
+    if !active_indexes.is_empty() {
+        return Err("active set report not in equipment stage".into());
+    }
     let (set_total, mut truncated) = rows(runtime, &aggregate_reports(set_reports)?);
     truncated |= item_truncated;
     let mut slot_rows = Vec::new();
@@ -773,8 +800,15 @@ fn views(
     for (id, reports) in sets {
         let (r, t) = rows(runtime, &aggregate_reports(reports)?);
         truncated |= t;
+        let source = set_sources.remove(&id);
+        truncated |= source.as_ref().is_some_and(|source| source.truncated);
+        let (name, members) = source
+            .map(|source| (source.name, source.members))
+            .unwrap_or_else(|| (runtime.set_display_name(id), Vec::new()));
         set_rows.push(SetEffects {
             id: id.to_string(),
+            name,
+            members,
             rows: r,
         });
     }
@@ -801,10 +835,15 @@ fn views(
 }
 pub fn full(
     runtime: &RuntimeCatalog,
-    result: &CharacterEffectResult,
+    result: &ro_core::character::CharacterCalculation,
 ) -> Result<EffectViews, String> {
-    views(runtime, &result.character.loadout, Some(result))
+    views(
+        runtime,
+        &result.effects.character.loadout,
+        Some(&result.effects),
+        runtime.active_set_sources(result),
+    )
 }
 pub fn equipment(runtime: &RuntimeCatalog, result: &LoadoutResult) -> Result<EffectViews, String> {
-    views(runtime, result, None)
+    views(runtime, result, None, Vec::new())
 }

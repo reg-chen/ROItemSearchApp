@@ -1,6 +1,9 @@
 //! Portable, part-scoped preset directory. IPC accepts names, never paths.
 use crate::persistence::{CategoryPresetDraft, EquipmentDraft, OpenedCategoryPreset, Persistence};
-use ro_core::{core::io::category_preset::PresetKind, legality::Player};
+use ro_core::{
+    core::io::category_preset::PresetKind,
+    legality::{PlacementMode, Player},
+};
 use serde::Serialize;
 use std::{
     collections::BTreeSet,
@@ -76,6 +79,7 @@ pub struct NamedEquipmentPreset {
     #[serde(flatten)]
     pub piece: EquipmentDraft,
     pub legacy_name: Option<String>,
+    pub occupies_offhand: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -234,9 +238,30 @@ impl PresetStore {
         name: &str,
         player: Player,
     ) -> Result<NamedEquipmentPreset, String> {
+        self.open_equipment_with_mode(persistence, slot, name, player, PlacementMode::Strict)
+    }
+    pub fn open_equipment_with_mode(
+        &self,
+        persistence: &Persistence,
+        slot: u16,
+        name: &str,
+        player: Player,
+        mode: PlacementMode,
+    ) -> Result<NamedEquipmentPreset, String> {
         let (path, legacy_name) = self.opened_source(slot, name)?;
-        let piece = persistence.open_equipment_for_player(&path, slot, player)?;
-        Ok(NamedEquipmentPreset { piece, legacy_name })
+        let piece = persistence.open_equipment_for_player_with_mode(&path, slot, player, mode)?;
+        let actual =
+            crate::persistence::equipment_core(&piece.stored(slot)?.ok_or("empty preset")?)?;
+        let occupies_offhand = slot == 4
+            && persistence
+                .runtime()
+                .ok_or("missing runtime catalog")?
+                .equipment_occupies_offhand(player, &actual.item);
+        Ok(NamedEquipmentPreset {
+            piece,
+            legacy_name,
+            occupies_offhand,
+        })
     }
     pub fn open_category(
         &self,

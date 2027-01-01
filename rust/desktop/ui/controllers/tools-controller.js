@@ -27,13 +27,13 @@ export function createToolsController({state,ui,controllers}){
   function setQueryTransport(transport){queryAdapter=transport?createQueryAdapter(transport):unavailableQueryAdapter;}
   function setReplayAdapter(adapter){replayAdapter=adapter??emptyReplayAdapter;}
   function openPreset(slot,anchor){
-   const project=current(state.workspace),d=project.draft,baseline=equipmentBaseline(project,slot),player={jobId:d.jobId,baseLevel:d.baseLevel};
+   const project=current(state.workspace),d=project.draft,baseline=equipmentBaseline(project,slot),offhandBaseline=slot===4?equipmentBaseline(project,3):null,player={jobId:d.jobId,baseLevel:d.baseLevel,placementMode:d.force?'forced':'strict'};
    if(!state.host.client?.presets)return;
    openPresetManager({element:ui.element,t:ui.t,button:ui.button,slot,anchor,adapter:state.host.client.presets,
-    isCurrent:()=>current(state.workspace)===project&&equipmentBaseline(project,slot)===baseline&&project.draft.jobId===player.jobId&&project.draft.baseLevel===player.baseLevel,
+    isCurrent:()=>current(state.workspace)===project&&equipmentBaseline(project,slot)===baseline&&(slot!==4||equipmentBaseline(project,3)===offhandBaseline)&&project.draft.jobId===player.jobId&&project.draft.baseLevel===player.baseLevel&&(project.draft.force?'forced':'strict')===player.placementMode,
     hasData:()=>{const piece=d.equipment[slot];return !!(piece?.itemId||piece?.note||piece?.cards?.some(Boolean)||piece?.enchants?.some(Boolean));},
     load:name=>state.host.client.equipment.open(slot,player,name),
-    replace:result=>applyEquipmentPreset(project,slot,result,baseline),
+    replace:result=>{if(applyEquipmentPreset(project,slot,result,baseline))controllers.equipment.finishEquipmentApply(project,{slot,kind:'equipment'},result);},
     onLoaded:(name,result)=>{controllers.equipment.rememberPresetName(project.id+':'+slot,name,result.legacyName);state.host.message=ui.t('native.opened');controllers.workspace.renderAll();}
    });
   }

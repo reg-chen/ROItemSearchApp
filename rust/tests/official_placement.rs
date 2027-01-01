@@ -278,18 +278,20 @@ fn reviewed_occupation_source(description: &[String]) -> Option<Vec<u32>> {
             "咒術士" => &[4255],
             "大主教" => &[4256],
             "遊俠" => &[4257],
-            "皇家禁衛隊" => &[4258],
+            "皇家禁衛隊" | "皇家禁衛隊者" | "皇家禁衛軍" => &[4258],
             "基因學者" => &[4259],
             "魅影追蹤者" => &[4260],
             "妖術師" => &[4261],
             "修羅" => &[4262],
             "宮廷樂師" => &[4263],
             "浪姬舞者" => &[4264],
-            "神槍手" => &[4306],
+            "神槍手" | "夜行使" | "叛亂者" => &[4306],
             "忍者" => &[4304, 4305],
-            "召喚師" | "喵族" => &[4308],
-            "拳皇" => &[4302],
-            "悟靈士" => &[4303],
+            "日影忍者" => &[4304],
+            "月影忍者" => &[4305],
+            "召喚師" | "喵族" | "召喚師(喵族)" => &[4308],
+            "拳皇" | "拳皇專用" => &[4302],
+            "悟靈士" | "獵靈士" | "獵靈士專用" => &[4303],
             _ => return None,
         })
     }
@@ -305,6 +307,7 @@ fn reviewed_occupation_source(description: &[String]) -> Option<Vec<u32>> {
         let next = match field {
             "四轉及二轉上位擴充職業" => ALL.iter().copied().collect(),
             "4轉職業專用" => FOURTH.iter().copied().collect(),
+            "日/月影忍者" => [4304, 4305].into_iter().collect(),
             "除喵族之外的全職業" => ALL.iter().copied().filter(|id| *id != 4308).collect(),
             _ => {
                 let mut set = BTreeSet::new();
@@ -358,6 +361,10 @@ fn explicit_source_evidence_requires_exact_known_labels() {
     assert_eq!(
         reviewed_occupation_source(&fields("裝備 : 未知職業/劍士系列")),
         None
+    );
+    assert_eq!(
+        reviewed_occupation_source(&fields("裝備 : 夜行使")),
+        Some(vec![4306])
     );
     assert_eq!(reviewed_occupation_source(&fields("特效 : 盜賊系列")), None);
     assert_eq!(
@@ -511,12 +518,18 @@ fn compare_frozen_source_facts() {
             }
         }
     }
+    // 62 additional frozen rows use the exact official 夜行使 label.
+    // The newly reviewed NPC-host occupation vocabulary independently
+    // identifies 103 additional source rows (including non-NPC items using
+    // the same exact names). Each source row and native candidate was
+    // compared above; the original Python source and oracle remain untouched.
     assert_eq!(
-        occupation_corrections, 739,
+        occupation_corrections,
+        739 + 62 + 103,
         "reviewed frozen occupation gaps"
     );
     assert_eq!(level_corrections, 24, "reviewed frozen no-level gaps");
-    assert_eq!(corrected_rows, 752, "reviewed source delta rows");
+    assert_eq!(corrected_rows, 752 + 62 + 103, "reviewed source delta rows");
     assert!(registered_checks > 100000);
     println!(
         "Matched {} frozen iteminfo classifications, {occupation_corrections} independently reviewed occupation gaps, {level_corrections} no-level gaps, and {registered_checks} native candidate checks",

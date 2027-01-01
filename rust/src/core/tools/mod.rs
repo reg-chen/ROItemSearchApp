@@ -87,6 +87,7 @@ pub struct Catalog {
     codes_by_id: BTreeMap<String, BTreeSet<String>>,
     enchant_index: BTreeMap<String, Vec<usize>>,
     lapine_index: BTreeMap<String, Vec<usize>>,
+    lapine_refine_only: BTreeSet<u64>,
     reform_index: BTreeMap<String, Vec<usize>>,
     related: Result<related::RelatedIndex, String>,
 }
@@ -102,8 +103,25 @@ impl Catalog {
             source.text("USER_iteminfo_new.lua")?,
         )?;
         let db = item_db(source.text("ItemDBNameTbl.lua")?)?;
-        let enchant = enchant::parse(source.text("EnchantList.lua")?)?;
-        Self::load_parts(source, names, db, enchant)
+        let mut tables = enchant::parse_occurrences(source.text("EnchantList.lua")?)?;
+        crate::enchant_source::append_npc_tables(
+            &mut tables,
+            crate::io::rulesets::embedded_reviewed_catalog("npc_enchants.json")
+                .expect("embedded NPC enchant catalog"),
+            &db,
+            &names,
+        )?;
+        let refine_only = lapine::refine_only_ids(
+            crate::io::rulesets::embedded_reviewed_catalog("lapine_refine_tools.json")
+                .expect("embedded Lapine tool profile"),
+        )?;
+        Self::load_parts(
+            source,
+            names,
+            db,
+            enchant::merge_occurrences(tables),
+            refine_only,
+        )
     }
     pub fn load_with_runtime(
         data: &Path,
@@ -126,6 +144,7 @@ impl Catalog {
             runtime.items.legacy_name_index().clone(),
             runtime.item_codes.clone(),
             enchant::merge_occurrences(runtime.enchant_occurrences.clone()),
+            runtime.lapine_refine_only.clone(),
         )
     }
     fn load_parts(
@@ -133,6 +152,7 @@ impl Catalog {
         names: NameIndex,
         db: BTreeMap<String, BTreeSet<u64>>,
         enchant: Vec<EnchantTable>,
+        lapine_refine_only: BTreeSet<u64>,
     ) -> Result<Self, String> {
         let read = |name: &str| source.text(name);
         let lapine = lapine::parse(read("lapineupgradebox.lub")?)?;
@@ -154,6 +174,7 @@ impl Catalog {
             codes_by_id: BTreeMap::new(),
             enchant_index: BTreeMap::new(),
             lapine_index: BTreeMap::new(),
+            lapine_refine_only,
             reform_index: BTreeMap::new(),
             related: Ok(related::RelatedIndex::default()),
         };
@@ -185,6 +206,9 @@ impl Catalog {
             }
         }
         for (i, b) in c.lapine.iter().enumerate() {
+            if !c.lapine_affix_eligible(b) {
+                continue;
+            }
             for t in &b.targets {
                 c.codes_by_id
                     .entry(t.item_id.to_string())
@@ -254,6 +278,9 @@ impl Catalog {
                 ),
             None => format!("REFORM_TAB_ID::{}", r.id),
         }
+    }
+    fn lapine_affix_eligible(&self, b: &BoxItem) -> bool {
+        !self.lapine_refine_only.contains(&b.item_id)
     }
     fn reform_eligible(&self, r: &Reform) -> bool {
         self.item_id(&r.base).is_some() && self.item_id(&r.result).is_some()
@@ -533,25 +560,37 @@ impl Catalog {
                     }
                 }
                 d.can_random = !enchant::candidates(slot, None).is_empty();
+                if slot.rows.iter().any(|row| row.kind == EnchantKind::Listed) {
+                    d.description =
+                        "僅列可成立的附魔結果；未完整確認的機率與升階流程不提供模擬。".into();
+                }
                 for (i, e) in enchant::display_rows(slot).into_iter().enumerate() {
                     let label = match e.kind {
                         EnchantKind::Random => "機率附魔",
                         EnchantKind::Perfect => "指定附魔",
                         EnchantKind::Upgrade | EnchantKind::PerfectUpgrade => "指定升階",
                         EnchantKind::RandomUpgrade => "機率升階",
+                        EnchantKind::Listed => "可用附魔",
                     };
                     let name = e.from.as_deref().map_or_else(
                         || self.name_code(&e.output),
                         |from| format!("{} → {}", self.name_code(from), self.name_code(&e.output)),
                     );
-                    let rate = e.rate.map_or("100%".into(), |r| {
-                        format!(
-                            "{}%",
-                            format!("{:.3}", r as f64 / 1000.0)
-                                .trim_end_matches('0')
-                                .trim_end_matches('.')
-                        )
-                    });
+                    let rate = e.rate.map_or(
+                        if e.kind == EnchantKind::Listed {
+                            "—".into()
+                        } else {
+                            "100%".into()
+                        },
+                        |r| {
+                            format!(
+                                "{}%",
+                                format!("{:.3}", r as f64 / 1000.0)
+                                    .trim_end_matches('0')
+                                    .trim_end_matches('.')
+                            )
+                        },
+                    );
                     let mut r = row(i.to_string(), vec![label.into(), name, rate]);
                     r.item_id = self.item_id(&e.output);
                     let reference = |code: &str| Target {

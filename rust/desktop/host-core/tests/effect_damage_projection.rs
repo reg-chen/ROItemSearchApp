@@ -184,6 +184,16 @@ fn real_hat_effects_and_damage_menu_source_parity() {
     assert_eq!(set.stage, "evaluated", "{:?}", set.warnings);
     let effects = set.effects.unwrap();
     let combo = effects.sets.iter().find(|s| s.id == "2000004420").unwrap();
+    assert!(combo.name.as_deref().unwrap().contains("占卜術師帽"));
+    assert_eq!(
+        combo
+            .members
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        ["400958", "470291"]
+    );
+    assert!(combo.members.iter().all(|m| m.present && m.name.is_some()));
     assert_eq!(
         combo
             .rows

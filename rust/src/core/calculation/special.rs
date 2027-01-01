@@ -3,7 +3,7 @@
 //! never changes the catalog's positive placement rules.
 use crate::{
     core::calculation::catalog::CalculationCatalog,
-    legality::{Attachment, LegalityError, Player, Violation},
+    legality::{Attachment, LegalityError, PlacementMode, Player, Violation},
     loadout::ExtraAttachment,
     Equipment, Id, ItemId,
 };
@@ -45,6 +45,7 @@ pub struct SharedCostumeSlot {
 
 #[derive(Clone, Debug, Default)]
 pub struct CharacterExtras {
+    pub placement_mode: PlacementMode,
     pub pet: Option<PetSelection>,
     pub slot_enchants: Vec<SlotEnchantSelection>,
     pub confirmed_legacy_attachments: Vec<LegacyAttachmentSelection>,
@@ -68,6 +69,8 @@ pub struct LegacyAttachmentOutcome {
 }
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SpecialEffects {
+    pub placement_mode: PlacementMode,
+    pub forced_placement_violations: Vec<LegalityError>,
     pub pet: Option<PetSelection>,
     pub slot_enchants: Vec<SlotEnchantSelection>,
     pub legacy_attachments: Vec<LegacyAttachmentOutcome>,
@@ -143,10 +146,15 @@ impl CalculationCatalog<'_> {
         gear: &[Equipment],
         extras: &CharacterExtras,
     ) -> Result<SpecialEffects, SpecialInputError> {
-        self.placements
-            .validate_loadout(self.programs, player, gear)
+        let validated = self
+            .placements
+            .validate_loadout_with_mode(self.programs, player, gear, extras.placement_mode)
             .map_err(SpecialInputError::Placement)?;
-        Ok(self.prepare_special(player, gear, extras)?.report)
+        let mut report = self.prepare_special(player, gear, extras)?.report;
+        report
+            .forced_placement_violations
+            .extend(validated.forced_violations);
+        Ok(report)
     }
 
     /// Called only after the ordinary gear has passed full placement checks.
@@ -172,6 +180,7 @@ impl CalculationCatalog<'_> {
             })
             .transpose()?;
         let mut report = SpecialEffects {
+            placement_mode: extras.placement_mode,
             pet: extras.pet,
             ..Default::default()
         };
@@ -215,9 +224,18 @@ impl CalculationCatalog<'_> {
         }
         for selected in &extras.slot_enchants {
             let item = ItemId(Id::Official(selected.item));
-            self.placements
-                .validate_slot_enchant(self.programs, player, selected.slot, selected.socket, &item)
-                .map_err(E::Placement)?;
+            report.forced_placement_violations.extend(
+                self.placements
+                    .validate_slot_enchant_with_mode(
+                        self.programs,
+                        player,
+                        selected.slot,
+                        selected.socket,
+                        &item,
+                        extras.placement_mode,
+                    )
+                    .map_err(E::Placement)?,
+            );
             if !occupied.insert((selected.slot, selected.socket)) {
                 return Err(E::SocketConflict {
                     slot: selected.slot,

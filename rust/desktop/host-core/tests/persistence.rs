@@ -1006,6 +1006,7 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
     let mut service = Persistence::new(None);
     let session = service.new_project().unwrap();
     assert!(!session.can_save);
+    assert_eq!(session.file_name, None);
     assert!(!session.player_configured);
     assert_eq!(session.draft.base_level, 0);
     assert!(session.draft.stats.values().all(|&x| x == 0));
@@ -1016,6 +1017,8 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
         .save_project(&path, Some(&session.id), &session.draft, None)
         .unwrap();
     assert!(stored.can_save);
+    assert_eq!(stored.name, "new");
+    assert_eq!(stored.file_name.as_deref(), Some("new.json"));
     assert!(get(&path)["stats"].as_object().unwrap().is_empty());
     let mut draft = stored.draft.clone();
     draft.hp_percent = 80;
@@ -1033,6 +1036,7 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
     let edit: Draft = serde_json::from_value(wire).unwrap();
     let updated = service.save_current(&stored.id, &edit, None).unwrap();
     assert_eq!(updated.draft, draft);
+    assert_eq!(updated.file_name.as_deref(), Some("new.json"));
     let mut invalid = draft.clone();
     invalid
         .combat_settings
@@ -1041,7 +1045,31 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
     let read = service.open_project(&path, None).unwrap();
     assert_eq!(read.draft, draft);
     assert!(read.can_save);
-    assert!(!service.duplicate(&read.id).unwrap().can_save);
+    assert_eq!(read.file_name.as_deref(), Some("new.json"));
+    let duplicate = service.duplicate(&read.id).unwrap();
+    assert!(!duplicate.can_save);
+    assert_eq!(duplicate.file_name, None);
+    let png = temp.path("new.build.PNG");
+    let cover = [
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4,
+        0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5,
+        1, 1, 39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    fs::write(
+        &png,
+        ro_core::core::io::png::embed_project_png(&cover, &get(&path)).unwrap(),
+    )
+    .unwrap();
+    let from_png = service.open_project(&png, None).unwrap();
+    assert_eq!(from_png.name, "new.build");
+    assert_eq!(from_png.file_name.as_deref(), Some("new.build.PNG"));
+    assert_eq!(from_png.draft, draft);
+    let renamed = temp.path("saved-copy.json");
+    let copied = service
+        .save_project(&renamed, Some(&duplicate.id), &duplicate.draft, None)
+        .unwrap();
+    assert_eq!(copied.file_name.as_deref(), Some("saved-copy.json"));
+    assert_eq!(copied.name, "saved-copy");
     let raw = get(&path);
     assert_eq!(raw["_roitemsearch_combat"]["hp_percent"], 80);
     assert_eq!(raw["_roitemsearch_combat"]["editor_force_search"], true);
@@ -1279,6 +1307,28 @@ fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin
         row_id: row.id.clone(),
         item_id: "310478".into(),
     };
+    // The tool's exact host and route still govern the selection, while
+    // explicit force permits a hypothetical host placement.
+    let mut forced = draft.clone();
+    let forced_piece = forced.equipment.remove(&2).unwrap();
+    forced.equipment.insert(7, forced_piece);
+    let mut forced_context = context.clone();
+    forced_context.slot = 7;
+    assert!(host
+        .apply_enchant(&catalog_service, &forced, &forced_context, &selection)
+        .is_err());
+    forced.force = true;
+    let forced_patch = host
+        .apply_enchant(&catalog_service, &forced, &forced_context, &selection)
+        .unwrap();
+    assert_eq!(
+        forced_patch.draft.equipment[&7].enchants[3].as_deref(),
+        Some("310478")
+    );
+    assert!(host
+        .resolve_draft(Some(&created.id), &forced_patch.draft)
+        .is_ok());
+
     // Wire JSON format used by IPC.
     let context: EnchantApplyContext =
         serde_json::from_value(serde_json::to_value(context).unwrap()).unwrap();
@@ -1356,6 +1406,155 @@ fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin
         .save_project(&path, Some(&saved.id), &patch.draft, None)
         .unwrap();
     assert_eq!(host.open_project(&path, None).unwrap().draft, saved.draft);
+}
+
+#[test]
+fn all_npc_enchant_routes_resolve_and_apply_through_native_host() {
+    use ro_core::core::tools::QueryKind;
+    use ro_host_core::{
+        catalog::CatalogService,
+        persistence::{EnchantApplyContext, EnchantSelection, EnchantStorage, EquipmentDraft},
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime = test_runtime();
+    let service = CatalogService::load_with_runtime(&root.join("data"), &runtime).unwrap();
+    let mut persistence = Persistence::new(Some(catalog()));
+    persistence.replace_runtime(Some(runtime.clone()));
+    let created = persistence.new_project().unwrap();
+    let official = |id| {
+        ro_core::ItemId(ro_core::Id::Official(
+            std::num::NonZeroU64::new(id).unwrap(),
+        ))
+    };
+    let source: Value =
+        serde_json::from_str(include_str!("../../../data/json/npc_enchants.json")).unwrap();
+    let mut hosts = 0;
+    let mut routes = 0;
+    let mut applied = 0;
+    let mut saw_battle_soul = false;
+    for table in source["tables"].as_array().unwrap() {
+        let table_id = table["id"].as_u64().unwrap();
+        for id in table["hosts"].as_array().unwrap() {
+            let id = id.as_u64().unwrap();
+            let host_id = id.to_string();
+            let (slot, job_id) = [
+                10, 11, 12, 2, 3, 4, 5, 6, 7, 8, 30, 31, 32, 33, 34, 35, 41, 42, 43, 44,
+            ]
+            .into_iter()
+            .find_map(|slot| {
+                runtime
+                    .trees
+                    .job_ids()
+                    .find(|&job_id| {
+                        runtime
+                            .placements
+                            .catalog
+                            .equipment_candidate(
+                                ro_core::legality::Player {
+                                    job_id,
+                                    base_level: 260,
+                                },
+                                slot,
+                                &official(id),
+                            )
+                            .is_ok()
+                    })
+                    .map(|job_id| (slot, job_id))
+            })
+            .unwrap_or_else(|| panic!("missing NPC host {id}"));
+            hosts += 1;
+            let mut draft = created.draft.clone();
+            draft.job_id = job_id;
+            draft.base_level = 260;
+            draft.job_level = 50;
+            draft.equipment.insert(
+                slot,
+                EquipmentDraft {
+                    slot: None,
+                    item_id: Some(host_id.clone()),
+                    refine: 0,
+                    grade: 0,
+                    cards: vec![None; 4],
+                    enchants: vec![None; 4],
+                    note: String::new(),
+                },
+            );
+            for (socket, values) in table["slots"].as_object().unwrap() {
+                let socket = socket.parse::<u8>().unwrap();
+                let route_id = format!("{table_id}:{socket}");
+                let detail = service
+                    .detail(QueryKind::Enchant, &host_id, &route_id)
+                    .unwrap();
+                // Listed routes are deterministic references, not an invented
+                // random distribution or a waiver of normal placement rules.
+                assert!(!detail.can_random);
+                assert!(service
+                    .roll_enchant_with(&runtime, &host_id, &route_id, None, |_| panic!(
+                        "no random draw for listed NPC table"
+                    ))
+                    .is_err());
+                let expected: std::collections::BTreeSet<_> = values
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_u64().unwrap())
+                    .collect();
+                let actual: std::collections::BTreeSet<_> =
+                    detail.rows.iter().filter_map(|row| row.item_id).collect();
+                assert_eq!(actual, expected, "{host_id}/{route_id}");
+                let context = EnchantApplyContext {
+                    session_id: created.id.clone(),
+                    slot,
+                    socket,
+                    host_id: Some(host_id.clone()),
+                    expected_item_id: None,
+                };
+                let mut route_applied = 0;
+                for row in detail.rows {
+                    let item = row.item_id.unwrap();
+                    assert_eq!(
+                        service
+                            .resolve_enchant_selection(&runtime, &host_id, &route_id, &row.id)
+                            .unwrap(),
+                        (item, socket)
+                    );
+                    if !runtime.programs.has_equip_effect_definition(item) {
+                        continue;
+                    }
+                    let selection = EnchantSelection::Route {
+                        target_id: host_id.clone(),
+                        route_id: route_id.clone(),
+                        row_id: row.id,
+                        item_id: item.to_string(),
+                    };
+                    let patch = persistence
+                        .apply_enchant(&service, &draft, &context, &selection)
+                        .unwrap_or_else(|err| panic!("{host_id}/{route_id}/{item}: {err}"));
+                    assert_eq!(patch.storage, EnchantStorage::EquipmentEnchant);
+                    assert_eq!(
+                        patch.draft.equipment[&slot].enchants[usize::from(socket)].as_deref(),
+                        Some(item.to_string().as_str())
+                    );
+                    if id == 400039 && item == 300066 {
+                        saw_battle_soul = true;
+                    }
+                    route_applied += 1;
+                }
+                assert!(
+                    route_applied > 0,
+                    "no executable outputs for {host_id}/{route_id}"
+                );
+                applied += route_applied;
+                routes += 1;
+            }
+        }
+    }
+    assert_eq!(hosts, 55);
+    assert!(
+        saw_battle_soul,
+        "reported Battle Soul tier was not exercised"
+    );
+    println!("NPC host apply: {hosts} hosts, {routes} routes, {applied} executable selections");
 }
 
 #[test]
@@ -2311,4 +2510,84 @@ fn native_monster_name_search_and_presets_share_high_id_verified_cache() {
             .map(String::as_str),
         Some("verified high ID")
     );
+}
+
+#[test]
+fn forced_typed_working_project_and_preset_keep_actual_attachment_kinds() {
+    use ro_core::legality::{PlacementMode, Player};
+    use ro_host_core::persistence::EquipmentDraft;
+    let runtime = test_runtime();
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    let temp = Temp::new();
+    let session = host.new_project().unwrap();
+    let mut draft = session.draft.clone();
+    draft.job_id = 4255;
+    draft.base_level = 260;
+    draft.job_level = 60;
+    let piece: EquipmentDraft = serde_json::from_value(json!({
+        "slot": 2, "itemId": "460020", "refine": 0, "grade": 0,
+        "cards": [null, "4005", null, null],
+        "enchants": ["310853", null, null, null],
+        "note": ""
+    }))
+    .unwrap();
+    draft.equipment.insert(2, piece.clone());
+    assert!(host.resolve_draft(Some(&session.id), &draft).is_err());
+    let player = Player {
+        job_id: draft.job_id,
+        base_level: 260,
+    };
+    assert!(host.preview_enhancement(2, "460020", 0, 0, player).is_err());
+    assert!(host
+        .preview_enhancement_with_mode(2, "460020", 0, 0, player, PlacementMode::Forced)
+        .is_ok());
+    draft.force = true;
+    let native = host.resolve_draft(Some(&session.id), &draft).unwrap();
+    assert_eq!(native.combat["editor_force_search"], true);
+    let path = temp.path("forced.json");
+    let saved = host
+        .save_project(&path, Some(&session.id), &draft, None)
+        .unwrap();
+    let opened = host.open_project(&path, None).unwrap();
+    assert_eq!(opened.draft.equipment[&2].cards, piece.cards);
+    assert_eq!(opened.draft.equipment[&2].enchants, piece.enchants);
+    assert!(opened.draft.force);
+    assert_eq!(saved.effective_enhancements.len(), 1);
+    let mut strict = opened.draft.clone();
+    strict.force = false;
+    assert!(host.resolve_draft(Some(&opened.id), &strict).is_err());
+    let mut unknown = opened.draft.clone();
+    unknown.equipment.get_mut(&2).unwrap().enchants[0] = Some("999999999".into());
+    assert!(host.resolve_draft(Some(&opened.id), &unknown).is_err());
+    let preset = temp.path("forced-preset.json");
+    assert!(host
+        .save_equipment_for_player(&preset, 2, &piece, player)
+        .is_err());
+    assert!(!preset.exists());
+    host.save_equipment_for_player_with_mode(&preset, 2, &piece, player, PlacementMode::Forced)
+        .unwrap();
+    assert!(host.open_equipment_for_player(&preset, 2, player).is_err());
+    assert_eq!(
+        host.open_equipment_for_player_with_mode(&preset, 2, player, PlacementMode::Forced)
+            .unwrap(),
+        piece
+    );
+    // A legacy name-only preset is never promoted to forced placement.
+    let legacy = temp.path("legacy.json");
+    let shield = host
+        .runtime()
+        .unwrap()
+        .items
+        .get(460020)
+        .unwrap()
+        .display_name();
+    put(&legacy, &json!({"equip": shield, "cards": []}));
+    assert!(host
+        .open_equipment_for_player_with_mode(&legacy, 2, player, PlacementMode::Forced)
+        .is_err());
+    // Offhand metadata uses actual right-hand source qualification.
+    let view = host.preview_enhancement(4, "640034", 0, 0, player).unwrap();
+    assert!(view.occupies_offhand);
+    assert_eq!(serde_json::to_value(view).unwrap()["occupiesOffhand"], true);
 }

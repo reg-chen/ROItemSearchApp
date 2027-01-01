@@ -1,6 +1,6 @@
 //! Native equipment and category preset IO and enhancement preview.
 use super::{lock, worker, HostState};
-use ro_core::legality::Player;
+use ro_core::legality::{PlacementMode, Player};
 use ro_host_core::persistence::{EffectiveEnhancementView, EquipmentDraft};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, State};
@@ -10,6 +10,8 @@ use tauri::{AppHandle, Manager, State};
 pub struct PlayerRequest {
     job_id: u32,
     base_level: u16,
+    #[serde(default)]
+    placement_mode: PlacementMode,
 }
 impl From<PlayerRequest> for Player {
     fn from(value: PlayerRequest) -> Self {
@@ -27,18 +29,21 @@ pub struct EnhancementPreviewRequest {
     refine: u8,
     grade: u8,
     player: PlayerRequest,
+    #[serde(default)]
+    placement_mode: PlacementMode,
 }
 #[tauri::command]
 pub fn equipment_enhancement_preview(
     state: State<'_, HostState>,
     request: EnhancementPreviewRequest,
 ) -> Result<EffectiveEnhancementView, String> {
-    lock(&state.persistence)?.preview_enhancement(
+    lock(&state.persistence)?.preview_enhancement_with_mode(
         request.slot,
         &request.item_id,
         request.refine,
         request.grade,
         request.player.into(),
+        request.placement_mode,
     )
 }
 fn preset_store() -> Result<ro_host_core::preset_store::PresetStore, String> {
@@ -72,7 +77,14 @@ pub async fn equipment_open(
     worker(move || {
         let state = app.state::<HostState>();
         let persistence = lock(&state.persistence)?;
-        let result = preset_store()?.open_equipment(&persistence, slot, &name, player.into())?;
+        let mode = player.placement_mode;
+        let result = preset_store()?.open_equipment_with_mode(
+            &persistence,
+            slot,
+            &name,
+            player.into(),
+            mode,
+        )?;
         Ok(Some(result))
     })
     .await
@@ -137,11 +149,13 @@ pub async fn equipment_save(
             replace.unwrap_or(false),
             legacy_name.as_deref(),
             |path| {
-                lock(&state.persistence)?.save_equipment_for_player(
+                let mode = player.placement_mode;
+                lock(&state.persistence)?.save_equipment_for_player_with_mode(
                     path,
                     slot,
                     &piece,
                     player.into(),
+                    mode,
                 )
             },
         )?;

@@ -331,7 +331,7 @@ pub fn project_resolved(
             .filter(|issue| issue.code != "no_skill_selected")
             .map(issue_summary),
     );
-    match crate::effect_projection::full(runtime, effects) {
+    match crate::effect_projection::full(runtime, &result.calculation.character) {
         Ok(v) => view.effects = Some(v),
         Err(e) => {
             view.complete = false;

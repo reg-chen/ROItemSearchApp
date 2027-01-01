@@ -202,6 +202,14 @@ impl Violation {
     }
 }
 impl LegalityError {
+    /// The same original violation, explicitly allowed by request policy.
+    pub fn forced_issue(&self) -> Issue {
+        let mut issue = self.issue();
+        issue.severity = Severity::Warning;
+        issue.impact = Impact::None;
+        issue
+    }
+
     pub fn issue(&self) -> Issue {
         let mut issue = self.violation.issue();
         issue.location.slot = Some(self.slot);
@@ -303,7 +311,12 @@ impl CombatError {
 }
 impl CharacterCalculation {
     pub fn issues(&self) -> Vec<Issue> {
-        let mut issues = Vec::new();
+        let mut issues: Vec<_> = self
+            .special_effects
+            .forced_placement_violations
+            .iter()
+            .map(LegalityError::forced_issue)
+            .collect();
         let count = self.effect_diagnostic_count();
         if count > 0 {
             let mut issue = Issue::new(

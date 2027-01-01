@@ -1,0 +1,84 @@
+name: Cargo dependency cache
+description: Cache compiled third-party dependencies, not project binaries or test outputs.
+inputs:
+  mode:
+    description: restore or save
+    required: true
+  target-dir:
+    description: Cargo target directory relative to the checkout
+    required: true
+  key:
+    description: Dependency identity (toolchain, job, manifests, lockfiles)
+    required: true
+  manifest-path:
+    description: Manifest containing all local packages to remove before saving
+    required: false
+  packages:
+    description: Space-separated local package names (save only)
+    required: false
+outputs:
+  cache-primary-key:
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+    description: Exact dependency cache key
+  cache-hit:
+    value: ${{ steps.restore.outputs.cache-hit }}
+    description: Exact cache hit
+runs:
+  using: composite
+  steps:
+    - name: Initialize Cargo target directory
+      if: inputs.mode == 'restore'
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      env:
+        CACHE_TARGET: ${{ inputs.target-dir }}
+      run: |
+        # Oracle/reference scripts may create target before Cargo does, so
+        # initialize only our known disposable build directories before restore.
+        if ($env:CACHE_TARGET -cnotin @('rust/target', 'rust/desktop/target')) {
+          throw 'Unexpected Cargo cache directory'
+        }
+        $target = Join-Path $env:GITHUB_WORKSPACE $env:CACHE_TARGET
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        $tag = Join-Path $target 'CACHEDIR.TAG'
+        if (-not (Test-Path -LiteralPath $tag)) {
+          [System.IO.File]::WriteAllText($tag, "Signature: 8a477f597d28d172789f06886806bc55`n# Cargo build cache directory.`n", [System.Text.Encoding]::ASCII)
+        }
+    - id: restore
+      if: inputs.mode == 'restore'
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ inputs.target-dir }}/debug
+          ${{ inputs.target-dir }}/release
+        key: ${{ inputs.key }}
+    - name: Remove local package outputs before saving
+      if: inputs.mode == 'save'
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      env:
+        CACHE_TARGET: ${{ inputs.target-dir }}
+        CACHE_MANIFEST: ${{ inputs.manifest-path }}
+        CACHE_PACKAGES: ${{ inputs.packages }}
+      run: |
+        if (-not $env:CACHE_PACKAGES -or -not $env:CACHE_MANIFEST) {
+          throw 'Dependency-only cache requires local packages and a manifest'
+        }
+        $argsList = @('clean', '--locked', '--manifest-path', $env:CACHE_MANIFEST, '--target-dir', $env:CACHE_TARGET)
+        foreach ($package in ($env:CACHE_PACKAGES -split ' ')) {
+          $argsList += @('-p', $package)
+        }
+        & cargo @argsList
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - name: Save exact dependency cache
+      if: inputs.mode == 'save'
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ inputs.target-dir }}/debug
+          ${{ inputs.target-dir }}/release
+        key: ${{ inputs.key }}

@@ -14,6 +14,10 @@ permissions:
 
 env:
   CARGO_INCREMENTAL: '0'
+  # CI does not require debug symbols in dev/test executables. Debug assertions
+  # and the test profile's optimization/overflow settings remain unchanged.
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
 
 jobs:
   rust:
@@ -33,34 +37,19 @@ jobs:
           $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
           $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
           "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
-      - name: Restore Cargo cache
+      - name: Restore Cargo dependency cache
         id: rust-cache
-        uses: actions/cache/restore@v5
+        uses: ./.github/actions/cargo-dependency-cache
         continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
-          restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
-      - run: cargo test --locked
+          mode: restore
+          target-dir: rust/target
+          key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
+      - name: Compile and run Core tests (bounded parallel)
+        run: python ../.github/scripts/run-rust-tests.py Cargo.toml
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: always()
       - run: cargo build --locked --release
-      - name: Save Cargo cache
-        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
           name: windows-core
@@ -75,6 +64,17 @@ jobs:
           if-no-files-found: error
       - run: cargo fmt --check
         if: always()
+      # After all consumers and artifact uploads: cache only dependencies.
+      - name: Save Cargo dependency cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cargo-dependency-cache
+        continue-on-error: true
+        with:
+          mode: save
+          target-dir: rust/target
+          manifest-path: rust/Cargo.toml
+          packages: ro-core
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   desktop:
     runs-on: windows-latest
@@ -96,37 +96,22 @@ jobs:
           $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
           $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
           "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
-      # Cache compiler outputs and dependencies, never test results. One key
-      # per toolchain/lockfile avoids a new multi-GB cache for every UI edit.
-      - name: Restore desktop Cargo cache
-        id: desktop-cargo-cache
-        uses: actions/cache/restore@v5
+      - name: Restore Cargo dependency cache
+        id: rust-cache
+        uses: ./.github/actions/cargo-dependency-cache
         continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/desktop/target/debug
-            rust/desktop/target/release
-          key: cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}
+          mode: restore
+          target-dir: rust/desktop/target
+          key: cargo-desktop-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}
       - run: npm test
       - run: cargo fmt --manifest-path host-core/Cargo.toml --check
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
-      - run: cargo test --locked --manifest-path host-core/Cargo.toml
+      - name: Compile and run Host tests (bounded parallel)
+        run: python ../../.github/scripts/run-rust-tests.py host-core/Cargo.toml
       - run: cargo clippy --locked --manifest-path host-core/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
       - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml
-      - name: Save desktop Cargo cache
-        if: steps.desktop-cargo-cache.outputs.cache-primary-key != '' && steps.desktop-cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/desktop/target/debug
-            rust/desktop/target/release
-          key: ${{ steps.desktop-cargo-cache.outputs.cache-primary-key }}
       - name: Stage portable desktop test package
         shell: pwsh
         run: |
@@ -134,11 +119,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item target/release/ro-desktop.exe portable-test/ROItemSearchApp.exe
           (Get-FileHash -Algorithm SHA256 portable-test/ROItemSearchApp.exe).Hash | Set-Content portable-test/EXE-SHA256.txt
+      - name: Package desktop ZIP with absolute timestamps
+        shell: pwsh
+        run: |
+          python -m unittest discover -s scripts -p test_package_portable.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/package-portable.py portable-test windows-desktop-x64-test.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-desktop-x64-test
+          archive: false
           retention-days: 90
-          path: rust/desktop/portable-test
+          path: rust/desktop/windows-desktop-x64-test.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -146,6 +137,17 @@ jobs:
           retention-days: 7
           path: rust/desktop/portable-test/data/ruleset
           if-no-files-found: error
+      # After all consumers and artifact uploads: cache only dependencies.
+      - name: Save Cargo dependency cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cargo-dependency-cache
+        continue-on-error: true
+        with:
+          mode: save
+          target-dir: rust/desktop/target
+          manifest-path: rust/desktop/src-tauri/Cargo.toml
+          packages: ro-core ro-host-core ro-desktop
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   reference:
     runs-on: windows-latest
@@ -170,19 +172,14 @@ jobs:
           $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
           $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
           "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
-      - name: Restore Cargo cache
+      - name: Restore Cargo dependency cache
         id: rust-cache
-        uses: actions/cache/restore@v5
+        uses: ./.github/actions/cargo-dependency-cache
         continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**', 'rust/desktop/host-core/src/**', 'rust/desktop/host-core/examples/**') }}
-          restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-
+          mode: restore
+          target-dir: rust/target
+          key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}
       - run: python -m pip install -r frozen/requirements.txt
       - run: python rust/prepare_data_profiles.py --source frozen --check
       - run: python rust/verify.py frozen
@@ -218,17 +215,6 @@ jobs:
       - run: python rust/skill_reference.py frozen
       - run: python rust/skill_tree_profile.py frozen rust/target/reference/skills.json rust/data/json/skill_tree_profile.json --check
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_reference -- --ignored --nocapture
-      - name: Save Cargo cache
-        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - run: python -m unittest discover -s tests -p test_skill_buffs.py
         working-directory: frozen
       - uses: actions/upload-artifact@v7
@@ -239,6 +225,17 @@ jobs:
           path: |
             rust/fixtures/
             rust/target/reference/
+      # After all consumers and artifact uploads: cache only dependencies.
+      - name: Save Cargo dependency cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cargo-dependency-cache
+        continue-on-error: true
+        with:
+          mode: save
+          target-dir: rust/target
+          manifest-path: rust/desktop/host-core/Cargo.toml
+          packages: ro-core ro-host-core
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   evaluation:
     runs-on: windows-latest
@@ -263,19 +260,14 @@ jobs:
           $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
           $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
           "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
-      - name: Restore Cargo cache
+      - name: Restore Cargo dependency cache
         id: rust-cache
-        uses: actions/cache/restore@v5
+        uses: ./.github/actions/cargo-dependency-cache
         continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
-          restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+          mode: restore
+          target-dir: rust/target
+          key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
       - name: Verify oracle cache utilities
         shell: pwsh
         run: |
@@ -336,23 +328,23 @@ jobs:
           path: rust/target/oracle-evaluation
           key: ${{ steps.oracle-key.outputs.key }}
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test evaluation_reference -- --ignored --nocapture
-      - name: Save Cargo cache
-        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: execution-reference
           retention-days: 7
           path: rust/target/reference/evaluation*
+      # After all consumers and artifact uploads: cache only dependencies.
+      - name: Save Cargo dependency cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cargo-dependency-cache
+        continue-on-error: true
+        with:
+          mode: save
+          target-dir: rust/target
+          manifest-path: rust/Cargo.toml
+          packages: ro-core
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   loadout-fuzz:
     runs-on: windows-latest
@@ -379,19 +371,14 @@ jobs:
           $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
           $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
           "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
-      - name: Restore Cargo cache
+      - name: Restore Cargo dependency cache
         id: rust-cache
-        uses: actions/cache/restore@v5
+        uses: ./.github/actions/cargo-dependency-cache
         continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
-          restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+          mode: restore
+          target-dir: rust/target
+          key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
       - name: Verify loadout corpus utilities
         shell: pwsh
         run: |
@@ -436,17 +423,6 @@ jobs:
           path: rust/target/oracle-loadouts
           key: ${{ steps.corpus-key.outputs.key }}
       - run: cargo build --locked --manifest-path rust/Cargo.toml --release --example equipment_probe
-      - name: Save Cargo cache
-        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target/debug
-            rust/target/release
-          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Compare fixed loadouts and live regressions with current Rust
         id: fixed-corpus
         shell: pwsh
@@ -461,9 +437,21 @@ jobs:
           name: loadout-fuzz
           retention-days: 7
           path: rust/target/fuzz/
+      # After all consumers and artifact uploads: cache only dependencies.
+      - name: Save Cargo dependency cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cargo-dependency-cache
+        continue-on-error: true
+        with:
+          mode: save
+          target-dir: rust/target
+          manifest-path: rust/Cargo.toml
+          packages: ro-core
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   prune-artifacts:
     # A separate, scoped maintenance job, not part of the compile/test gate.
+    name: Prune artifacts and caches
     # Do not remove run records or logs and never delete another workflow's artifacts.
     needs: [rust, desktop, reference, evaluation, loadout-fuzz]
     if: ${{ !cancelled() }}
@@ -480,4 +468,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CURRENT_VALIDATED: ${{ needs.rust.result == 'success' && needs.desktop.result == 'success' && needs.reference.result == 'success' && needs.evaluation.result == 'success' && needs.loadout-fuzz.result == 'success' }}
-        run: python3 .github/scripts/prune-rust-artifacts.py
+        run: python3 .github/scripts/prune-rust-storage.py
+      - name: Prune stale branch and compiler caches
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/prune-rust-storage.py --caches

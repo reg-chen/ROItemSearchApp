@@ -244,6 +244,14 @@ impl ProjectCalculation {
             .collect();
         issues.extend(
             self.calculation
+                .character
+                .special_effects
+                .forced_placement_violations
+                .iter()
+                .map(crate::legality::LegalityError::forced_issue),
+        );
+        issues.extend(
+            self.calculation
                 .skills
                 .iter()
                 .filter_map(|skill| skill.timing.as_ref().err().map(|err| err.issue(&skill.id))),

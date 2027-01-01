@@ -1,11 +1,12 @@
 // User-facing catalog search is a projection over the native typed catalog.
 // This module owns request/selection state; it never decides game eligibility.
-import {applyEdit,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment} from './workspace.js';
+import {applyEdit,parseOfficialId,replaceEquipmentItem,replaceEquipmentAttachment,clearOffhand} from './workspace.js';
 import {applyMonsterSnapshot} from './damage-inputs.js';
+import {rememberOffhand} from './native-project.js';
 export const SEARCH_KINDS=Object.freeze(['equipment','card','enchant','attachment','skill','monster','rune','pet']);
 export const SEARCH_PAGE_SIZE=80;
 export function searchSession(map,project){
- if(!map.has(project.id))map.set(project.id,{kind:'equipment',query:'',socket:0,slotOnly:false,includeOther:false,offset:0,page:null,error:'',loading:false,revision:0,request:null});
+ if(!map.has(project.id))map.set(project.id,{kind:'equipment',query:'',socket:0,slotOnly:false,offset:0,page:null,error:'',loading:false,revision:0,request:null});
  return map.get(project.id);
 }
 export function searchKindForSlot(slot){
@@ -21,15 +22,22 @@ export function catalogRequest(project,slot,session){
  if(['equipment','card','enchant','attachment','rune','pet'].includes(kind))request.slot=slot;
  if(['equipment','card','enchant','attachment','skill','rune','pet'].includes(kind)&&d.jobId&&Number.isInteger(d.baseLevel))
    request.player={jobId:d.jobId,baseLevel:d.baseLevel};
- if(['equipment','card','enchant','attachment'].includes(kind)){if(request.player&&slot!=null)request.eligibleOnly=!session.includeOther;if(session.includeOther||slot==null)request.allItems=true;}
+ if(['equipment','card','enchant','attachment'].includes(kind)){request.placementMode=d.force?'forced':'strict';request.eligibleOnly=slot!=null;}
  if(['card','enchant','attachment'].includes(kind)){
   request.socket=session.socket;
+  if(kind==='attachment')request.attachmentPartBrowse=true;
   const item=d.equipment[slot]?.itemId;if(item&&!(kind==='enchant'&&session.slotOnly))request.hostId=item;
  }
  return request;
 }
 export function matchingContext(project,slot,session,request){
  return (!session.sharedHost||session.kind!=='equipment'||(!project.draft.equipment[slot]?.itemId&&project.draft.equipment[session.sharedHost.hostSlot]?.itemId===session.sharedHost.hostId))&&JSON.stringify(catalogRequest(project,slot,session))===JSON.stringify(request);
+}
+function validCatalogRow(row){
+ return typeof row.id==='string'&&typeof row.name==='string'&&Array.isArray(row.description)&&[true,false,null].includes(row.eligible)&&
+  (row.forced===undefined||typeof row.forced==='boolean')&&
+  (row.placementIssues===undefined||Array.isArray(row.placementIssues))&&
+  (row.occupiesOffhand===undefined||row.occupiesOffhand===null||typeof row.occupiesOffhand==='boolean');
 }
 export async function runCatalogSearch(project,slot,session,invoke){
  const request=catalogRequest(project,slot,session),revision=++session.revision;
@@ -39,7 +47,7 @@ export async function runCatalogSearch(project,slot,session,invoke){
    if(revision!==session.revision)return false;
    if(!matchingContext(project,slot,session,request)){clearSearch(session);return false;}
    if(!page||!Array.isArray(page.rows)||page.rows.length>SEARCH_PAGE_SIZE||!Number.isInteger(page.total)||page.total<0||page.offset!==request.offset||
-      page.rows.some(row=>typeof row.id!=='string'||typeof row.name!=='string'||!Array.isArray(row.description)||![true,false,null].includes(row.eligible)))
+      page.rows.some(row=>!validCatalogRow(row)))
      throw new TypeError('Invalid native catalog response');
    session.page=page;return true;
  }catch(error){
@@ -55,7 +63,7 @@ export async function runCatalogChoices(project,slot,session,invoke){
    if(revision!==session.revision)return false;
    if(!matchingContext(project,slot,session,request)){clearSearch(session);return false;}
    if(!page||!Array.isArray(page.rows)||page.rows.length>100000||page.total!==page.rows.length||page.offset!==0||page.truncated||
-      page.rows.some(row=>typeof row.id!=='string'||typeof row.name!=='string'||!Array.isArray(row.description)||![true,false,null].includes(row.eligible)))
+      page.rows.some(row=>!validCatalogRow(row)))
      throw new TypeError('Invalid or incomplete native selector response');
    session.page=page;return true;
  }catch(error){if(revision===session.revision)session.error=error.message??String(error);return false;}
@@ -72,7 +80,8 @@ export function canApplySearchRow(project,request,row,level){
  if(kind==='monster')return row.eligible!==false; // Known preset identity, not monster stats.
  if(kind==='skill')return Number.isInteger(level)&&level>0&&
    ((row.eligible===true&&row.level===level)||learnedLevel(project,row.id)===level);
- if(kind==='equipment')return row.eligible===true;
+ if(['equipment','card','enchant'].includes(kind)&&(request.slot==null||(row.forced===true&&request.placementMode!=='forced')))return false;
+ if(kind==='equipment')return row.eligible===true&&(row.occupiesOffhand!==true||request.slot===4);
  if(kind==='rune'||kind==='pet')return row.eligible!==false;
  if(kind==='enchant'&&!request.hostId)return row.eligible===true; // Explicit Core slot-only rule, independent of host.
  if(kind==='card'||kind==='enchant')return row.eligible===true&&!!request.hostId&&
@@ -84,7 +93,7 @@ export function applyCatalogSelection(project,slot,session,row,level=row.level,m
     !canApplySearchRow(project,session.request,row,level))return false;
  const request=session.request;
  if(request.kind==='monster'&&!monster)return false;
- return applyEdit(project,draft=>{
+ const changed=applyEdit(project,draft=>{
   if(request.kind==='equipment'){
     const shared=session.sharedHost;
     if(shared){
@@ -94,6 +103,7 @@ export function applyCatalogSelection(project,slot,session,row,level=row.level,m
       draft.equipment[request.slot]={...previous,slot:request.slot,itemId:row.id,note:local?.note??''};
       draft.equipment[shared.hostSlot]={...previous,itemId:null,cards:[null,null,null,null],enchants:[null,null,null,null]};
     }else replaceEquipmentItem(draft,request.slot,row.id);
+    if(request.slot===4&&row.occupiesOffhand===true)clearOffhand(draft);
   }
   else if(['card','enchant','attachment'].includes(request.kind)){
    const selectedKind=request.kind==='attachment'?row.kind:request.kind;
@@ -112,5 +122,12 @@ export function applyCatalogSelection(project,slot,session,row,level=row.level,m
   else if(request.kind==='monster')applyMonsterSnapshot(draft,row.id,monster);
   else if(request.kind==='rune')draft.rune={itemId:row.id,groups:draft.rune?.groups??0,refine:draft.rune?.refine??0};
   else if(request.kind==='pet')draft.pet={itemId:row.id,intimacy:draft.pet?.intimacy??0};
- });
+  });
+ if(changed&&request.kind==='equipment'&&request.slot===4)
+   rememberOffhand(project,row.occupiesOffhand);
+ return changed;
+}
+export function resetAppliedSearch(session){
+ clearSearch(session);session.kind='equipment';session.query='';session.socket=0;session.slotOnly=false;
+ session.sharedHost=null;session.selectedId=null;session.selectedKind=null;session.preferredId=null;
 }

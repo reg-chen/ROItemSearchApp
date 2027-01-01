@@ -201,6 +201,19 @@ impl LoadoutCatalog {
         self.programs.contains_key(&id) || self.sets.references_item(id)
     }
 
+    /// A real Equip source, not an iteminfo-only entry or an empty visual row.
+    /// Static fields and set membership are also effect definitions.
+    pub fn has_equip_effect_definition(&self, id: u64) -> bool {
+        self.programs.get(&id).is_some_and(|program| {
+            program
+                .metadata
+                .as_ref()
+                .is_ok_and(|metadata| metadata.stats.is_some())
+                || !program.instructions.is_empty()
+                || self.sets.references_item(id)
+        })
+    }
+
     /// Readonly metadata for all calculation stages; malformed item data is
     /// reported when the item is referenced, never silently replaced by zero.
     pub fn item_metadata(&self, id: u64) -> Result<&ItemMetadata, String> {

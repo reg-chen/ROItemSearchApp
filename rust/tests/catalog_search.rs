@@ -37,6 +37,62 @@ fn actual_source_search_and_placement() {
         );
         assert_eq!(rows.rows[0].eligible, Some(true));
     }
+    // Actual card sockets exclude enchant references, and non-card sockets
+    // exclude cards, including the explicit forced-mode picker.
+    let browse = |id: &str, socket: u8, enabled: bool, force: bool| {
+        search(serde_json::json!({"kind":"attachment","query":id,"hostId":"19482","slot":10,"socket":socket,"eligibleOnly":true,"attachmentPartBrowse":enabled,"placementMode":if force {"forced"} else {"strict"},"player":{"jobId":4255,"baseLevel":260}})).unwrap()
+    };
+    assert_eq!(browse("313391", 3, false, false).total, 0);
+    assert_eq!(
+        browse("313391", 3, true, false).rows[0].eligible,
+        Some(false)
+    );
+    assert_eq!(browse("4700", 3, true, false).rows[0].eligible, Some(true));
+    assert_eq!(browse("4058", 0, true, false).total, 0);
+    assert_eq!(browse("4010", 0, true, false).rows[0].eligible, Some(true));
+    for force in [false, true] {
+        assert_eq!(browse("313391", 0, true, force).total, 0);
+        assert_eq!(browse("4700", 0, true, force).total, 0);
+        assert_eq!(browse("4010", 3, true, force).total, 0);
+    }
+    // Exhaustive list checks for actual 0/1/3/4-hole hosts; no invented
+    // socket capacity and no mixed types even when all_items is requested.
+    for (host, slot, count) in [
+        ("19482", 10, 1),
+        ("1601", 4, 3),
+        ("1602", 4, 4),
+        ("1603", 4, 0),
+    ] {
+        let id = ro_core::ItemId(ro_core::Id::Official(
+            std::num::NonZeroU64::new(host.parse().unwrap()).unwrap(),
+        ));
+        assert_eq!(
+            c.placements.catalog.card_sockets(&id),
+            Some(count),
+            "{host}"
+        );
+        for socket in 0..4 {
+            let req = serde_json::from_value::<SearchRequest>(serde_json::json!({"kind":"attachment","hostId":host,"slot":slot,"socket":socket,"eligibleOnly":true,"attachmentPartBrowse":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+            let choices = c.search_choices(&req).unwrap();
+            let expected = if socket < count { "card" } else { "enchant" };
+            assert!(!choices.rows.is_empty(), "{host} {socket}");
+            assert!(
+                choices
+                    .rows
+                    .iter()
+                    .all(|r| serde_json::to_value(r.kind).unwrap() == expected),
+                "{host} {socket}"
+            );
+        }
+    }
+    let raw_override = search(serde_json::json!({"kind":"attachment","hostId":"19482","slot":10,"socket":0,"allItems":true,"attachmentPartBrowse":true,"eligibleOnly":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+    assert!(!raw_override.rows.is_empty());
+    assert!(raw_override
+        .rows
+        .iter()
+        .all(|row| serde_json::to_value(row.kind).unwrap() == "card"));
+    let missing = search(serde_json::json!({"kind":"attachment","slot":10,"socket":0,"eligibleOnly":true,"attachmentPartBrowse":true,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
+    assert_eq!(missing.total, 0);
     let all=search(serde_json::json!({"kind":"equipment","query":"501","allItems":true,"slot":7,"player":{"jobId":4255,"baseLevel":260}})).unwrap();
     assert_eq!(all.rows[0].id, "501");
     assert_eq!(all.rows[0].eligible, Some(false));
@@ -382,7 +438,7 @@ fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
 fn reference_enchantments_cover_the_entire_official_tool_output_catalog() {
     use ro_core::core::io::{
         catalog_search::ReferenceCategory as C,
-        enchant_source::{item_db, reference_enchantment_ids},
+        enchant_source::{item_db, reference_enchantment_ids, resolve_item_code},
         item_info::ItemInfoCatalog,
         source_snapshot::SourceSnapshot,
     };
@@ -437,4 +493,250 @@ fn reference_enchantments_cover_the_entire_official_tool_output_catalog() {
         missing.is_empty(),
         "tool outputs absent from reference facet: {missing:?}"
     );
+
+    // Every executable enchant from the official tool must be registered as
+    // a candidate, even if the source host uses an alternate occupation name.
+    // Reference-only/non-executable results remain visible but not selectable.
+    let missing_selectable: Vec<_> = expected
+        .iter()
+        .filter(|&&id| {
+            runtime.programs.has_equip_effect_definition(id)
+                && !runtime.placements.search_kinds.get(&id).is_some_and(|k| {
+                    k.contains(&ro_core::core::io::official_placement::SourceKind::Enchant)
+                })
+        })
+        .collect();
+    assert!(
+        missing_selectable.is_empty(),
+        "executable tool outputs missing from selector: {missing_selectable:?}"
+    );
+
+    for (job, socket, expected) in [(4306, 2, true), (4306, 3, false), (4255, 2, false)] {
+        let request: SearchRequest = serde_json::from_value(serde_json::json!({
+            "kind": "attachment", "hostId": "470238", "slot": 6, "socket": socket,
+            "eligibleOnly": true, "player": {"jobId": job, "baseLevel": 260}
+        }))
+        .unwrap();
+        let rows = runtime.search_choices(&request).unwrap().rows;
+        for id in ["312805", "312806"] {
+            assert_eq!(
+                rows.iter().any(|row| row.id == id),
+                expected,
+                "Night Watch source route {job} {socket} {id}"
+            );
+        }
+    }
+
+    // Same data snapshot as the item and enchant tools, and the actual
+    // compact main-screen candidate endpoint, not a separate UI allowlist.
+    let choices_at = |host: u64, job: u32, slot: u16, socket: u8| {
+        let request: SearchRequest = serde_json::from_value(serde_json::json!({
+            "kind": "attachment", "hostId": host.to_string(), "slot": slot,
+            "socket": socket, "eligibleOnly": true, "placementMode": "strict",
+            "player": {"jobId": job, "baseLevel": 260}
+        }))
+        .unwrap();
+        runtime
+            .search_choices(&request)
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.id.parse::<u64>().unwrap())
+            .collect::<BTreeSet<_>>()
+    };
+    let choices = |host, job, socket| choices_at(host, job, 10, socket);
+    let resolve = |code: &str| resolve_item_code(&db, items.legacy_name_index(), code);
+    // Verify every member of each reviewed NPC family, not selected hats.
+    // Independently read the numeric source: equality rules out false positives
+    // (new-star crown enchants, wrong slots, etc.) as well as false negatives.
+    let npc: serde_json::Value =
+        serde_json::from_str(include_str!("../data/json/npc_enchants.json")).unwrap();
+    let official = |id| {
+        ro_core::ItemId(ro_core::Id::Official(
+            std::num::NonZeroU64::new(id).unwrap(),
+        ))
+    };
+    let mut host_count = 0;
+    for table in npc["tables"].as_array().unwrap() {
+        for host in table["hosts"].as_array().unwrap() {
+            let host = host.as_u64().unwrap();
+            let (slot, job) = [
+                10, 11, 12, 2, 3, 4, 5, 6, 7, 8, 30, 31, 32, 33, 34, 35, 41, 42, 43, 44,
+            ]
+            .into_iter()
+            .find_map(|slot| {
+                runtime
+                    .trees
+                    .job_ids()
+                    .find(|&job_id| {
+                        runtime
+                            .placements
+                            .catalog
+                            .equipment_candidate(
+                                ro_core::legality::Player {
+                                    job_id,
+                                    base_level: 260,
+                                },
+                                slot,
+                                &official(host),
+                            )
+                            .is_ok()
+                    })
+                    .map(|job| (slot, job))
+            })
+            .unwrap_or_else(|| panic!("unregistered NPC host {host}"));
+            host_count += 1;
+            let routes = tools.routes(
+                ro_core::core::tools::QueryKind::Enchant,
+                &host.to_string(),
+                true,
+            );
+            assert_eq!(
+                routes.len(),
+                table["slots"].as_object().unwrap().len(),
+                "{host}"
+            );
+            for socket in 1..4 {
+                let expected: BTreeSet<_> = table["slots"][socket.to_string()]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|id| id.as_u64().unwrap())
+                    .filter(|&id| runtime.programs.has_equip_effect_definition(id))
+                    .collect();
+                let rows = choices_at(host, job, slot, socket);
+                assert_eq!(rows, expected, "NPC {host} socket {socket}");
+                if expected.is_empty() {
+                    continue;
+                }
+                let route = routes
+                    .iter()
+                    .find(|r| r.id.ends_with(&format!(":{socket}")))
+                    .unwrap();
+                let detail = tools
+                    .detail(
+                        ro_core::core::tools::QueryKind::Enchant,
+                        &host.to_string(),
+                        &route.id,
+                    )
+                    .unwrap();
+                assert!(!detail.can_random);
+                let tool_ids: BTreeSet<_> = detail
+                    .rows
+                    .iter()
+                    .filter_map(|r| r.item_id)
+                    .filter(|&id| runtime.programs.has_equip_effect_definition(id))
+                    .collect();
+                assert_eq!(rows, tool_ids, "tool {host} socket {socket}");
+            }
+        }
+    }
+    assert_eq!(host_count, 55);
+    for (host, job) in [(19482, 4255), (19484, 4257), (400039, 4307)] {
+        let known = match host {
+            19482 => [29074, 4712, 4700],
+            19484 => [29085, 29689, 4750],
+            _ => [300066, 4751, 4710],
+        };
+        for (index, item) in known.into_iter().enumerate() {
+            assert!(choices(host, job, index as u8 + 1).contains(&item));
+        }
+    }
+    // Complete table examples: compare each socket directly against the
+    // source occurrence rows used by the enchant tool. No fallback leakage.
+    for (host, job) in [(400529, 4252), (400535, 4255), (400545, 4307)] {
+        let tables: Vec<_> = tools
+            .enchant
+            .iter()
+            .filter(|table| table.targets.iter().any(|code| resolve(code) == Some(host)))
+            .collect();
+        assert!(!tables.is_empty());
+        for socket in 1..4 {
+            let source: BTreeSet<_> = tables
+                .iter()
+                .filter_map(|table| table.slots.get(&socket))
+                .flat_map(|slot| &slot.rows)
+                .flat_map(|row| std::iter::once(row.output.as_str()).chain(row.from.as_deref()))
+                .filter_map(resolve)
+                .filter(|id| runtime.programs.has_equip_effect_definition(*id))
+                .collect();
+            let rows = choices(host, job, socket);
+            println!("authoritative head {host}, socket {socket}: {}", rows.len());
+            assert!(!rows.is_empty());
+            assert_eq!(rows, source);
+        }
+    }
+}
+
+#[test]
+fn equipment_selector_shares_forced_policy_and_keeps_raw_reference_separate() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let c = RuntimeCatalog::load_with_embedded_profiles(&root.join("../data")).unwrap();
+    let player = serde_json::json!({"jobId":4255,"baseLevel":260});
+    let req = |kind, query, slot, socket, host: Option<&str>| {
+        serde_json::json!({"kind":kind,"query":query,"slot":slot,"socket":socket,
+            "hostId":host,"player":player,"eligibleOnly":true})
+    };
+    for (kind, id, slot, socket, host, code) in [
+        ("equipment", "491123", 8, None, None, "wrong_equipment_slot"),
+        (
+            "card",
+            "4005",
+            3,
+            Some(1),
+            Some("460020"),
+            "wrong_card_target",
+        ),
+        (
+            "enchant",
+            "310853",
+            3,
+            Some(2),
+            Some("460020"),
+            "unverified_enchant",
+        ),
+    ] {
+        let mut value = req(kind, id, slot, socket, host);
+        let request = |value| serde_json::from_value::<SearchRequest>(value).unwrap();
+        let strict = c.search_choices(&request(value.clone())).unwrap();
+        assert!(!strict.rows.iter().any(|r| r.id == id));
+        value["placementMode"] = serde_json::json!("forced");
+        let forced = c.search_choices(&request(value)).unwrap();
+        let row = forced.rows.iter().find(|r| r.id == id).unwrap();
+        assert_eq!(row.eligible, Some(true));
+        assert!(row.forced);
+        assert!(row.placement_issues.iter().any(|i| i.code == code));
+    }
+    let request: SearchRequest = serde_json::from_value(serde_json::json!({
+        "kind":"equipment","query":"501","allItems":true,"player":player,"slot":7
+    }))
+    .unwrap();
+    assert!(!c
+        .search_choices(&request)
+        .unwrap()
+        .rows
+        .iter()
+        .any(|r| r.id == "501"));
+    assert!(c
+        .item_reference_search("501".into(), 0, None, None, None)
+        .unwrap()
+        .rows
+        .iter()
+        .any(|r| r.id == "501"));
+    let id = ro_core::ItemId(ro_core::Id::Official(
+        std::num::NonZeroU64::new(640034).unwrap(),
+    ));
+    assert!(c.equipment_occupies_offhand(
+        ro_core::legality::Player {
+            job_id: 4255,
+            base_level: 260
+        },
+        &id
+    ));
+    let request: SearchRequest =
+        serde_json::from_value(req("equipment", "640034", 4, None, None)).unwrap();
+    let choices = c.search_choices(&request).unwrap();
+    let row = choices.rows.iter().find(|r| r.id == "640034").unwrap();
+    assert_eq!(row.occupies_offhand, Some(true));
+    assert_eq!(serde_json::to_value(row).unwrap()["occupiesOffhand"], true);
 }

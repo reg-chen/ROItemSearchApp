@@ -4,9 +4,9 @@ import {updateEquipmentSearchScope} from '../presentation/panel-scroll.js';
 import {clearMonster} from '../state/damage-inputs.js';
 import {openPresetManager,presetNameInput,saveNamedPreset} from '../views/preset-manager.js';
 import {createFunctionEditorSession,functionEditorView} from '../views/function-editor.js';
-import {occupiedSlot} from '../state/native-project.js';
+import {occupiedSlot,offhandOccupied,hideOffhand} from '../state/native-project.js';
 import {effectiveEnhancementView} from '../views/native-project.js';
-import {clearSearch,searchKindForSlot,searchSession} from '../state/catalog-search.js';
+import {clearSearch,matchingContext,resetAppliedSearch,searchKindForSlot,searchSession} from '../state/catalog-search.js';
 import {workspaceSearchView} from '../views/workspace-search.js';
 import {partNavigation} from '../views/part-navigation.js';
 import {catalog} from '../presentation/catalog.js';
@@ -29,7 +29,7 @@ export function createEquipmentController({state,ui,controllers}){
     names.lookupMany('item',missing).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('[data-item-name]')){const id=node.dataset.itemName;if(names.has('item',id)){node.textContent=names.label('item',id);node.title=names.label('item',id,{includeId:true});}}}).catch(()=>{});
   }
   function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
-    state.selection.slot=slot;state.selection.socket=socket;state.selection.preview=null;state.projection.effectPreview=null;const project=current(state.workspace),session=searchSession(state.sessions.search,project);session.includeOther=!!project.draft.force;session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
+    state.selection.slot=slot;state.selection.socket=socket;state.selection.preview=null;state.selection.effectFocus=null;state.projection.effectPreview=null;const project=current(state.workspace),session=searchSession(state.sessions.search,project);session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
     const column=tabColumn(state.settings.layout,'search');state.settings.layout.active[column]='search';controllers.workspace.persistLayout();
     // The linked scope changes only the search pane. Keep the equipment form
     // (including a lower visible row, scroll position and unsaved input) mounted.
@@ -60,13 +60,15 @@ export function createEquipmentController({state,ui,controllers}){
   function equipment(){
     const project=current(state.workspace),d=project.draft;
     const patch=(slot,update,rerender=false)=>controllers.workspace.commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
-    const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}});
-    const nav=partNavigation({element:ui.element,t:ui.t,slots:catalog.slots});
+    const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel,placementMode:d.force?'forced':'strict'},key,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}});
+    const slots=catalog.slots.filter(({id})=>id!==3||!hideOffhand(project,state.catalog.enhancements));
+    const nav=partNavigation({element:ui.element,t:ui.t,slots});
     const result=[ui.element('div',{class:'native-inline equipment-top'},[ui.element('strong',{text:ui.t('workspace.equipmentCard')}),nav])];
     const nameBox=(label,id,slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false)=>ui.element('button',{type:'button',class:'name-field'+(state.selection.slot===slot&&state.selection.socket===socket?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?state.catalog.displayNames.label('item',id,{includeId:true}):label,'data-search-slot':slot,'data-search-socket':socket??'',...(id?{'data-item-name':String(id)}:{}),onclick:()=>focusSearch(slot,kind,socket,slotOnly)});
-    for(const {id,group} of catalog.slots){
+    for(const {id,group} of slots){
       const supportsPreset=['equipment','shadow','costume'].includes(group),piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,state.catalog.enhancements);
       const section=ui.element('section',{class:'equipment-row',id:'equip-'+id,...(occupied?{'data-occupied-host':occupied.hostSlot}:{})},[ui.element('div',{class:'equipment-row-title'},[ui.element('strong',{text:ui.t('slot.'+id)}),...(occupied?[ui.element('small',{text:ui.t('native.occupiedBadge',{slot:ui.t('slot.'+occupied.hostSlot),id:occupied.hostId})})]:[])])]);
+      if(id===3&&offhandOccupied(project,state.catalog.enhancements))section.append(ui.element('p',{class:'notice',text:ui.t('workspace.offhandOccupied')}));
       if(occupied&&!piece.itemId){
         // Both visible rows represent one physical item. The secondary row owns
         // its own independent slot enchants, never another equipment occurrence.
@@ -106,7 +108,8 @@ export function createEquipmentController({state,ui,controllers}){
           if(current(state.workspace)===p){
             const rendered=[...document.querySelectorAll('[data-occupied-host="'+slot+'"]')].map(node=>Number(node.id.slice(6))).sort((a,b)=>a-b);
             const next=[...value.occupiedSlots].sort((a,b)=>a-b);
-            if(JSON.stringify(rendered)!==JSON.stringify(next)){const col=tabColumn(state.settings.layout,'equipment');if(state.settings.layout.active[col]==='equipment')controllers.workspace.renderPanel(col);}
+            const offhandChanged=slot===4&&(!!document.getElementById('equip-3')===hideOffhand(project,state.catalog.enhancements));
+            if(offhandChanged||JSON.stringify(rendered)!==JSON.stringify(next)){const col=tabColumn(state.settings.layout,'equipment');if(state.settings.layout.active[col]==='equipment')controllers.workspace.renderPanel(col);}
           }
         }):null}));
       }else if(['rune','pet','skill'].includes(group)){
@@ -147,12 +150,32 @@ export function createEquipmentController({state,ui,controllers}){
     }
     return result;
   }
+  function refreshSearchScope(){
+   const project=current(state.workspace),session=state.sessions.search.get(project.id),slot=state.selection.slot;
+   if(!session?.request||matchingContext(project,slot,session,session.request))return;
+   clearSearch(session);
+   const col=tabColumn(state.settings.layout,'search');
+   if(state.settings.layout.active[col]==='search')controllers.workspace.renderPanel(col);
+  }
+  function finishEquipmentApply(project,request,row){
+   state.selection.effectFocus={projectId:project.id,slot:request.slot,socket:request.socket??null,id:row.id??row.itemId,kind:row.kind??request.kind};
+   if(request.slot===4&&request.kind==='equipment'&&row.occupiesOffhand===true)forgetPresetName(project.id+':3');
+   resetAppliedSearch(searchSession(state.sessions.search,project));state.selection.slot=null;state.selection.socket=null;state.selection.preview=null;state.projection.effectPreview=null;
+  }
   function search(){
-   const project=current(state.workspace),session=searchSession(state.sessions.search,project);
-   return workspaceSearchView({element:ui.element,t:ui.t,button:ui.button,project,slot:state.selection.slot,session,ready:!!state.host.status?.catalogReady,active:state.selection.slot!==null,
+   const project=current(state.workspace),session=searchSession(state.sessions.search,project),slot=state.selection.slot;
+   if(slot===null)session.sharedHost=null;
+   else if(session.kind==='equipment')session.sharedHost=!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;
+   if(session.request&&!matchingContext(project,slot,session,session.request))clearSearch(session);
+   return workspaceSearchView({element:ui.element,t:ui.t,button:ui.button,project,slot:state.selection.slot,session,ready:!!state.host.status?.catalogReady,active:slot!==null&&!(slot===3&&offhandOccupied(project,state.catalog.enhancements)),
      invoke:request=>state.host.client.choices(request),loadSource:id=>state.host.client.itemSources([id]),loadMonster:id=>state.host.client.monsterSnapshot(id),database:state.host.client?.database,clearField:clearSearchField,
      onSelected:row=>{if(row){state.selection.preview=row;state.catalog.displayNames.remember(session.kind==='monster'?'monster':'item',row.id,row.name);controllers.projection.refreshSourceView();}else{state.selection.preview=null;state.projection.effectPreview=null;controllers.projection.paintEvaluatedEffects();}},
-     onForce:v=>controllers.workspace.commit(d=>d.force=v),onChanged:()=>{if(session.sharedHost&&project.draft.equipment[state.selection.slot]?.itemId)session.sharedHost=null;state.host.message='';controllers.workspace.renderAll();},isCurrent:p=>current(state.workspace)===p
+     onForce:v=>controllers.workspace.commit(d=>d.force=v,true),onChanged:(selected,request)=>{
+       if(request&&['equipment','card','enchant','attachment'].includes(request.kind)){
+         finishEquipmentApply(project,request,selected);
+       }
+       state.host.message='';controllers.workspace.renderAll();
+     },isCurrent:p=>current(state.workspace)===p
    });
   }
   function equipmentNoteField(slot,piece){
@@ -175,7 +198,7 @@ export function createEquipmentController({state,ui,controllers}){
    }
   }
   function focusFunctions(slot){
-   state.selection.slot=slot;state.selection.socket=null;const column=tabColumn(state.settings.layout,'function');
+   state.selection.slot=slot;state.selection.socket=null;state.selection.effectFocus=null;const column=tabColumn(state.settings.layout,'function');
    state.settings.layout.active[column]='function';controllers.workspace.persistLayout();controllers.workspace.renderPanel(column);
   }
   function functionsView(){
@@ -192,10 +215,12 @@ export function createEquipmentController({state,ui,controllers}){
 
   return {
    equipment,
+   finishEquipmentApply,
    functionsView,
    itemName,
    paintEquipmentNotes,
    refreshEquipmentFields,
+   refreshSearchScope,
    rememberPresetName,
    search,
    updateEnchantSlots,

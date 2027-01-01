@@ -21,7 +21,7 @@ use ro_core::core::io::{
 };
 use ro_core::{
     core::io::runtime_catalog::RuntimeCatalog,
-    legality::{Attachment, Player, Violation},
+    legality::{Attachment, PlacementMode, Player, Violation},
     Equipment, Id, ItemId,
 };
 use serde::{Deserialize, Serialize};
@@ -344,6 +344,8 @@ struct Snapshot {
 struct SourceFile {
     // Canonical native-selected source, never supplied by renderer.
     path: PathBuf,
+    // A duplicate retains origin protection, but no longer owns that filename.
+    borrowed_for_copy: bool,
     // Matching-content regular JSON/PNG, validated on read, can be saved in place.
     writable: bool,
     protect_save_as_destination: bool,

@@ -291,7 +291,7 @@ pub fn from_observations(
             let enchant = item.as_ref().is_some_and(|item| {
                 shared_anchor.is_none()
                     && rules
-                        .attachment_candidate(
+                        .attachment_candidate_without_fallback(
                             player,
                             gear.slot,
                             item,
@@ -383,6 +383,33 @@ pub fn from_observations(
                     }
                     let visual =
                         runtime.is_visual_only_attachment(gear.slot, i as u8, u64::from(id));
+                    // A generic no-table host route is weaker than explicit
+                    // proof of another occupied head slot. Use it only when
+                    // no such alternate ownership exists; ambiguity or a
+                    // conflicting observed independent socket stays unresolved.
+                    // Confirmed replay and visual-only evidence is stronger too.
+                    if !visual
+                        && alternate.is_empty()
+                        && !card
+                        && !enchant
+                        && !independent
+                        && shared_anchor.is_none()
+                        && item.as_ref().is_some_and(|item| {
+                            rules
+                                .attachment_candidate(
+                                    player,
+                                    gear.slot,
+                                    item,
+                                    i as u8,
+                                    Attachment::Enchant,
+                                    &attach,
+                                )
+                                .is_ok()
+                        })
+                    {
+                        enchants[i] = Some(StoredId::Official(u64::from(id)));
+                        continue;
+                    }
                     dormant.push(StoredDormantAttachment {
                         slot: gear.slot,
                         socket: i as u8,

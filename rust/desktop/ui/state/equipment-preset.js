@@ -1,6 +1,7 @@
 // Standalone equipment projection. The Rust IO adapter validates the actual file format,
 // catalog and placement; this model only accepts lossless, complete view data.
-import {applyEdit,emptyEquipment,parseOfficialId} from './workspace.js';
+import {applyEdit,clearOffhand,emptyEquipment,parseOfficialId} from './workspace.js';
+import {rememberOffhand} from './native-project.js';
 
 function exactId(value,optional=false){
   if(optional&&value===null)return null;
@@ -31,5 +32,9 @@ export function equipmentBaseline(project,slot){
 export function applyEquipmentPreset(project,slot,raw,expectedBaseline){
   const piece=normalizeEquipmentProjection(slot,raw);
   if(equipmentBaseline(project,slot)!==expectedBaseline)throw new Error('Equipment changed during import');
-  return applyEdit(project,draft=>{draft.equipment[slot]=piece;});
+  if(raw.occupiesOffhand!=null&&typeof raw.occupiesOffhand!=='boolean')throw new TypeError('Invalid native offhand occupancy');
+  if(raw.occupiesOffhand===true&&slot!==4)throw new TypeError('Invalid native offhand host');
+  const changed=applyEdit(project,draft=>{draft.equipment[slot]=piece;if(slot===4&&raw.occupiesOffhand===true)clearOffhand(draft);});
+  if(changed&&slot===4)rememberOffhand(project,raw.occupiesOffhand);
+  return changed;
 }

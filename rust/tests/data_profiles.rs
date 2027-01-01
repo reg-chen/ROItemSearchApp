@@ -178,6 +178,8 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "monster_aliases",
         "skill_tree_profile",
         "placement_profiles",
+        "npc_enchants",
+        "lapine_refine_tools",
         "legacy_job_names",
         "legacy_confirmed_attachments",
         "roc_job_codes",

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newWorkspace,current,applyEdit,addOpenedProject,undo,replaceEquipmentItem} from '../ui/state/workspace.js';
-import {projectMetadata,setNativeSnapshot,snapshotMatches,slotPreservation,hasPreservation,effectiveEnhancement,enhancementPreviews,normalizeEnhancementPreview,occupiedSlot} from '../ui/state/native-project.js';
+import {projectMetadata,setNativeSnapshot,projectTabName,snapshotMatches,slotPreservation,hasPreservation,effectiveEnhancement,enhancementPreviews,normalizeEnhancementPreview,occupiedSlot,hideOffhand,offhandOccupied,rememberOffhand} from '../ui/state/native-project.js';
 const setup=()=>{
  const w=newWorkspace(),d=structuredClone(current(w).draft);
  d.skills=[{id:'900',level:2}];d.attackSkill='901';d.attackLevel=5;
@@ -13,6 +13,15 @@ const setup=()=>{
   migrationCorrections:[{field:'equip',from:'left',to:'right',reason:'valid side'}]};
  return {w,response};
 };
+test('tab displays host basename including extension, without changing the project title or duplicate',()=>{
+ const {w,response}=setup(),p=current(w);
+ setNativeSnapshot(p,{...response,name:'角色',fileName:'角色.json'});
+ assert.equal(projectTabName(p),'角色.json');assert.equal(p.name,'角色');
+ setNativeSnapshot(p,{...response,name:'角色',fileName:'角色.PNG'});
+ assert.equal(projectTabName(p),'角色.PNG');assert.equal(p.name,'角色');
+ setNativeSnapshot(p,{...response,name:'角色 copy',fileName:null});
+ assert.equal(projectTabName(p),'角色 copy');
+});
 test('preserved rows are read-only metadata distinct from active equipment and phase status',()=>{
  const {w,response}=setup(),p=addOpenedProject(w,response.draft,response.name,response.id);
  setNativeSnapshot(p,response);
@@ -65,7 +74,7 @@ test('item replacement retains requested refine/grade; effective values remain s
  response.draft.equipment[4].grade=4;
  const effective={slot:4,itemId:'123',requestedRefine:12,requestedGrade:4,effectiveRefine:0,effectiveGrade:0};
  setNativeSnapshot(p,{...response,effectiveEnhancements:[effective]});
- assert.deepEqual(effectiveEnhancement(p,4),{pending:false,requestedRefine:12,requestedGrade:4,effectiveRefine:0,effectiveGrade:0});
+ assert.deepEqual(effectiveEnhancement(p,4),{pending:false,requestedRefine:12,requestedGrade:4,effectiveRefine:0,effectiveGrade:0,occupiesOffhand:false});
  applyEdit(p,d=>replaceEquipmentItem(d,4,'456'));
  assert.equal(p.draft.equipment[4].itemId,'456');
  assert.equal(p.draft.equipment[4].refine,12);assert.equal(p.draft.equipment[4].grade,4);
@@ -125,4 +134,22 @@ test('live native occupancy updates without waiting for Save and stale native sn
  assert.equal(occupiedSlot(p,42,cache),null);
  await cache.get(p,41,preview([]));
  assert.equal(occupiedSlot(p,43,cache),null);
+});
+
+
+test('only exact native two-handed metadata hides empty offhand and imported conflicts remain visible',async()=>{
+ const {response,w}=setup(),p=current(w),cache=enhancementPreviews();
+ replaceEquipmentItem(p.draft,4,'100');
+ rememberOffhand(p,true);
+ assert.equal(hideOffhand(p,cache),true);
+ p.draft.force=true;assert.equal(hideOffhand(p,cache),false);
+ p.draft.force=false;p.draft.jobId++;assert.equal(hideOffhand(p,cache),false);p.draft.jobId--;
+ p.draft.baseLevel++;assert.equal(hideOffhand(p,cache),false);p.draft.baseLevel--;
+ replaceEquipmentItem(p.draft,3,'900');
+ assert.equal(offhandOccupied(p,cache),true);assert.equal(hideOffhand(p,cache),false);
+ replaceEquipmentItem(p.draft,3,null);assert.equal(hideOffhand(p,cache),true);
+ replaceEquipmentItem(p.draft,4,'101');assert.equal(hideOffhand(p,cache),false);
+ await cache.get(p,4,request=>({...request,effectiveRefine:request.refine,effectiveGrade:request.grade,requestedRefine:request.refine,requestedGrade:request.grade,occupiesOffhand:true}));
+ assert.equal(hideOffhand(p,cache),true);
+ replaceEquipmentItem(p.draft,4,'102');assert.equal(hideOffhand(p,cache),false);
 });

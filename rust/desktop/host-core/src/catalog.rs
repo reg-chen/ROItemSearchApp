@@ -229,11 +229,11 @@ impl CatalogService {
             return Err("inconsistent enchant source/destination row".into());
         }
         let unique = |code: &str| {
-            runtime
-                .item_codes
-                .get(code)
-                .filter(|ids| ids.len() == 1)
-                .and_then(|ids| ids.first().copied())
+            ro_core::enchant_source::resolve_item_code(
+                &runtime.item_codes,
+                runtime.items.legacy_name_index(),
+                code,
+            )
         };
         if row
             .from
@@ -288,11 +288,11 @@ impl CatalogService {
         let table = table.parse::<u64>().map_err(|_| "invalid enchant table")?;
         let socket = socket.parse::<u8>().map_err(|_| "invalid enchant socket")?;
         let unique = |code: &str| {
-            runtime
-                .item_codes
-                .get(code)
-                .filter(|ids| ids.len() == 1)
-                .and_then(|ids| ids.first().copied())
+            ro_core::enchant_source::resolve_item_code(
+                &runtime.item_codes,
+                runtime.items.legacy_name_index(),
+                code,
+            )
         };
         let mut slot = Slot::default();
         for occurrence in runtime

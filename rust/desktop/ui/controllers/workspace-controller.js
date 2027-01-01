@@ -4,7 +4,7 @@ import {openContextMenu} from '../presentation/context-menu.js';
 // Top-level workspace layout, menus, rendering, input dispatch and lifecycle.
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {openPreferences} from '../views/preferences.js';
-import {snapshotMatches} from '../state/native-project.js';
+import {snapshotMatches,projectTabName} from '../state/native-project.js';
 import {locales} from '../presentation/strings.js';
 import {writeLocale} from '../presentation/locale-preference.js';
 import {applyEdit,current,redo,undo} from '../state/workspace.js';
@@ -23,7 +23,7 @@ export function createWorkspaceController({state,ui,controllers}){
   function commit(edit,rerender=false) {
     if(applyEdit(current(state.workspace),edit)) {
       state.host.message='';
-      if(rerender) renderPanels();else controllers.equipment.refreshEquipmentFields();
+      if(rerender) renderPanels();else{controllers.equipment.refreshEquipmentFields();controllers.equipment.refreshSearchScope();}
       renderToolbar();renderProjects();renderStatus();controllers.equipment.updateNames();controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();controllers.projection.updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=ui.t(id)+' ('+(id==='buff'?((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+selectedTargetConditions(current(state.workspace).draft).length):current(state.workspace).draft.attackSelections?.length??0)+')';}}
     }
   }
@@ -82,7 +82,7 @@ export function createWorkspaceController({state,ui,controllers}){
     select.value=state.settings.locale;return select;
   }
   function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}
-  function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;renderAll();}
+  function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;state.selection.effectFocus=null;renderAll();}
   async function previewProject(p){
     if(state.host.busy||!state.host.client?.toolWindow||!state.workspace.projects.includes(p))return;
     selectProject(p);
@@ -91,8 +91,8 @@ export function createWorkspaceController({state,ui,controllers}){
   }
   function renderProjects(){
     ui.$('projects').replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':''),oncontextmenu:e=>openContextMenu(e,[{label:ui.t('context.previewProject'),disabled:state.host.busy||!state.host.client?.toolWindow,action:()=>previewProject(p)}])},[
-      ui.button(ui.t('projectLabel',{name:p.name})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>selectProject(p)),
-      ui.element('button',{type:'button',class:'close',text:'×','aria-label':ui.t('closeProjectLabel',{name:p.name}),disabled:state.workspace.projects.length<=1||state.host.busy,onclick:e=>controllers.project.closeCurrentProject(p,e.currentTarget.closest('.project'))})
+      ui.button(ui.t('projectLabel',{name:projectTabName(p)})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>selectProject(p)),
+      ui.element('button',{type:'button',class:'close',text:'×','aria-label':ui.t('closeProjectLabel',{name:projectTabName(p)}),disabled:state.workspace.projects.length<=1||state.host.busy,onclick:e=>controllers.project.closeCurrentProject(p,e.currentTarget.closest('.project'))})
     ]))),ui.button('＋',controllers.project.newNativeProject,state.host.busy),ui.button(ui.t('workspace.copy'),controllers.project.duplicateCurrent,state.host.busy),ui.button(ui.t('resetLayout'),resetTabLayout));
   }
   function moveAndRender(id,column,before=null){

@@ -407,7 +407,9 @@ impl Persistence {
                     if let Err(error) = runtime.restore_legacy_selections(&mut project, true) {
                         blockers.push(blocker("combat", "unsupported_mapping", vec![], error));
                     }
-                    if let Err(error) = normalize_requested(runtime, &mut project) {
+                    if let Err(error) =
+                        normalize_requested(runtime, &mut project, PlacementMode::Strict)
+                    {
                         blockers.push(blocker(
                             "enhancement_projection",
                             "source_gap",
@@ -459,7 +461,9 @@ impl Persistence {
                             }
                         }
                     }
-                    if blockers.is_empty() && validate_project_gear(runtime, &project).is_err() {
+                    if blockers.is_empty()
+                        && validate_project_gear(runtime, &project, PlacementMode::Strict).is_err()
+                    {
                         blockers.push(blocker(
                             "build_validation",
                             "source_gap",

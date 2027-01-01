@@ -42,6 +42,21 @@ def mats(m):return [{"code":k,"quantity":v} for k,v in m]
 def cost(zeny, m):return {"zeny":zeny,"materials":mats(m)}
 def chk(a,b,where):
     assert a==b, f"{where}: expected {str(a)[:400]}, got {str(b)[:400]}"
+# Additional reviewed NPC records are separate from the frozen Python/client
+# oracle; compare their exact ID/slot projection to the versioned catalog.
+npc_data=json.loads((pathlib.Path(__file__).parent / "data/json/npc_enchants.json").read_text())
+npc={t["id"]:t for t in npc_data["tables"]}
+supplement=[t for t in rust["enchant"] if t["id"] in npc]
+chk(set(npc),{t["id"] for t in supplement},"NPC table IDs")
+for rt in supplement:
+    expected=npc[rt["id"]]
+    chk(expected["label"],rt["label"],"NPC label")
+    chk(set(expected["hosts"]),{int(h.removeprefix("npc-id:")) for h in rt["targets"]},"NPC hosts")
+    chk(set(expected["slots"]),set(rt["slots"]),"NPC slots")
+    for socket,slot in rt["slots"].items():
+        chk(set(expected["slots"][socket]),{int(r["output"].removeprefix("npc-id:")) for r in slot["rows"]},"NPC outcomes")
+        assert all(r["kind"]=="listed" and r["rate"] is None for r in slot["rows"])
+rust["enchant"]=[t for t in rust["enchant"] if t["id"] not in npc]
 chk(len(e),len(rust["enchant"]),"enchant tables")
 ecount=0
 additional=0

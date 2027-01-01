@@ -60,7 +60,7 @@ fn valid_digest(value: &str) -> bool {
 }
 
 /// The formal ruleset inventory must be complete and verified as one snapshot.
-pub const REQUIRED_CATALOGS: [&str; 17] = [
+pub const REQUIRED_CATALOGS: [&str; 19] = [
     "combat_tables",
     "jobs",
     "job_status",
@@ -69,6 +69,8 @@ pub const REQUIRED_CATALOGS: [&str; 17] = [
     "monster_aliases",
     "skill_tree_profile",
     "placement_profiles",
+    "npc_enchants",
+    "lapine_refine_tools",
     "legacy_job_names",
     "legacy_confirmed_attachments",
     "roc_job_codes",
@@ -82,6 +84,8 @@ pub const REQUIRED_CATALOGS: [&str; 17] = [
 
 pub(crate) fn embedded_reviewed_catalog(name: &str) -> Option<&'static [u8]> {
     Some(match name {
+        "npc_enchants.json" => include_bytes!("../../../data/json/npc_enchants.json"),
+        "lapine_refine_tools.json" => include_bytes!("../../../data/json/lapine_refine_tools.json"),
         "movement_rules.json" => include_bytes!("../../../data/json/movement_rules.json"),
         "physical_hit_rules.json" => include_bytes!("../../../data/json/physical_hit_rules.json"),
         "skill_critical_rules.json" => {

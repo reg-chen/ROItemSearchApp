@@ -379,3 +379,166 @@ fn compare_frozen_placement_candidates() {
         );
     }
 }
+
+#[test]
+fn forced_part_policy_retains_qualification_and_structural_validation() {
+    let rules = sample_rules();
+    let catalog = programs();
+    let p = player(4255, 160);
+    let mut shield = gear(2, 460020);
+    shield.cards[1] = Some(item(4005));
+    shield.enchants[0] = Some(item(310853));
+    let violations = rules
+        .validate_piece_with_mode(&catalog, p, &shield, PlacementMode::Forced)
+        .unwrap();
+    assert!(violations
+        .iter()
+        .any(|e| e.violation == Violation::WrongSlot(2)));
+    assert!(violations
+        .iter()
+        .any(|e| e.socket == Some(1) && e.violation == Violation::WrongSocket(1)));
+    assert!(violations
+        .iter()
+        .any(|e| e.socket == Some(1) && e.violation == Violation::WrongCardTarget(3)));
+    assert!(violations
+        .iter()
+        .any(|e| e.socket == Some(0) && e.violation == Violation::UnverifiedEnchant));
+    assert!(rules.validate_piece(&catalog, p, &shield).is_err());
+    assert!(rules
+        .validate_piece_with_mode(&catalog, player(4255, 159), &shield, PlacementMode::Forced)
+        .is_err());
+    assert!(matches!(
+        rules.equipment_candidate_with_mode(p, 2, &item(520002), PlacementMode::Forced),
+        Err(Violation::WrongJob(4255))
+    ));
+    assert!(matches!(
+        rules.equipment_candidate_with_mode(p, 2, &item(999999999), PlacementMode::Forced),
+        Err(Violation::UnknownEquipment)
+    ));
+    assert!(matches!(
+        rules.attachment_candidate_with_mode(
+            p,
+            2,
+            &shield.item,
+            4,
+            Attachment::Card,
+            &item(4005),
+            PlacementMode::Forced
+        ),
+        Err(Violation::WrongSocket(4))
+    ));
+    assert!(matches!(
+        rules.attachment_candidate_with_mode(
+            p,
+            2,
+            &shield.item,
+            2,
+            Attachment::Enchant,
+            &item(999999999),
+            PlacementMode::Forced
+        ),
+        Err(Violation::UnverifiedEnchant)
+    ));
+    shield.cards[0] = Some(item(4058));
+    assert!(matches!(
+        rules.validate_piece_with_mode(&catalog, p, &shield, PlacementMode::Forced),
+        Err(LegalityError {
+            violation: Violation::OverlappingSocket(0),
+            ..
+        })
+    ));
+    shield.cards[0] = None;
+    shield.cards.push(None);
+    assert!(matches!(
+        rules.validate_piece_with_mode(&catalog, p, &shield, PlacementMode::Forced),
+        Err(LegalityError {
+            violation: Violation::TooManySockets,
+            ..
+        })
+    ));
+    shield.cards.pop();
+    assert!(matches!(
+        rules.validate_loadout_with_mode(
+            &catalog,
+            p,
+            &[shield.clone(), shield.clone()],
+            PlacementMode::Forced
+        ),
+        Err(LegalityError {
+            violation: Violation::DuplicateSlot,
+            ..
+        })
+    ));
+    let empty = LoadoutCatalog::read(&HashMap::new()).unwrap();
+    assert!(matches!(
+        rules.validate_piece_with_mode(&empty, p, &shield, PlacementMode::Forced),
+        Err(LegalityError {
+            violation: Violation::MissingProgram(_),
+            ..
+        })
+    ));
+}
+
+#[test]
+fn absent_enchant_table_uses_exact_part_and_socket_index() {
+    let requirements = req(Jobs::Any, 1);
+    let rules = PlacementCatalog::new(
+        [1].into(),
+        vec![
+            host(1, vec![place(3, 3, requirements.clone())], 1, 20, 0),
+            host(2, vec![place(3, 3, requirements.clone())], 1, 20, 0),
+            host(3, vec![place(3, 3, requirements.clone())], 1, 20, 0),
+            host(4, vec![place(4, 4, requirements.clone())], 1, 20, 0),
+        ],
+        vec![],
+        vec![EnchantRule {
+            host: item(1),
+            socket: 3,
+            item: item(5),
+            requirements,
+        }],
+    )
+    .unwrap()
+    .with_enchant_table_hosts([item(1), item(3)]);
+    let p = player(1, 1);
+    let candidate = |host, slot, socket| {
+        rules.attachment_candidate(p, slot, &item(host), socket, Attachment::Enchant, &item(5))
+    };
+    assert!(candidate(1, 3, 3).is_ok());
+    assert!(candidate(2, 3, 3).is_ok());
+    assert_eq!(candidate(2, 3, 2), Err(Violation::UnverifiedEnchant));
+    assert_eq!(candidate(2, 3, 0), Err(Violation::WrongSocket(0)));
+    assert_eq!(candidate(3, 3, 3), Err(Violation::UnverifiedEnchant));
+    assert_eq!(candidate(4, 4, 3), Err(Violation::UnverifiedEnchant));
+}
+
+#[test]
+fn forced_occupancy_is_explicit_and_does_not_change_two_hand_definition() {
+    let requirements = req(Jobs::Any, 1);
+    let mut two_handed = place(4, 4, requirements.clone());
+    two_handed.exclusive_slots.insert(3);
+    let rules = PlacementCatalog::new(
+        [1].into(),
+        vec![
+            host(1, vec![two_handed], 1, 20, 0),
+            host(2, vec![place(3, 3, requirements)], 1, 20, 0),
+        ],
+        vec![],
+        vec![],
+    )
+    .unwrap();
+    let catalog =
+        LoadoutCatalog::read(&HashMap::from([(1, "{}".into()), (2, "{}".into())])).unwrap();
+    let p = player(1, 1);
+    let gear = [gear(4, 1), gear(3, 2)];
+    assert!(rules.occupies_offhand(p, &item(1)));
+    assert!(rules.validate_loadout(&catalog, p, &gear).is_err());
+    let forced = rules
+        .validate_loadout_with_mode(&catalog, p, &gear, PlacementMode::Forced)
+        .unwrap();
+    assert_eq!(forced.forced_violations.len(), 1);
+    assert_eq!(
+        forced.forced_violations[0].violation,
+        Violation::ExclusiveSlot(3)
+    );
+}

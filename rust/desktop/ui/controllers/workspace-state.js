@@ -63,6 +63,7 @@ export function createWorkspaceState(){
    slot:null,
    socket:null,
    preview:null,
+   effectFocus:null,
   },
  };
  state.settings.locale=readLocale();

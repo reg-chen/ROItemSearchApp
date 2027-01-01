@@ -13,6 +13,23 @@ pub(crate) fn equipment_core(piece: &StoredEquipment) -> Result<Equipment, Strin
     Equipment::try_from(piece)
 }
 
+pub(super) fn placement_mode(force: bool) -> PlacementMode {
+    if force {
+        PlacementMode::Forced
+    } else {
+        PlacementMode::Strict
+    }
+}
+pub(super) fn project_placement_mode(project: &NativeProject) -> PlacementMode {
+    placement_mode(
+        project
+            .combat
+            .get("editor_force_search")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+    )
+}
+
 pub(super) fn player_from_project(project: &NativeProject) -> Result<Player, String> {
     Ok(Player {
         job_id: project.job_id,
@@ -32,6 +49,7 @@ pub(super) fn player_from_project(project: &NativeProject) -> Result<Player, Str
 pub(super) fn normalize_requested(
     runtime: &RuntimeCatalog,
     project: &mut NativeProject,
+    mode: PlacementMode,
 ) -> Result<(), String> {
     if project.equipment.is_empty() {
         return Ok(());
@@ -55,7 +73,7 @@ pub(super) fn normalize_requested(
         let effective = runtime
             .placements
             .catalog
-            .effective_piece(player, &req)
+            .effective_piece_with_mode(player, &req, mode)
             .map_err(|e| e.to_string())?;
         piece.refine = effective.refine;
         piece.grade = effective.grade;
@@ -84,6 +102,7 @@ pub(super) fn normalize_requested(
 pub(super) fn validate_project_gear(
     runtime: &RuntimeCatalog,
     project: &NativeProject,
+    mode: PlacementMode,
 ) -> Result<(), String> {
     // A wholly unsupplied editor may be stored/reopened. No player/effects
     // are manufactured and this does not create a validated loadout.
@@ -109,18 +128,19 @@ pub(super) fn validate_project_gear(
     runtime
         .placements
         .catalog
-        .validate_loadout(&runtime.programs, player, &gear)
+        .validate_loadout_with_mode(&runtime.programs, player, &gear, mode)
         .map_err(|e| e.to_string())?;
     for entry in &project.details.slot_enchants {
         runtime
             .placements
             .catalog
-            .validate_slot_enchant(
+            .validate_slot_enchant_with_mode(
                 &runtime.programs,
                 player,
                 entry.slot,
                 entry.socket,
                 &stored_item(&entry.item)?,
+                mode,
             )
             .map_err(|e| e.to_string())?;
     }
@@ -144,6 +164,22 @@ pub(super) fn validate_project_gear(
         .buffs
         .validate_selection(&project.details.selected_buffs)?;
     Ok(())
+}
+
+pub(super) fn validate_requested_piece(
+    runtime: &RuntimeCatalog,
+    player: Player,
+    piece: &StoredEquipment,
+    mode: PlacementMode,
+) -> Result<(), String> {
+    let catalog = &runtime.placements.catalog;
+    let effective = catalog
+        .effective_piece_with_mode(player, &equipment_core(piece)?, mode)
+        .map_err(|e| e.to_string())?;
+    catalog
+        .validate_piece_with_mode(&runtime.programs, player, &effective, mode)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 impl Persistence {
@@ -198,6 +234,24 @@ impl Persistence {
         requested_grade: u8,
         player: Player,
     ) -> Result<EffectiveEnhancementView, String> {
+        self.preview_enhancement_with_mode(
+            slot,
+            item_id,
+            requested_refine,
+            requested_grade,
+            player,
+            PlacementMode::Strict,
+        )
+    }
+    pub fn preview_enhancement_with_mode(
+        &self,
+        slot: u16,
+        item_id: &str,
+        requested_refine: u8,
+        requested_grade: u8,
+        player: Player,
+        mode: PlacementMode,
+    ) -> Result<EffectiveEnhancementView, String> {
         let runtime = self.runtime.as_deref().ok_or(PENDING)?;
         let item = parse_id(item_id)?;
         let requested = Equipment {
@@ -211,12 +265,12 @@ impl Persistence {
         let actual = runtime
             .placements
             .catalog
-            .effective_piece(player, &requested)
+            .effective_piece_with_mode(player, &requested, mode)
             .map_err(|e| e.to_string())?;
         runtime
             .placements
             .catalog
-            .validate_piece(&runtime.programs, player, &actual)
+            .validate_piece_with_mode(&runtime.programs, player, &actual, mode)
             .map_err(|e| e.to_string())?;
         Ok(EffectiveEnhancementView {
             slot,
@@ -225,6 +279,7 @@ impl Persistence {
             requested_grade,
             effective_refine: actual.refine,
             effective_grade: actual.grade,
+            occupies_offhand: slot == 4 && runtime.equipment_occupies_offhand(player, &actual.item),
             occupied_slots: (10..=12)
                 .chain(41..=43)
                 .filter(|other| {
@@ -288,24 +343,36 @@ impl Persistence {
         slot: u16,
         player: Player,
     ) -> Result<EquipmentDraft, String> {
+        self.open_equipment_for_player_with_mode(path, slot, player, PlacementMode::Strict)
+    }
+    pub fn open_equipment_for_player_with_mode(
+        &self,
+        path: &Path,
+        slot: u16,
+        player: Player,
+        mode: PlacementMode,
+    ) -> Result<EquipmentDraft, String> {
         let runtime = self.runtime.as_deref().ok_or(PENDING)?;
         let gate = |scope: &Scope, id| placement_candidate(runtime, player, scope, id);
-        let draft = self.open_equipment(path, slot, Some(&gate))?;
-        let equipment = draft.stored(slot)?.ok_or("empty preset")?;
-        runtime
-            .placements
-            .catalog
-            .validate_piece(
-                &runtime.programs,
-                player,
-                &runtime
-                    .placements
-                    .catalog
-                    .effective_piece(player, &equipment_core(&equipment)?)
-                    .map_err(|e| e.to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(draft)
+        let catalog = self
+            .catalogs
+            .as_ref()
+            .ok_or("equipment verification requires the selected source catalog")?;
+        let bytes = read_selected(path, &["json"], PRESET_LIMIT)?;
+        let validator =
+            |piece: &StoredEquipment| validate_requested_piece(runtime, player, piece, mode);
+        let preset = ro_core::core::io::equipment_json::read_equipment_with_native_validation(
+            &bytes,
+            slot,
+            &catalog.items,
+            Some(&catalog.enchant_routes),
+            gate,
+            Some(&validator),
+        )?;
+        // Legacy inference is always strict, even when the destination editor
+        // uses force. Native explicit typed attachments were already validated.
+        validator(&preset.equipment)?;
+        EquipmentDraft::from_stored(&preset.equipment, true, preset.note)
     }
     pub fn save_equipment_for_player(
         &self,
@@ -314,23 +381,33 @@ impl Persistence {
         piece: &EquipmentDraft,
         player: Player,
     ) -> Result<(), String> {
+        self.save_equipment_for_player_with_mode(path, slot, piece, player, PlacementMode::Strict)
+    }
+    pub fn save_equipment_for_player_with_mode(
+        &self,
+        path: &Path,
+        slot: u16,
+        piece: &EquipmentDraft,
+        player: Player,
+        mode: PlacementMode,
+    ) -> Result<(), String> {
         let runtime = self.runtime.as_deref().ok_or(PENDING)?;
         let gate = |scope: &Scope, id| placement_candidate(runtime, player, scope, id);
         let equipment = piece.stored(slot)?.ok_or("empty preset")?;
-        runtime
-            .placements
-            .catalog
-            .validate_piece(
-                &runtime.programs,
-                player,
-                &runtime
-                    .placements
-                    .catalog
-                    .effective_piece(player, &equipment_core(&equipment)?)
-                    .map_err(|e| e.to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
-        self.save_equipment(path, slot, piece, Some(&gate))
+        let catalog = self
+            .catalogs
+            .as_ref()
+            .ok_or("equipment verification requires the selected source catalog")?;
+        let validator =
+            |piece: &StoredEquipment| validate_requested_piece(runtime, player, piece, mode);
+        let bytes = ro_core::core::io::equipment_json::write_equipment_with_native_validation(
+            &EquipmentPreset::new(equipment, piece.note.clone()),
+            slot,
+            &catalog.items,
+            gate,
+            Some(&validator),
+        )?;
+        write_selected(path, &["json"], &bytes, PRESET_LIMIT)
     }
     pub fn open_equipment(
         &self,

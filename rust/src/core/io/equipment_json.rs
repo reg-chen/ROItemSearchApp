@@ -70,11 +70,14 @@ fn official(id: &StoredId, items: &NameIndex, path: &str) -> Result<u64, String>
     }
     Ok(*id)
 }
+type NativeValidator<'a> = Option<&'a dyn Fn(&StoredEquipment) -> Result<(), String>>;
+
 fn validate_and_pad(
     preset: &mut EquipmentPreset,
     target_slot: u16,
     items: &NameIndex,
     eligible: impl Fn(&Scope, u64) -> bool,
+    native_validator: NativeValidator<'_>,
 ) -> Result<(), String> {
     require_slot(target_slot)?;
     if preset.metadata.schema != SCHEMA || preset.metadata.version != VERSION {
@@ -94,6 +97,25 @@ fn validate_and_pad(
     piece.cards.resize(SOCKETS, None);
     piece.enchants.resize(SOCKETS, None);
     let host = official(&piece.item, items, "equipment.item")?;
+    for socket in 0..SOCKETS {
+        if piece.cards[socket].is_some() && piece.enchants[socket].is_some() {
+            return Err(format!(
+                "equipment: overlapping attachments at physical position {socket}"
+            ));
+        }
+    }
+    if let Some(validate) = native_validator {
+        // Typed native fields, unlike legacy name arrays, preserve the actual
+        // attachment kind independently of the host's original card sockets.
+        for (kind, values) in [("cards", &piece.cards), ("enchants", &piece.enchants)] {
+            for (socket, id) in values.iter().enumerate() {
+                if let Some(id) = id {
+                    official(id, items, &format!("equipment.{kind}[{socket}]"))?;
+                }
+            }
+        }
+        return validate(piece);
+    }
     if !eligible(&Scope::Equipment { slot: target_slot }, host) {
         return Err(format!(
             "equipment.item: {host} not eligible for slot {target_slot}"
@@ -110,11 +132,6 @@ fn validate_and_pad(
     for socket in 0..SOCKETS {
         let card = piece.cards[socket].as_ref();
         let enchant = piece.enchants[socket].as_ref();
-        if card.is_some() && enchant.is_some() {
-            return Err(format!(
-                "equipment: overlapping attachments at physical position {socket}"
-            ));
-        }
         // Arrays are indexed by physical slot, not compact lists. Card
         // locations are the first N positions from official slotCount.
         if (card.is_some() && socket >= sockets) || (enchant.is_some() && socket < sockets) {
@@ -193,10 +210,24 @@ pub fn read_equipment(
     routes: Option<&EnchantRoutes>,
     eligible: impl Fn(&Scope, u64) -> bool,
 ) -> Result<EquipmentPreset, String> {
+    read_equipment_with_native_validation(bytes, target_slot, items, routes, eligible, None)
+}
+
+/// Native typed files may have a separate Core validator; the ambiguous legacy
+/// name-array format always retains the strict placement and field inference.
+pub fn read_equipment_with_native_validation(
+    bytes: &[u8],
+    target_slot: u16,
+    items: &NameIndex,
+    routes: Option<&EnchantRoutes>,
+    eligible: impl Fn(&Scope, u64) -> bool,
+    native_validator: NativeValidator<'_>,
+) -> Result<EquipmentPreset, String> {
     require_slot(target_slot)?;
     let input = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
     let payload: Value = serde_json::from_slice(input).map_err(|e| e.to_string())?;
-    let mut preset = if payload.get(MARKER).is_some() {
+    let native = payload.get(MARKER).is_some();
+    let mut preset = if native {
         // Deserialize original bytes, not the dispatch Value: duplicate keys
         // in a typed field must still be rejected by serde.
         serde_json::from_slice(input).map_err(|e| e.to_string())?
@@ -255,7 +286,13 @@ pub fn read_equipment(
             raw.note,
         )
     };
-    validate_and_pad(&mut preset, target_slot, items, eligible)?;
+    validate_and_pad(
+        &mut preset,
+        target_slot,
+        items,
+        eligible,
+        if native { native_validator } else { None },
+    )?;
     Ok(preset)
 }
 /// Write a standalone equipment JSON only after validating it against the same
@@ -266,7 +303,23 @@ pub fn write_equipment(
     items: &NameIndex,
     eligible: impl Fn(&Scope, u64) -> bool,
 ) -> Result<Vec<u8>, String> {
+    write_equipment_with_native_validation(preset, target_slot, items, eligible, None)
+}
+
+pub fn write_equipment_with_native_validation(
+    preset: &EquipmentPreset,
+    target_slot: u16,
+    items: &NameIndex,
+    eligible: impl Fn(&Scope, u64) -> bool,
+    native_validator: NativeValidator<'_>,
+) -> Result<Vec<u8>, String> {
     let mut canonical = preset.clone();
-    validate_and_pad(&mut canonical, target_slot, items, eligible)?;
+    validate_and_pad(
+        &mut canonical,
+        target_slot,
+        items,
+        eligible,
+        native_validator,
+    )?;
     serde_json::to_vec_pretty(&canonical).map_err(|e| e.to_string())
 }
