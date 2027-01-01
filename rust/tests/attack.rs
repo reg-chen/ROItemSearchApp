@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 use std::sync::LazyLock;
 static TABLES: LazyLock<CombatTables> =
-    LazyLock::new(|| CombatTables::read(include_str!("../data/combat_tables.json")).unwrap());
+    LazyLock::new(|| CombatTables::read(include_str!("../data/json/combat_tables.json")).unwrap());
 
 #[derive(Deserialize)]
 struct Term {
@@ -37,7 +37,7 @@ struct Case {
 impl Case {
     fn effects(&self) -> AggregatedEffects {
         let source = Source {
-            item: NonZeroU64::MIN,
+            origin: ro_core::effects::EffectOrigin::Item(NonZeroU64::MIN),
             line: 1,
             source: "frozen Stage17 projection".into(),
         };
@@ -231,7 +231,7 @@ fn frozen_base_attack() {
     }
     assert_eq!(reference.integrated.len(), 6);
     let catalog = LoadoutCatalog::read(&reference.blocks).unwrap();
-    let jobs = JobCatalog::read(include_str!("../data/jobs.json")).unwrap();
+    let jobs = JobCatalog::read(include_str!("../data/json/jobs.json")).unwrap();
     let mut context = Context::default();
     for fixture in reference.integrated {
         let gear = fixture
@@ -358,7 +358,7 @@ fn monster_catalog_projection_preserves_raw_luck_and_defense_stages() {
 
 #[test]
 fn external_combat_data_replace_and_validation() {
-    let source = include_str!("../data/combat_tables.json");
+    let source = include_str!("../data/json/combat_tables.json");
     let original = CombatTables::read(source).unwrap();
     let mut data: Value = serde_json::from_str(source).unwrap();
     let row = data["size"]

@@ -1,0 +1,325 @@
+/* Main workspace geometry follows frozen ItemSearchApp.py (15329–17690):
+   native menu, compact project strip, three continuous panes and original
+   narrow rows. Tool dialogs intentionally retain their own style. */
+body {min-width:920px;background:var(--bg)}
+#toolbar {gap:4px;padding:3px 7px;min-height:30px;border-bottom:1px solid var(--border);flex-wrap:nowrap}
+#toolbar .toolbar-end {gap:4px}
+#toolbar button,#toolbar select,#toolbar summary {min-height:24px;padding:2px 7px;font-size:12px}
+#toolbar .tools-menu summary {border:0;border-radius:3px;list-style:none}
+#toolbar[data-pointer-active] .tools-menu summary:hover {background:var(--subtle)}
+#toolbar>button {--control-bg:transparent;--control-border:transparent;--control-hover-bg:transparent;--control-hover-border:transparent}
+#toolbar[data-pointer-active]>button {--control-hover-bg:var(--subtle);--control-hover-border:var(--border)}
+#toolbar .tools-menu-list {min-width:190px;padding:3px;gap:1px;left:0}
+#toolbar .tools-menu-list button {text-align:left;border:none}
+#projects {margin:5px 7px;padding:3px 9px;min-height:42px;border:1px solid var(--border);border-radius:6px;gap:5px;overflow:visible}
+#projects .project-items {flex:1;display:flex;overflow:auto;gap:3px;align-items:center}
+#projects .project {border-radius:5px}
+#projects button {min-height:25px;padding:3px 8px}
+#workspace {padding:0 7px 7px;grid-template-columns:minmax(290px,27fr) 7px minmax(300px,38fr) 7px minmax(300px,35fr)}
+.panel {background:var(--bg);border:0;border-radius:0;overflow:hidden}
+.splitter {margin:2px;border-radius:3px;background:var(--border)}
+.tabs {background:var(--bg);padding:0 0 1px;min-height:29px;gap:2px;overflow:auto}
+.tabs button {border-width:1px;border-style:solid;border-radius:5px 5px 0 0;--control-fg:var(--text);--control-bg:var(--button);padding:3px 6px;min-height:26px;font-size:12px}
+.tabs button[aria-selected=true] {--control-fg:var(--text);--control-bg:var(--surface);--control-border:var(--accent);box-shadow:none}
+.panel-body {padding:7px;flex:1;min-height:0;background:var(--surface);border:1px solid var(--border)}
+.panel-body>h2 {font-size:13px;margin:2px 0 8px;font-weight:500}
+.panel-body button,.panel-body input,.panel-body select {min-height:24px;padding:2px 4px;border-radius:5px}
+.panel-body input[type=checkbox] {min-height:0}
+.panel-body .native-form-row {display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px;margin:5px 0}
+.native-form-row>label {text-align:right}
+.native-inline,.native-edit-row {display:flex;align-items:center;gap:5px;min-width:0}
+.native-inline>* {min-width:0}
+.native-inline input {flex:1}
+.native-inline .check {margin:0;white-space:nowrap;font-size:11px}
+.native-edit-row {justify-content:space-between;margin-bottom:7px;flex-wrap:wrap}
+.edit-target {flex:1;min-width:80px}
+.native-textbox {white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;border:1px solid var(--border);background:var(--surface);padding:7px;border-radius:5px}
+.workspace-description {min-height:230px;flex:1}
+.set-description {height:160px;min-height:90px}
+.native-section-label {margin:7px 0 3px;font-weight:500}
+.panel-body[data-tab=search] {display:flex;flex-direction:column;min-height:0;gap:6px}
+.native-pre {white-space:pre-wrap;margin:5px 0}
+.page-controls {justify-content:flex-end;margin:2px 0;font-size:11px}
+.search-status {margin:3px 0;font-size:12px;color:var(--muted)}
+.native-character-row {display:flex;gap:6px;align-items:center;margin:5px 0}
+.native-character-row>label {width:47px;flex:none}
+.native-character-row>input {width:50px;flex:none}
+.native-character-row>select {flex:1}
+.native-character-row>output {margin-left:auto;text-align:right;color:var(--muted)}
+.native-character-row>button {white-space:nowrap}
+.native-stat-checks .check{margin:6px 0}
+.native-cast {padding:6px;border:1px solid var(--border);border-radius:6px;margin-top:6px;font-size:12px;background:var(--surface)}
+.native-cast .native-inline {margin-bottom:5px}
+.native-cast p {margin:3px 0}
+.equipment-row {padding:4px 0 8px;border-bottom:1px solid var(--border);margin-bottom:6px}
+.equipment-row .native-inline {margin:3px 0}
+.equipment-row .native-inline>button.name-field {flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;--control-bg:var(--surface);font-weight:400}
+.equipment-row .native-inline>button.name-field.active {--control-border:var(--accent);--control-bg:var(--accent-soft)}
+.equipment-row .native-inline>button.name-field.empty-field {--control-fg:var(--muted)}
+.equipment-row .native-inline>button {white-space:nowrap}
+.equipment-row .native-inline .short-number {width:45px;flex:none}
+.equipment-row .native-inline .short-grade {width:46px;flex:none}
+.equipment-row .native-inline .socket-type {width:65px;flex:none}
+.equipment-row textarea {height:24px;min-height:24px;resize:vertical;color:var(--text);border-radius:5px;border:1px solid var(--border);background:var(--surface);font:inherit;flex:1}
+.equipment-row-title {display:flex;justify-content:space-between;align-items:center;gap:4px}
+.equipment-row-title strong {font-weight:500}
+/* Equipment name and preset name share the same flexible column.
+   Save/Clear align; Load occupies only the refine/grade columns. */
+.equipment-row .native-inline.preset-strip:not(.category-preset),
+.equipment-row .native-inline:has(>button.name-field):has(>.short-grade):not(.category-field) {
+  display:grid;grid-template-columns:minmax(0,1fr) 40px 38px 38px;gap:3px;
+}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>input {width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.equipment-row .native-inline.preset-strip:not(.category-preset)>button:last-child {grid-column:3/5}
+.equipment-top {position:sticky;top:-7px;z-index:2;background:var(--surface);padding:2px 0 5px;border-bottom:1px solid var(--border)}
+.equipment-top select {max-width:130px}
+.equipment-group-title {margin:7px 0 2px;color:var(--muted);font-size:12px}
+.native-effects {padding:4px;background:var(--bg);min-height:0;display:flex;flex-direction:column}
+.native-effects .native-textbox {height:132px;min-height:60px;flex:none;margin-bottom:3px}
+.native-effects .native-textbox[hidden],.native-effects .native-section-label[hidden] {display:none}
+#right .panel-body {min-height:0}
+.panel-body[data-tab=total_effect],.panel-body[data-tab=damage],.panel-body[data-tab=defense],.panel-body[data-tab=current_effect],.panel-body[data-tab=set_effect] {display:flex;flex-direction:column}
+.results-text {flex:1;min-height:150px;font-family:Consolas,monospace}
+.panel-body .muted,.panel-body .notice {font-size:12px}
+.native-result-filters {display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11px}
+.native-result-filters .check {margin:0}
+#status {padding:3px 7px;font-size:11px}
+.panel-body {padding:7px 10px;background:var(--bg)}
+.panel-body[data-tab=search] {padding:12px 18px}
+.panel-body .native-form-row {grid-template-columns:80px minmax(0,1fr)}
+.panel-body .native-form-row>label {font-size:12px}
+.panel-body button,.panel-body input,.panel-body select {min-height:21px;padding:1px 4px}
+.equipment-row {border:0;margin:0 0 4px;padding:3px 0 2px}
+.equipment-row .native-inline {margin:3px 0;gap:3px}
+.equipment-row .native-inline button {font-size:12px}
+.equipment-row .native-inline .short-number{width:38px}
+.equipment-row .native-inline .short-grade{width:38px}
+.equipment-row .native-inline textarea {height:21px;min-height:21px}
+.equipment-top {background:var(--bg)}
+.native-character-row{margin:5px 0;gap:8px}
+.native-character-row>label{font-size:12px}
+.native-character-row>input{width:50px}
+.native-character-row>output{margin-left:auto;font-size:12px}
+.native-character-row .check{margin:0;white-space:nowrap}
+.native-character-row>select{max-width:140px}
+.native-effects{padding:4px 8px 3px}
+.workspace-external button:first-child{flex:1}
+.workspace-external{margin:2px 0 6px}
+.native-cast{min-height:80px}
+.workspace-choice-list .check {margin:5px 0;line-height:1.5;color:var(--text)}
+.workspace-function-input {font:inherit;min-height:160px;resize:vertical;width:100%;color:var(--text)}
+.target-controls {margin:5px 0;flex-wrap:wrap}
+.target-controls .field {flex:1;min-width:55px}
+.target-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.native-character-row .check input[type=checkbox],.native-stat-checks input[type=checkbox] {width:17px;height:17px;min-width:17px;flex:none;cursor:pointer}
+.native-character-row .check,.native-stat-checks .check {min-height:25px;align-items:center;cursor:pointer}
+.stat-component-legend {text-align:right;font-size:11px;color:var(--muted);margin-top:4px}
+.native-character-row .stat-projection {font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.skill-tree-dialog {width:min(960px,95vw);height:min(650px,90vh)}
+.skill-tree-body {height:calc(100% - 54px);overflow:auto;box-sizing:border-box}
+.skill-tree-grid {display:grid;grid-template-columns:repeat(7,minmax(74px,1fr));grid-auto-rows:minmax(57px,auto);gap:7px;margin:7px 0 12px}
+.skill-tree-card {white-space:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:6px;min-height:58px;font-size:12px;text-align:center;border-width:1px;border-style:solid;border-radius:6px}
+button.skill-tree-card {--control-bg:var(--surface)}
+div.skill-tree-card {background:var(--surface);border-color:var(--border)}
+button.skill-tree-card.learned {--control-border:var(--accent);--control-bg:var(--accent-soft)}
+div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-soft)}
+.skill-tree-card .skill-prereq {position:absolute;right:4px;bottom:4px;color:#ff3333;font-weight:bold}
+.skill-tree-card output {font-variant-numeric:tabular-nums}
+.skill-tree-card small {font-size:10px;color:var(--muted)}
+/* Shared component columns: every stat value is in its own aligned cell.
+   Prevent narrow panes from silently concatenating or clipping values. */
+.native-character-row .stat-projection,.stat-component-legend .stat-projection {
+  display:grid;grid-template-columns:repeat(3,minmax(4.5ch,1fr)) minmax(6ch,1fr);
+  gap:6px;width:min(100%,194px);min-width:154px;flex:none;margin-left:auto;
+  font-size:12px;line-height:1.35;overflow:visible;text-overflow:clip;
+  text-align:right;font-variant-numeric:tabular-nums;
+}
+.stat-projection span {text-align:right;white-space:nowrap;min-width:0}
+.stat-projection.merged span:first-child {grid-column:1/4}
+.stat-projection.merged span:nth-child(2),.stat-projection.merged span:nth-child(3) {display:none}
+.stat-component-legend {display:flex;align-items:center;justify-content:space-between;margin:4px 0}
+.stat-component-legend .stat-projection {font-size:12px;color:var(--muted)}
+.category-preset input {max-width:none!important;flex:1;min-width:72px}
+.category-preset button,.category-field button:not(.name-field) {flex:none}
+.category-field .pet-intimacy {width:90px;flex:none}
+.category-field .short-grade {width:40px;flex:none}
+.category-field .short-number {width:42px;flex:none}
+.category-field,.category-preset {min-width:0}
+.results-text {font-family:inherit;font-size:13px;line-height:1.45}
+.effect-line {margin:0 0 2px}
+.effect-source {font-size:11px;color:var(--muted);margin:0 0 4px 10px;white-space:normal}
+.effect-source summary {cursor:pointer;font-size:11px}
+.effect-source div {padding-left:10px}
+#damage-skill-level {min-width:38px;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:3px 5px}
+/* Match header and stat grid at actual default 300px left column. */
+.native-character-row:has(.stat-projection),.stat-component-legend {
+  display:grid;grid-template-columns:38px 49px minmax(0,1fr);gap:5px;align-items:center;
+}
+.native-character-row:has(.stat-projection)>label {width:auto;min-width:0}
+.native-character-row:has(.stat-projection)>input {width:100%;min-width:0}
+.native-character-row .stat-projection,.stat-component-legend .stat-projection {
+  grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr);
+  gap:4px;width:100%;min-width:0;margin:0;justify-self:stretch;
+}
+.stat-component-legend .stat-projection {grid-column:3;justify-self:stretch}
+.native-character-row>select {min-width:0}
+.native-character-row>.check {flex:none;gap:4px;margin:0}
+.native-character-row:has(>select)>label {width:38px}
+#damage-skill-level {width:55px;max-width:65px}
+.native-character-row:has(>select) {display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;gap:4px}
+.native-character-row:has(>select)>select {width:100%}
+.native-character-row:has(>select)>.check {font-size:11px;white-space:nowrap;min-width:0}
+.native-character-row:has(>select)>label.check {width:auto;min-width:52px}
+
+/* Keep the original skill filter, selection and level aligned; the formula
+   uses the full remaining width instead of the input's intrinsic width. */
+.damage-skill-controls,.damage-formula-controls {display:grid;gap:6px;align-items:end;margin-bottom:4px;min-width:0}
+.damage-skill-controls {grid-template-columns:minmax(100px,26%) minmax(0,1fr) 58px}
+.damage-formula-controls {grid-template-columns:90px minmax(0,1fr)}
+.damage-skill-controls .field,.damage-formula-controls .field {min-width:0;gap:3px}
+.damage-skill-controls .field>span,.damage-formula-controls .field>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.damage-skill-controls .field input,.damage-skill-controls .field select,.damage-formula-controls .field input,.damage-formula-controls .field select {box-sizing:border-box;width:100%;max-width:none;height:26px;min-height:26px}
+.damage-filter .native-inline {gap:3px}
+.damage-filter .native-inline button {flex:none;white-space:nowrap;height:26px;min-height:26px}
+.damage-level #damage-skill-level {width:100%;max-width:none}
+.damage-tools {flex-wrap:wrap;margin:3px 0;gap:5px}
+.damage-skill-status:empty {display:none}
+.damage-skill-status {margin:3px 0}
+/* Search labels, selected result and external actions share one control edge. */
+.panel-body[data-tab=search] .search-form-row {grid-template-columns:80px minmax(0,1fr);gap:6px;margin:0}
+.panel-body[data-tab=search] .search-form-row>label {text-align:left;overflow-wrap:anywhere}
+.panel-body[data-tab=search] .search-form-row>select {width:100%;min-width:0}
+.panel-body[data-tab=search] .search-entry {flex-wrap:wrap;gap:6px}
+.panel-body[data-tab=search] .search-entry input[type=search] {flex:1 1 100px;min-width:0;width:0}
+.panel-body[data-tab=search] .search-entry .check {flex:none;max-width:100%;white-space:normal}
+.panel-body[data-tab=search] .workspace-external {display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;gap:6px;min-width:0}
+.panel-body[data-tab=search] .workspace-external button:first-child {flex:1 1 145px;min-width:0;white-space:normal}
+.panel-body[data-tab=search] .workspace-external button:last-child {flex:0 0 auto;margin-left:auto}
+/* Original damage page: skill row, source formula, report, comparison row, special
+   modifiers, target, lookup and calculate/rotation. Wrap within pane, not body. */
+.panel-body[data-tab=damage],.panel-body[data-tab=defense] {display:flex;flex-direction:column;gap:6px;container-type:inline-size}
+.damage-skill-controls {grid-template-columns:minmax(112px,1fr) minmax(115px,1.7fr) minmax(46px,.55fr) minmax(79px,1fr) minmax(74px,.9fr);margin:0}
+.damage-skill-controls .field {min-width:0}
+.damage-formula-controls {grid-template-columns:minmax(0,1fr) minmax(90px,20%);margin:0}
+.damage-tools {display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:space-between;padding-top:6px}
+.damage-tools button {font-size:11px;flex:1 0 auto;white-space:nowrap}
+.damage-separator {border-top:1px solid var(--border);padding-top:5px;margin:3px 0 0}
+.damage-special {display:grid;grid-template-columns:repeat(auto-fit,minmax(117px,1fr));column-gap:6px;row-gap:3px}
+.damage-special .check,.damage-tools .check {font-size:11px;line-height:1.3;min-width:0;margin:0}
+.damage-special input[type=checkbox],.damage-tools input[type=checkbox] {flex:none;width:16px;height:16px}
+.damage-target-attributes {display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:5px;align-items:end;margin:4px 0 0}
+.damage-target-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:5px;align-items:end}
+.damage-target-attributes .field,.damage-target-stats .field {min-width:0;gap:3px}
+.damage-target-attributes .field input,.damage-target-attributes .field select,.damage-target-stats .field input {width:100%;max-width:none;min-width:0}
+.damage-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.damage-monster-button {width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel-body[data-tab=damage] .results-text,.panel-body[data-tab=defense] .results-text {flex:1 0 100px;min-height:100px;min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;font-family:MingLiU,Consolas,monospace}
+.calculation-report-line {color:var(--text)}
+.calculation-report-line.dimmed {color:var(--muted)}
+.native-result-filters label.native-inline {margin-left:auto;gap:4px;font-size:11px;white-space:nowrap}
+@container (max-width:450px) {
+ .damage-skill-controls {grid-template-columns:minmax(105px,1fr) minmax(0,1.4fr) 48px}
+ .damage-special {grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+}
+.native-result-filters label.native-inline>span {flex:none;overflow:visible}
+.native-result-filters label.native-inline>select {width:auto;min-width:72px;flex:none}
+
+.equipment-preset-dialog {width:min(360px,calc(100vw - 20px));padding:10px;box-sizing:border-box}
+.equipment-preset-dialog h2 {margin:0 0 8px;font-size:14px}
+.equipment-preset-dialog>select[size] {height:min(310px,calc(100vh - 120px));min-height:120px;width:100%;overflow:auto}
+.equipment-preset-dialog>p {margin:6px 0;min-height:1em}
+
+.native-character-row>output.allocation-points {min-width:0;overflow-wrap:anywhere}
+/* Original left-bottom timing panel: actual source values, optional cycle bars. */
+.native-cast{min-height:0;flex:none}
+.native-cast button[aria-pressed=true]{--control-bg:var(--accent-soft);--control-border:var(--accent)}
+.cast-no-cast,.cast-no-cast-detail{font-size:11px}
+/* Compact worksheet for text mode. Bar/animation styling is independent. */
+.cast-text-no-cast{padding:5px 7px;border:1px solid var(--border);border-radius:5px;background:var(--subtle)}
+.cast-text-no-cast-heading{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
+.cast-text-label{color:var(--muted);font-size:11px;font-weight:600}
+.cast-text-status{font-size:11px;font-weight:600}
+.cast-text-status.is-unreached{color:var(--warning)}
+.cast-text-status.is-reached{color:var(--accent)}
+.cast-text-score{margin-top:3px;font-variant-numeric:tabular-nums;font-size:13px;overflow-wrap:anywhere}
+.cast-text-gap{color:var(--muted);font-size:11px;margin-top:2px}
+.cast-text-timing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px;margin:5px 0}
+.cast-text-timing-cell{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 4px;min-width:0;padding:4px 2px;border-bottom:1px solid var(--border)}
+.cast-text-timing-cell dt,.cast-text-timing-cell dd{margin:0}
+.cast-text-value{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cast-text-base{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.cast-text-aspd{display:flex;gap:4px 8px;align-items:baseline;flex-wrap:wrap;padding:2px;font-variant-numeric:tabular-nums}
+.cast-text-aspd .cast-text-base{margin-left:auto}
+.cast-tracks{display:grid;gap:4px}
+.cast-track{position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--border);border-radius:5px;min-height:24px;background:var(--surface);color:var(--text)}
+.cast-track-fill{position:absolute;inset:0 auto 0 0;width:0;opacity:.32;z-index:-1}
+.cast-track-cast .cast-track-fill{background:#22c55e}
+.cast-track-gcd .cast-track-fill{background:#22d3ee}
+.cast-track-cooldown .cast-track-fill{background:#94a3b8}
+.cast-track-aspd .cast-track-fill{background:#f59e0b}
+.cast-track-text{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:3px 5px;font-size:10px;min-height:24px}
+.cast-track-text span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.cast-track-text span:last-child{font-variant-numeric:tabular-nums}
+
+/* Native preview only; the service owns actual paths and conversion. */
+.batch-migration-dialog {width:min(700px,calc(100vw - 24px));box-sizing:border-box}
+.batch-migration-list {max-height:48vh;min-height:70px;overflow:auto;margin:8px 0;border:1px solid var(--border);border-radius:5px}
+.batch-migration-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:7px;border-bottom:1px solid var(--border)}
+.batch-migration-row strong,.batch-migration-row small {overflow-wrap:anywhere}
+.batch-migration-row small {grid-column:1/-1;color:var(--muted)}
+.batch-migration-row:last-child {border-bottom:none}
+.batch-status[data-batch-status=ready],.batch-status[data-batch-status=converted] {color:var(--accent)}
+.batch-status[data-batch-status=blocked],.batch-status[data-batch-status=failed] {color:var(--text);font-weight:600}
+
+/* Note summary is a display field; clicking opens the function editor. */
+.equipment-row .native-inline>button.note-field {white-space:pre-wrap;overflow-wrap:anywhere;min-height:21px;height:auto;text-overflow:clip}
+
+/* The original 15px vector icons follow the active palette. */
+.with-workspace-icon {display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.workspace-icon {width:15px;height:15px;flex:none;color:inherit;pointer-events:none}
+.tabs button.with-workspace-icon {white-space:nowrap}
+
+/* Match the original compact layout: one consistent separation between rows,
+   description and set group; empty conditional controls occupy no space. */
+.panel-body[data-tab=search] .native-edit-row,
+.panel-body[data-tab=search] .native-section-label,
+.panel-body[data-tab=search] .search-status {margin:0}
+.panel-body[data-tab=search] .search-specific:empty,
+.panel-body[data-tab=search] .search-status:empty,
+#damage-comparison-result:empty {display:none}
+.panel-body[data-tab=search] .workspace-description,.panel-body[data-tab=search] .set-description {margin:0}
+/* Original hover-based equipment locator, independent of pane clipping. */
+.part-nav {margin-left:auto;flex:none}
+.part-nav-popup {position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);box-shadow:0 4px 12px var(--shadow);z-index:30;width:max-content;max-width:calc(100vw - 16px)}
+.part-nav-popup:popover-open,.part-nav-popup.fallback-open {display:grid;gap:6px}
+.part-nav-popup:not(:popover-open):not(.fallback-open) {display:none}
+.part-nav-row {display:grid;grid-template-columns:repeat(4,minmax(78px,1fr));gap:6px}
+.part-nav-row button {min-width:0;white-space:normal;padding:5px 7px}
+.equipment-row {position:relative}
+.equipment-row.part-nav-flash::after {content:"";position:absolute;inset:2px;pointer-events:none;border:2px solid rgba(65,155,255,.75);background:rgba(48,140,245,.25);border-radius:6px;z-index:1}
+
+/* Pending projection keeps its existing geometry and marks old display values. */
+#cast-status-content[aria-busy=true],.results-text[aria-busy=true],#panel-character[aria-busy=true] .stat-projection {opacity:.68}
+
+.workspace-choice-list .buff-category-icon {width:15px;height:15px;flex:none;color:var(--muted)}
+
+.buff-category-tabs {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;align-items:center}
+.buff-category-tabs button {font-size:11px;padding:3px 6px;min-height:24px;white-space:nowrap}
+.buff-category-tabs button[aria-pressed=true] {--control-border:var(--accent);--control-fg:var(--accent)}
+
+.buff-category-tabs[hidden],.workspace-choice-list hr[hidden]{display:none}
+
+/* Keep the ID and session credential controls usable in the resizable search column. */
+.dp-controls {flex-wrap:wrap}
+.dp-controls>input {flex:1 1 130px;min-width:120px}
+.dp-controls>button {flex:0 1 auto;white-space:normal;overflow-wrap:anywhere}
+
+/* Shared, theme-aware detail surface for buff / trigger rows. */
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:min(420px,calc(100vh - 16px));overflow:auto;box-sizing:border-box;background:var(--tooltip);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip[hidden] {display:none}
+.effect-tooltip.is-passive {pointer-events:none}
+.effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
+.effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
+.effect-tip-detail,.effect-tip-muted,.effect-tip-code {margin:2px 0}
+.effect-tip-muted {color:var(--muted);font-size:12px}
+.effect-tip-code {font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}

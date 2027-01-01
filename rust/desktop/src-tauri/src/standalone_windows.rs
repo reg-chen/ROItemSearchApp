@@ -1,0 +1,504 @@
+//! Native standalone tools. Only fixed labels and bundled entry page are allowed.
+//! Child-owned project snapshots are duplicated by Rust, never aliases of editor sessions.
+use crate::commands::{lock, HostState};
+use ro_host_core::{batch_migration::BatchService, persistence::Draft, replay::ReplayService};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex},
+};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Compare,
+    Rotation,
+    Replay,
+    Skills,
+    Batch,
+    Log,
+    Trace,
+    About,
+    Preferences,
+    Diagnostic,
+}
+impl Kind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Compare => "tool-compare",
+            Self::Rotation => "tool-rotation",
+            Self::Replay => "tool-replay",
+            Self::Skills => "tool-skills",
+            Self::Batch => "tool-batch",
+            Self::Log => "tool-log",
+            Self::Trace => "tool-trace",
+            Self::About => "tool-about",
+            Self::Preferences => "tool-preferences",
+            Self::Diagnostic => "tool-diagnostic",
+        }
+    }
+    fn title(self, english: bool) -> &'static str {
+        if english {
+            return match self {
+                Self::Compare => "Equipment comparison",
+                Self::Rotation => "Skill rotation",
+                Self::Replay => "RRF Replay",
+                Self::Skills => "Custom skill formula",
+                Self::Batch => "Batch migration",
+                Self::Log => "Log",
+                Self::Trace => "Calculation history",
+                Self::About => "About",
+                Self::Preferences => "Preferences",
+                Self::Diagnostic => "Legacy project diagnostics",
+            };
+        }
+        match self {
+            Self::Compare => "多裝備比對",
+            Self::Rotation => "多技能連段",
+            Self::Replay => "RRF Replay",
+            Self::Skills => "自訂技能公式",
+            Self::Batch => "批次轉換",
+            Self::Log => "Log",
+            Self::Trace => "傷害計算歷程",
+            Self::About => "關於",
+            Self::Preferences => "偏好設定",
+            Self::Diagnostic => "舊版專案診斷",
+        }
+    }
+    fn has_projects(self) -> bool {
+        matches!(self, Self::Compare | Self::Rotation)
+    }
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectInput {
+    pub id: u64,
+    pub name: serde_json::Value,
+    pub native_id: Option<String>,
+    pub draft: Draft,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceInput {
+    pub active: u64,
+    pub projects: Vec<ProjectInput>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlayerInput {
+    pub job_id: u32,
+    pub base_level: u16,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LogSnapshot {
+    revision: u64,
+    project_id: u64,
+    project_name: String,
+    snapshot_current: bool,
+    metadata: serde_json::Value,
+    calculation_complete: Option<bool>,
+    warnings: Vec<String>,
+    #[serde(default)]
+    issues: Vec<serde_json::Value>,
+    status: String,
+    history: Vec<LogHistory>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct LogHistory {
+    time: String,
+    project: String,
+    message: String,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicContext {
+    pub kind: Kind,
+    pub workspace: Option<WorkspaceInput>,
+    pub player: Option<PlayerInput>,
+    pub log: Option<LogSnapshot>,
+    pub trace: Option<serde_json::Value>,
+    pub about: Option<crate::query_windows::DesktopAbout>,
+    // Immutable read-only native report. The source session is released as
+    // soon as this projection is produced; no raw legacy project is shared.
+    pub diagnostic: Option<serde_json::Value>,
+}
+pub struct Context {
+    public: PublicContext,
+    owned: BTreeSet<String>,
+    closed: bool,
+    pub replay: ReplayService,
+    pub batch: BatchService,
+}
+impl Context {
+    pub fn check(&self) -> Result<(), String> {
+        if self.closed {
+            Err("tool window closed".into())
+        } else {
+            Ok(())
+        }
+    }
+    pub fn require_project(&self, id: Option<&str>) -> Result<(), String> {
+        self.check()?;
+        if !self.public.kind.has_projects() || id.is_none_or(|id| !self.owned.contains(id)) {
+            return Err("project snapshot is not owned by this tool".into());
+        }
+        Ok(())
+    }
+    pub fn remember(&mut self, id: String) {
+        self.owned.insert(id);
+    }
+    pub fn forget(&mut self, id: &str) {
+        self.owned.remove(id);
+    }
+}
+#[derive(Default)]
+pub struct StandaloneWindows {
+    contexts: Mutex<BTreeMap<String, Arc<Mutex<Context>>>>,
+}
+pub fn context(window: &WebviewWindow, kind: Option<Kind>) -> Result<Arc<Mutex<Context>>, String> {
+    let state = window.app_handle().state::<StandaloneWindows>();
+    let ctx = lock(&state.contexts)?
+        .get(window.label())
+        .cloned()
+        .ok_or("tool window context closed")?;
+    {
+        let c = lock(&ctx)?;
+        c.check()?;
+        if kind.is_some_and(|kind| kind != c.public.kind) {
+            return Err("wrong tool window".into());
+        }
+    }
+    Ok(ctx)
+}
+pub fn project_context(window: &WebviewWindow) -> Result<Option<Arc<Mutex<Context>>>, String> {
+    if window.label() == "main" {
+        return Ok(None);
+    }
+    let ctx = context(window, None)?;
+    if !lock(&ctx)?.public.kind.has_projects() {
+        return Err("analysis window only".into());
+    }
+    Ok(Some(ctx))
+}
+fn duplicate_sources(
+    app: &AppHandle,
+    workspace: &mut Option<WorkspaceInput>,
+) -> Result<BTreeSet<String>, String> {
+    let mut owned = BTreeSet::new();
+
+    if let Some(ws) = workspace.as_mut() {
+        let mut ids = BTreeSet::new();
+        if ws.projects.is_empty()
+            || ws.projects.len() > 32
+            || !ws.projects.iter().any(|p| p.id == ws.active)
+            || ws.projects.iter().any(|p| {
+                p.id == 0
+                    || !ids.insert(p.id)
+                    || !matches!(&p.name,serde_json::Value::String(s) if s.len()<=1024)
+                        && !p.name.is_u64()
+            })
+        {
+            return Err("invalid tool workspace".into());
+        }
+        let host = app.state::<HostState>();
+        let mut persistence = lock(&host.persistence)?;
+        for p in &mut ws.projects {
+            let result = match p.native_id.as_deref() {
+                Some(id) => persistence.duplicate(id),
+                None => persistence.new_project(),
+            };
+            match result {
+                Ok(snapshot) => {
+                    owned.insert(snapshot.id.clone());
+                    p.native_id = Some(snapshot.id);
+                }
+                Err(error) => {
+                    for id in &owned {
+                        persistence.release(id);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+    }
+    Ok(owned)
+}
+#[tauri::command]
+pub async fn tool_window_open(
+    app: AppHandle,
+    window: WebviewWindow,
+    kind: Kind,
+    workspace: Option<WorkspaceInput>,
+    player: Option<PlayerInput>,
+    refresh_only: Option<bool>,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("main editor only".into());
+    }
+    let refresh_only = refresh_only.unwrap_or(false);
+    if refresh_only && kind != Kind::Rotation {
+        return Err("rotation refresh only".into());
+    }
+    let id = kind.label();
+    if kind.has_projects() != workspace.is_some() || (kind == Kind::Batch) != player.is_some() {
+        return Err("invalid tool context".into());
+    }
+    // The diagnostic chooser is native and main-only, and cannot receive an
+    // arbitrary path or project session from either renderer. Release its
+    // raw legacy input immediately after producing the immutable report.
+    let diagnostic = if kind == Kind::Diagnostic {
+        let Some(report) = crate::commands::project_diagnose(app.clone()).await? else {
+            return Ok(false);
+        };
+        let host = app.state::<HostState>();
+        lock(&host.persistence)?.release(&report.id);
+        let mut projection = serde_json::to_value(report).map_err(|e| e.to_string())?;
+        if let Some(object) = projection.as_object_mut() {
+            object.remove("id");
+        }
+        Some(projection)
+    } else {
+        None
+    };
+    if let Some(child) = app.get_webview_window(id) {
+        if let Some(report) = diagnostic {
+            let ctx = context(&child, Some(Kind::Diagnostic))?;
+            let mut c = lock(&ctx)?;
+            c.check()?;
+            c.public.diagnostic = Some(report);
+            drop(c);
+            child
+                .emit("ro-tool-context", ())
+                .map_err(|e| e.to_string())?;
+        }
+
+        if kind.has_projects() {
+            let ctx = context(&child, Some(kind))?;
+            let mut c = lock(&ctx)?;
+            c.check()?;
+            let mut workspace = workspace;
+            let new_ids = duplicate_sources(&app, &mut workspace)?;
+            let old_ids = c
+                .public
+                .workspace
+                .take()
+                .map(|ws| {
+                    ws.projects
+                        .into_iter()
+                        .filter_map(|p| p.native_id)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let host = app.state::<HostState>();
+            let mut persistence = lock(&host.persistence)?;
+            for id in old_ids {
+                c.forget(&id);
+                persistence.release(&id);
+            }
+            drop(persistence);
+            c.owned.extend(new_ids);
+            c.public.workspace = workspace;
+            drop(c);
+            child
+                .emit("ro-tool-context", ())
+                .map_err(|e| e.to_string())?;
+        }
+        if !refresh_only && child.is_visible().map_err(|e| e.to_string())? {
+            child.set_focus().map_err(|e| e.to_string())?;
+        }
+        return Ok(true);
+    }
+    if refresh_only {
+        return Ok(false);
+    }
+    let about = if kind == Kind::About {
+        Some(crate::query_windows::desktop_about(window)?)
+    } else {
+        None
+    };
+    let state = app.state::<StandaloneWindows>();
+    let mut contexts = lock(&state.contexts)?;
+    if contexts.contains_key(id) {
+        return Err("tool window is opening".into());
+    }
+    let mut workspace = workspace;
+    let owned = duplicate_sources(&app, &mut workspace)?;
+    let ctx = Arc::new(Mutex::new(Context {
+        public: PublicContext {
+            kind,
+            workspace,
+            player,
+            log: None,
+            trace: None,
+            about,
+            diagnostic,
+        },
+        owned,
+        closed: false,
+        replay: ReplayService::default(),
+        batch: BatchService::default(),
+    }));
+    contexts.insert(id.into(), ctx);
+    drop(contexts);
+    if let Err(e) = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("tool-window.html".into()))
+        .title(kind.title(false))
+        .inner_size(
+            if kind == Kind::Rotation {
+                1210.
+            } else if kind == Kind::Preferences {
+                700.
+            } else if kind == Kind::About {
+                780.
+            } else {
+                1120.
+            },
+            if kind == Kind::Rotation {
+                840.
+            } else if kind == Kind::Preferences {
+                500.
+            } else if kind == Kind::About {
+                600.
+            } else {
+                780.
+            },
+        )
+        .min_inner_size(
+            if kind == Kind::Rotation { 880. } else { 680. },
+            if kind == Kind::Rotation { 620. } else { 460. },
+        )
+        .resizable(true)
+        .visible(false)
+        .disable_drag_drop_handler()
+        .build()
+    {
+        closed(&app, id);
+        return Err(e.to_string());
+    }
+    Ok(true)
+}
+#[tauri::command]
+pub fn tool_window_log_update(
+    app: AppHandle,
+    window: WebviewWindow,
+    log: LogSnapshot,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("main editor only".into());
+    }
+    if log.project_id == 0
+        || log.project_name.len() > 1024
+        || log.status.len() > 4096
+        || log.warnings.len() > 1024
+        || log.issues.len() > 1024
+        || log.history.len() > 64
+        || log.history.iter().any(|entry| {
+            entry.time.len() > 128 || entry.project.len() > 1024 || entry.message.len() > 4096
+        })
+        || serde_json::to_vec(&log).map_err(|e| e.to_string())?.len() > 2 * 1024 * 1024
+    {
+        return Err("log snapshot exceeds bounds".into());
+    }
+    let Some(child) = app.get_webview_window(Kind::Log.label()) else {
+        return Ok(false);
+    };
+    let ctx = context(&child, Some(Kind::Log))?;
+    let mut c = lock(&ctx)?;
+    c.check()?;
+    if c.public
+        .log
+        .as_ref()
+        .is_some_and(|previous| previous.revision >= log.revision)
+    {
+        return Ok(true);
+    }
+    c.public.log = Some(log);
+    drop(c);
+    child.emit("ro-tool-log", ()).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+#[tauri::command]
+pub fn tool_window_trace_update(
+    app: AppHandle,
+    window: WebviewWindow,
+    trace: serde_json::Value,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("main editor only".into());
+    }
+    if !trace["calculation"]["damage"].is_object()
+        || serde_json::to_vec(&trace).map_err(|e| e.to_string())?.len() > 2 * 1024 * 1024
+    {
+        return Err("invalid calculation trace".into());
+    }
+    let Some(child) = app.get_webview_window(Kind::Trace.label()) else {
+        return Ok(false);
+    };
+    let ctx = context(&child, Some(Kind::Trace))?;
+    let mut c = lock(&ctx)?;
+    c.check()?;
+    c.public.trace = Some(trace);
+    drop(c);
+    child.emit("ro-tool-trace", ()).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+#[tauri::command]
+pub fn tool_window_context(window: WebviewWindow) -> Result<PublicContext, String> {
+    let ctx = context(&window, None)?;
+    let c = lock(&ctx)?;
+    Ok(c.public.clone())
+}
+#[tauri::command]
+pub fn tool_window_request_refresh(window: WebviewWindow) -> Result<(), String> {
+    let ctx = context(&window, None)?;
+    let c = lock(&ctx)?;
+    if !c.public.kind.has_projects() {
+        return Err("analysis window only".into());
+    }
+    window
+        .app_handle()
+        .emit_to("main", "ro-tool-refresh", c.public.kind)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn tool_window_ready(
+    window: WebviewWindow,
+    background: [u8; 3],
+    locale: Option<String>,
+) -> Result<(), String> {
+    let ctx = context(&window, None)?;
+    let kind = lock(&ctx)?.public.kind;
+    let english = match locale.as_deref() {
+        Some("en-US") => true,
+        None | Some("zh-TW") => false,
+        _ => return Err("unsupported desktop locale".into()),
+    };
+    window
+        .set_title(kind.title(english))
+        .map_err(|e| e.to_string())?;
+    crate::query_windows::reveal_window(&window, background)
+}
+#[tauri::command]
+pub fn tool_window_close(window: WebviewWindow) -> Result<(), String> {
+    context(&window, None)?;
+    window.close().map_err(|e| e.to_string())
+}
+pub fn closed(app: &AppHandle, label: &str) {
+    let state = app.state::<StandaloneWindows>();
+    let ctx = lock(&state.contexts)
+        .ok()
+        .and_then(|mut contexts| contexts.remove(label));
+    if let Some(ctx) = ctx {
+        if let Ok(mut c) = lock(&ctx) {
+            c.closed = true;
+            let host = app.state::<HostState>();
+            if let Ok(mut p) = lock(&host.persistence) {
+                for id in std::mem::take(&mut c.owned) {
+                    p.release(&id);
+                }
+            };
+        };
+    }
+}

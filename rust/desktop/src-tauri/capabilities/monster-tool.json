@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "monster-tool",
+  "description": "Bound read-only monster lookup, explicit DP API and scoped target selection; no generic network, file or shell access.",
+  "windows": [
+    "tool-monster"
+  ],
+  "permissions": [
+    "allow-monster-window-context",
+    "allow-monster-window-search",
+    "allow-monster-window-locations",
+    "allow-monster-window-presets",
+    "allow-monster-window-lookup",
+    "allow-monster-window-link",
+    "allow-monster-window-submit",
+    "allow-monster-window-ready",
+    "allow-monster-window-close",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

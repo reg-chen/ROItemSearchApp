@@ -1,0 +1,35 @@
+.skill-editor-dialog {width:min(1060px,96vw)}
+.native-tool-surface.skill-editor-dialog {width:100%;height:100%}
+.skill-editor-body {display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+.skill-editor-body>.notice {flex:none;margin:0}
+.skill-editor-layout {display:grid;grid-template-columns:minmax(150px, min(30%,270px)) minmax(0,1fr);gap:12px;flex:1;min-height:0;overflow:hidden}
+.skill-editor-list,.skill-editor-detail {display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.skill-editor-list select {width:100%;flex:1;min-height:200px}
+.skill-editor-selection {margin:0;color:var(--muted);overflow-wrap:anywhere}
+.skill-editor-detail {overflow:auto;padding:0 4px 4px 0}
+.skill-editor-fields {min-width:0}
+.skill-rule-fields {display:grid;gap:8px}
+.skill-editor-body .skill-form-group {margin:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);min-width:0}
+.skill-form-group h3 {margin:0 0 7px;font-size:1em}
+.skill-form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;margin-top:6px}
+.skill-form-field {display:flex;flex-direction:column;gap:4px;min-width:0}
+.skill-form-field>span {font-weight:550}
+.skill-form-field input,.skill-form-field select,.skill-form-field textarea {width:100%;box-sizing:border-box;min-width:0}
+.skill-form-field textarea {resize:vertical;min-height:46px;font-family:Consolas,monospace}
+.skill-form-field small {color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+.skill-form-field.wide,.skill-form-grid.wide,.skill-form-check.wide,.skill-form-flags.wide {grid-column:1/-1}
+.skill-form-check {display:flex;align-items:center;gap:6px;min-width:0;line-height:1.3}
+.skill-form-check input {flex:none}
+.skill-form-flags {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.skill-form-picker {display:flex;align-items:center;gap:8px}
+.skill-form-picker input,.skill-form-picker select {flex:1;min-width:0}
+.skill-form-chips {display:flex;flex-wrap:wrap;gap:5px}
+.skill-form-chip {display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:6px;padding:2px 3px 2px 7px;background:var(--subtle);max-width:100%;overflow-wrap:anywhere}
+.skill-form-chip button {border:0;padding:0 5px;--control-bg:transparent;min-height:24px;flex:none}
+.skill-form-validation:not(:empty) {color:var(--warning)}
+.skill-editor-footer {flex:none;border-top:1px solid var(--border);padding-top:5px}
+.skill-editor-footer .analysis-controls {gap:6px;margin:0 0 3px}
+.skill-form-status {margin:3px 0 0;min-height:1.2em;white-space:pre-wrap;overflow-wrap:anywhere}
+.skill-editor-dialog [hidden] {display:none !important}
+@media(max-width:700px){.skill-editor-layout{grid-template-columns:minmax(125px,32%) minmax(0,1fr);gap:8px}.skill-form-grid,.skill-form-flags{grid-template-columns:minmax(0,1fr)}.skill-editor-body{padding:8px}}
+@media(max-height:520px){.skill-editor-layout {min-height:180px}.skill-editor-body{overflow:auto}.skill-editor-list select{min-height:120px}}

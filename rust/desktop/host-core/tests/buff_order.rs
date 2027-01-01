@@ -1,0 +1,182 @@
+use ro_host_core::{
+    persistence::{Draft, LearnedSkillDraft},
+    status_projection::project_live,
+};
+use std::path::Path;
+#[test]
+fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("data").canonicalize().unwrap();
+    let loaded = ro_host_core::startup::LoadedData::load(
+        &data,
+        std::env::temp_dir().join(format!("ro-buff_order-{}.json", std::process::id())),
+    )
+    .unwrap();
+    let runtime = loaded.runtime;
+    let mut persistence = ro_host_core::persistence::Persistence::new(loaded.persistence_catalogs);
+    persistence.replace_runtime(Some(runtime.clone()));
+    let project = |draft: &Draft| project_live(&persistence, None, draft, &runtime.skill_rules);
+    let mut draft = Draft {
+        job_id: 4255,
+        base_level: 260,
+        job_level: 60,
+        ..Default::default()
+    };
+    let baseline = project(&draft).unwrap();
+    assert_eq!(baseline.stage, "evaluated");
+    let find_id = |label: &str| {
+        String::from(
+            runtime
+                .buffs
+                .displays()
+                .find(|r| r.label == label)
+                .unwrap()
+                .id,
+        )
+    };
+    let magic = find_id("魔力增幅");
+    let learned = find_id("魔法省悟");
+    let other = find_id("波利蛋糕");
+    let group = |order: &ro_host_core::buff_order::BuffOrder, id: &str| {
+        order.iter().find(|r| r.id == id).unwrap().group
+    };
+    assert_eq!(group(&baseline.buff_order, &magic), 2); // predecessor High Wizard
+    assert_eq!(group(&baseline.buff_order, &learned), 2); // predecessor Warlock
+    assert_eq!(group(&baseline.buff_order, &other), 4);
+    // Literal ordinary foods and NPC buffs use the exact shared effect
+    // evaluator/label projection without a selected build activation.
+    let strength = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "力量料理")
+        .unwrap();
+    assert!(strength
+        .effect_details
+        .iter()
+        .any(|effect| effect.display == "+10" && effect.label.contains("STR")));
+    let npc = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "露那佛瑪的祝福(攻擊力)")
+        .unwrap();
+    assert_eq!(npc.effect_details.len(), 2);
+    assert!(npc
+        .effect_details
+        .iter()
+        .all(|effect| effect.display == "+10%"));
+    // Real source rule for Rescue Angel: the equipment is eligible without
+    // check/activation. Its text is source evidence, not inferred from a timer.
+    let mut loadout = ro_core::triggers::Loadout::default();
+    loadout.items.insert(312405, (0, 0));
+    let auxiliary = ro_core::loadout::AuxiliaryResult {
+        available_skill_triggers: runtime.skill_triggers.available_rules(&loadout),
+        ..Default::default()
+    };
+    let rescue =
+        ro_host_core::buff_order::project(&runtime, draft.job_id, [], &[], Some(&auxiliary));
+    let angel = rescue
+        .iter()
+        .find(|row| row.id == "5076" && row.dynamic)
+        .unwrap();
+    let detail = angel
+        .source_details
+        .iter()
+        .find(|source| source.item_id == 312405)
+        .unwrap();
+    assert_eq!(detail.seconds, Some(300));
+    assert_eq!(detail.description, "全屬性魔法傷害 +15%");
+    assert_eq!(detail.chance_pct, None);
+    assert!(detail.item_name.contains("超級初學者石"));
+    assert!(auxiliary.active_skill_triggers.is_empty());
+
+    draft.skills.push(LearnedSkillDraft {
+        id: "2206".into(),
+        level: 1,
+    });
+    let p = project(&draft).unwrap();
+    assert_eq!(group(&p.buff_order, &learned), 0);
+    assert_eq!(group(&p.buff_order, &magic), 2);
+    assert_eq!(group(&p.buff_order, &other), 4);
+    assert!(p.buff_order.priority.iter().all(|r| r.group < 4));
+    assert!(p.buff_order.regular.iter().all(|r| r.group == 4));
+    assert!(p
+        .buff_order
+        .priority
+        .windows(2)
+        .all(|w| w[0].group <= w[1].group));
+    let wire = serde_json::to_value(&p.buff_order).unwrap();
+    assert!(wire["priority"].is_array() && wire["regular"].is_array());
+    assert!(wire.get("rows").is_none());
+    assert!(p
+        .buff_order
+        .iter()
+        .all(|r| !r.label.is_empty() && !r.category.is_empty()));
+    for i in 0..5 {
+        let ordered = p
+            .buff_order
+            .iter()
+            .filter(|r| r.group == i && !r.dynamic)
+            .map(|r| r.id.clone())
+            .collect::<Vec<_>>();
+        let original = runtime
+            .buffs
+            .displays()
+            .map(|r| String::from(r.id))
+            .filter(|id| ordered.contains(id))
+            .collect::<Vec<_>>();
+        assert_eq!(ordered, original);
+    }
+
+    // The intentionally isolated learned observation exercises the UI ordering,
+    // not a complete legal skill tree. Remove it before actual equipment evaluation.
+    assert!(!p.complete && p.calculation.damage.is_none());
+    draft.skills.clear();
+    // Actual shield rule: A-grade 460133 supplies a dynamic skill 276.
+    draft.equipment.insert(
+        3,
+        ro_host_core::persistence::EquipmentDraft {
+            slot: None,
+            item_id: Some("460133".into()),
+            refine: 0,
+            grade: 4,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: String::new(),
+        },
+    );
+    let equipped = project(&draft).unwrap();
+    assert_eq!(equipped.stage, "evaluated", "{:?}", equipped.warnings);
+    let dynamic = equipped
+        .buff_order
+        .iter()
+        .find(|r| r.id == "276" && r.dynamic)
+        .expect("available actual A-grade shield trigger");
+    assert_eq!(dynamic.group, 1);
+    assert!(dynamic.sources.iter().any(|s| s.contains("上古白金盾-LT")));
+    assert!(dynamic
+        .source_details
+        .iter()
+        .any(|detail| detail.item_id == 460133
+            && detail.seconds == Some(30)
+            && detail.description == "魔法免疫"
+            && detail.minimum_grade == 4));
+    draft.equipment.get_mut(&3).unwrap().grade = 0;
+    let ungraded = project(&draft).unwrap();
+    assert_eq!(ungraded.stage, "evaluated");
+    assert!(!ungraded
+        .buff_order
+        .iter()
+        .any(|r| r.id == "276" && r.dynamic));
+    draft.dynamic_skills.push(276);
+    let stale = project(&draft).unwrap();
+    assert!(stale
+        .buff_order
+        .regular
+        .iter()
+        .any(|r| r.id == "276" && r.dynamic && r.stale));
+    assert!(!stale
+        .buff_order
+        .priority
+        .iter()
+        .any(|r| r.id == "276" && r.dynamic));
+}

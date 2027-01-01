@@ -274,3 +274,6 @@ __marimo__/
 !/tests/test_attack_triggers.py
 /輔助py
 /tests
+
+# Optional user-provided game artwork is never a repository or release asset.
+**/data/skill-icons/

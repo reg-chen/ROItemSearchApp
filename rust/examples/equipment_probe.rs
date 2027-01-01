@@ -1,7 +1,6 @@
 //! JSON-lines differential test adapter. Not part of the desktop API.
 use ro_core::aggregation::{aggregate, AggregateUnit, EffectKey};
 use ro_core::effects::{Metric, Sign, Unit};
-use ro_core::equipment::twro_blocks;
 use ro_core::eval::{Context, ContextInputs, Value};
 use ro_core::execute::{EvaluatedAction, Report, ResolvedTarget, TraceValue};
 use ro_core::loadout::{LoadoutCatalog, Pass};
@@ -148,6 +147,7 @@ fn pass(pass: &Pass) -> Vec<Json> {
 fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
     let gear: Vec<Equipment> = case.equipment.into_iter().map(Equipment::from).collect();
     let inputs = ContextInputs {
+        target_monster_id: None,
         get_values: case
             .get_values
             .into_iter()
@@ -193,11 +193,11 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let blocks = twro_blocks(
+    let catalog = LoadoutCatalog::read_with_overrides(
         include_str!("../../data/EquipmentProperties.lua"),
-        include_str!("../../data/USER_EquipmentProperties.lua"),
+        include_bytes!("../data/json/equipment_overrides.json"),
+        include_str!("../data/lua/custom/equipment_overrides.lua"),
     )?;
-    let catalog = LoadoutCatalog::read(&blocks)?;
     let input = io::stdin();
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in input.lock().lines() {

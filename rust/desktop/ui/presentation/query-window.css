@@ -1,0 +1,38 @@
+/* Independent native window: no dialog overlay, no dynamic window sizing. */
+html,body {margin:0;min-width:0;min-height:100%;width:100%;height:100%}
+body {display:block;overflow:hidden}
+#native-query-root {height:100%;width:100%;box-sizing:border-box}
+.query-window {height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text)}
+.query-window .analysis-head {flex:none}
+.query-window .analysis-body {flex:1;min-height:0;max-height:none;overflow:auto}
+.query-window .query-grid {min-height:0}
+.query-window .query-pane {min-height:0}
+.query-window .analysis-table-wrap {overflow:auto}
+.query-window .query-selected {background:var(--accent-soft)}
+.query-window tr {cursor:default}
+
+/* Use three bounded independent panes. The central enchant rows own the
+   remaining height; material and reset rows never collapse into scrollbars. */
+.query-window .analysis-head {padding:5px 10px;min-height:35px}
+.query-window .analysis-head button {min-height:26px;padding:3px 9px}
+.query-window .analysis-body {padding:8px;gap:9px;overflow:auto}
+.query-window .query-grid {grid-template-columns:minmax(185px,1fr) minmax(350px,3.05fr);align-items:stretch}
+.query-window .query-with-log {grid-template-columns:minmax(185px,1fr) minmax(350px,2.9fr) minmax(200px,1fr)}
+.query-window .query-pane {gap:5px;overflow:auto}
+.query-window .query-pane>* {flex-shrink:0}
+.query-window .query-pane h3,.query-window .query-pane p {margin:3px 0;font-size:12px;line-height:1.4}
+.query-window .analysis-controls {margin:0;gap:5px}
+.query-window .analysis-controls button,.query-window table button {min-height:25px;padding:3px 7px}
+.query-window .query-target-pane select[size] {flex:1 1 0;min-height:150px}
+.query-window .query-detail-pane .query-main-table {flex:1 1 160px;min-height:135px;margin:2px 0}
+.query-window .query-material-table {flex:0 0 auto;min-height:62px;max-height:156px;margin:0 0 3px}
+.query-window .analysis-table th,.query-window .analysis-table td {font-size:12px;padding:4px 6px;min-width:0;white-space:normal}
+.query-window .analysis-table th {position:sticky;top:0;z-index:1}
+.query-window .query-log-pane {border-left:1px solid var(--border);padding-left:8px}
+.query-window .query-log-pane pre {flex:1;overflow:auto;margin:0;min-height:100px;white-space:pre-wrap}
+.query-window .query-log-pane .notice {flex:1;min-height:100px}
+.query-window .query-description {padding:3px 0}
+@media(max-width:790px){
+ .query-window .query-with-log {grid-template-columns:minmax(145px,1fr) minmax(270px,2.4fr)}
+ .query-window .query-with-log .query-log-pane {grid-column:1/-1;min-height:120px;border-left:0;padding:5px 0}
+}

@@ -66,12 +66,83 @@ jobs:
           name: windows-core
           path: |
             rust/target/release/libro_core.rlib
-            rust/data/combat_tables.json
-            rust/data/jobs.json
-            rust/data/job_status.json
+            rust/data/json/
+            rust/data/lua/custom/
+            rust/data/binary/
+            data/equipment_slot_rules.json
+            data/skillbuff.lua
           if-no-files-found: error
       - run: cargo fmt --check
         if: always()
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/rust/desktop/target
+    defaults:
+      run:
+        working-directory: rust/desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy
+      - name: Detect Rust toolchain
+        id: rust-toolchain
+        shell: pwsh
+        run: |
+          $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
+          $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
+          "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
+      # Cache compiler outputs and dependencies, never test results. One key
+      # per toolchain/lockfile avoids a new multi-GB cache for every UI edit.
+      - name: Restore desktop Cargo cache
+        id: desktop-cargo-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/desktop/target/debug
+            rust/desktop/target/release
+          key: cargo-desktop-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml', 'rust/desktop/src-tauri/Cargo.lock', 'rust/desktop/src-tauri/Cargo.toml') }}
+      - run: npm test
+      - run: cargo fmt --manifest-path host-core/Cargo.toml --check
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo test --locked --manifest-path host-core/Cargo.toml
+      - run: cargo clippy --locked --manifest-path host-core/Cargo.toml --all-targets -- -D warnings
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Save desktop Cargo cache
+        if: steps.desktop-cargo-cache.outputs.cache-primary-key != '' && steps.desktop-cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/desktop/target/debug
+            rust/desktop/target/release
+          key: ${{ steps.desktop-cargo-cache.outputs.cache-primary-key }}
+      - name: Stage portable desktop test package
+        shell: pwsh
+        run: |
+          python scripts/stage-portable.py portable-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/release/ro-desktop.exe portable-test/ROItemSearchApp.exe
+          (Get-FileHash -Algorithm SHA256 portable-test/ROItemSearchApp.exe).Hash | Set-Content portable-test/EXE-SHA256.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-desktop-x64-test
+          path: rust/desktop/portable-test
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: twro-ruleset
+          path: rust/desktop/portable-test/data/ruleset
+          if-no-files-found: error
 
   reference:
     runs-on: windows-latest
@@ -106,19 +177,34 @@ jobs:
             ~/.cargo/git
             rust/target/debug
             rust/target/release
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**', 'rust/desktop/host-core/src/**', 'rust/desktop/host-core/examples/**') }}
           restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml', 'rust/desktop/host-core/Cargo.lock', 'rust/desktop/host-core/Cargo.toml') }}-
       - run: python -m pip install -r frozen/requirements.txt
+      - run: python rust/prepare_data_profiles.py --source frozen --check
       - run: python rust/verify.py frozen
       - run: python rust/equipment_reference.py frozen
       - run: python rust/timing_reference.py frozen
       - run: python -m unittest discover -s rust -p test_real_build_reference.py
       - run: python rust/real_build_reference.py frozen
+      - name: Compare formally imported real builds and check remaining gaps
+        run: cargo run --locked --manifest-path rust/desktop/host-core/Cargo.toml --target-dir rust/target --example calculation_audit -- rust/target/reference/real-builds.json --check rust/fixtures/real_build_calculation_gaps.json
       - run: python rust/stat_reference.py frozen
       - run: python rust/status_reference.py frozen
       - run: python rust/attack_reference.py frozen
       - run: python rust/damage_reference.py frozen
+      - run: python rust/formula_reference.py frozen
+      - run: python rust/buff_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test buffs -- --ignored --nocapture
+      - run: python rust/placement_source_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test official_placement -- --ignored --nocapture
+      - run: python rust/rune_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test rune_rules -- --ignored --nocapture
+      - run: python rust/legality_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test legality -- --ignored --nocapture
+      - run: python rust/trigger_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test trigger_rules -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_rules -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test damage -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test attack -- --ignored --nocapture
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test status -- --ignored --nocapture
@@ -127,6 +213,7 @@ jobs:
       - run: python rust/monster_reference.py frozen
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test monster -- --ignored --nocapture
       - run: python rust/skill_reference.py frozen
+      - run: python rust/skill_tree_profile.py frozen rust/target/reference/skills.json rust/data/json/skill_tree_profile.json --check
       - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_reference -- --ignored --nocapture
       - name: Save Cargo cache
         if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'

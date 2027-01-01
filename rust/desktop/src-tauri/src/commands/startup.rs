@@ -1,0 +1,104 @@
+//! Native data startup and catalog selection.
+use super::{lapine::probability_path, lock, selected, worker, HostState};
+use ro_host_core::startup::{portable_data_dir, LoadedData};
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStatus {
+    startup_error: Option<String>,
+    catalog_ready: bool,
+    skills_ready: bool,
+    replay_ready: bool,
+    equipment_ready: bool,
+    legacy_catalog_ready: bool,
+}
+fn status(state: &HostState) -> Result<HostStatus, String> {
+    let persistence = lock(&state.persistence)?;
+    let has_catalogs = persistence.has_catalogs();
+    let runtime_ready = persistence.runtime().is_some();
+    drop(persistence);
+    Ok(HostStatus {
+        startup_error: lock(&state.startup_error)?.clone(),
+        catalog_ready: lock(&state.catalog)?.is_some(),
+        skills_ready: lock(&state.skills)?.is_some(),
+        replay_ready: true,
+        // Equipment IO and previews require the selected runtime's actual
+        // placement policy and identity catalog; the renderer never infers legality.
+        equipment_ready: runtime_ready && has_catalogs,
+        legacy_catalog_ready: has_catalogs,
+    })
+}
+fn load_data(
+    app: &AppHandle,
+    state: &HostState,
+    path: &std::path::Path,
+    portable: bool,
+) -> Result<(), String> {
+    let overlay = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("skill-rules.json");
+    let mut data = if portable {
+        LoadedData::load_portable(path, overlay)?
+    } else {
+        LoadedData::load(path, overlay)?
+    };
+    if let Err(error) = data
+        .catalog
+        .load_probability_overlay(&probability_path(app)?)
+    {
+        data.legacy_error = Some(format!("Lapine probability overlay: {error}"));
+    }
+    // Acquire all service locks before committing the fully loaded snapshot.
+    let mut persistence = lock(&state.persistence)?;
+    let mut catalog = lock(&state.catalog)?;
+    let mut skills = lock(&state.skills)?;
+    persistence.replace_catalogs(data.persistence_catalogs);
+    persistence.replace_runtime(Some(data.runtime));
+    *catalog = Some(data.catalog);
+    *skills = Some(std::sync::Arc::new(data.skills));
+    *lock(&state.startup_error)? = data.legacy_error;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn host_status(app: AppHandle) -> Result<HostStatus, String> {
+    worker(move || {
+        let state = app.state::<HostState>();
+        let mut attempted = lock(&state.startup_attempted)?;
+        if !*attempted {
+            *attempted = true;
+            lock(&state.divine_pride)?.restore_remembered();
+            let result = std::env::current_exe()
+                .map_err(|e| e.to_string())
+                .and_then(|exe| portable_data_dir(&exe))
+                .and_then(|path| match path {
+                    Some(path) => load_data(&app, &state, &path, true),
+                    None => Ok(()),
+                });
+            if let Err(e) = result {
+                *lock(&state.startup_error)? = Some(e);
+            }
+        }
+        status(&state)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn catalog_select(app: AppHandle) -> Result<Option<HostStatus>, String> {
+    worker(move || {
+        let Some(path) = selected(app.dialog().file().blocking_pick_folder())? else {
+            return Ok(None);
+        };
+        let state = app.state::<HostState>();
+        let mut attempted = lock(&state.startup_attempted)?;
+        load_data(&app, &state, &path, false)?;
+        *attempted = true;
+        status(&state).map(Some)
+    })
+    .await
+}

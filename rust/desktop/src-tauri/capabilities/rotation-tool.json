@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "rotation-tool",
+  "description": "Scoped native tool-rotation window. No generic filesystem, process, shell or arbitrary window management.",
+  "windows": [
+    "tool-rotation"
+  ],
+  "permissions": [
+    "allow-tool-window-context",
+    "allow-tool-window-ready",
+    "allow-tool-window-close",
+    "allow-project-rotation",
+    "allow-rotation-catalog",
+    "allow-project-duplicate",
+    "allow-project-close",
+    "allow-catalog-search",
+    "allow-tool-window-request-refresh",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

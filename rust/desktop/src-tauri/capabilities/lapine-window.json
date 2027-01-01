@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "lapine-window",
+  "description": "Original Lapine tool: exact source probability profile preview, roll and atomic AppData overlay management only.",
+  "windows": [
+    "query-lapine"
+  ],
+  "permissions": [
+    "allow-lapine-profile",
+    "allow-lapine-roll",
+    "allow-lapine-profile-save",
+    "allow-lapine-profile-reload",
+    "allow-lapine-profile-preview"
+  ]
+}

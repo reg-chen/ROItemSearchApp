@@ -1,0 +1,114 @@
+use ro_core::core::io::runtime_catalog::{GapState, RuntimeCatalog};
+use std::path::Path;
+#[test]
+fn actual_shared_catalog_loads_and_selects_skill_tree() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source =
+        ro_core::io::source_snapshot::SourceSnapshot::capture(&root.join("../data")).unwrap();
+    let catalog = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let query = ro_core::core::tools::Catalog::load_with_snapshot(&source, &catalog).unwrap();
+    // Different semantics for incomplete legacy source rows are preserved but
+    // names/resources/slot counts come from one source parse during startup.
+    let legacy = ro_core::io::adapters::names::NameIndex::from_iteminfo(
+        source.text("iteminfo_new.lua").unwrap(),
+        source.text("USER_iteminfo_new.lua").unwrap(),
+    )
+    .unwrap();
+    assert!(
+        catalog.items.legacy_name_index() == &legacy,
+        "shared name index diverged from frozen ingress"
+    );
+    assert_eq!(catalog.source_fingerprint(), source.fingerprint());
+    assert!(legacy.display_name(1000682).is_some());
+    assert!(catalog.items.get(1000682).is_none());
+
+    assert_eq!(query.enchant.len(), 199);
+    assert_eq!(
+        query
+            .enchant
+            .iter()
+            .flat_map(|t| t.slots.values())
+            .map(|slot| slot.rows.len())
+            .sum::<usize>(),
+        25617
+    );
+    assert!(catalog.placements.catalog.equipment_count() > 6000);
+    assert!(catalog.placements.catalog.card_count() > 1000);
+    assert!(catalog.placements.catalog.enchant_count() > 10000);
+    assert_eq!(catalog.attacks.rule_count(), 346);
+    assert_eq!(catalog.skill_triggers.rule_count(), 83);
+    let tree = catalog.trees.for_job(4255, &catalog.skills).unwrap();
+    assert_eq!(tree.chain.last().unwrap(), "Arch_Mage");
+    assert_eq!(tree.points, vec![49, 49, 20, 69, 59]);
+    assert!(!tree.nodes.is_empty());
+    assert!(tree.nodes.iter().any(|n| n.id.is_some() && n.maximum > 0));
+    let taekwon = catalog.trees.for_job(4302, &catalog.skills).unwrap();
+    for (code, position) in [
+        ("TK_RUN", 1),
+        ("TK_HIGHJUMP", 8),
+        ("TK_HPTIME", 16),
+        ("TK_SEVENWIND", 24),
+    ] {
+        let slot = taekwon.layout.iter().find(|row| row.code == code).unwrap();
+        assert_eq!((slot.group, slot.index), (0, position));
+    }
+    // Both ingress paths must assemble the same immutable catalog from the
+    // same captured sources and declared default ruleset.
+    let assets = ro_core::io::rulesets::RulesetAssets::load(&root.join("data")).unwrap();
+    let external = RuntimeCatalog::load_from_snapshot(&source, &assets).unwrap();
+    assert_eq!(external.source_fingerprint(), catalog.source_fingerprint());
+    assert_eq!(external.item_codes, catalog.item_codes);
+    assert_eq!(external.items.len(), catalog.items.len());
+    assert_eq!(external.attacks.rule_count(), catalog.attacks.rule_count());
+    assert_eq!(
+        external.skill_triggers.rule_count(),
+        catalog.skill_triggers.rule_count()
+    );
+    assert_eq!(external.skill_descriptions, catalog.skill_descriptions);
+    for id in catalog.trees.job_ids() {
+        let expected = catalog.trees.for_job(id, &catalog.skills);
+        let actual = external.trees.for_job(id, &external.skills);
+        assert_eq!(
+            actual.map(|view| serde_json::to_value(view).unwrap()),
+            expected.map(|view| serde_json::to_value(view).unwrap()),
+            "job {id}"
+        );
+        assert_eq!(
+            external.skill_allocation(id).err(),
+            catalog.skill_allocation(id).err(),
+            "job {id}"
+        );
+    }
+    assert!(catalog.trees.for_job(u32::MAX, &catalog.skills).is_err());
+    assert!(catalog.gaps.iter().any(|g| g.state == GapState::Incomplete));
+    println!("catalog iteminfo {}, equipment {}, cards {}, enchants {}, slot enchants {}, runes {}, job trees {}, gaps {}",catalog.items.len(),catalog.placements.catalog.equipment_count(),catalog.placements.catalog.card_count(),catalog.placements.catalog.enchant_count(),catalog.placements.catalog.slot_enchant_count(),catalog.runes.limits().len(),catalog.trees.job_ids().count(),catalog.gaps.len());
+}
+#[test]
+fn skill_code_ambiguity_and_unknown_are_not_guessed() {
+    use ro_core::core::io::runtime_catalog::SkillTreeCatalog;
+    use ro_core::skills::SkillIndex;
+    let profile = serde_json::json!({
+    "schema_version":1,"source_sha256":{"test":"fixture"},
+    "display_positions":{"Job":{"A":1,"B":8,"C":24}},
+    "sources":{"positions":{"Job":["A","B","C"]},"extras":{},"definitions":{
+    "A":{"maximum":10,"quest":false,"defaults":[],"overrides":{}},
+    "B":{"maximum":5,"quest":true,"defaults":[{"code":"A","level":1}],"overrides":{}},
+    "C":{"maximum":1,"quest":false,"defaults":[],"overrides":{}}
+    }},
+    "jobs":{"1":{"chain":["Job"],"points":[49],"groups":[["Job"]]}}
+    });
+    let csv = b"ID,Code\n1,A\n2,A\n3,B\n";
+    let trees = SkillTreeCatalog::read(&serde_json::to_vec(&profile).unwrap(), csv).unwrap();
+    let index = SkillIndex::read(csv).unwrap();
+    let tree = trees.for_job(1, &index).unwrap();
+    assert_eq!(
+        tree.layout.iter().map(|p| p.index).collect::<Vec<_>>(),
+        vec![1, 8, 24]
+    );
+    assert_eq!(tree.nodes[0].id, None);
+    assert_eq!(tree.nodes[1].id.as_deref(), Some("3"));
+    assert_eq!(tree.nodes[1].requires[0].id, None);
+    assert_eq!(tree.nodes[2].id, None);
+    assert!(tree.gaps.iter().any(|g| g.state == GapState::Ambiguous));
+    assert!(tree.gaps.iter().any(|g| g.state == GapState::Incomplete));
+}

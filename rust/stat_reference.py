@@ -30,7 +30,7 @@ def breakdown(values):
 
 jobs = [{"id": int(job_id), "bonus": row["TJobMaxPoint"], "pure_jobs": row["GetPureJob"]}
         for job_id, row in sorted(runtime.data.job_dict.items())]
-assert jobs == json.loads((HERE / "data" / "jobs.json").read_text(encoding="utf-8"))
+assert jobs == json.loads((HERE / "data" / "json" / "jobs.json").read_text(encoding="utf-8"))
 raw = {int(key): value for key, value in json.loads(
     (OUT / "equipment_blocks.json").read_text(encoding="utf-8")).items()}
 # Bypass legacy name ambiguity using one-to-one synthetic lookup names.

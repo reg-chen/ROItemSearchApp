@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newWorkspace,current,addProject,applyEdit,replaceEquipmentItem} from '../ui/state/workspace.js';
+import {searchSession,clearSearch,catalogRequest,runCatalogSearch,runCatalogChoices,matchingContext,canApplySearchRow,applyCatalogSelection} from '../ui/state/catalog-search.js';
+const row=(id,eligible=true,level=null)=>({id,name:'name '+id,description:[],eligible,reason:null,level});
+function setup(){const w=newWorkspace(),p=current(w),map=new Map(),s=searchSession(map,p);p.draft.jobId=4252;p.draft.baseLevel=260;return {w,p,s,map};}
+const response=(request,rows)=>({rows,total:rows.length,offset:request.offset,truncated:false});
+test('equipment search applies exact verified ID only and keeps requested +12/A across repeated selections',async()=>{
+ const {p,s}=setup();
+ applyEdit(p,d=>{replaceEquipmentItem(d,6,'900');d.equipment[6].refine=12;d.equipment[6].grade=4;});
+ s.query='鞋';
+ const first=row('100'),second=row('18446744073709551615'),notEligible=row('200',false);
+ assert.equal(await runCatalogSearch(p,6,s,async request=>{assert.deepEqual(request,{kind:'equipment',query:'鞋',offset:0,limit:80,slot:6,player:{jobId:4252,baseLevel:260},eligibleOnly:true});return response(request,[first,notEligible,second]);}),true);
+ assert.equal(applyCatalogSelection(p,6,s,notEligible),false);
+ assert.equal(applyCatalogSelection(p,6,s,first),true);
+ assert.equal(applyCatalogSelection(p,6,s,second),true);
+ assert.equal(p.draft.equipment[6].itemId,'18446744073709551615');
+ assert.equal(p.draft.equipment[6].refine,12);assert.equal(p.draft.equipment[6].grade,4);
+ assert.equal(applyCatalogSelection(p,4,s,first),false);
+});
+test('attachment search scopes exact host, slot and socket and never mutates other positions',async()=>{
+ const {p,s}=setup();
+ applyEdit(p,d=>{replaceEquipmentItem(d,4,'550089');d.equipment[4].cards[0]='12';});
+ s.kind='enchant';s.socket=3;
+ const matched=row('311224');
+ await runCatalogSearch(p,4,s,async request=>{assert.equal(request.hostId,'550089');assert.equal(request.socket,3);return response(request,[matched]);});
+ assert.equal(applyCatalogSelection(p,4,s,matched),true);
+ assert.equal(p.draft.equipment[4].cards[0],'12');assert.equal(p.draft.equipment[4].enchants[3],'311224');
+ applyEdit(p,d=>replaceEquipmentItem(d,4,'123'));
+ assert.equal(matchingContext(p,4,s,s.request),false);
+ assert.equal(applyCatalogSelection(p,4,s,matched),false);
+});
+test('skill official max versus actual learned selection and monster identity remain distinct from damage calculations',async()=>{
+ const {p,s}=setup();
+ p.draft.skills=[{id:'2214',level:3}];
+ s.kind='skill';const skill=row('2214',true,5);
+ await runCatalogSearch(p,102,s,async request=>response(request,[skill]));
+ assert.equal(applyCatalogSelection(p,102,s,skill,3),true);
+ assert.equal(p.draft.attackLevel,3);assert.equal(p.draft.attackSkill,'2214');
+ assert.equal(applyCatalogSelection(p,102,s,skill,5),true);
+ assert.deepEqual(p.draft.skills,[{id:'2214',level:3}]);
+ clearSearch(s);s.kind='monster';const monster=row('21064',null);
+ await runCatalogSearch(p,6,s,async request=>response(request,[monster]));
+ p.draft.combatSettings={monster:{monster_id:1002},def:777};
+ const snapshot={monster_id:21064,name:'dummy',size_id:0,element_id:0,element_lv:1,race_id:0,class_id:1,def_before:50,def_after:0,res:0,mdef_before:25,mdef_after:0,mres:0,monster_LUK:0};
+ assert.equal(applyCatalogSelection(p,6,s,monster),false);
+ assert.equal(p.draft.combatSettings.def,777);
+ assert.equal(applyCatalogSelection(p,6,s,monster,null,snapshot),true);
+ assert.equal(p.draft.combatSettings.def,0);
+ assert.equal(p.draft.combatSettings.monster.monster_id,21064);
+ assert.equal(p.draft.targetId,'21064');assert.equal(p.draft.attackSkill,'2214');
+ assert.equal(p.draft.targetStats,undefined);
+});
+test('out-of-order search responses and cross-project selections cannot replace current context',async()=>{
+ const {w,p,s,map}=setup(),pending=[];
+ const invoke=request=>new Promise(resolve=>pending.push({request,resolve}));
+ s.query='old';const first=runCatalogSearch(p,6,s,invoke);
+ s.query='new';clearSearch(s);const second=runCatalogSearch(p,6,s,invoke);
+ pending[1].resolve(response(pending[1].request,[row('2')]));
+ assert.equal(await second,true);
+ pending[0].resolve(response(pending[0].request,[row('1')]));
+ assert.equal(await first,false);
+ assert.equal(s.page.rows[0].id,'2');
+ addProject(w,true);
+ const p2=current(w),s2=searchSession(map,p2);
+ assert.equal(s2.page,null);
+ assert.equal(applyCatalogSelection(p2,6,s2,s.page.rows[0]),false);
+});
+
+test('verified slot-only stone is independent of physical item selection and replaces only its socket',async()=>{
+ const {p,s}=setup();
+ p.draft.slotEnchants=[{slot:42,socket:2,itemId:'100'},{slot:41,socket:1,itemId:'200'}];
+ replaceEquipmentItem(p.draft,41,'430001');
+ p.draft.equipment[41].enchants[0]='500';
+ s.kind='enchant';s.slotOnly=true;s.socket=0;
+ const stone=row('313524');
+ await runCatalogSearch(p,41,s,async request=>{assert.equal(request.hostId,undefined);return response(request,[stone]);});
+ assert.equal(applyCatalogSelection(p,41,s,stone),true);
+ assert.equal(p.draft.equipment[41].enchants[0],null);
+ assert.equal(p.draft.slotEnchants.find(e=>e.slot===41&&e.socket===0).itemId,'313524');
+ assert.equal(p.draft.slotEnchants.find(e=>e.slot===42).itemId,'100');
+ replaceEquipmentItem(p.draft,41,'123');
+ assert.equal(p.draft.slotEnchants.find(e=>e.slot===41&&e.socket===0).itemId,'313524');
+});
+
+test('filled equipment field browses all applicable IDs, preselect is not search filter',async()=>{
+ const {p,s}=setup();replaceEquipmentItem(p.draft,6,'100');s.selectedId='100';s.preferredId='100';
+ const rows=Array.from({length:200},(_,i)=>({...row(String(i+1)),kind:'equipment'}));
+ assert.equal(await runCatalogChoices(p,6,s,async request=>{assert.equal(request.query,'');assert.equal(request.eligibleOnly,true);return response(request,rows);}),true);
+ assert.equal(s.page.rows.length,200);assert.equal(s.selectedId,'100');assert.equal(applyCatalogSelection(p,6,s,rows[150]),true);
+ assert.equal(p.draft.equipment[6].itemId,'151');
+});

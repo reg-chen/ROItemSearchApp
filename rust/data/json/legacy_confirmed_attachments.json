@@ -1,0 +1,760 @@
+{
+  "schema_version": 1,
+  "source": "user_confirmed_legacy",
+  "purpose": "Exact legacy attachment preservation only; not official gameplay eligibility or proof of calculation effects. M026–109 user confirmation of ledger values. Program status is frozen source observation, must be revalidated at use. Missing executable programs remain inactive/pending. Ambiguous IDs are not positive evidence. RRF001–003 owner confirmation of exact observed battle-enchant tuples.",
+  "records": [
+    {
+      "ledger_id": "M026",
+      "slot": 10,
+      "socket": 3,
+      "host_id": 19482,
+      "item_id": 4700,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M027",
+      "slot": 10,
+      "socket": 1,
+      "host_id": 19482,
+      "item_id": 29074,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M028",
+      "slot": 10,
+      "socket": 2,
+      "host_id": 19482,
+      "item_id": 4712,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M029",
+      "slot": 2,
+      "socket": 1,
+      "host_id": 450358,
+      "item_id": 310734,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M030",
+      "slot": 35,
+      "socket": 0,
+      "host_id": 24835,
+      "item_id": 312232,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M031",
+      "slot": 34,
+      "socket": 0,
+      "host_id": 24834,
+      "item_id": 312232,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M032",
+      "slot": 30,
+      "socket": 0,
+      "host_id": 24832,
+      "item_id": 312232,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M033",
+      "slot": 33,
+      "socket": 0,
+      "host_id": 24833,
+      "item_id": 312232,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M034",
+      "slot": 2,
+      "socket": 2,
+      "host_id": 450358,
+      "item_id": 310681,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M035",
+      "slot": 2,
+      "socket": 2,
+      "host_id": 450358,
+      "item_id": 315297,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M036",
+      "slot": 7,
+      "socket": 2,
+      "host_id": 490052,
+      "item_id": 310197,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M037",
+      "slot": 7,
+      "socket": 3,
+      "host_id": 490052,
+      "item_id": 310246,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M038",
+      "slot": 8,
+      "socket": 2,
+      "host_id": 490053,
+      "item_id": 310207,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M039",
+      "slot": 8,
+      "socket": 3,
+      "host_id": 490053,
+      "item_id": 310246,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M040",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 20517,
+      "item_id": 314172,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M041",
+      "slot": 41,
+      "socket": 3,
+      "host_id": 19859,
+      "item_id": 310322,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M043",
+      "slot": 4,
+      "socket": 2,
+      "host_id": 700076,
+      "item_id": 300240,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M044",
+      "slot": 4,
+      "socket": 3,
+      "host_id": 700076,
+      "item_id": 300240,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M045",
+      "slot": 4,
+      "socket": 3,
+      "host_id": 640049,
+      "item_id": 311933,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M046",
+      "slot": 3,
+      "socket": 1,
+      "host_id": 460078,
+      "item_id": 312443,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M047",
+      "slot": 5,
+      "socket": 1,
+      "host_id": 480651,
+      "item_id": 4950,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M048",
+      "slot": 5,
+      "socket": 2,
+      "host_id": 480651,
+      "item_id": 310925,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M049",
+      "slot": 5,
+      "socket": 3,
+      "host_id": 480651,
+      "item_id": 4712,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M050",
+      "slot": 5,
+      "socket": 3,
+      "host_id": 2573,
+      "item_id": 4813,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M051",
+      "slot": 44,
+      "socket": 0,
+      "host_id": 20618,
+      "item_id": 29056,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M052",
+      "slot": 44,
+      "socket": 0,
+      "host_id": 20765,
+      "item_id": 29358,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M053",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 480279,
+      "item_id": 314213,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M054",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 480107,
+      "item_id": 314212,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M055",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 480199,
+      "item_id": 314212,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M056",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 20765,
+      "item_id": 314172,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M057",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 20621,
+      "item_id": 314171,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M058",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 480058,
+      "item_id": 314813,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M059",
+      "slot": 44,
+      "socket": 3,
+      "host_id": 480058,
+      "item_id": 314214,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M060",
+      "slot": 41,
+      "socket": 3,
+      "host_id": 430001,
+      "item_id": 300419,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M061",
+      "slot": 41,
+      "socket": 3,
+      "host_id": 19859,
+      "item_id": 29727,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M062",
+      "slot": 41,
+      "socket": 3,
+      "host_id": 31252,
+      "item_id": 310322,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M063",
+      "slot": 43,
+      "socket": 3,
+      "host_id": 31395,
+      "item_id": 313724,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M064",
+      "slot": 43,
+      "socket": 3,
+      "host_id": 420083,
+      "item_id": 29225,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M065",
+      "slot": 43,
+      "socket": 3,
+      "host_id": 31719,
+      "item_id": 29225,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M066",
+      "slot": 43,
+      "socket": 3,
+      "host_id": 20034,
+      "item_id": 29144,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M067",
+      "slot": 43,
+      "socket": 3,
+      "host_id": 420271,
+      "item_id": 300714,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M068",
+      "slot": 43,
+      "socket": 3,
+      "host_id": 20457,
+      "item_id": 300566,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M069",
+      "slot": 42,
+      "socket": 3,
+      "host_id": 31301,
+      "item_id": 300152,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M070",
+      "slot": 42,
+      "socket": 3,
+      "host_id": 430001,
+      "item_id": 300419,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M071",
+      "slot": 42,
+      "socket": 3,
+      "host_id": 31716,
+      "item_id": 29161,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M072",
+      "slot": 42,
+      "socket": 3,
+      "host_id": 410049,
+      "item_id": 29226,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M073",
+      "slot": 42,
+      "socket": 3,
+      "host_id": 410081,
+      "item_id": 29160,
+      "program_status": "missing"
+    },
+    {
+      "ledger_id": "M074",
+      "slot": 2,
+      "socket": 1,
+      "host_id": 450358,
+      "item_id": 310735,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M075",
+      "slot": 2,
+      "socket": 1,
+      "host_id": 450431,
+      "item_id": 312364,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M076",
+      "slot": 2,
+      "socket": 2,
+      "host_id": 450358,
+      "item_id": 310682,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M077",
+      "slot": 2,
+      "socket": 2,
+      "host_id": 450431,
+      "item_id": 312359,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M078",
+      "slot": 2,
+      "socket": 3,
+      "host_id": 450431,
+      "item_id": 312374,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M079",
+      "slot": 6,
+      "socket": 1,
+      "host_id": 470341,
+      "item_id": 315291,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M080",
+      "slot": 6,
+      "socket": 2,
+      "host_id": 470341,
+      "item_id": 312441,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M081",
+      "slot": 10,
+      "socket": 1,
+      "host_id": 400724,
+      "item_id": 313417,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M082",
+      "slot": 10,
+      "socket": 1,
+      "host_id": 19484,
+      "item_id": 29689,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M083",
+      "slot": 10,
+      "socket": 2,
+      "host_id": 400724,
+      "item_id": 27109,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M084",
+      "slot": 10,
+      "socket": 2,
+      "host_id": 19484,
+      "item_id": 29085,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M085",
+      "slot": 11,
+      "socket": 0,
+      "host_id": 5966,
+      "item_id": 4723,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M086",
+      "slot": 11,
+      "socket": 1,
+      "host_id": 5966,
+      "item_id": 4950,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M087",
+      "slot": 11,
+      "socket": 2,
+      "host_id": 5966,
+      "item_id": 310715,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M088",
+      "slot": 7,
+      "socket": 1,
+      "host_id": 490304,
+      "item_id": 311956,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M089",
+      "slot": 7,
+      "socket": 2,
+      "host_id": 490304,
+      "item_id": 311995,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M090",
+      "slot": 7,
+      "socket": 3,
+      "host_id": 490304,
+      "item_id": 27107,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M091",
+      "slot": 8,
+      "socket": 1,
+      "host_id": 490307,
+      "item_id": 311956,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M092",
+      "slot": 8,
+      "socket": 2,
+      "host_id": 490307,
+      "item_id": 311995,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M093",
+      "slot": 8,
+      "socket": 3,
+      "host_id": 490307,
+      "item_id": 27108,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M094",
+      "slot": 4,
+      "socket": 0,
+      "host_id": 700076,
+      "item_id": 312008,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M095",
+      "slot": 4,
+      "socket": 1,
+      "host_id": 700076,
+      "item_id": 312011,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M096",
+      "slot": 10,
+      "socket": 0,
+      "host_id": 400724,
+      "item_id": 4714,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M097",
+      "slot": 7,
+      "socket": 0,
+      "host_id": 490304,
+      "item_id": 311928,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "M098",
+      "slot": 8,
+      "socket": 0,
+      "host_id": 490307,
+      "item_id": 311928,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "RRF001",
+      "slot": 10,
+      "socket": 1,
+      "host_id": 400039,
+      "item_id": 300066,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "RRF002",
+      "slot": 10,
+      "socket": 2,
+      "host_id": 400039,
+      "item_id": 4751,
+      "program_status": "present"
+    },
+    {
+      "ledger_id": "RRF003",
+      "slot": 10,
+      "socket": 3,
+      "host_id": 400039,
+      "item_id": 4710,
+      "program_status": "present"
+    }
+  ],
+  "pending": [
+    {
+      "ledger_id": "M042",
+      "slot": 10,
+      "socket": 3,
+      "host_ids": [
+        19484
+      ],
+      "candidate_item_ids": [
+        4750,
+        4783
+      ]
+    },
+    {
+      "ledger_id": "M099",
+      "slot": 44,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        25709,
+        29516
+      ]
+    },
+    {
+      "ledger_id": "M100",
+      "slot": 41,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        311356,
+        1000857
+      ]
+    },
+    {
+      "ledger_id": "M101",
+      "slot": 43,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        311358,
+        1000859
+      ]
+    },
+    {
+      "ledger_id": "M102",
+      "slot": 44,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        310188,
+        1000221
+      ]
+    },
+    {
+      "ledger_id": "M103",
+      "slot": 44,
+      "socket": 1,
+      "host_ids": [],
+      "candidate_item_ids": [
+        311355,
+        1000856
+      ]
+    },
+    {
+      "ledger_id": "M104",
+      "slot": 41,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        310191,
+        1000222
+      ]
+    },
+    {
+      "ledger_id": "M105",
+      "slot": 43,
+      "socket": 2,
+      "host_ids": [],
+      "candidate_item_ids": [
+        311435,
+        1000976
+      ]
+    },
+    {
+      "ledger_id": "M106",
+      "slot": 42,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        310885,
+        1000614
+      ]
+    },
+    {
+      "ledger_id": "M107",
+      "slot": 44,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        310180,
+        1000213
+      ]
+    },
+    {
+      "ledger_id": "M108",
+      "slot": 41,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        310181,
+        1000214
+      ]
+    },
+    {
+      "ledger_id": "M109",
+      "slot": 43,
+      "socket": 0,
+      "host_ids": [],
+      "candidate_item_ids": [
+        310886,
+        1000615
+      ]
+    }
+  ],
+  "visual_only_item_ids": [
+    29161,
+    29225,
+    29226,
+    300152,
+    300385,
+    300566,
+    310322,
+    314172,
+    314212,
+    314213,
+    314813
+  ],
+  "source_visual_only_item_ids": [
+    29160,
+    29727,
+    300419,
+    300714,
+    313724,
+    314171,
+    314214
+  ],
+  "inactive_projectile_presets": [
+    {
+      "job_id": 4260,
+      "right_weapon_id": 510139,
+      "projectile_id": 18000
+    }
+  ]
+}

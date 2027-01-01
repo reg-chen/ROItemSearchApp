@@ -1,0 +1,172 @@
+// Native lifecycle and project file operations.
+import {openAboutReport,openDiagnosticReport} from '../views/report-tools.js';
+import {setNativeSnapshot,snapshotMatches} from '../state/native-project.js';
+import {clearSearch} from '../state/catalog-search.js';
+import {STAT_CODES,addOpenedProject,addProject,closeProject,current,duplicateProjectName} from '../state/workspace.js';
+import {analysisSessionIds} from '../state/analysis-drafts.js';
+import {restoreWorkspace,workspaceRequest} from '../state/workspace-session.js';
+
+export function createProjectController({state,ui,controllers}){
+  const treeCache=new Map();
+  function syncHostStatus(status){
+    state.host.status=status;state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.enchantSlots.clear();state.catalog.lapineTargets.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.catalog.sourceCache.clear();state.catalog.names.clear();state.catalog.monsterNames.clear();state.catalog.runeRows=[];state.catalog.namesEpoch++;treeCache.clear();state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();for(const session of state.sessions.search.values())clearSearch(session);state.catalog.customSkillRows=[];
+    if(status?.catalogReady&&state.host.client.runeChoices)state.host.client.runeChoices().then(rows=>{state.catalog.runeRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
+    if(status?.skillsReady)state.host.client.skills.rows().then(rows=>{state.catalog.customSkillRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
+    controllers.tools.setQueryTransport(status?.catalogReady?state.host.client.query:null);
+    controllers.tools.setReplayAdapter(status?.replayReady?state.host.client.replay:null);
+  }
+  let workspaceRecovered=false;
+  let workspaceClosing=false;
+  let workspacePromptBusy=false;
+  async function promptWorkspace(kind,fallback,inform=false){
+   if(state.host.client?.workspacePrompt)return state.host.client.workspacePrompt(kind,state.settings.locale);
+   if(inform){globalThis.alert(ui.t(fallback));return true;}
+   return globalThis.confirm(ui.t(fallback));
+  }
+  async function requestWorkspaceClose(){
+   if(state.host.busy||workspaceClosing||!state.host.client?.closeWorkspace)return;
+   workspaceClosing=true;
+   try{
+     const dirty=state.workspace.projects.some(p=>!p.nativeCanSave||!snapshotMatches(p));
+     const kind=!workspaceRecovered?'workspace_close_unrecovered':dirty?'workspace_close_dirty':'workspace_close';
+     if(!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery')){workspaceClosing=false;return;}
+     await state.host.client.closeWorkspace(workspaceRecovered?workspaceRequest(state.workspace):null);
+   }catch(error){
+     workspaceClosing=false;
+     state.host.message=ui.t('workspace.closeFailed')+' '+(error.message??String(error));
+     controllers.workspace.renderStatus();globalThis.alert(state.host.message);
+   }
+  }
+  function syncNativeTitle(){
+   document.title=ui.t('title');
+   state.host.client?.mainWindowTitle?.(state.settings.locale).catch(error=>{state.host.message=error.message??String(error);controllers.workspace.renderStatus();});
+  }
+  async function openAbout(){
+   if(!state.host.client?.about)return;
+   try{
+     if(state.host.client.toolWindow){await state.host.client.toolWindow.open('about');return;}
+     openAboutReport(await state.host.client.about(),{element:ui.element,t:ui.t,button:ui.button});
+   }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
+  }
+  async function setNativeHost(host){
+    state.host.client=host;controllers.tools.installQueryListeners();state.host.busy=true;syncNativeTitle();ui.$('workspace').inert=true;ui.$('projects').inert=true;controllers.workspace.renderToolbar();
+    try{
+      const event=globalThis.__TAURI__?.event;
+      if(event?.listen)await event.listen('ro-workspace-close',requestWorkspaceClose);
+      state.host.message=ui.t('catalog.loading');controllers.workspace.renderStatus();const status=await host.status();syncHostStatus(status);state.host.message=status.startupError??'';
+      try{const saved=await host.damageBaseline?.restore();if(saved)state.comparison.baseline=saved;}catch(error){state.host.message=error.message??String(error);}
+      let recovered=null;
+      try{
+        recovered=host.restoreWorkspace?await host.restoreWorkspace():null;
+        if(recovered)restoreWorkspace(state.workspace,recovered);
+        workspaceRecovered=true;
+      }catch(error){recovered=null;state.host.message=ui.t('workspace.restoreFailed')+' '+(error.message??String(error));}
+      if(!recovered&&host.newProject){const project=current(state.workspace),snapshot=await host.newProject();if(snapshot){setNativeSnapshot(project,snapshot);if(snapshot.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}}}
+    }
+    catch(error){state.host.message=error.message;state.host.status=null;}
+    finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;}
+    controllers.workspace.renderAll();
+  }
+  async function nativeOperation(action){
+    if(state.host.busy||!state.host.client)return;
+    state.host.busy=true;state.host.message='';state.host.issues=[];state.host.issueProject=null;const operationProject=current(state.workspace).id;ui.$('workspace').inert=true;ui.$('projects').inert=true;controllers.workspace.renderToolbar();controllers.workspace.renderStatus();
+    try{await action();}
+    catch(error){state.host.message=error.message??String(error);state.host.issues=Array.isArray(error.issues)?error.issues:[];state.host.issueProject=operationProject;}
+    finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;controllers.workspace.renderAll();}
+  }
+  function selectCatalog(){return nativeOperation(async()=>{
+    const status=await state.host.client.selectCatalog();
+    if(status){syncHostStatus(status);state.host.message=status.startupError??ui.t(status.legacyCatalogReady?'native.catalogReady':'native.catalogReadOnly');}
+  });}
+  function diagnoseNativeProject(){return nativeOperation(async()=>{
+   if(state.host.client.toolWindow){await state.host.client.toolWindow.open('diagnostic');return;}
+   const result=await state.host.client.diagnoseProject();if(!result)return;
+   try{openDiagnosticReport(result,{element:ui.element,t:ui.t,button:ui.button,onClose:()=>state.host.client.closeProject(result.id).catch(()=>{})});}
+   catch(error){await state.host.client.closeProject(result.id).catch(()=>{});throw error;}
+  });}
+  function openNativeProject(){return nativeOperation(async()=>{
+    const result=await state.host.client.openProject();
+    if(result){
+      try{const project=addOpenedProject(state.workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);state.host.message=ui.t(result.requiresReview?'native.openedReview':result.playerConfigured===false?'native.openedBlank':'native.opened');if(result.saveBlockReason)state.host.message+=' · '+result.saveBlockReason;}
+      catch(error){await state.host.client.closeProject(result.id);throw error;}
+    }
+  });}
+  async function importNativeReplay(){
+    let importedProject=null;
+    await nativeOperation(async()=>{
+      const result=await state.host.client.importRrf();
+      if(!result)return;
+      const session=result.session;
+      try{const project=addOpenedProject(state.workspace,session.draft,session.name,session.id);setNativeSnapshot(project,session);importedProject=project;}
+      catch(error){await state.host.client.closeProject(session.id);throw error;}
+      state.host.message=ui.t('workspace.rrfImported');
+    });
+    if(importedProject&&current(state.workspace)===importedProject&&importedProject.nativeMetadata?.rrfReviewPending)await showReplayReview();
+  }
+  async function showReplayReview(){
+    const project=current(state.workspace),id=project.nativeId;
+    if(!id||!project.nativeMetadata?.rrfReviewPending||state.host.busy||workspacePromptBusy)return;
+    workspacePromptBusy=true;
+    try{
+      // Details remain in the project Log; the native themed prompt only
+      // requests the explicit acknowledgement. No internal wide modal.
+      const accepted=await promptWorkspace('rrf_review','workspace.rrfReviewExplain');
+      if(!accepted||current(state.workspace)!==project||project.nativeId!==id||!project.nativeMetadata?.rrfReviewPending)return;
+      await nativeOperation(async()=>{
+        await state.host.client.reviewRrf(id,structuredClone(project.draft));
+        project.nativeMetadata.rrfReviewPending=false;
+        state.projection.character.delete(project.id);
+        state.host.message=ui.t('workspace.rrfReviewed');
+      });
+    }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
+    finally{workspacePromptBusy=false;}
+  }
+  function saveNativeProject(as=false){return nativeOperation(async()=>{
+    const project=current(state.workspace),draft=structuredClone(project.draft);
+    if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
+    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name));
+    if(!result)return;
+    if(!state.workspace.projects.includes(project)){await state.host.client.closeProject(result.id);return;}
+    const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
+    setNativeSnapshot(project,result,{keepDraft:!unchanged});
+    if(previousId&&previousId!==result.id)await state.host.client.closeProject(previousId);
+    state.host.message=unchanged?ui.t(result.requiresReview?'native.savedReview':'native.saved'):ui.t('native.savedSnapshot');
+  });}
+  function newNativeProject(){if(!state.host.client?.newProject)return;return nativeOperation(async()=>{const result=await state.host.client.newProject();if(!result)return;const project=addOpenedProject(state.workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);if(result.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}});}
+  function duplicateCurrent(){
+    const source=current(state.workspace),name=duplicateProjectName(state.workspace,source.name,ui.t('workspace.copySuffix'));
+    if(!source.nativeId){addProject(state.workspace,true).name=name;controllers.workspace.renderAll();return;}
+    return nativeOperation(async()=>{
+      const draft=structuredClone(source.draft);
+      const result=await state.host.client.duplicateProject(source.nativeId);
+      try{const project=addOpenedProject(state.workspace,draft,result.name,result.id);setNativeSnapshot(project,result,{draft});project.name=name;}
+      catch(error){await state.host.client.closeProject(result.id);throw error;}
+    });
+  }
+  async function closeCurrentProject(project){
+    if(state.workspace.projects.length<=1||workspacePromptBusy||state.host.busy)return;
+    workspacePromptBusy=true;
+    try{if(!await promptWorkspace('close_tab','workspace.confirmCloseTab'))return;}catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();return;}finally{workspacePromptBusy=false;}
+    if(!state.workspace.projects.includes(project)||state.workspace.projects.length<=1)return;
+    const close=()=>{if(closeProject(state.workspace,project.id)){state.sessions.analysis.delete(project.id);state.sessions.search.delete(project.id);state.catalog.enhancements.release(project.id);state.projection.buffOrder.delete(project.id);const projection=state.projection.character.get(project.id);if(projection?.timer)clearTimeout(projection.timer);state.projection.character.delete(project.id);state.projection.damageChoice.delete(project.id);state.projection.damageGroups.delete(project.id);}controllers.workspace.renderAll();};
+    if(!project.nativeId){close();return;}
+    return nativeOperation(async()=>{for(const id of analysisSessionIds(state.sessions.analysis.get(project.id)))await state.host.client.closeProject(id);await state.host.client.closeProject(project.nativeId);close();});
+  }
+
+  return {
+   closeCurrentProject,
+   diagnoseNativeProject,
+   duplicateCurrent,
+   importNativeReplay,
+   nativeOperation,
+   newNativeProject,
+   openAbout,
+   openNativeProject,
+   promptWorkspace,
+   saveNativeProject,
+   selectCatalog,
+   setNativeHost,
+   showReplayReview,
+   syncNativeTitle
+  };
+}

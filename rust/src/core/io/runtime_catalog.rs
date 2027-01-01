@@ -1,0 +1,74 @@
+//! Runtime data composition and immutable catalog interface.
+mod assembly;
+mod loading;
+mod queries;
+mod skill_tree;
+
+use crate::{
+    buffs::BuffCatalog,
+    combat_tables::CombatTables,
+    io::skill_timing_source::SkillTimingCatalog,
+    item_info::ItemInfoCatalog,
+    loadout::LoadoutCatalog,
+    official_placement::OfficialPlacements,
+    rune_rules::RuneCatalog,
+    skill_allocation::SkillAllocationTree,
+    skill_rules::SkillRuleCatalog,
+    skills::SkillIndex,
+    stats::JobCatalog,
+    status::JobStatusCatalog,
+    trigger_rules::{AttackTriggerCatalog, SkillTriggerCatalog},
+};
+pub use assembly::read_skill_descriptions;
+use serde::Serialize;
+pub use skill_tree::{
+    ExternalSkillKind, JobTreeView, SkillNeed, SkillNode, SkillPosition, SkillTreeCatalog,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GapState {
+    Incomplete,
+    Ambiguous,
+    Invalid,
+}
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Gap {
+    pub domain: String,
+    pub reason: String,
+    pub state: GapState,
+    pub ids: Vec<String>,
+}
+pub struct RuntimeCatalog {
+    source_fingerprint: String,
+    pub items: ItemInfoCatalog,
+    pub programs: LoadoutCatalog,
+    pub placements: OfficialPlacements,
+    pub jobs: JobCatalog,
+    pub job_status: JobStatusCatalog,
+    pub runes: RuneCatalog,
+    pub buffs: BuffCatalog,
+    pub attacks: AttackTriggerCatalog,
+    pub skill_triggers: SkillTriggerCatalog,
+    pub skills: SkillIndex,
+    pub skill_rules: SkillRuleCatalog,
+    /// ROC external-code mapping for the same selected skill source.
+    pub roc_codes: Result<crate::io::roc::RocCodes, String>,
+    /// Source-derived RRF option templates; missing optional source stays explicit.
+    pub rrf_random_options: Result<crate::io::rrf::random_options::RandomOptionTemplates, String>,
+    pub(crate) legacy_attachments:
+        crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,
+    pub combat_tables: CombatTables,
+    pub skill_timing: Result<SkillTimingCatalog, String>,
+    pub monsters: Vec<crate::monster::Preset>,
+    pub monster_navigation: Result<super::monster_navigation::Navigation, String>,
+    monster_snapshots: BTreeMap<u32, Result<crate::monster::Monster, String>>,
+    pub trees: SkillTreeCatalog,
+    /// Official display-only descriptions keyed by exact client Skill code.
+    pub skill_descriptions: Result<BTreeMap<String, Vec<String>>, String>,
+    skill_allocations: BTreeMap<u32, Result<SkillAllocationTree, String>>,
+    pub gaps: Vec<Gap>,
+    pub item_codes: BTreeMap<String, BTreeSet<u64>>,
+    pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
+}
