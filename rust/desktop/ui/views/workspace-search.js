@@ -10,17 +10,20 @@ import {clearSearch,matchingContext,runCatalogChoices,learnedLevel,canApplySearc
 
 export function workspaceSearchView({element,t,button,project,slot,session,ready,invoke,onChanged,isCurrent,onSelected,active=true,clearField,onForce=()=>{},loadSource,loadMonster,database}){
  const out=[],row=(label,control)=>element('div',{class:'native-form-row search-form-row'},[element('label',{text:label}),control]);
- const status=element('span',{class:'edit-target',text:active?t('workspace.currentPart',{part:t('slot.'+slot),kind:t('catalog.'+session.kind)+(['card','enchant','attachment'].includes(session.kind)?' '+(session.socket+1):'')}):t('workspace.unlocked')});
+ const status=element('span',{class:'edit-target'});
  const apply=button(t('workspace.apply'),()=>choose(),true);
- out.push(element('div',{class:'native-edit-row'},[status,...(active?[button(t('clear'),clearField),apply]:[])]));
+ const clear=button(t('clear'),clearField);
+ out.push(element('div',{class:'native-edit-row'},[status,clear,apply]));
  const searchInput=element('input',{type:'search','aria-label':t('searchHint'),placeholder:t('searchHint'),value:session.query,disabled:!ready});
  const searchControls=element('div',{class:'native-inline search-entry'},[searchInput]);
- if(['equipment','card','enchant','attachment'].includes(session.kind)){
-   searchControls.append(element('label',{class:'check'},[element('input',{type:'checkbox',checked:!!project.draft.force,onchange:e=>onForce(e.target.checked)}),document.createTextNode(t('workspace.searchAll'))]));
- }
+ const forceInput=element('input',{type:'checkbox',checked:!!project.draft.force,onchange:e=>onForce(e.target.checked)});
+ const forceControl=element('label',{class:'check search-conditional'},[forceInput,document.createTextNode(t('workspace.searchAll'))]);
+ searchControls.append(forceControl);
  out.push(row(t('workspace.keyword'),searchControls));
+ const onlyInput=element('input',{type:'checkbox',onchange:e=>{session.slotOnly=e.target.checked;reset();}});
+ const only=element('label',{class:'check search-conditional'},[onlyInput,document.createTextNode(t('catalog.slotOnly'))]);
+ out.push(only);
  const candidates=element('select',{'aria-label':t('workspace.matches')});
- const pages=element('div',{class:'native-inline page-controls'});
  out.push(row(t('workspace.matches'),candidates));
  const desc=element('div',{class:'native-textbox workspace-description',tabindex:0});
  const sets=element('div',{class:'native-textbox set-description',id:'selected-set-list',tabindex:0});
@@ -31,13 +34,13 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    try{await database.open({kind:item.kind??session.kind,id:item.id,provider:sourceProvider(resolvedMonster?.result?.source)});}
    catch(error){state.textContent=error.message;}
  },true);
- let resolvedMonster=null,querying=false;
+ let resolvedMonster=null,queryingRevision=null;
  const monsterId=element('input',{type:'text',inputmode:'numeric','aria-label':t('monster.apiId'),placeholder:t('monster.apiId')});
  const lookup=async(fresh)=>{
    const id=monsterId.value.trim(),ticket=session.revision,before=JSON.stringify(project.draft);
-   if(!database||querying)return;
+   if(!database||queryingRevision===ticket)return;
    if(!/^([1-9][0-9]{0,9})$/.test(id)||Number(id)>4294967295){state.textContent=t('monster.apiInvalidId');return;}
-   resolvedMonster=null;querying=true;apply.disabled=true;state.textContent=t('monster.snapshotLoading');
+   resolvedMonster=null;queryingRevision=ticket;apply.disabled=true;state.textContent=t('monster.snapshotLoading');
    try{
      const result=await database.lookup(id,fresh);
      if(!isCurrent(project)||!searchInput.isConnected||ticket!==session.revision||monsterId.value.trim()!==id||JSON.stringify(project.draft)!==before)return;
@@ -46,12 +49,12 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
      desc.replaceChildren(element('strong',{text:m.name+' #'+id}),element('p',{text:monsterSourceText(result,t)}),element('p',{text:'Lv. '+m.level+' · DEF '+m.def_before+'/'+m.def_after+' · MDEF '+m.mdef_before+'/'+m.mdef_after+' · RES '+m.res+' · MRES '+m.mres}));
      state.textContent=t('monster.apiReady');
    }catch(error){if(searchInput.isConnected&&ticket===session.revision)state.textContent=error.message;}
-   finally{querying=false;if(!resolvedMonster)apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();}
+   finally{if(queryingRevision===ticket)queryingRevision=null;if(ticket===session.revision&&!resolvedMonster)apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();}
  };
  monsterId.addEventListener('input',()=>{resolvedMonster=null;apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();dpLink.disabled=monsterId.value.trim()!==currentRow()?.id||!database;});
- const dpControls=element('div',{class:'native-inline dp-controls'},[monsterId,button(t('monster.apiQuery'),()=>lookup(false),!database),button(t('monster.apiFresh'),()=>lookup(true),!database)]);
+ const dpControls=element('div',{class:'native-inline dp-controls search-conditional'},[monsterId,button(t('monster.apiQuery'),()=>lookup(false),!database),button(t('monster.apiFresh'),()=>lookup(true),!database)]);
  out.push(element('div',{class:'native-form-row search-form-row search-external-row'},[element('span',{'aria-hidden':'true'}),element('div',{class:'native-inline workspace-external'},[dpLink,button(t('workspace.translate'),()=>{},true)])]),specific,desc,element('div',{class:'native-section-label',text:t('workspace.setList')}),sets,state);
- if(session.kind==='monster')out.splice(3,0,dpControls);
+ out.splice(4,0,dpControls);
  const keyOf=row=>row.id+'|'+(row.kind??session.kind);
  const currentRow=()=>session.page?.rows.find(r=>keyOf(r)===candidates.value);
  const eligibleRow=()=>{const r=currentRow();return r&&session.request&&canApplySearchRow(project,session.request,r,r.level);};
@@ -116,9 +119,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    const fragment=document.createDocumentFragment();fragment.append(element('option',{value:'',text:t('workspace.chooseResult')}));if(valid)for(const r of data.rows)fragment.append(element('option',{value:keyOf(r),text:r.name+' (#'+r.id+')'+(r.forced?' · '+t('catalog.forcedShort'):'')}));candidates.replaceChildren(fragment);
    if(valid&&data.rows.length){const selected=data.rows.find(x=>x.id===old&&(!session.selectedKind||session.selectedKind===x.kind))??data.rows.find(x=>x.id===old)??(old?null:data.rows[0]);candidates.value=selected?keyOf(selected):'';}
    candidates.disabled=!valid||!data.rows.length;
-   pages.replaceChildren();
-   if(valid){pages.append(element('span',{text:t('catalog.count',{total:data.total,from:data.total?1:0,to:data.total})}));}
-   state.textContent=!ready?t('catalog.pending'):session.loading?t('catalog.loading'):session.error?session.error:valid&&!data.rows.length?t('catalog.noMatches'):'';
+   state.textContent=!ready?t('catalog.pending'):session.loading?t('catalog.loading'):session.error?session.error:valid?(data.rows.length?t('catalog.count',{total:data.total,from:1,to:data.total}):t('catalog.noMatches')):'';
    if(valid)drawDetail();else{desc.replaceChildren();specific.replaceChildren();sets.textContent='';apply.disabled=true;dpLink.disabled=true;if(active)onSelected(null);}
  }
  let timeout;
@@ -126,17 +127,38 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    if(!ready)return;
    clearTimeout(timeout);session.offset=offset;
    const op=runCatalogChoices(project,slot,session,invoke);const selected=session.selectedId,selectedKind=session.selectedKind;draw();session.selectedId=selected;session.selectedKind=selectedKind;
-   await op;if(isCurrent(project)&&searchInput.isConnected)draw();
+   const ticket=session.revision;await op;if(isCurrent(project)&&searchInput.isConnected&&ticket===session.revision)draw();
  };
  function reset(){clearSearch(session);session.selectedId=null;draw();if(ready)submit();}
  searchInput.addEventListener('input',()=>{session.query=searchInput.value;session.preferredId=null;session.selectedId=null;session.selectedKind=null;clearSearch(session);draw();clearTimeout(timeout);timeout=setTimeout(()=>{if(searchInput.isConnected)submit();},120);});
  searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit();}});
  candidates.addEventListener('change',drawDetail);
  candidates.addEventListener('dblclick',()=>choose());
- if(session.kind==='enchant'){
-   const only=element('label',{class:'check'},[element('input',{type:'checkbox',checked:session.slotOnly||!project.draft.equipment[slot]?.itemId,disabled:!project.draft.equipment[slot]?.itemId,onchange:e=>{session.slotOnly=e.target.checked;reset();}}),document.createTextNode(t('catalog.slotOnly'))]);out.splice(2,0,only);
+ function paintScope(){
+   clearTimeout(timeout);
+   resolvedMonster=null;queryingRevision=null;monsterId.value='';
+   status.textContent=active?t('workspace.currentPart',{part:t('slot.'+slot),kind:t('catalog.'+session.kind)+(['card','enchant','attachment'].includes(session.kind)?' '+(session.socket+1):'')}):t('workspace.unlocked');
+   clear.hidden=apply.hidden=!active;
+   searchInput.value=session.query;
+   forceControl.hidden=!['equipment','card','enchant','attachment'].includes(session.kind);
+   forceInput.checked=!!project.draft.force;
+   only.hidden=session.kind!=='enchant';
+   onlyInput.disabled=!project.draft.equipment[slot]?.itemId;
+   onlyInput.checked=session.slotOnly||onlyInput.disabled;
+   dpControls.hidden=session.kind!=='monster';
+   draw();
+   if(ready&&!session.loading&&!session.page&&!session.error&&active){
+     const ticket=session.revision;
+     queueMicrotask(()=>{if(searchInput.isConnected&&ticket===session.revision)submit();});
+   }
  }
- draw();
- if(ready&&!session.loading&&!session.page&&!session.error&&active)queueMicrotask(()=>{if(searchInput.isConnected)submit();});
+ // A search scope switch is a state transition, not a replacement of the panel.
+ // Reject reuse across project/catalog readiness changes; those are real mount
+ // boundaries. Every asynchronous result is still guarded by session revision.
+ searchInput.refreshSearchScope=next=>{
+   if(next.project!==project||next.session!==session||next.ready!==ready)return false;
+   slot=next.slot;active=next.active;paintScope();return true;
+ };
+ paintScope();
  return out;
 }

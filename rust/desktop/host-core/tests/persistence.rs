@@ -2790,6 +2790,26 @@ fn selected_buff_levels_roundtrip_and_project_actual_energy_coat() {
     let row = projected.buff_order.iter().find(|r| r.id == gene).unwrap();
     assert_eq!(row.level_policy.unwrap().max_level, 5);
     assert_eq!(row.resolved_level, Some(3));
+    let policy = row.level_policy.unwrap();
+    assert_eq!(row.automatic_level, Some(policy.preset_level));
+    // Removing the explicit level must resolve to the advertised automatic
+    // value, without changing the underlying skill-level policy.
+    let mut automatic = loaded.draft.clone();
+    automatic.selected_buff_levels.remove(&gene);
+    let automatic_view = ro_host_core::status_projection::project_live(
+        &host,
+        Some(&loaded.id),
+        &automatic,
+        &runtime.skill_rules,
+    )
+    .unwrap();
+    let auto_row = automatic_view
+        .buff_order
+        .iter()
+        .find(|r| r.id == gene)
+        .unwrap();
+    assert_eq!(auto_row.automatic_level, row.automatic_level);
+    assert_eq!(auto_row.resolved_level, row.automatic_level);
     let coat = projected.calculation.energy_coat.unwrap();
     assert_eq!(coat.reduction_percent, 18);
     assert_eq!(coat.sp_cost_tenths_percent, 20);

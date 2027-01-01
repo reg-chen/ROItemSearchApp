@@ -27,10 +27,11 @@ function reason(t,code){
 export function paintCastStatus(node,entry,mode,{element,t}){
  const data=entry?.data,info=data?.castInfo;
  node.setAttribute?.('aria-busy',String(!!entry?.pending));
- const key=JSON.stringify([mode,entry?.error??'',data?.complete,info]);
- if(node.dataset.value===key)return;
+ const key=JSON.stringify([entry?.error??'',data?.complete,info]);
+ if(node.dataset.value===key){showCastMode(node,mode);return;}
  node.dataset.value=key;
  for(const animation of node.getAnimations?.({subtree:true})??[])animation.cancel();
+ node.castPresentation=null;
  const content=[];
  if(!info){
   node.replaceChildren(element('p',{class:'muted',text:entry?.error??t('cast.waiting')}));
@@ -83,7 +84,8 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    if(Number.isFinite(aspd.generalRatePercent)&&Number.isFinite(aspd.generalFlat))aspdModifiers.push(detailLine('cast.aspdGeneral',aspdMod(aspd.generalRatePercent,aspd.generalFlat)));
    if(aspd.cappedInt!=null&&Number(aspd.cappedInt)!==Math.trunc(aspd.rounded))aspdModifiers.push(detailLine('cast.aspdEffective',exact(aspd.cappedInt)));
  }
- if(mode==='text'){
+ const timingViews=[],animations=[];
+ {
   const row=(label,primary,secondary='',lines=[])=>tooltip(element('div',{class:'cast-text-timing-cell',...(lines.length?{tabindex:'0',title:lines.map(line=>line.text).join('\n')}:{})},[
    element('dt',{class:'cast-text-label',text:label}),
    element('dd',{class:'cast-text-value'},[
@@ -102,12 +104,11 @@ export function paintCastStatus(node,entry,mode,{element,t}){
    cells.push(row('ASPD',n(aspd.rounded),' ('+n(aspd.attacksPerSecond,2)+t('cast.hitsPerSecond')+')',aspdModifiers));
    cells.push(row(t('cast.skillFrequencyLabel'),frequencyText?t('cast.skillFrequencyRate',{rate:n(frequency.castsPerSecond,2)}):'—'));
   }
-  if(cells.length)content.push(element('dl',{class:'cast-text-timing'},cells));
-  if(!aspd)content.push(element('p',{class:'muted',text:aspdText}));
- }else{
+  timingViews.push(element('dl',{class:'cast-text-timing'},cells));
+ }
+ {
   const rows=castTracks(info),offsets=castTrackOffsets(rows),tracks=element('div',{class:'cast-tracks','aria-label':t('cast.cycle')});
   const animate=!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const animations=[];
   for(const row of rows){
    const label=t('cast.'+row.id);
    const detail=row.id==='cast'?pair('cast.fixed',row.parts[0],row.parts[1])+' / '+pair('cast.variable',row.parts[2],row.parts[3]):row.id==='aspd'?aspdText:pair('cast.'+row.id,row.parts[0],row.parts[1]);
@@ -134,25 +135,44 @@ export function paintCastStatus(node,entry,mode,{element,t}){
     animations.push({fill,start,end,cycle});
    }else fill.style.width='100%';
   }
-  if(rows.length)content.push(tracks);
-  if(!aspd)content.push(element('p',{class:'muted',text:aspdText}));
-  // Insert before animation; detached animations do not survive rerender.
-  if(!timing)content.push(element('p',{class:'muted',text:t('cast.timingUnavailable')+': '+reason(t,info.timingError)}));
-  if(!data.complete)content.push(element('p',{class:'muted',text:t('cast.partial')}));
-  node.replaceChildren(...content);
-  for(const {fill,start,end,cycle} of animations){
-   if(!node.isConnected||cycle<=0)continue;
-   const frames=[{width:'0%',offset:0},...(start>0?[{width:'0%',offset:start}]:[]),{width:'100%',offset:end},...(end<1?[{width:'100%',offset:1}]:[])];
-   fill.animate(frames,{duration:cycle,iterations:Infinity});
-  }
-  return;
+  timingViews.push(tracks);
  }
+ // Both alternative timings occupy the same grid cell. The larger natural
+ // height determines the shared footprint, including wrapping at narrow widths.
+ // The unselected view is inert and invisible, with no running animation.
+ if(timingViews.some(view=>view.children.length)){
+  content.push(element('div',{class:'cast-mode-stack'},timingViews));
+  node.castPresentation={text:timingViews[0],bar:timingViews[1],animations,mode:null};
+ }
+ if(!aspd)content.push(element('p',{class:'muted',text:aspdText}));
  if(!timing)content.push(element('p',{class:'muted',text:t('cast.timingUnavailable')+': '+reason(t,info.timingError)}));
  if(!data.complete)content.push(element('p',{class:'muted',text:t('cast.partial')}));
  node.replaceChildren(...content);
+ showCastMode(node,mode);
+}
+function showCastMode(node,mode){
+ const presentation=node.castPresentation;
+ if(!presentation||presentation.mode===mode)return;
+ presentation.mode=mode;
+ for(const kind of ['text','bar']){
+  const hidden=kind!==mode,view=presentation[kind];
+  view.setAttribute('aria-hidden',String(hidden));
+  view.inert=hidden;
+ }
+ for(const animation of presentation.bar.getAnimations?.({subtree:true})??[])animation.cancel();
+ if(mode!=='bar')return;
+ for(const {fill,start,end,cycle} of presentation.animations){
+  if(!node.isConnected||cycle<=0)continue;
+  const frames=[{width:'0%',offset:0},...(start>0?[{width:'0%',offset:start}]:[]),{width:'100%',offset:end},...(end<1?[{width:'100%',offset:1}]:[])];
+  fill.animate(frames,{duration:cycle,iterations:Infinity});
+ }
 }
 export function castStatusView({element,t,button,mode,onMode}){
- const bar=button(t('workspace.bar'),()=>onMode('bar')),text=button(t('workspace.text'),()=>onMode('text'));
+ const choose=next=>{
+  if(next===mode)return;
+  mode=next;bar.setAttribute('aria-pressed',String(mode==='bar'));text.setAttribute('aria-pressed',String(mode==='text'));onMode(mode);
+ };
+ const bar=button(t('workspace.bar'),()=>choose('bar')),text=button(t('workspace.text'),()=>choose('text'));
  bar.setAttribute('aria-pressed',String(mode==='bar'));text.setAttribute('aria-pressed',String(mode==='text'));
  return element('div',{class:'native-cast'},[
   element('div',{class:'native-inline'},[element('span',{text:t('workspace.information')}),bar,text]),

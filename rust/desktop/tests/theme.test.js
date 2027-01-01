@@ -58,22 +58,65 @@ test('all desktop windows share the control state stylesheet',async()=>{
   const shared=await readFile(new URL('style.css',presentation),'utf8');
   assert.match(shared,/button\.button-primary\s*\{[^}]*--control-bg:var\(--accent\)[^}]*--control-fg:var\(--primary-text,var\(--selected\)\)/);
   assert.match(shared,/button:hover:not\(:disabled\)[^{]*\{[^}]*background:var\(--control-hover-bg\)[^}]*color:var\(--control-hover-fg\)/);
-  // No value-dependent selector or numeric/text bypass: all editable
-  // bordered inputs, selects and textareas inherit exactly one hover border.
-  const fieldHover=shared.match(/:is\(input:not\(([^)]*)\),select,textarea\):hover:not\(:disabled\):not\(\[readonly\]\)\s*\{([^}]*)\}/);
-  assert.ok(fieldHover);assert.match(fieldHover[2],/border-color:var\(--hover-border\)/);
-  for(const type of ['checkbox','radio','range','hidden'])assert.ok(fieldHover[1].includes('[type='+type+']'));
-  for(const type of ['number','search','text','password'])assert.ok(!fieldHover[1].includes('[type='+type+']'));
-  assert.doesNotMatch(fieldHover[0],/:placeholder-shown|\[value\b/);
-  const checkboxHover=shared.match(/input\[type=checkbox\]:not\(:disabled\):not\(:focus-visible\):is\(:hover,label:hover input\)\s*\{([^}]*)\}/);
-  assert.ok(checkboxHover);assert.match(checkboxHover[1],/outline:1px solid var\(--hover-border\)/);
+  // Editable bordered fields share feedback; read-only results stay neutral.
+  // No value-dependent or per-module border override.
+  const fieldHover=shared.match(/:is\(input:not\(([^)]*)\),select,textarea\):hover:not\(:disabled\):not\(\[readonly\]\),([^{]*)\{([^}]*)\}/);
+  assert.ok(fieldHover);assert.match(fieldHover[3],/--field-border:var\(--hover-border\)/);
+  for(const type of ['hidden','button','submit','reset','image'])assert.ok(fieldHover[1].includes('[type='+type+']'));
+  // Derive coverage from the input types actually used in renderer sources.
+  const sources=[];
+  async function collect(dir){for(const name of await readdir(dir,{withFileTypes:true})){const url=new URL(name.name+(name.isDirectory()?'/':''),dir);if(name.isDirectory())await collect(url);else if(/\.(?:js|html)$/.test(name.name))sources.push(await readFile(url,'utf8'));}}
+  await collect(ui);
+  const declared=new Set(sources.flatMap(source=>[...source.matchAll(/(?:\b(?:el|element|ui\.element)\(\s*['"]input['"]\s*,\s*\{[^}\n]*?\btype\s*:\s*['"]([^'"]+)['"]|<input\b[^>]*?\btype\s*=\s*['"]([^'"]+)['"])/g)].map(m=>m[1]??m[2])));
+  for(const type of declared)assert.ok(!fieldHover[1].includes('[type='+type+']'),'Editable renderer input excluded: '+type);
+  for(const type of ['checkbox','radio','range','file','number','search','text','password'])assert.ok(!fieldHover[1].includes('[type='+type+']'));
+  assert.doesNotMatch(fieldHover[0],/:placeholder-shown|\[value\b|outline/);
+  assert.match(fieldHover[2],/label:hover input:is\(\[type=checkbox\],\[type=radio\]\)/);
+  assert.match(fieldHover[2],/\.character-pool-track\.editable:has\(input:not\(:disabled\):hover\)/);
+  assert.match(fieldHover[2],/\.picker-square:hover/);
+  assert.match(shared,/input\[type=checkbox\],input\[type=radio\]\s*\{[^}]*appearance:none/);
+  assert.match(shared,/input\[type=checkbox\]:checked::before\s*\{[^}]*border:solid var\(--primary-text\)/);
+  assert.match(shared,/input\[type=checkbox\]:indeterminate::before\s*\{/);
+  assert.match(shared,/input\[type=radio\]:checked::before\s*\{/);
+  assert.match(shared,/::-webkit-slider-runnable-track\s*\{[^}]*border:1px solid var\(--field-border\)/);
+  assert.match(shared,/::-webkit-slider-thumb\s*\{[^}]*border:1px solid var\(--field-border\)/);
+  assert.match(shared,/@media \(forced-colors:active\)/);
   assert.match(shared,/:focus-visible\s*\{outline:2px solid var\(--focus\)/);
+  const damage=await readFile(new URL('controllers/damage-controller.js',ui),'utf8');
+  for(const id of ['calculation-hits','calculation-percent'])assert.match(damage,new RegExp("id:'"+id+"',readOnly:true"));
   assert.match(shared,/\.notice:empty\s*\{display:none\}/);
 
   for(const name of (await readdir(presentation)).filter(name=>name.endsWith('.css')&&name!=='style.css')){
     const css=await readFile(new URL(name,presentation),'utf8');
     assert.doesNotMatch(css,/button[^{}]*:(?:hover|active)\b[^{}]*\{/,name+' must use shared control states');
     assert.doesNotMatch(css,/input\[type=checkbox\][^{}]*:(?:hover|focus-visible)\b[^{}]*\{/,name+' must use shared checkbox states');
+    // Do not let high-specificity page controls reset the common border.
+    const rule=/([^{}]+)\{([^{}]*)\}/g;
+    for(const [,selector,decl] of css.matchAll(rule)){
+      if(/(?:\binput\b|\btextarea\b|\bselect\b|#damage-skill-level|\.function-source\b)/.test(selector))
+        assert.doesNotMatch(decl,/(?:^|;)\s*border(?:-color)?\s*:/,name+' '+selector+' must inherit shared field borders');
+    }
+  }
+});
+
+test('square choice controls cannot inherit text field geometry from page layouts',async()=>{
+  const base=new URL('../ui/presentation/',import.meta.url);
+  const shared=await readFile(new URL('style.css',base),'utf8');
+  const choice=shared.match(/input\[type=checkbox\],input\[type=radio\]\s*\{([^}]*)\}/)?.[1];
+  assert.ok(choice);
+  assert.match(choice,/--choice-size:16px/);
+  for(const axis of ['width','height'])for(const prefix of ['', 'min-', 'max-'])
+    assert.ok(choice.includes(prefix+axis+':var(--choice-size)'),prefix+axis);
+  assert.match(choice,/flex:none/);
+  assert.match(choice,/padding:0/);
+  for(const name of (await readdir(base)).filter(name=>name.endsWith('.css'))){
+    const css=(await readFile(new URL(name,base),'utf8')).replace(/\/\*[\s\S]*?\*\//g,'');
+    for(const [,selector,decl] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)){
+      // Shared base rules have deliberately lower specificity than the choice rule.
+      if(name==='style.css' && ['button,input,select,textarea','input,select'].includes(selector.trim()))continue;
+      if(!/(?:^|;)\s*(?:(?:min-|max-)?(?:width|height)|padding|flex|border-radius)\s*:/.test(decl))continue;
+      assert.doesNotMatch(selector,/(?:^|[\s>])input\s*(?:,|$)/,name+' '+selector.trim()+' must exclude checkbox/radio from field geometry');
+    }
   }
 });
 

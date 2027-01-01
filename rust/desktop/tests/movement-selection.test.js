@@ -139,3 +139,18 @@ test('buff report level is taken only from the evaluated Core row',async()=>{
  assert.equal(buffLevelLabel('手推車加速',{levelPolicy:{max_level:5}}),'手推車加速');
  assert.equal(buffLevelLabel('能量外套',{levelPolicy:{max_level:1},resolvedLevel:1}),'能量外套');
 });
+
+test('buff automatic level label is stable while selecting and clearing overrides',async()=>{
+ const {buffLevelControlState}=await import('../ui/state/buff-selection.js');
+ const policy={max_level:5,preset_level:5},row={levelPolicy:policy,automaticLevel:3,resolvedLevel:3};
+ const auto=buffLevelControlState(row,null,false);
+ const manual=buffLevelControlState({...row,resolvedLevel:1},1,false);
+ const back=buffLevelControlState({...row,resolvedLevel:1},null,false);
+ assert.equal(auto.options[0].text,'自動 (Lv.3)');
+ assert.deepEqual(manual.options,auto.options);
+ assert.equal(manual.key,auto.key);
+ assert.equal(manual.value,'1');
+ assert.deepEqual(back,auto); // pending projection still contains the old manual result
+ assert.equal(buffLevelControlState({...row,automaticLevel:4},1,true).options[0].text,'Auto (Lv.4)');
+ assert.equal(buffLevelControlState({levelPolicy:policy},null,false).options[0].text,'自動 (Lv.5)');
+});

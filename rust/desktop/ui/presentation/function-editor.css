@@ -21,7 +21,7 @@
 .function-editor .function-skill-filter {width:0;max-width:100%}
 .function-editor .function-var {width:100px;max-width:100%;flex:1 1 80px;min-width:0}
 .function-editor .function-editor-label {font-size:12px;font-weight:600}
-.function-editor .function-source {min-height:130px;flex:1;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);color:var(--text);font:inherit;font-family:Consolas,"Microsoft JhengHei UI",monospace;font-size:13px;border:1px solid var(--border);border-radius:5px;padding:7px}
+.function-editor .function-source {min-height:130px;flex:1;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);color:var(--text);font:inherit;font-family:Consolas,"Microsoft JhengHei UI",monospace;font-size:13px;border-radius:5px;padding:7px}
 .function-editor .function-preview {min-height:100px;flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:7px;margin:0}
 .function-editor .function-editor-status {font-size:12px;color:var(--muted);min-height:1em;margin:0;overflow-wrap:anywhere}
 .function-editor .function-editor-status.invalid {color:var(--warning)}

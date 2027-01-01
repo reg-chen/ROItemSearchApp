@@ -28,18 +28,45 @@ button:hover:not(:disabled),button:active:not(:disabled) {background:var(--contr
 button:disabled {opacity:.52; cursor:default}
 :focus-visible {outline:2px solid var(--focus); outline-offset:2px}
 input,select {width:100%; min-width:0; padding:4px 7px}
-input[type=checkbox],input[type=range] {width:auto; min-height:auto; accent-color:var(--accent)}
-input:invalid,select:invalid,textarea:invalid {border-color:var(--warning)}
-/* Any editable field, empty or populated, uses the same theme hover border.
-   Toggle/range controls keep their native accent; checkbox hover is shared below. */
-:is(input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]),select,textarea):hover:not(:disabled):not([readonly]) {
-  border-color:var(--hover-border);
+input,select,textarea,.character-pool-track,.picker-square {--field-border:var(--border);border-color:var(--field-border)}
+input[type=range] {width:auto; min-height:auto; accent-color:var(--accent)}
+/* Keep the actual native input semantics, but paint the checkbox's own border
+   and glyph using the same palette as all other controls. */
+input[type=checkbox],input[type=radio] {
+  appearance:none;display:inline-grid;place-content:center;flex:none;
+  --choice-size:16px;
+  width:var(--choice-size);height:var(--choice-size);min-width:var(--choice-size);min-height:var(--choice-size);
+  max-width:var(--choice-size);max-height:var(--choice-size);padding:0;
+  border-radius:3px;cursor:pointer;
 }
-/* Native checkbox borders are painted by the WebView. An outline gives every
-   checkbox the theme hover feedback without changing its size or check mark.
-   The associated wrapping label also activates the hover state. */
-input[type=checkbox]:not(:disabled):not(:focus-visible):is(:hover,label:hover input) {
-  outline:1px solid var(--hover-border);outline-offset:1px;
+input[type=radio] {border-radius:50%}
+input[type=radio]:checked::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+input[type=checkbox]:checked,input[type=checkbox]:indeterminate {background:var(--accent)}
+input[type=checkbox]:checked::before {
+  content:"";width:5px;height:9px;border:solid var(--primary-text);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)
+}
+input[type=checkbox]:indeterminate::before {
+  content:"";width:8px;height:0;border:0;border-top:2px solid var(--primary-text);transform:none
+}
+input[type=checkbox]:disabled,input[type=radio]:disabled,input[type=range]:disabled {opacity:.52;cursor:default}
+input:invalid,select:invalid,textarea:invalid {--field-border:var(--warning)}
+/* Editable fields use the same hover border; read-only results stay neutral. Never
+   draw a second hover frame; :focus-visible alone retains its keyboard ring. */
+:is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=image]),select,textarea):hover:not(:disabled):not([readonly]),
+label:hover input:is([type=checkbox],[type=radio]):not(:disabled),
+.character-pool-track.editable:has(input:not(:disabled):hover),.picker-square:hover {
+  --field-border:var(--hover-border);
+}
+/* A range paints the theme border on its track and thumb, not around the
+   control. The transparent HP/SP input already has a visible bar surface. */
+@media (forced-colors:none) {
+  input[type=range]:not(.character-pool-slider) {appearance:none;height:20px;min-height:20px;background:transparent;border:0;padding:0;cursor:ew-resize}
+  input[type=range]:not(.character-pool-slider)::-webkit-slider-runnable-track {height:6px;background:var(--surface);border:1px solid var(--field-border);border-radius:3px}
+  input[type=range]:not(.character-pool-slider)::-webkit-slider-thumb {appearance:none;width:14px;height:14px;margin-top:-5px;background:var(--accent);border:1px solid var(--field-border);border-radius:50%}
+}
+@media (forced-colors:active) {
+  input:is([type=checkbox],[type=radio]) {appearance:auto}
+  input[type=checkbox]:is(:checked,:indeterminate)::before,input[type=radio]:checked::before {content:none}
 }
 #toolbar {display:flex; align-items:center; gap:8px; padding:9px 12px; flex-wrap:wrap}
 .brand {font-weight:650;font-size:15px;margin-right:10px}
@@ -117,10 +144,28 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .skin-field-row button{min-height:24px;padding:2px 5px;font-size:11px}
 .skin-group-selector{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .skin-group-selector select{width:auto;flex:1}
-.skin-preview-swatch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}.skin-preview-swatch span{padding:4px;border:1px solid var(--border);border-radius:4px;overflow-wrap:anywhere}
 .skin-color {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
 .skin-preview {background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:12px;align-self:start}
-.skin-preview .card {margin-top:10px}
+.skin-demo{display:grid;gap:8px;margin-top:10px;min-width:0}
+.skin-demo .card{margin:0}
+.skin-demo .row{margin:8px 0}
+.skin-demo .muted{margin:8px 0 0}
+.skin-demo-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.skin-demo-controls button{min-width:0;overflow-wrap:anywhere}
+.skin-demo-hover{--control-bg:var(--hover-background);--control-fg:var(--hover-text);--control-border:var(--hover-border)}
+.skin-demo-focus{outline:2px solid var(--focus);outline-offset:2px}
+.skin-demo-selection{display:grid;gap:5px;padding:8px;border-radius:5px;background:var(--accent-soft)}
+.skin-demo-warning{color:var(--warning)}
+.skin-demo-negative{color:var(--negative)}
+.skin-demo-tooltip{display:grid;gap:4px;background:var(--tooltip);color:var(--tooltip-text);border:1px solid var(--border);border-radius:10px;padding:9px;box-shadow:0 5px 13px color-mix(in srgb,var(--shadow) 27%,transparent)}
+.skin-demo-backdrop{padding:8px;border-radius:5px;background:color-mix(in srgb,var(--backdrop) 40%,var(--bg))}
+.skin-demo-chart{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;height:130px;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:5px}
+.skin-demo-chart-column{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:0;gap:3px;text-align:center;color:var(--muted)}
+.skin-demo-chart-bar{display:block;border-radius:4px 4px 0 0;min-height:4px}
+.skin-demo .cast-track-motion .cast-track-fill{background:var(--timeline-motion)}
+.skin-demo .cast-track-fill{opacity:.55}
+.skin-preview-canvas{display:block;width:100%;height:auto;margin-top:10px;border-radius:5px}
+
 .skin-feedback {min-height:18px;color:var(--warning)}
 .skin-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:7px}
 
@@ -164,12 +209,12 @@ button.analysis-baseline {--control-bg:var(--accent-soft)}
 .tools-menu-list {position:absolute;z-index:5;display:grid;gap:4px;min-width:max-content;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:6px;box-shadow:0 4px 12px var(--shadow)}
 @media(max-width:950px){.query-with-log {grid-template-columns:minmax(180px,1fr) minmax(320px,3fr)}.query-with-log .query-pane:last-child {grid-column:1/-1}}
 
-.card textarea {font:inherit; color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:5px 7px;width:100%;resize:vertical;min-height:40px}
+.card textarea {font:inherit; color:inherit;background:var(--surface);border-radius:5px;padding:5px 7px;width:100%;resize:vertical;min-height:40px}
 .preset-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .equipment-preset-dialog {width:min(520px,90vw)}
 .preset-preview {white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
 
-.analysis-body textarea {font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:6px;width:100%;resize:vertical}
+.analysis-body textarea {font:inherit;color:inherit;background:var(--surface);border-radius:5px;padding:6px;width:100%;resize:vertical}
 .migration-list {margin:4px 0;padding-inline-start:20px;overflow-wrap:anywhere}
 .migration-warning {color:var(--warning);font-weight:600;overflow-wrap:anywhere}
 .enhancement-status {font-size:12px;margin:5px 0;overflow-wrap:anywhere}
@@ -293,11 +338,10 @@ select:not([multiple]):not([size]),select[size="1"] {
 .character-pool-label{font-weight:650;color:var(--muted)}
 .character-pool-track[data-pool="HP"]{--pool-fill:var(--hp-fill)}
 .character-pool-track[data-pool="SP"]{--pool-fill:var(--sp-fill)}
-.character-pool-track{position:relative;isolation:isolate;min-height:19px;border:1px solid var(--border);border-radius:5px;background:var(--subtle);overflow:hidden;display:grid;place-items:center;padding:1px 5px;color:var(--text);font-variant-numeric:tabular-nums}
+.character-pool-track{position:relative;isolation:isolate;min-height:19px;border:1px solid var(--field-border);border-radius:5px;background:var(--subtle);overflow:hidden;display:grid;place-items:center;padding:1px 5px;color:var(--text);font-variant-numeric:tabular-nums}
 .character-pool-fill{position:absolute;z-index:-1;inset:0 auto 0 0;width:0;background:var(--pool-fill);box-shadow:inset 0 -2px 0 var(--accent);pointer-events:none}
 .character-pool-value{position:relative;text-align:center;white-space:nowrap;font-weight:600;line-height:17px}
-.character-pool-track.editable:hover,.character-pool-track.editable:focus-within{border-color:var(--accent)}
-.character-pool-track.editable:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.character-pool-track.editable:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
 .character-pool-track input.character-pool-slider{position:absolute;inset:0;width:100%;height:100%;min-height:0;box-sizing:border-box;margin:0;padding:0;opacity:0;cursor:ew-resize;z-index:1;touch-action:pan-y}
 .skill-allocation-points.negative{color:var(--negative)}
 
@@ -320,9 +364,9 @@ select:not([multiple]):not([size]),select[size="1"] {
 .skin-color-picker{width:min(340px,90vw);padding:14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 24px var(--shadow)}
 .skin-color-picker::backdrop{background:color-mix(in srgb,var(--backdrop) 40%,transparent);backdrop-filter:blur(2px)}
 .skin-color-picker h3{margin:0 0 10px;color:var(--text)}
-.picker-square{position:relative;height:150px;border-radius:8px;border:1px solid var(--border);background-image:linear-gradient(to top,hsl(0 0% 0%),transparent),linear-gradient(to right,hsl(0 0% 100%),transparent);touch-action:none;cursor:crosshair}
+.picker-square{position:relative;height:150px;border-radius:8px;border:1px solid var(--field-border);background-image:linear-gradient(to top,hsl(0 0% 0%),transparent),linear-gradient(to right,hsl(0 0% 100%),transparent);touch-action:none;cursor:crosshair}
 .picker-marker{position:absolute;width:12px;height:12px;transform:translate(-50%,-50%);border:2px solid var(--selected);box-shadow:0 0 0 1px var(--shadow);border-radius:50%;pointer-events:none}
 .picker-range{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:center;gap:6px;margin:7px 0}
-.picker-range input{width:100%}
+.picker-range input:where(:not([type=checkbox],[type=radio])){width:100%}
 .picker-hex{display:flex;align-items:center;gap:6px;margin:10px 0}
-.picker-hex input{font-family:Consolas,monospace;flex:1}
+.picker-hex input:where(:not([type=checkbox],[type=radio])){font-family:Consolas,monospace;flex:1}

@@ -299,9 +299,11 @@ pub fn project_resolved(
         .chain(&mut view.buff_order.regular)
     {
         if let Some(policy) = row.level_policy {
+            let enabled_skills = &result.calculation.character.enabled_skills;
+            row.automatic_level = Some(policy.resolve_level(None, enabled_skills));
             row.resolved_level = Some(policy.resolve_level(
                 draft.selected_buff_levels.get(&row.id).copied(),
-                &result.calculation.character.enabled_skills,
+                enabled_skills,
             ));
         }
     }

@@ -20,7 +20,7 @@
 .lapine-probability-table th,.lapine-probability-table td {padding:3px 5px;border:1px solid var(--border);font-size:12px;text-align:left;vertical-align:middle}
 .lapine-probability-table th {position:sticky;top:0;background:var(--subtle);z-index:1;white-space:nowrap}
 .lapine-probability-table td:first-child {text-align:center;width:30px}
-.lapine-probability-table input {min-height:25px;padding:2px 4px;font-size:12px}
+.lapine-probability-table input:where(:not([type=checkbox],[type=radio])) {min-height:25px;padding:2px 4px;font-size:12px}
 .lapine-row-table input[type=number] {width:82px}
 .lapine-row-table input[type=text] {min-width:100px}
 .lapine-code-input {min-width:185px!important}

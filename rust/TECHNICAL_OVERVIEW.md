@@ -63,11 +63,11 @@ Lua 語法解析屬於 IO；實際效果語義與執行屬於 effects/Core。RRF
 
 RRF 的非戰鬥 EFST 清單由 `rust/data/json/replay_noncombat_statuses.json` 版本化管理；以台服 `EFSTIDs.lua`、物品描述與客戶端特效資料審查。純外觀與郵件／掉寶／經驗觀測保留原始 ID，不產生計算缺漏警告；有實際 Buff 規則的狀態優先依 Core 處理，未知及會影響戰鬥的狀態仍提示。HatEffect、物品、技能與 EFST 屬不同 ID 域，不可混用。選定 Buff 等級由 `details.selected_buff_levels` 儲存，Core 優先解析明確等級，其次已確認習得／裝備授予，最後舊版手動預設；不改寫習得技能。RRF 的當前／最大 HP、SP 使用第一個自身輸出傷害封包前的 ZC_PAR_CHANGE（5/6、7/8）及已知初始最大值取樣；只有有效配對寫入原有 HP/SP 百分比，正值百分比採上取整以保留能量外套的整數門檻，原始數值保留並可由 UI 滑桿調整。
 
-桌面端維持「使用處 → 共用擷取／呈現接口 → IO」的依賴方向。`state/display-names.js` 只保留主視窗缺少名稱時所需的物品／怪物批次快取與單一 generation；已帶名稱的正式 DTO 使用共用格式化函數，不建立另一份非同步查詢狀態。技能查詢以 `SkillIndex::identity_by_id` 回傳來源索引物件，名稱與代碼各自檢核歧義，技能選擇器及描述共用，不再掃描全表。快取與 IO 分離，已含型別資料的 DTO 不重複查詢。Rust 的穩定官方 ID 與 custom ID 共用字面解析／格式化，存檔及舊效果識別的相容政策保留在對應領域。外部資料庫連結由 `native-host.js` 的 `database.open` 統一分流至各具權限範圍的 IPC，再由 native `Provider::public_url` 決定網址；前端不拼接任意 URL，也不讀取憑證。平台應用資料根目錄由 `app_paths.rs` 解析，固定檔名及視窗配置路徑由 `host-core/io_paths.rs` 管理；怪物導航 `Navi_Mob` 由單一資料解析器產生名字及地圖分佈，名稱、預設、搜尋與地圖結果使用 Host 共用來源優先序。已有完整本機與 provider 快取優先於僅具名稱的導航候選，避免高 ID 快取被下拉上限截去；首次未命中 ID 僅讀取對應有界本機快取（不掃描啟動目錄、不新增網路請求）。既有目錄、檔名、快取隔離及 updater 契約不變。
+桌面端維持「使用處 → 共用擷取／呈現接口 → IO」的依賴方向。`state/display-names.js` 只保留主視窗缺少名稱時所需的物品／怪物批次快取與單一 generation；已帶名稱的正式 DTO 使用共用格式化函數，不建立另一份非同步查詢狀態。技能查詢以 `SkillIndex::identity_by_id` 回傳來源索引物件，名稱與代碼各自檢核歧義，技能選擇器及描述共用，不再掃描全表。快取與 IO 分離，已含型別資料的 DTO 不重複查詢。Rust 的穩定官方 ID 與 custom ID 共用字面解析／格式化，存檔及舊效果識別的相容政策保留在對應領域。外部資料庫連結由 `native-host.js` 的 `database.open` 統一分流至各具權限範圍的 IPC，再由 native `Provider::public_url` 決定網址；前端不拼接任意 URL，也不讀取憑證。平台應用資料根目錄由 `app_paths.rs` 解析，固定檔名及視窗配置路徑由 `host-core/io_paths.rs` 管理；怪物導航 `Navi_Mob` 由單一資料解析器產生名字及地圖分佈，名稱、預設、搜尋與地圖結果使用 Host 共用來源優先序。已有完整本機與 provider 快取優先於僅具名稱的導航候選，避免高 ID 快取被下拉上限截去；首次未命中 ID 僅讀取對應有界本機快取（名稱查詢不做全目錄掃描、不新增網路請求）。既有目錄、檔名、快取隔離及 updater 契約不變。
 
 技能圖示與隨程式發行的第三方授權檔由 Host 的 `io_paths`／`local_assets` 解析及使用共用有界讀檔；視窗幾何仍屬桌面呈現狀態。正式檔案、選擇檔案及 ruleset 共用 Core IO 有界讀取 primitive；各類來源維持原權限及快照／版本驗證。Tauri 各獨立視窗共用本機建立、焦點及第一次顯示流程，scope/token 檢查仍由各工具所有。Core IO 的 PNG chunk parser 統一結構、邊界與 CRC 驗證，專案與技能配置 metadata、報告光柵及圖示仍採各自政策，不因共用 parser 改變檔案格式。所有前端入口共用 DOM factory 與語系偏好存取。
 
-更詳細的依賴與資料載入契約請見 [ARCHITECTURE.md](ARCHITECTURE.md)。
+桌面資料具有兩個生命週期：Catalog generation 擁有名稱／附魔／詞綴／來源／符文／技能快取與進行中請求，目錄切換使舊回應失效；project scope 擁有草稿相關 registries、timer、工具綁定與預覽，關閉即釋放。Core 投影移速狀態互斥、取消與目標條件，UI 不再獨立判斷。所有選檔與預設共用同目錄暫存 writer；建立新檔採原子 no-clobber，覆寫採原檔 bytes guard 與原子 rename（非 OS CAS）。RagnaPlace 到期快取讀取時清除，啟動時僅執行有界清理，保留使用者正式儲存資料。
 
 ## 3. 如何呼叫計算核心
 
@@ -90,7 +90,10 @@ RRF 的非戰鬥 EFST 清單由 `rust/data/json/replay_noncombat_statuses.json` 
 
 官方技能 CSV 的列僅代表來源記錄，不代表已可計算。缺少主公式或明確最高等級的列保留名稱及 ID，但正式請求拒絕 `incomplete_skill_rule_source`；不預設 Lv.1 或編譯空公式為 0。若使用者明確提供完整、通過驗證的覆寫規則，可依自訂規則計算；還原官方缺漏來源時恢復不可用。
 
-詳細輸入／輸出型別、分段比較及目前底層診斷的限制見 [CORE_CALCULATION_CONTRACT.md](CORE_CALCULATION_CONTRACT.md)。
+Core API 契約：
+- `CalculationCatalog<'a>` 持有同一已載入的不可變規則快照；`LoadedCalculationSources: Sync` 只讀穩定 ID，不能在計算期間讀檔、上網或共享使用者可變狀態。`ResolvedCombatRequest` 由型別化 `CharacterRequest`、`ResolvedBattleTarget`、有序 `SkillUse`、`DamageModifiers` 構成；已解析目標的 ID 必須與 Build.target 一致，不同時傳入另一個 CharacterRequest.target。空選擇為素質計算，不製造傷害；每次請求獨立 Context 與使用者規則 overlay。
+- `CombatComparison::between` 只接受完整已求值報告；按請求序、Skill ID、等級、原始 segment label／round／occurrence 與 AttackKind／Stage／Operation 配對，未配對值明確 unavailable，不能補零或重跑歷史公式。`NumericDelta.absolute` 為 `DeltaAmount::Integer(i128)`、Decimal(f64) 或 Unavailable，relative_status 可為 available／zero_baseline／not_applicable。完整整數十進位字串，浮點乘區保留 f64；效果精確 numerator/divisor 與 display-only decimal 分開。一般比較保留實際已儲存報表，明確同步比較才能重算相同技能／等級。
+- `Issue` 提供 code、Severity、Impact、Location、Facts；optional timing 不等同 incomplete damage。角色、戰鬥、專案、比較及 ROC 錯誤均經型別化外層診斷；底層 parser/loader 尚有來源錯誤文字，不應以解析字串決定邏輯。無效專案不走替代假想計算器。
 
 ## 4. 官方資料、規則及擴充方式
 
@@ -158,125 +161,32 @@ RRF 的非戰鬥 EFST 清單由 `rust/data/json/replay_noncombat_statuses.json` 
 
 選用本機 `data/skill-icons/<SkillID>.png` 資源，缺少目錄或圖示時回退文字；不強制下載或散布官方圖示，圖示不影響計算。若某個原版功能尚未完全支援，列明限制，不以「重構」掩蓋差異。
 
-原版功能對照、細部傷害欄位及 IPC 規範見 [桌面功能及傷害欄位對照](desktop/PARITY_CHECKLIST.md) 和 [IPC 契約](desktop/IPC_CONTRACT.md)。
+原版功能對照、細部傷害欄位及 IPC 規範見 [VALIDATION.md](VALIDATION.md) 和 [TECHNICAL_OVERVIEW.md](TECHNICAL_OVERVIEW.md)。
 
-### 原作者六項配裝操作回饋
+## 6. Host、IPC 與工具邊界
 
-本輪先以 `b7c1c8b` 審核既有實作，再整合 Core `18ad162`；以下為原版操作的補齊或修正，不將已存在的功能列為新增。
+Tauri 僅允許原生檔案選擇、opaque session/tool token、明確命令與各視窗 capability。權限清單在 `desktop/src-tauri/capabilities/`、`build.rs` 及 `desktop/ui/adapters/native-host.js`。renderer 無 generic 檔案、shell、任意程序、視窗／外部 URL 權限。Host 對來源檔案、scope 與狀態快照負責；每個計算獨立 Context，鎖只涵蓋快照建立，不跨完整運算。窗位、語系、主題、個別分組 TIP 與延遲勾選屬偏好而非專案欄位。Controller 分工：project 管開存與生命週期；workspace 管工作區、結構及分頁；equipment 管配裝／合法候選；damage 管輸入／比較；projection 管正式回傳／Buff；tools 管獨立視窗與回傳 scope。共用 DOM factory、ID formatter、語系、cache 及 presentation，不逐頁特寫規則。所有可編輯 input（不論 type 或有無值）、select、textarea 及實際可互動的自訂調整控件均使用共用主題 hover 邊框；checkbox／radio 在本體、range 在實際軌道及滑塊呈現，唯讀與停用不高亮，鍵盤焦點與 hover 分開。不允許局部 CSS border 蓋掉共用狀態；checkbox／radio 的等寬等高及 padding 由共用樣式管理，頁面文字欄位尺寸不得套到這兩種控制項。
 
-| 回饋 | 審核及接線 |
-| --- | --- |
-| 強制搜尋／計算 | 原本已有選項與 `editor_force_search` 儲存欄位，卻只影響搜尋呈現；現在共用 Core `PlacementMode`，正常模式維持合法性檢核，強制模式只放寬部位與洞位並保留型別化診斷。無效 ID、結構衝突、職業與等級等資格仍不得忽略。 |
-| 雙手武器、副手 | 原本已有占用判定；套用雙手武器時根據 Core 結果在同一次可復原編輯中清空副手並隱藏其欄位。不因讀入歷史衝突而靜默刪除原存檔。 |
-| 配裝搜尋 | 原本已有分類與可執行資料檢核；現統一由 `search_choices` 限定具有效果或有效觸發來源的候選。獨立物品查詢仍使用完整來源目錄。 |
-| 整體套裝效果 | 原本 Host 已按套裝 ID 整理，UI 顯示合計；現採 Core 實際執行的套裝來源及報告索引，按名稱／ID 分組。無獨立名稱時顯示成員名稱，總效果加總不變。 |
-| 無專屬附魔表 | 保留已知專屬附魔表、獨立部位附魔及合法條件；無專屬表的第 2–4 洞使用既有部位及洞位的明確來源回退，不以名稱猜測，也不殘留先前搜尋結果。 |
-| 成功套用後與單件效果 | 原本已具單件／洞位效果投影；現在成功套用後清空編輯選取與搜尋，保留獨立的效果檢視焦點，不重算或混合其他物品效果。 |
+- `search_choices` 使用 `placementMode: strict|forced` 及 `eligibleOnly: true`，由 Core 回傳 forced、placementIssues 及 `occupiesOffhand`。強制模式可忽略部位／洞位但不忽略身分、職業／等級及結構條件；雙手武器清空並隱藏副手，以一筆可復原操作套用。無本體附件、ROC／PNG／JSON 格式及預設見 [COMPATIBILITY.md](COMPATIBILITY.md)。
+- 裝備/附魔成功套用清除目前選擇；單件效果及套裝依 Core 實際來源索引呈現，套裝名稱缺漏時用成員名稱。查詢工具無配裝寫入權限；只有 scope/token 與原專案、槽位、洞位匹配時才允許已確認的單筆 undoable patch。
+- `selectedBuffLevels` 以真實 Buff ID 對應明確等級，Core `levelPolicy/resolvedLevel` 優先明確值、再已習得／授予、最後舊預設；不自動啟用未勾 Buff。`calculation.energyCoat` 回傳減傷百分比及每次受擊 SP 消耗百分比的十分之一（`sp_cost_tenths_percent`，非技能 SP 消耗）。HP/SP 長條直接調整比例，HPSP 只展開最大值覆寫。
+- RRF 匯入／檢視分離：原始封包、時間與未知資料保留，取第一筆自身實際輸出傷害前的狀態，不把後續 Buff 補進去；特性點缺漏依共享素質預算顯示一次非阻擋提示，純視覺狀態不警告。技能表保留外部技能觀測但不計點；可用同一 allocation schema JSON/PNG 輸出。
+- 怪物資料原生供應者 Divine Pride（預設）或 RagnaPlace（TWRO renewal）；金鑰可各自記憶於 Windows Credential Manager，只回傳設定狀態。固定 HTTPS、限制速率與回應容量、無 redirect 或跨提供者 fallback。只由使用者要求查詢；部分結果不能偽裝完整，手動改值成獨立目標，不能繼承官方 ID。完整 DP 回應可確認寫入本機 `monster/<id>.json`；RagnaPlace 24h cache 與正式資料分開。外部連結由 native 確認與組裝。
+- 原生技能配置圖、報表、自訂封面、視窗範圍及工作區復原的格式限制集中見 [COMPATIBILITY.md](COMPATIBILITY.md)。使用者提供的技能圖示與第三方授權檔由固定路徑、有界讀取及 CRC 驗證。
 
-### 技能表與右鍵操作
+### 查詢工具
 
-- **新增獨立技能表 JSON／PNG 匯入／匯出：**以版本、職業 ID、技能 ID 與等級保存；PNG 為全部職業階段的真實配點圖並嵌入同一份技能配置，不帶整份裝備或角色資料。匯入接受前由 Core 提供職業、點數、前置與等級檢核，保留合法 ID 的超點規劃能力；舊檔額外技能觀測不當成真正習得技能。
-- **移植原版右鍵操作：**工作區分頁移欄／還原、專案圖片預覽、RRF 原始封包範圍起終點與時間定位／複製。專案圖片預覽使用正式計算與 PNG 儲存共用的唯讀報告，獨立視窗不取得檔案寫入能力。RRF 直接接收 Core 封包時間毫秒，而非解析顯示字串。
-- 各視窗右鍵共用主題化圓角選單，保留基本編輯／複製與範圍選取；技能樹的右鍵減點行為維持。
+查詢使用一次載入的共用 Catalog，ID／名稱來自相同來源索引；附魔 target、route、detail 皆保留真實來源 ID、實體洞位及 occurrence-level 證據。Lapine box 保留穩定原始 key，Reform owner 為控制物品的 `REFORM_TAB_ITEM::<id>`；隨機選擇使用系統亂數經 Core 已驗證機率管線，Listed/只有明確輸出而缺機率的表不開啟隨機。原始 V2 機率儲存及未知欄位保留。
 
-### 傷害／減傷結果顯示模式
+手動 N 洞：依實體卡槽數決定卡片或附魔，卡片按部位，附魔按所有已知部位集合反查同一合法性 Catalog；一般頭上中下、服飾及影子分開。裝備旁「附魔」按鈕仍只顯示精確宿主與格位；官方 EnchantList 優先，NPC 補充不覆寫既有資料。沒有完整來源不臆造合法性。純精煉 Lapine 由版本化 ID 清單排除詞綴工具。
 
-- 新增各自獨立的 UI／純文字切換：UI 以主題化卡片呈現總傷害摘要、單次傷害、打擊次數、基礎攻擊、攻擊乘區、目標防禦、技能增傷及技能資訊；減傷亦依角色防禦與傷害類型分組，窄欄自適應，強調減免後傷害；純文字維持原版工作表格式及精確的比較差值。
-- 兩種模式共用從正式 Core 結果產生的同一組語意化報表列，不重新計算、不解析格式化文字為數值；切換只重新呈現既有結果，並記住各頁的選擇。缺值、部分結果與錯誤仍明確顯示。
+獨立物品查詢保留完整目錄、名稱／ID／說明、部位與武器類型分類及唯讀相關事項反向索引；寵物蛋與兌換券不混淆。所有項目連結以穩定 ID 經原生 scope，支援分頁、有界索引，未確認 ID 不建立關聯。不掃描全站資料、不背景下載。單怪物掉落物僅讀取選定 ID 的已有本機資料／快取，或依使用者要求一次請求。普通、MVP、地圖限定分開，未知機率與數量不補零；[Divine Pride API](https://divine-pride.net/tools/api-doc) 的 probability 小數比例與 [RagnaPlace OpenAPI](https://api.ragnaplace.com/v1/openapi.json) 的 chance 萬分之一分開轉譯；RagnaPlace 為使用者自備金鑰、非商用，依[使用條款](https://ragnaplace.com/en/terms)。來源、限制與補充資料見 [UPDATER.md](UPDATER.md) 及 [規則證據](LEGACY_SOURCE_EVIDENCE.md)。
 
-- **新增減傷獨立比較基準：**由正式 Core 防禦計算保存唯讀快照，支援手動及連續比較、精確前後差值與百分點；不使用輸出傷害基準、攻擊技能與最大化／魔法省悟設定，不變更角色或 Buff。UI 與純文字共用同一個差分結果。
-- 技能冷卻提示表示減量，零減量顯示 `-0s`，未取得數值仍為未知；不修改實際冷卻時間。
+## 7. 維護與驗證
 
-### 移動速度（TWRO 實測推導）
+- 入口與建置：[README.md](README.md)；資料更新及檔案對照：[UPDATER.md](UPDATER.md)；實體資料格式：[COMPATIBILITY.md](COMPATIBILITY.md)；公式、來源缺漏與查證：[LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)；固定回歸、真實匿名樣本與實機 QA：[VALIDATION.md](VALIDATION.md)；效能實證：[PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md)。
+- 原作者凍結 Python 基準 `699d06cb35eac5f1b1651f56493b8877d01a3273` 必須保留；不因重構、歷史整理或效能而重新產生預期值。新功能與既有原作者功能區分，原始資料缺漏有正式來源才補，固定回歸精確比對，遊戲實測容許誤差 <0.1% 不放寬 oracle。私人 RRF、原始檔名、憑證不入庫。
 
-- 左下角新欄顯示相對普通行走速度（實測推導值以約等於符號標示），滑鼠提示顯示 SP_SPEED 延遲（以 ms/格呈現，單位來自玩家錄影時間驗證的推定；不是官方公開公式）。普通走路以 150 為基準。台服 RRF 玩家實測：[移動速度簡單討論，2026-09-06](https://www.ptt.cc/bbs/RO/M.1788655059.A.918.html)。例如加速術為 112、一般坐騎與加速術 75、基因手推車加速 Lv.1 75／Lv.3 60、果凍 60。Core 依觀測推導一般移動增益取最大值、與坐騎累加、緩速扣回，基礎延遲整數化並以 60 為下限；相對實際跑速為 150／延遲，而不是把技能的移速描述視為真實速度百分比。果凍的官方文字雖為 200%（[官方公告 218484](https://ro.gnjoy.com.tw/notice/notice_view.aspx?id=218484)），RRF 實測為 60（相對基準 250%）。低等手推車使用特殊倍率在果凍搭配存在實測誤差，因此該狀態未完整。魔導機甲部分以實測固定值呈現。
-- 泥沼地依台服技能說明及使用者確認解除暫時加速術（Skill ID 29）之 AGI／攻速／移速效果；不取消裝備永久加速，亦不改寫讀入的原始專案。未確認的異常狀態效果不猜測。
-- `rust/data/json/movement_rules.json` 為版本化、由外部 manifest 校驗載入的穩定 ID 規則資料（不是官方 GRF 檔案）；對明確寫出永久移動加速的道具（含精煉、套裝、寵物條件），依使用者對該效果的確認套用與加速術相同的移速區，**不給 AGI 或 ASPD**。其他只有「移動速度增加」文字的道具保留未確認；裝備觸發僅使用明確選擇的已知變身規則，不把有裝備等同持續觸發。
-- 風精靈、隱匿／潛遁、偽裝、偽裝強化及偽裝戰術的官方技能敘述及等級可指出移動限制或描述值，但尚缺直接的台服 SP_SPEED 實測及疊加驗證；不可移動明確為 0%，可移動姿態則顯示來源描述、正式值暫缺。其他未覆蓋特殊狀態及地圖因素也不自行補值。
-- `combat.movement` 可選的嚴格型別狀態，舊檔缺少時按一般狀態；坐騎、手推車、果凍、風精靈等手動狀態整合至增益技能／料理清單，已有正式 Buff 直接共用（手推車加速自動帶入使用手推車）。左下角只保留跑速與隱匿／偽裝等姿態；穿戴即生效的裝備無需手動勾選，學會技能不代表效果已發動；複方料理的額外移速須自行啟用，不能由所選成員反推。Core 透過既有有效裝備、核驗的技能及 Buff 重新計算，UI 只負責選項及呈現；移速的不完整不干擾原傷害及減傷。
+## 8. 未完成範圍
 
-### 生存摘要與共通技能
-
-生存頁預設顯示簡短承傷摘要與角色生存資訊，原減傷詳情及比對預設展開且可收合；生存摘要由 Core `calculation::survival` 提供，在既有角色素質、HP/SP 與效果聚合結果上計算，與傷害及減傷公式隔離。自然恢復與迴避的基準參考 [Landgris/ROCalculator 台服模型](https://github.com/Landgris/ROCalculator/blob/358c75f518c72950acf72f14dc09a6e8651de4e8/index.html#L11994-L12048)；快速恢復、禪心依官方 `SkillDescript.lub` 每等級 0.2% 與每 10 秒計算，不套用固定滿等比例；知識藥水依官方描述僅加成 HP 藥水。聖母之頌歌由共用 Buff Catalog 記錄有效技能狀態，SP 自然恢復量採加成後兩倍模型。此摘要是無負重、站立、不含恢復阻斷及特定藥品的參考值，不能視為伺服器實測所有狀態。缺少有效 HP/SP 時不顯示假恢復量。
-
-技能表另有唯讀 `common_nodes` 顯示投影，依官方初學者技能定義顯示基本技能、緊急治療、裝死，與職業點數、實際習得及合法性圖分離；不因顯示而自動授予技能或扣點。
-
-
-### 選用角色封面
-
-角色能力頁可選擇本機 PNG／GIF／JPEG／WebP／BMP，按原比例預覽；未選圖時不顯示預覽。圖片只屬於當前配裝分頁的呈現狀態，不進入計算 Draft，不包含檔案路徑，不上傳，也不納入 V3 JSON。原圖最大 4096 × 4096，原始檔與轉換後 PNG 上限 16 MiB；預覽使用原始格式（GIF 可播放）；只有選擇 PNG 儲存時才由瀏覽器保留原尺寸與透明度轉成不含來源 metadata 的 PNG（GIF 取首幀）。自訂封面仍透過 native 選檔、一次性儲存 token、尺寸／區塊／CRC 與原檔變更驗證，嵌入同一個 canonical V3；封面不依賴完成傷害報表。版本 1 iTXt envelope 的選用 cover=custom 標記不改變 project 物件，直接開啟該 PNG 可還原已選圖片。預設報表模式仍要求成功計算，不因自訂封面而降低原報表驗證。
-
-### 補充計算能力（命中、暴擊與技能消耗）
-
-- 新版使用 Core 的獨立命中／暴擊概率契約，與傷害乘區分離；敵方編輯器可以提供選填 FLEE、原始 LUK、必爆 CRI，或使用經確認的怪物資料。既有存檔中的預設 LUK 不視為證據。無資料時顯示未知，不阻擋傷害／減傷，也不以零或 100% 代替。
-- 傷害頁列出技能實際命中率、對應目標的必爆門檻（包含武器倍率前門檻）、各可暴擊技能段及 SP 消耗。技能相關敵方狀態（結霜、雲毒、血色烙印）在 Buff 一般清單尾端一律顯示，不依職業篩選；原版 Buff 優先維持熟悉順序，新增技能／料理／NPC／移動狀態一律後排（有實際裝備授予證據才置頂），濃縮料理預設組合則維持前排；提示依全域有效技能規則列出適用技能，按穩定枚舉傳遞，由 Core 判定實際生效；不以技能名稱推估狀態，不在 UI 重算公式。
-- 24 個待補技能依官方說明和外部資料逐一審查：13 個新增可執行規則、2 個補齊最高等級，9 個保留缺漏。毀滅風暴以原作者確認的單段倍率為準；心神凝聚依台服 RRF 實測 AGI 100→111、DEX 159→176 修正，ROC 取 Core 的 `concentration_basis` 而非全部裝備效果。舊 Python oracle 不改寫。
-- 普攻期望值／DPS 的機率接口已存在，但未確認一般／暴擊的原始傷害區間，因此桌面不生成虛構普攻傷害；半率暴擊與怪物抗暴的運算順序、技能 SP 取整仍保留待實測狀態。詳見 [COMBAT_COVERAGE.md](COMBAT_COVERAGE.md) 的來源與限制。
-
-### 新增獨立物品與寵物查詢
-
-原版的裝備、附魔、改造、符文查詢流程保留；新增不修改配裝的通用物品索引、寵物查詢與「相關事項」跨工具導航。物品可依裝備（武器類型／防具部位）、服飾、影子、卡片部位、附魔、寵物及可辨識的消耗品分類；全部來自共用 Catalog，非前端另外下載資料。已辨識的寵物蛋才進寵物清單，認養與進化材料依真實 Item ID 連回共用物品查詢；物品依官方資料顯示原始說明；寵物補充關聯的來源及待確認 ID 留在資料與維護記錄，不在 UI 加入冗餘來源字樣。裝備／服飾的複合頭部（上中、中下、上下、上中下）與專屬左右／通用飾品按確切部位集合分開，頭具卡片依官方標示合併為單一頭具類別，不虛構頭中／頭下專用卡片。查詢主類別依正式物品系列、型別化程式及附魔工具共用的官方輸出／升級輸入 ID 建立，與原有配裝相容候選分離；即使缺計算程式或合法宿主路徑，已確認 ID 的附魔資料仍可查詢，材料不會因此成為附魔。現有官方附魔工具的 2,452 個可確定輸出／升級輸入 ID 均有物品說明且可由附魔分類查得，另包含其他具來源證據的附魔（目前合計 2,895 筆）。回歸測試逐一比較工具資料 ID 與查詢分頁結果。相同物品 ID 不因切換查詢類別而改變主類別。
-
-怪物視窗新增按需取得單一怪物掉落物。優先讀已有本機 JSON／快取，只有使用者要求且本機缺漏或明確更新時才呼叫目前設定的 API。普通、MVP 與地圖限定掉落分開，未知機率與數量不補零；保留資料來源及外部頁面入口。此功能不是全站掉落資料庫，沒有批次抓取或背景掃描；任務與全站反向掉落查詢尚未實作。
-
-## 6. 舊資料與檔案格式
-
-- 完整專案 V3 使用穩定 ID、保留空的孔位、學習技能、Buff、技能選擇、自訂公式、角色及怪物設定等；原始未能無損解讀的欄位保留證據和診斷。讀取或關閉原檔不改寫資料。
-- 舊 JSON 可在明確儲存時安全轉成 V3 原檔；另存新檔保留來源。移植原版 PNG 報告另存功能，另提供蘭格配裝圖與寬版版型、可選自訂圖片。寬版採 1,960px 四欄分區、圖片嵌入技能傷害摘要，裝備／攻擊／減傷／素質依內容分配欄寬；保留各主要乘區及分類增傷表、長文字與多段傷害完整數值，不再重複列出總體效果。所有 PNG 版型皆不輸出內部診斷訊息，診斷仍由 Log 提供。Native 以獨立有界尺寸範圍（寬 1,320–3,200、高 200–12,000、16 MiB）驗證報告光柵，而非綁定每個版型的固定寬度；原始自訂封面維持個別限制。WebView 本地繪製報告，Native 對同一份 canonical V3 快照嵌入 PNG metadata；不完整計算明確標記，自訂封面可獨立保存。Ctrl+S 保留開啟來源的 JSON 或 PNG 與原檔 byte guard；獨立 PNG 匯出不改變 JSON 儲存位置。
-- 單裝備預設不同於完整 V3：以 `名稱.<slot_code>.json` 存放於共用 `equip_presets/`，以英文固定部位代碼及數字物品 ID 儲存；名稱拒絕不安全字元與點號。載入依合法部位列出；儲存舊檔時先成功完成新版寫入，再移除對應未變更的舊檔，不因預覽刪檔。
-- 左／右飾品、共用飾品與多部位服飾須由實際位置及占用證據處理，不遺失附件／備註。requested 與 effective 資料分開；缺漏不等於空欄，空欄也不是錯誤。
-- RRF 觀測及 ROC 投影為不同的 IO 格式。ROC 匯出使用正式計算及官方外部代碼；未知外部代碼、自訂技能或未完成的必要數值不能假造。ROC 無法攜帶自訂公式；官方技能的公式覆寫仍可在本工具內生效。
-
-詳細格式、轉換與不覆寫保護見 [COMPATIBILITY.md](COMPATIBILITY.md)、[EQUIPMENT_PRESETS.md](EQUIPMENT_PRESETS.md)、[LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。
-
-## 7. 建置、測試及交付
-
-開發需要 Rust 工具鏈；桌面另需 Node.js（UI 測試）、Windows 建置環境與 WebView2。Python 用於固定原版 oracle、開發時資料檢驗和打包腳本，**不是正式執行環境的依賴**。
-
-於 repository 根目錄：
-
-```sh
-cargo fmt --manifest-path rust/Cargo.toml --check
-cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-cargo test --locked --manifest-path rust/Cargo.toml
-cargo test --locked --manifest-path rust/desktop/host-core/Cargo.toml
-npm --prefix rust/desktop test
-```
-
-Windows 本機啟動及 release build：
-
-```sh
-cargo run --locked --manifest-path rust/desktop/src-tauri/Cargo.toml
-cargo clippy --locked --manifest-path rust/desktop/src-tauri/Cargo.toml -- -D warnings
-cargo build --locked --release --manifest-path rust/desktop/src-tauri/Cargo.toml
-```
-
-正式 CI 配方參見 [rust-baseline.yml](../.github/workflows/rust-baseline.yml)。它保留 Core/Host 測試、差分、fuzz 與 Windows portable 產物，整包包含 EXE、必要 WebView2 loader／runtime 前提、`data/` 及授權說明（具體檔案以 artifact 為準）。不可直接在 ZIP 中執行；需保持 EXE 與 data 相對位置。資料元件可以配合對應 manifest 獨立更新，不要求所有資料包進單一 EXE。
-
-凍結 Python 基準為 [BASELINE](BASELINE)（`699d06cb35eac5f1b1651f56493b8877d01a3273`），不因整理後續 commit 更換。固定法則：
-
-1. 保留真實匿名存檔、合法固定種子、預先產生的 Python 結果以及永續回歸案例。以來源與雜湊驗證快取；只快取輸入和 oracle，不快取測試通過結果。
-2. 比對角色值、效果、乘區、技能分段、最小／最大傷害、取整、減傷、錯誤與診斷；不要只比最後總傷害。
-3. 新發現的差異須保存來源、最小重現及首個分歧，辨識原版缺陷、來源缺漏或 Rust 缺陷。修正共通規則後保留回歸。
-4. 55 份匿名舊專案中，55/55 保持 V3 往返一致；40 份原版可計算案例中，最新已提交差異帳本為 32 份等價、8 份已審查差異；減傷 40/40、原相容 ROC 投影 34/40 等價。相對上一輪 35/40、37/40 的變動來自心神凝聚 3 份 DEX +1 實測修正。 單看總傷害上下限則 38/40 完全一致，兩個實際傷害差異（002／035）皆為已確認的原版技能增傷／分段公式問題；其餘六份差距為 0%。舊版拒絕運算 14 份、空白 1 份，共 15 份無法進行新舊版傷害數值差分驗證；Rust 的 54/54 非空白專案均可完整計算。這是固定樣本的證據，不是全部配裝的正確性證明。
-   本次共用 IO、識別查詢與呈現重整另以重整前的 Rust 版本進行精確差分：55 例的角色素質、HP/SP、ASPD、傷害計算輸入／階段、減傷、移速、命中／暴擊及時間結果等完整稽核輸出逐位元一致。凍結 Python 差異帳本維持 32／8／14／1。
-   真實 RRF 共 10 份，其中 2 份位元相同，9 份獨立錄檔合計 10,001 個封包及 76 頁重播查詢結果；解碼、觀測、V3 還原、待檢閱流程與已檢閱後的計算均無新差異。Host 投影僅新增／更新 Buff 提示及以十進位字串保留精確整數，數值等價。原始私人錄檔與完整重播輸出不納入版本庫。
-   規則集正式 schema v1（相較 `83367d4`）以兩個實際打包的外部規則集重跑所有 55 份匿名專案：54 份非空白的正式 Host 投影及 Core 原始分段數值完全一致，1 份空白同樣拒絕；9 份獨立 RRF 的觀測、專案、76 頁重播輸出及檢閱後計算完全一致，含 10,001 個封包。外部化五份規則的位元組未改動；以獨立臨時規則集變更各表，確認新 Catalog 使用新值、舊 Catalog 不受影響，雜湊錯誤與不合法的規則均拒絕。凍結 Python oracle 不變。
-
-CI 產物僅存放可重建的測試副本及報告，不是測試資料的唯一來源：匿名真實配裝及固定 regression 保留於原版本控制及既有證據來源，不受 artifact 清理。基準工作流的一般產物／隨機 fuzz 保留 7 天；Windows desktop 測試包保留最長 90 天，清理僅針對此工作流及分支，保留最新三個經標準測試確認的有效 desktop 產物（未滿三個不加速移除），不刪 Actions run、log、commit、私人原始檔或 repository fixtures。清理為獨立 best-effort job，單次最多 50 份。
-   豔紅魔矢台服四組實測 5235／5236 證實技能增傷不重複聚合，巔峰爆炸倍率翻倍。RRF 未觀測到符文石碑，需由使用者補入；冰河武器 +10 六組補齊後，四組實際配裝重算皆符合實測（普通階段完全一致，巔峰爆炸差 26／28 點）；另驗證毀滅慧星 2213 首發及後續魔力中毒傷害均精確一致。詳見 [VALIDATION.md](VALIDATION.md) 及匿名實測數值，不將私人 RRF 提交。
-5. 例如原版技能中文子字串誤套專屬增傷、未習得技能 Lv.0 生效、空欄殘留精煉／階級、換裝後殘留砲彈等差異，已獨立記載；擴大合法配裝差分另證實「連鎖射擊」5316/5382 同名合併以及套裝雙符號字串漏計效果。保留原始 oracle，以 ID 與實際 opcode 查證，而非修改 oracle 來掩蓋差異。
-6. 不將使用者未匿名化的 RRF、存檔、憑證或私人資源提交 Git。實際 Windows 視窗、輸入法、DPI、焦點、渲染、不同顯示器仍須依交付 artifact 操作驗收。
-
-另外執行了一輪擴充驗證：3,003 組配裝包含當時全部 2,491 個可配置套裝，20 職業、3,582 件裝備及 1,134 張卡片；原比較器 2,992 組通過，11 組差異經原始 ID／opcode 複核皆屬舊版缺陷。再隨機合法學習技能及互斥合法的 Buff，逐組跑固定 10 個實際怪物，共 30,030 組 Core 回傳結果、減傷、單／多技能及狀態隔離皆通過；後續來源稽核發現其中 1,550 組包含缺少公式或明確等級的技能列，不能列為完整傷害驗證；另 512 組含合法學習技能的裝備效果與凍結 Python 差分通過。資料來源修正前的稽核結果中，另以正面附魔路徑補測 2,129 組含合法附魔的配裝，涵蓋 1,921/2,169 個本批裝備可達的附魔 ID，固定十敵人再驗 30,030 組全數完成；依實際數值變動，42 個傷害階段中 34 個在隨機條件下非中性值生效，定向驗證另確認其餘階段。來源修正後沿用同一固定配裝語料再驗 30,030 組，全部完成且無技能時間缺漏。20 職業可用的 217/217 個完整攻擊規則加上五個元素分支，合計 222/222 個真正攻擊 ID；42/42 傷害階段已確認實際生效；Core 2170610 修正後，特殊連段 5/5，特殊主公式實際 Catalog 路徑 79/90、明確宣告條件的公式執行 89/90，剩餘 10 個來源觸發缺口及一個無宣告條件的公式。固定 30,030 組重驗在連段修正前完成，連段修正另做定向回歸。這些擴充測試不是所有附魔或所有 60,060 組與 Python 傷害完全等價的證明。
-
-詳細測試命令、限制與記錄見 [VALIDATION.md](VALIDATION.md)、[固定差異帳本](fixtures/real_build_calculation_gaps.json)。
-
-## 8. 未完成的範圍與未來維護
-
-- 原生 updater 與正式 HTTP Server 尚未完成。既有 Core facade 是可共用的程式庫接口，不等於公開 Web API。HTTP Adapter 應支援 Windows、Linux，新增安全的 HTTP 邊界（預設 loopback、認證、TLS／受信反向代理、CORS allowlist）、明確驗證、並行／速率／大小限制、版本化 DTO、錯誤和部署說明；不將 DP 憑證或任意本機路徑暴露給前端。舊版 Web 前端的整合須由維護者依實際 API 契約遷移。
-- 部分官方資料缺漏、未解析附件、特殊規則與底層 parser/loader 的細粒度診斷仍可繼續完善；保持可追溯，不以放寬合法性或空值當作已完成。RRF 觀測支援不等於所有外部 Viewer 整合均已實作。
-- 完成新增規則時採版本化資料及既有 Domain 模組；目前不引入 DLL loader、WASM 或通用 plugin runtime。真正新增服務時仍應保持 UI/Core 解耦、唯讀資料與請求 Context 獨立。
-- 保留原專案及第三方資料的權利歸屬與授權；程式碼授權不自動涵蓋遊戲圖示或其他資產。選用圖示由使用者自行提供，不納入 Git／產物。
-
-本文件描述目前 Rust 實作與驗證邊界。功能新增時同步更新相關專業文件與測試。
+原生 updater 與正式 HTTP adapter 尚未實作。Core facade 不是 public HTTP API。未來 Windows/Linux HTTP 服務須採 immutable Catalog + per-request Context、自訂規則與請求隔離；預設 loopback，非本機明確選擇，驗證 TLS／反向代理／認證、CORS allowlist、請求大小／速率／排隊與逾時限制、錯誤資訊不暴露路徑、憑證、原始檔。不可提供任意檔案路徑、遠端 Lua 執行或無界上傳，也不在 renderer 暴露供應者金鑰。規則與資料版本、型別診斷均為明確 API 契約。其他缺乏來源的規則、部分 RRF 觀測及選用 viewer 整合仍須有實證後才實作，不因缺漏補零或放寬驗證。

@@ -21,6 +21,9 @@ pub struct OrderedBuff {
     pub level_policy: Option<crate::buffs::BuffLevelPolicy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved_level: Option<u16>,
+    /// Level that would be resolved without an explicit override.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automatic_level: Option<u16>,
     pub exclusive_groups: Vec<String>,
     pub sources: Vec<String>,
     pub source_details: Vec<BuffSourceDetail>,
@@ -235,6 +238,7 @@ pub fn project(
                 skill_ids: row.skill_ids.to_vec(),
                 level_policy: row.level_policy,
                 resolved_level: None,
+                automatic_level: None,
                 exclusive_groups: row.exclusive_groups.to_vec(),
                 source_details: source_details.remove(&id).unwrap_or_default(),
                 source_lines: runtime
@@ -276,6 +280,7 @@ pub fn project(
             skill_ids: vec![id],
             level_policy: None,
             resolved_level: None,
+            automatic_level: None,
             exclusive_groups: vec![],
             source_details: source_details.remove(&key).unwrap_or_default(),
             source_lines: vec![],
@@ -312,6 +317,7 @@ pub fn project(
             skill_ids: vec![id],
             level_policy: None,
             resolved_level: None,
+            automatic_level: None,
             exclusive_groups: vec![],
             source_details: vec![],
             source_lines: vec![],

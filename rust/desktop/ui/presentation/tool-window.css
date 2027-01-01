@@ -13,7 +13,6 @@ body {display:block}
 .skill-tree-icon[hidden]{display:none}
 .skill-description{line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .skill-tree-toolbar{flex-wrap:wrap}
-.skill-tree-toolbar .check input{flex:none}
 .skill-timing-table{border-collapse:collapse;margin-top:6px;width:100%;font-variant-numeric:tabular-nums}
 .skill-timing-table th,.skill-timing-table td{border-bottom:1px solid var(--border);padding:3px 6px;text-align:right;white-space:nowrap}
 .skill-timing-table th:first-child{text-align:left}

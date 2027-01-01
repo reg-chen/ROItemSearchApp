@@ -57,7 +57,11 @@
   Ctrl+S preserves JSON or PNG according to the opened source and verifies the
   original bytes before replacement. Duplicated sessions require Save As.
   Native IO owns safe replacement and file dialogs. Preset naming, migration and scope are described in
-  [EQUIPMENT_PRESETS.md](EQUIPMENT_PRESETS.md).
+  本文件下方「Standalone equipment preset JSON」。
+
+## Forced placement and detached attachments
+
+Normal placement uses Core strict legality. Forced mode relaxes only the placement/socket restrictions; it does not waive valid IDs, occupation/level eligibility or structural conflicts. Hostless forced cards/enchantments persist separately as `details.detached_attachments`; legal `slot_enchants` remain independent. The absent body contributes no refine/grade or effects. Re-equipping moves attachments atomically, rejecting occupied sockets instead of overwriting or double counting. Strict mode does not calculate detached effects. JSON/PNG preserve typed attachment kind/ID/position; ROC exports physical positions with body ID zero and a receiver compatibility warning.
 
 ## RRF
 
@@ -187,3 +191,73 @@ externally unsupported Angelus case as reviewed. Unsupported effects or
 custom formulas receive scoped warnings; unsupported essential input remains
 an error. The external editor cannot store all original native conditions.
 The source JSON/PNG is never overwritten by ROC export.
+
+## Standalone equipment preset JSON
+
+The original frozen desktop methods `ItemSearchApp.save_preset/load_preset` store exactly
+`equip`, four physical `cards` positions, `note`, `refine`, `grade`. The old file
+does not identify a slot; its filename previously supplied the UI grouping. Its
+attachment field includes BOTH cards and enchants. It is not a CharacterBuild.
+
+The new standalone wire format has its own marker/version and reuses the native v3
+StoredEquipment entry; it is **not** a v3 project file:
+
+```json
+{
+  "_roitemsearch_equipment": {"schema":"ROItemSearchApp.EquipmentPreset","version":1},
+  "equipment": {
+    "slot":4,"item":550089,"refine":14,"grade":4,
+    "cards":[300455,null,null,null],
+    "enchants":[null,311458,311294,311224]
+  },
+  "note":""
+}
+```
+
+Both attachment arrays preserve the same physical positions (zero-based internally;
+each is normalized to exactly four positions). Trailing omissions are padded with null,
+not compacted. An attachment must be in the correct array, determined by the host's
+official slotCount, and must not overlap another attachment. Grade N/D/C/B/A => 0/1/2/3/4.
+The original sample is retained in `fixtures/legacy_equipment.json` without a personal
+filename/path. The material lookup table's Glacier_F_Orb_155 points to 311347, whereas the
+unique provided display name resolves to actual iteminfo ID 311458; that other ID is
+not substituted. No localized name is stored as an identity; note text is retained
+verbatim without executing it or translating its semantics.
+
+Call `core::io::equipment_json::read_equipment(bytes, target_slot, items, enchant_routes,
+eligible)` for either schema. The user-selected slot is required; a native file with
+a different slot rejects, and legacy names are resolved one by one using existing
+NameIndex, Scope, and positive enchant-route ambiguity evidence. The same verified
+catalog and actual placement predicate are required for
+`write_equipment(&preset, target_slot, items, eligible)`, which only produces bytes.
+Missing identity, unresolved ambiguity, mismatched explicit ID, unknown fields/version,
+illegal placement, unknown socket count and overlong/overlapping arrays fail before
+data can be applied or saved. A caller must not pass an always-true eligibility
+predicate: the complete Core equipment/card/enchant legality gate is external to this
+format, using the same Scope contract as full legacy project migration. Custom ID
+syntax exists in the shared DTO but custom catalog validation is not available in this
+numeric-ID policy yet; such entries reject explicitly rather than being guessed.
+Special stone/pet/skill pseudo-slots have distinct fields/grade semantics and are not
+silently represented as ordinary equipment.
+
+Native desktop transport should project official IDs to decimal strings before they
+enter JavaScript, use the same placement gate on export and import, and only update
+the selected equipment slot after full validation (preserving other slots and project
+state). No IPC, native file dialogs or live project mutations are implemented in this
+IO module. The native UI must not claim an unverified import succeeded.
+
+Tests (run from `rust/`):
+```sh
+cargo test --locked --test equipment_json --lib
+cargo clippy --locked --lib --test equipment_json -- -D warnings
+```
+The test gate is deliberately fixture-scoped; it does not claim complete general
+equipment legality parity. Tests use actual frozen iteminfo and enchant sources
+to validate IDs, slotCount and the full sample, native round-trip, holes/notes,
+invalid or missing IDs, ambiguity and selected slot gating.
+
+## PNG raster and skill-allocation files
+
+Project save/save-current validates the original source bytes; new paths are committed atomically without clobbering a file that appeared after selection. Replacement uses a final expected-bytes guard before atomic rename, not an OS compare-and-swap. Independent PNG export preserves the source path and dirty state. Native owns a one-use scope-bound output token, validates dimensions and CRC, embeds canonical V3, and commits. Report dimensions: 1,320–3,200 px wide, 200–12,000 px high, up to 16 MiB. Custom cover inputs are bounded to 4,096 × 4,096 and 16 MiB; user images are local, excluded from V3 and retained in recovery separately. Combined PNG preserves the original normalized cover in private chunk `roCV`; custom-only can save without a damage result. Project and skill-allocation PNG formats use distinct iTXt metadata (`ROItemSearchProject` and `ROItemSearchSkillAllocation`); allocation schema `ROItemSearchApp.SkillAllocation` imports/exports stable job/skill IDs and levels without replacing outside-tree observations.
+
+Standalone preset names are `<name>.<slot_code>.json` under the executable-adjacent `equip_presets/`. No dots in user-chosen names; explicit save of a legacy preset first verifies the canonical target and then removes only the unchanged corresponding old file. No deletion on read, preview, cancel or failed write. Batch migration scans only the selected directory, previews without writes, revalidates each source and target at confirmation, and skips a changed/conflicting/unsupported item while continuing other valid items.

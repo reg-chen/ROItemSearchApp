@@ -1,7 +1,7 @@
 ﻿###### 本自述文件更新時間 2026-12-13
 # ROItemSearchApp 
 
-> Rust 重構的架構、UI 改進、資料相容、擴充與驗證方式，請參閱 [Rust 重構技術與維護說明](rust/TECHNICAL_OVERVIEW.md)。以下仍為原 Python 版本介紹。
+> Rust 重構測試版請先參閱 [使用與建置](rust/README.md) 及 [技術與維護說明](rust/TECHNICAL_OVERVIEW.md)。以下保留原 Python 版本介紹。
 
 ROItemSearchApp 是一款面向《RO 仙境傳說 Online》台灣伺服器（TWRO）的非官方 Windows 桌面工具，用於查詢裝備與角色能力、整理裝備效果，以及分析遊戲重播檔。
 

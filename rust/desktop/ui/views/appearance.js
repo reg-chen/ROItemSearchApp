@@ -4,9 +4,10 @@ import {openColorPicker} from '../presentation/color-picker.js';
 import {setRoRichTextPalette} from '../presentation/ro-rich-text.js';
 import {confirmMessage} from '../presentation/confirmation.js';
 import {presets} from '../presentation/skin-presets.js';
-import {BASE_COLOR_FIELDS,THEME_COLOR_GROUPS,MODES,restoreAppearance,saveCustom,deleteCustom,effectiveMode,cssTokens,resolvePalette,readableForeground} from '../state/theme-model.js';
+import {BASE_COLOR_FIELDS,THEME_COLOR_GROUPS,MODES,restoreAppearance,saveCustom,deleteCustom,effectiveMode,cssTokens,resolvePalette} from '../state/theme-model.js';
 import {PNG_PALETTES,PNG_STYLES,resolvePngPalette,skillPngDefaults} from '../state/theme-images.js';
 import {APPEARANCE_KEY,readAppearance,selectedSkin,setActiveAppearance} from '../state/appearance-storage.js';
+import {interfaceThemePreview,pngThemePreview} from '../presentation/theme-preview.js';
 
 const KEY=APPEARANCE_KEY;
 const media=matchMedia('(prefers-color-scheme: dark)');
@@ -59,26 +60,15 @@ function editSkin(el,t,button,onChange){
     return skillPngDefaults(token=>tokens[token]);
   };
   const imageColors=()=>resolvePngPalette(pngStyle,draft.png?.[pngStyle]??{},skillDefaults());
-  const swatch=(label,bg,fg,border)=>{const node=el('span',{text:label});node.style.background=bg;node.style.color=readableForeground(bg,fg);node.style.borderColor=border;return node;};
   function paintPreview(){
     paint(preview,draft,mode);
+    const heading=el('strong',{text:t('skinPreview')});
     if(page==='png'){
-      const p=imageColors();
-      preview.style.setProperty('--bg',p.bg);preview.style.setProperty('--text',p.text);
-      preview.style.setProperty('--border',p.edge);preview.style.setProperty('--subtle',p.card1);
-      const hero=el('div',{class:'card'});
-      hero.style.background=p.hero1&&p.hero2?'linear-gradient(135deg,'+p.hero1+','+p.hero2+')':p.panel??p.card1;
-      hero.style.color=p.gold??(pngStyle==='skills'?p.accent:p.hero1??p.text);
-      if(pngStyle==='classic'||pngStyle==='wide'){hero.style.background='linear-gradient(135deg,'+p.card1+','+p.card2+')';hero.style.color=p.hero1;}
-      hero.append(el('span',{text:t('totalDamage')}),el('strong',{text:'123,456,789'}));
-      hero.style.display='grid';hero.style.gap='6px';
-      const sample=el('div',{class:'skin-preview-swatch'},Object.keys(p).map(key=>swatch(t('pngColor.'+key),p[key],p.text,p.edge)));
-      preview.replaceChildren(el('strong',{text:t('skinPreview')}),hero,sample);
+      const canvas=el('canvas',{class:'skin-preview-canvas','aria-label':t('skinPng.'+pngStyle),'data-preview-style':pngStyle});
+      pngThemePreview(canvas,pngStyle,imageColors(),t,document.documentElement.lang==='en-US'?'en-US':'zh-TW');
+      preview.replaceChildren(heading,canvas);
     }else{
-      const p=resolvePalette(draft[mode],mode),fields=THEME_COLOR_GROUPS.find(g=>g.id===group).fields;
-      const sample=el('div',{class:'skin-preview-swatch'},fields.map(f=>swatch(t('color.'+f.key),p[f.key],p.text,p.border)));
-      const card=el('div',{class:'card'},[el('span',{text:t('character')}),el('div',{class:'row'},[el('input',{value:'STR 120',readonly:''}),button(t('choose'),()=>{})]),el('span',{class:'badge',text:t('selectedColor')})]);
-      preview.replaceChildren(el('strong',{text:t('skinPreview')}),card,sample);
+      preview.replaceChildren(heading,interfaceThemePreview(group,el,t,button));
     }
   }
   function refresh(){

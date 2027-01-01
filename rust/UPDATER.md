@@ -16,7 +16,7 @@
 | 發行資料雜湊清單 | 打包階段產生 | EXE 同層 `DATA-SHA256.txt` |
 | 選用技能圖示 | 不納入 Git | `data/skill-icons/<SkillID>.png`（使用者自行提供） |
 
-注意：官方 Lua 不另複製至 `rust/data/lua/official/`；`rulesets.json` 的 `original_client_sources.runtime_path` 為來源記錄的邏輯路徑，**並不是目前可攜版的實體位置**。應以 [official-inputs.txt](data/official-inputs.txt) 與 [stage-portable.py](desktop/scripts/stage-portable.py) 的實際打包路徑為準。manifest 的 25 筆 `original_client_sources` 是來源證據清單，並非 26 個正式輸入的等價清單；例如技能表版型與 EFST 來源僅供證據，而部分補充 JSON 及 CSV 為實際輸入。
+注意：官方 Lua 不另複製至 `rust/data/lua/official/`；`rulesets.json` 的 `original_client_sources.runtime_path` 為來源記錄的邏輯路徑，**並不是目前可攜版的實體位置**。應以 [official-inputs.txt](data/official-inputs.txt) 與 [stage-portable.py](desktop/scripts/stage-portable.py) 的實際打包路徑為準。manifest 的 25 筆 `original_client_sources` 是來源證據清單，並非 27 個正式輸入的等價清單；例如技能表版型與 EFST 來源僅供證據，而部分補充 JSON 及 CSV 為實際輸入。
 
 ## 2. 有差異的檔案：原始資料與目前實作
 
@@ -29,14 +29,14 @@
 | `jobs.json` | `data/job_dict.py` 的 `job_dict`，欄位 `TJobMaxPoint` 與 `GetPureJob` | 職業 ID、職業素質補正、職業繼承／裝備職業判斷；不再於正式程式匯入 Python。 |
 | `job_status.json` | `data/job_dict.py` 的 `job_4th_hpsp`、`WPASPDdata`；`ro_core.py:stage20_load_job_status_tables` | 按職業保存 HP、SP 等級序列及武器 ASPD 表。來源缺值仍保留，不自行補數。 |
 | `legacy_job_names.json` | `data/job_dict.py` 的 `job_dict[*].name` | 舊版中文職業名稱與 Job ID 對照，僅供顯示／舊檔轉譯。 |
-| `roc_job_codes.json` | `data/job_dict.py` 的 `job_dict[*].id`；原版 `ItemSearchApp.py` 的 `add_effects_from_variables` | 職業 ID 至 ROC 外部代碼的資料表；ROC 的效果投影與匯出程式已移入 Rust Core IO。原本的 `data/default.txt` 是凍結參考模板，不必再隨 Rust 可攜版更新。 |
+| `roc_job_codes.json` | `data/job_dict.py` 的 `job_dict[*].id`；原版 `ItemSearchApp.py` 的 `add_effects_from_variables` | 職業 ID 至 ROC 外部代碼的資料表；ROC 的效果投影與匯出程式已移入 Rust Core IO。`data/default.txt` 為同一份作者 ROC 模板，加入正式輸入與可攜包，由 RuntimeCatalog 一次驗證、解析；缺漏或格式錯誤只停用 ROC 匯出。 |
 | `damage_job_prefixes.json` | `data/job_dict.py` 的 `job_dict[*].selectskill` | 依 Job ID、技能代碼前綴篩選原版傷害技能清單；目前 Desktop Host `damage_choices.rs` 以 `include_bytes!` 內嵌此表，外部 manifest 亦列出該檔，但單獨換 JSON **不會改變 UI 的選擇邏輯**。現階段改動此表須重編 EXE 並同步 manifest；若要獨立更新，可讓 Host 改由同一規則快照讀取。 |
 | `combat_tables.json` | `ro_core.py` 的 `STAGE17_DAMAGE_TABLES`、`STAGE17_WEAPON_TYPE_SIZE_PENALTY`、`_stage17_weapon_refine` 及相關武器／技能增傷對照 | 屬性相剋（依等級）、物理武器體型修正、DEX 武器類別、精煉／超精煉浮動及部分技能專屬增傷對照；共用 Core 計算，支援版本化資料表，公式本身仍在 Rust 領域模組。 |
 | `skill_tree_profile.json` | `data/skill_tree.yml`、`data/skilltreeview.lub`、`data/SkillInfoList.lub`、`data/SkillDescript.lub`、`data/skillneme.csv`、`data/job_dict.py`、`data/iteminfo_new.lua`、`skill_client_data.py` 與 `ro_core.py` | 職業階段、技能點數、最高等級、前置、任務／額外技能、技能排列與獨立／外部觀測來源；各來源雜湊記錄在檔內。改版新增技能 ID、轉職、前置或最高等級時，同時更新 CSV、相關原始資料與此 profile；不以舊中文名稱推測新 ID。 |
 | `placement_profiles.json` | `data/equipment_slot_rules.json`、`equipment_slot_rules.py`、`data/job_dict.py`、`data/iteminfo_new.lua` 和原版部位／職業邏輯；另有來源核對補充 | 位置 ID、職業家族及別名、武器雙持／雙手限制、可精煉飾品、明確可升階武器、缺表但有正面證據的補充附魔路線和服飾附魔部位。補充路線使用實際物品 ID，官方 EnchantList 同一裝備／附魔 ID 若已具有路線，則以官方格位為優先；不得捏造機率、材料或未確認部位。原始 `equipment_slot_rules.json` 仍直接讀取；profile 和官方來源共同建立合法性檢核，不能只更新其中一份便認定合法性已完整。 |
 | `legacy_confirmed_attachments.json` | 原版匿名存檔、RRF 觀測、`data/iteminfo_new.lua`、`data/EquipmentProperties.lua`、`data/ItemDBNameTbl.lua`；新增人工確認與來源佐證 | 舊版相容層限定於部位、孔位、主裝備與附件 ID 的轉譯／保留證據，含純外觀及既有 V3 歷史附件證據；同名服飾石改用共通資料辨識，已不需待確認清單，無法使用的殘留投射物改由正式職業及物品類型檢核。不等於一般官方附魔合法性；新增資料必須有來源或確認，且重新驗證現行程式。詳見 [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。 |
 | `monster_aliases.json` | `ro_core.py:stage18_parse_monster_payload` 的 element／size／race／class aliases | Divine Pride／離線怪物資料的名稱正規化。Core 及獨立解析器共用內嵌表；目前外部 manifest 資源若與 EXE 內嵌表不同，啟動會拒絕。此檔變動須同步發布新 EXE。 |
-| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、17 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
+| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、20 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
 
 另外有以下獨立檔案：
 
@@ -47,47 +47,18 @@
 | `data/USER_SkillTriggers.lua` | 同一份原作者檔案、`skillneme.csv` | 140 個 Buff 綁定、83 條技能觸發；原 Skills 代碼載入時精確解析為 Skill ID，保留 RuleId、Refine／Grade／Sum／Partners 等欄位。 |
 | `rust/data/lua/custom/skill_buffs.lua` | `data/all_skill_entries.py`、`USER_SkillTriggers.lua` | 144 筆原版技能及 8 筆自訂技能，原始效果語句與所有穩定 ID 保留；被動技能仍由官方 `data/skillbuff.lua` 讀取。 |
 | `rust/data/binary/rrf_cp950.bin`、`rrf_big5.bin` | Python 的 CP950／Big5 codecs，原版 RRF 讀取流程 | [rrf_name_tables.py](rrf_name_tables.py) 生成的固定轉碼表，Rust 於編譯期內嵌；不需隨可攜版單獨散佈。改動需重編 EXE。 |
-| `rust/data/official-inputs.txt` | 原版沒有獨立的正式載入清單 | 26 個原始資料檔的允許清單，打包及 Core SourceSnapshot 共用。此清單編譯期內嵌；新增／移除正式來源時須配合程式及打包更新。 |
+| `rust/data/official-inputs.txt` | 原版沒有獨立的正式載入清單 | 27 個原始資料檔的允許清單，打包及 Core SourceSnapshot 共用。此清單編譯期內嵌；新增／移除正式來源時須配合程式及打包更新。 |
 
 ## 3. 原版仍被直接讀取的檔案（格式保留）
 
-以下 26 個檔案維持 repo 根目錄 `data/` 的檔名，並直接複製到 EXE 同層的 `data/`；其中 `monsters.json` 唯一新增 ID 22371 的名稱索引；此外有 45 份原有 `monster/<ID>.json`。以 [official-inputs.txt](data/official-inputs.txt) 為準。
-
-```text
-AddRandomOptionNameTable.lua
-EnchantList.lua
-EnchantName.lua
-EquipmentProperties.lua
-ItemDBNameTbl.lua
-ItemReformSystem.lua
-USER_iteminfo_new.lua
-equipment_slot_rules.json
-enumvar.lua
-iteminfo_new.lua
-lapine_random_options.json
-lapineupgradebox.lub
-monsters.json
-runeSystem_table.lua
-rune_desc.lua
-rune_info.lua
-runeset_desc.lua
-runeset_info.lua
-runesystemid.lua
-skillbuff.lua
-skilldelaylist.lua
-skillneme.csv
-navi_mob_tw.lub
-SkillDescript.lub
-navi_map_tw.lub
-SkillInfoList.lub
-```
+目前的 27 個正式原始檔案以 [official-inputs.txt](data/official-inputs.txt) 為唯一完整清單（包含 `default.txt`），不再於 MD 複製檔名。打包使用同一清單複製到 EXE 同層 `data/`，另包含原有 45 份 `monster/<ID>.json`。新增來源須同步修改載入、打包及版本清單。
 
 重要：`USER_iteminfo_new.lua` 仍直接讀取（不是將所有 USER 檔案一律轉 JSON）；與 `iteminfo_new.lua`、`EquipmentProperties.lua` 及新版自訂覆寫共同組成物品及效果 Catalog。
 原始 `skillneme.csv` 仍直接讀取技能規則、公式與 ID；使用者自訂公式由獨立 overlay 保存，不應直接覆寫官方 CSV。
 
 ## 4. 原版已保留於 Git，但目前不列入可攜版原始資料清單
 
-下列 13 個檔案與原版完全相同，並非從儲存庫刪除；新版 updater 不需盲目複製整個原版資料夾。三份 `USER_*.lua` 改為規則集來源，見第 2 節，並非停用。
+下列 12 個檔案與原版完全相同，並非從儲存庫刪除；新版 updater 不需盲目複製整個原版資料夾。三份 `USER_*.lua` 改為規則集來源，見第 2 節，並非停用。
 
 | 原版 `data/` 檔案 | 現行替代或用途 |
 | --- | --- |
@@ -98,7 +69,6 @@ SkillInfoList.lub
 | `KRO_equipmentproperties.lua`、`KRO_itemInfo_true.lua` | 其他版本的原始資料；目前 TWRO 正式載入清單未使用，不假設混用安全。 |
 | `packageitem.lua` | 原始來源保留，目前未列入可攜版正式載入清單。 |
 | `default.json` | 原版空白專案模板；Rust 使用型別化 V3 Build／預設建立流程。 |
-| `default.txt` | 原版 ROC 匯出模板；保留作凍結 oracle，正式匯出由 Rust IO 處理。 |
 | `__init__.py` | Python package 檔，不是 Rust runtime 資料。 |
 | `version.txt` | 舊版版號檔，未列入現行可攜版清單；新版 updater 應從可信的更新版本 manifest 辨識程式與資料版本。 |
 
@@ -134,10 +104,20 @@ SkillInfoList.lub
 
 ### NPC 附魔缺表補充
 
-`npc_enchants.json` 為獨立版本化補充，納入原 ruleset SHA-256 manifest；僅在原始 `EnchantList.lua` 尚無該宿主時使用。維護時採穩定物品 ID、實體洞位及來源證據，不更動原 Lua/JSON 資料；既有來源優先。細節與證據限制見 [QUERY_TOOLS.md](QUERY_TOOLS.md#npc-附魔補充與手動洞位搜尋)。
+`npc_enchants.json` 為獨立版本化補充，納入原 ruleset SHA-256 manifest；僅在原始 `EnchantList.lua` 尚無該宿主時使用。維護時採穩定物品 ID、實體洞位及來源證據，不更動原 Lua/JSON 資料；既有來源優先。細節與證據限制見 [技術總覽的查詢工具](TECHNICAL_OVERVIEW.md#查詢工具)。
 
 
-純精煉 Lapine 道具另以 `lapine_refine_tools.json` 記錄穩定控制道具 ID，納入同一 manifest。
+已補充戰死者之墓頭具（14）、超時空頭冠（19）、戰魂頭盔（19）、
+時光超越者之靴（1）、七王家奉承／惡言外袍（2），共 55 件。
+來源見各表內的 `sources`、`evidence`；超時空頭冠舊公告詳細表無法讀取，
+其洞位細節另以兩份台服玩家紀錄交叉核對，不宣稱全由官方頁面直接取得。
+以[官方附魔指南](https://ro.gnjoy.com.tw/Notice/Guide_View?id=216543)進行全站
+連結與本機物品 ID 的交集盤點；幻影系列、EDDA 生體、幻象／全自動、
+施密特及其餘七王家外袍仍有舊公告無法取得逐洞證據或表格不完整的情形，
+保留未確認缺漏，不套用相似裝備表。官方詞綴指南只作缺漏盤點；
+既有 `data/lapine_random_options.json` 原值不修改。
+
+純精煉 Lapine 道具另以 `lapine_refine_tools.json` 記錄 45 個穩定控制道具 ID，納入同一 manifest。原始 207 筆 Lapine 資料保留；分類不以名字猜測，真正詞綴器即使缺機率資料仍可查詢。
 這是查詢用途分類，不刪除官方 Lapine 表或既有詞綴機率資料；更新時應依原始道具效果證據維護，不靠顯示名稱比對。
 
 ### 料理組合與來源修正

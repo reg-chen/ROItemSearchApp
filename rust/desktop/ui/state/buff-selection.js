@@ -15,3 +15,12 @@ export function buffSelectionState(current,memberIds){
 
 // Report only the resolved level supplied by Core, not the learned level.
 export function buffLevelLabel(name,row){return row?.levelPolicy?.max_level>1&&Number.isInteger(row.resolvedLevel)?name+" Lv."+row.resolvedLevel:name;}
+
+// The automatic option describes Core's independent automatic resolution even
+// while an explicit override is selected. Do not confuse it with resolvedLevel.
+export function buffLevelControlState(row,explicit,english){
+ const policy=row.levelPolicy,auto=row.automaticLevel??policy.preset_level;
+ return {key:JSON.stringify([policy.max_level,auto,english]),
+  value:String(explicit??''),options:[{value:'',text:(english?'Auto':'自動')+' (Lv.'+auto+')'},
+   ...Array.from({length:policy.max_level},(_,i)=>({value:String(i+1),text:'Lv.'+(i+1)}))]};
+}

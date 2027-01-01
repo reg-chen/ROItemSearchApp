@@ -3,7 +3,7 @@ import {clearEffectPreview} from '../state/project-scope.js';
 import {characterPoolsView} from '../views/character-pools.js';
 import {coverDataUrl,loadProjectCover,removeProjectCover,ensureProjectCover} from '../presentation/project-cover.js';
 import {targetConditionBuffRows,selectedTargetConditions,setTargetCondition} from '../state/target-conditions.js';
-import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
+import {applyBuffSelection,buffSelectionState,buffLevelControlState} from '../state/buff-selection.js';
 import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
 import {formatSetRequirements,activeSetGroups,activeSetTitle,findItemEffect} from '../presentation/set-list.js';
@@ -223,17 +223,11 @@ export function createProjectionController({state,ui,controllers}){
              if(value==='')delete draft.selectedBuffLevels[id];
              else draft.selectedBuffLevels[id]=Number(value);
            });
+           refreshSelection();
          },onclick:e=>e.stopPropagation()});
          node.append(record.levelControl);
        }
-       const control=record.levelControl,language=state.settings.locale==='en-US';
-       const explicit=project.draft.selectedBuffLevels?.[entry.row.id];
-       const auto=explicit==null?(entry.row.resolvedLevel??policy.preset_level):null;
-       const choices=[ui.element('option',{value:'',text:(language?'Auto':'自動')+(auto==null?'':' (Lv.'+auto+')')}),...Array.from({length:policy.max_level},(_,i)=>ui.element('option',{value:String(i+1),text:'Lv.'+(i+1)}))];
-       const key=JSON.stringify([policy.max_level,auto,language]);
-       if(record.levelKey!==key){control.replaceChildren(...choices);record.levelKey=key;}
-       control.setAttribute('aria-label',entry.label+(language?' level':' 等級'));
-       control.value=String(explicit??'');
+       record.levelControl.setAttribute('aria-label',entry.label+(state.settings.locale==='en-US'?' level':' 等級'));
      }else if(record.levelControl){record.levelControl.remove();record.levelControl=null;record.levelKey=null;}
      updateSelection(record);
    }
@@ -241,6 +235,11 @@ export function createProjectionController({state,ui,controllers}){
      const {entry,node,input}=record,value=selection(entry);
      if(input.checked!==value.checked)input.checked=value.checked;
      if(input.indeterminate!==value.partial)input.indeterminate=value.partial;
+     if(record.levelControl){
+       const level=buffLevelControlState(entry.row,project.draft.selectedBuffLevels?.[entry.row.id],state.settings.locale==='en-US');
+       if(record.levelKey!==level.key){record.levelControl.replaceChildren(...level.options.map(option=>ui.element('option',option)));record.levelKey=level.key;}
+       if(record.levelControl.value!==level.value)record.levelControl.value=level.value;
+     }
      const legacy=entry.kind==='buff'&&movementLinkedSelection(project.draft,entry.row,movementPolicy)&&!selected(entry.row);
      const tipKey=entry.tipKey+(legacy?'|legacy':'');
      if(record.tipKey!==tipKey){
@@ -449,7 +448,8 @@ export function createProjectionController({state,ui,controllers}){
   function castStatus(){
    const node=castStatusView({element:ui.element,t:ui.t,button:ui.button,mode:state.settings.castMode,onMode:mode=>{
      state.settings.castMode=mode;writePreference(CAST_MODE_KEY,mode);
-     const previous=document.querySelector('.native-cast');if(previous)previous.replaceWith(castStatus());paintCharacterProjection();
+     const panel=document.querySelector('.native-cast'),content=panel?.querySelector('#cast-status-content');
+     if(panel&&content){panel.dataset.mode=mode;const project=current(state.workspace);paintCastStatus(content,visualProjection(state.projection.character.get(project.id),projectionKey(project)),mode,{element:ui.element,t:ui.t});}
    }});
    node.append(movementStatusView({element:ui.element,t:ui.t}));
    node.dataset.mode=state.settings.castMode;node.dataset.locale=state.settings.locale;return node;

@@ -152,3 +152,46 @@ test('forced hostless attachment picker retains actual card and enchant types', 
  assert.deepEqual(p.draft.equipment[4].cards,['4005',null,null,null]);
  assert.deepEqual(p.draft.equipment[4].enchants,[null,null,null,'310853']);
 });
+
+test('equipment to card to equipment changes the mounted search scope atomically and rejects stale responses',async()=>{
+ const {workspaceSearchView}=await import('../ui/views/workspace-search.js');
+ const {p,s}=setup(),savedDocument=globalThis.document;
+ replaceEquipmentItem(p.draft,4,'100');
+ p.draft.equipment[4].cards[0]='200';
+ const node=(tag,props={},children=[])=>({
+  tag,...props,children:[...children],style:{},isConnected:true,value:props.value??'',
+  append(...items){this.children.push(...items);},
+  replaceChildren(...items){this.children=items;if(tag==='select')this.value='';},
+  addEventListener(){},setAttribute(){},querySelector(){return null;}
+ });
+ const button=(text,onclick,disabled)=>node('button',{text,onclick,disabled});
+ globalThis.document={createDocumentFragment:()=>node('fragment'),createTextNode:text=>node('text',{text}),createElement:tag=>node(tag)};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve)),requests=[],pending=[],selected=[];
+ const invoke=request=>{requests.push(request);return new Promise(resolve=>pending.push(resolve));};
+ function scope(kind,id){s.kind=kind;s.socket=0;s.selectedId=id;s.preferredId=id;s.selectedKind=null;clearSearch(s);}
+ const flatten=rows=>rows.flatMap(n=>[n,...flatten(n.children??[])]);
+ try{
+  scope('equipment','100');
+  const view=workspaceSearchView({element:node,t:key=>key,button,project:p,slot:4,session:s,ready:true,invoke,onChanged(){},isCurrent:()=>true,onSelected:r=>selected.push(r?.id??null),clearField(){}});
+  const controls=flatten(view),search=controls.find(n=>n.type==='search'),select=controls.find(n=>n.tag==='select'),description=controls.find(n=>n.class==='native-textbox workspace-description');
+  await tick();
+  assert.equal(requests[0].kind,'equipment');
+  scope('attachment','200');
+  assert.equal(search.refreshSearchScope({project:p,session:s,slot:4,ready:true,active:true}),true);
+  await tick();assert.equal(requests[1].kind,'attachment');assert.equal(requests[1].socket,0);
+  scope('equipment','100');
+  assert.equal(search.refreshSearchScope({project:p,session:s,slot:4,ready:true,active:true}),true);
+  await tick();assert.equal(requests[2].kind,'equipment');
+  pending[2](response(requests[2],[{...row('100'),kind:'equipment'}]));await tick();
+  assert.equal(select.value,'100|equipment');
+  pending[1](response(requests[1],[{...row('200'),kind:'card'}]));
+  pending[0](response(requests[0],[{...row('300'),kind:'equipment'}]));await tick();
+  assert.equal(select.value,'100|equipment');assert.equal(selected.at(-1),'100');
+  assert.equal(flatten(view).find(n=>n.type==='search'),search);
+  assert.equal(flatten(view).find(n=>n.tag==='select'),select);
+  assert.equal(flatten(view).find(n=>n.class==='native-textbox workspace-description'),description);
+  assert.equal(search.refreshSearchScope({project:{...p},session:s,slot:4,ready:true,active:true}),false);
+  assert.equal(p.draft.equipment[4].itemId,'100');
+  assert.equal(p.draft.equipment[4].cards[0],'200');
+ }finally{globalThis.document=savedDocument;}
+});

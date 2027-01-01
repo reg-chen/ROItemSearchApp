@@ -32,10 +32,12 @@ export function createEquipmentController({state,ui,controllers}){
   function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
     state.selection.slot=slot;state.selection.socket=socket;state.selection.preview=null;state.selection.effectFocus=null;clearEffectPreview(state);const project=current(state.workspace),session=searchSession(state.sessions.search,project);session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
     const column=tabColumn(state.settings.layout,'search');state.settings.layout.active[column]='search';controllers.workspace.persistLayout();
-    // The linked scope changes only the search pane. Keep the equipment form
-    // (including a lower visible row, scroll position and unsaved input) mounted.
+    // Keep both the equipment form and already-mounted search controls intact.
+    // A new search scope invalidates result revision, not the panel lifecycle.
     updateEquipmentSearchScope(document.getElementById('panel-equipment'),state.selection.slot,state.selection.socket);
-    controllers.workspace.renderPanel(column);
+    const searchInput=ui.$(column).querySelector('#panel-search input[type=search]');
+    const ready=!!state.host.status?.catalogReady,active=slot!==null&&!(slot===3&&offhandOccupied(project,state.catalog.enhancements));
+    if(!searchInput?.refreshSearchScope?.({project,session,slot,ready,active}))controllers.workspace.renderPanel(column);
     const functionColumn=tabColumn(state.settings.layout,'function');
     if(functionColumn!==column&&state.settings.layout.active[functionColumn]==='function')controllers.workspace.renderPanel(functionColumn);
     ui.$(column).querySelector('input[type=search]')?.focus({preventScroll:true});
