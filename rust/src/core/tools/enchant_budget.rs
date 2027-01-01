@@ -22,6 +22,8 @@ pub struct BudgetTarget {
     pub socket: u8,
     pub initial_item_id: Option<String>,
     pub goal_item_id: Option<String>,
+    #[serde(default)]
+    pub any_goal: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +48,7 @@ pub enum Baseline {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Edge {
     from: Option<u64>,
-    to: u64,
+    to: Option<u64>,
     mode: Mode,
     cost: Cost,
     weight: u64,
@@ -58,19 +60,13 @@ struct Edge {
 pub struct BudgetStep {
     pub socket: u8,
     pub from_item_id: Option<String>,
-    pub to_item_id: String,
+    pub to_item_id: Option<String>,
     pub label: String,
     pub weight: u64,
     pub range: u64,
 }
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BudgetMaterial {
-    pub item_id: Option<String>,
-    pub name: String,
-    // Integer totals are kept exact, and estimates formatted only at projection.
-    pub quantity: String,
-}
+pub use super::budget_cost::BudgetMaterial;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BudgetCase {
@@ -99,10 +95,17 @@ struct CaseOutcome {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Simulation {
+    #[serde(serialize_with = "decimal_count")]
     pub enchant_attempts: u64,
+    #[serde(serialize_with = "decimal_count")]
     pub wrong_enchants: u64,
+    #[serde(serialize_with = "decimal_count")]
     pub reset_attempts: u64,
+    #[serde(serialize_with = "decimal_count")]
     pub successful_resets: u64,
+}
+fn decimal_count<S: serde::Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(value)
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -149,7 +152,7 @@ fn edges(
         };
         let edge = Edge {
             from,
-            to,
+            to: Some(to),
             mode: Mode::Direct,
             cost: row.cost.clone(),
             weight: 1,
@@ -225,7 +228,7 @@ fn edges(
             }
             let edge = Edge {
                 from,
-                to,
+                to: Some(to),
                 mode: Mode::Random,
                 cost: cost.clone(),
                 weight,
@@ -256,7 +259,7 @@ fn path(
     while let Some(from) = queue.pop_front() {
         let length = distance[&from] + 1;
         for edge in edges.iter().filter(|e| e.mode == mode && e.from == from) {
-            let to = Some(edge.to);
+            let to = edge.to;
             if distance.get(&to).is_some_and(|&n| n < length) {
                 continue;
             }
@@ -281,7 +284,7 @@ fn path(
     }
     paths.remove(&Some(goal)).ok_or("noRoute")
 }
-type MaterialKey = Option<u64>;
+use super::budget_cost::{material_lines, MaterialKey};
 // Material and action counts follow the same expected-state/restart
 // calculation. An action is identified by its stable socket and item IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -289,7 +292,7 @@ enum ActionKey {
     Enchant {
         socket: u8,
         from: Option<u64>,
-        to: u64,
+        to: Option<u64>,
     },
     Reset,
 }
@@ -310,30 +313,30 @@ enum Metric {
 }
 type Exact = BTreeMap<Metric, u128>;
 type Expected = BTreeMap<Metric, f64>;
-type SlotGraphs = BTreeMap<u8, (Option<u64>, Option<u64>, Vec<Edge>)>;
+#[derive(Clone, Copy)]
+enum Goal {
+    Skip,
+    Any,
+    Item(u64),
+}
+struct SlotGraph {
+    initial: Option<u64>,
+    goal: Goal,
+    edges: Vec<Edge>,
+}
+type SlotGraphs = BTreeMap<u8, SlotGraph>;
 type Plan = Vec<(u8, Edge)>;
-const MAX_ATTEMPTS: u64 = 1_000_000;
 const RESET_RANGE: u64 = 100000;
 
-fn material_lines(
-    cost: &Cost,
-    resolve: &impl Fn(&str) -> Option<u64>,
-) -> Result<Vec<(MaterialKey, u64)>, &'static str> {
-    let mut rows = Vec::new();
-    if cost.zeny > 0 {
-        rows.push((None, cost.zeny));
-    }
-    for m in &cost.materials {
-        rows.push((Some(resolve(&m.code).ok_or("unknownMaterial")?), m.quantity));
-    }
-    Ok(rows)
-}
 fn add_exact(
     totals: &mut Exact,
     cost: &Cost,
     resolve: &impl Fn(&str) -> Option<u64>,
 ) -> Result<(), &'static str> {
-    for (id, qty) in material_lines(cost, resolve)? {
+    add_materials(totals, &material_lines(cost, resolve)?)
+}
+fn add_materials(totals: &mut Exact, rows: &[(MaterialKey, u64)]) -> Result<(), &'static str> {
+    for &(id, qty) in rows {
         let entry = totals.entry(Metric::Material(id)).or_default();
         *entry = entry.checked_add(u128::from(qty)).ok_or("overflow")?;
     }
@@ -354,6 +357,49 @@ fn add_weight(
     }
     Ok(())
 }
+// An unspecified target accepts any verified result. Random weights are
+// summed only within one unambiguous official distribution; direct recipes
+// can be pooled only when their material costs agree.
+fn any_edge(rows: &[Edge], mode: Mode) -> Result<Edge, &'static str> {
+    let candidates: Vec<_> = rows
+        .iter()
+        .filter(|edge| edge.mode == mode && edge.from.is_none())
+        .collect();
+    let first = candidates.first().ok_or("noRoute")?;
+    if candidates
+        .iter()
+        .any(|edge| edge.cost != first.cost || edge.range != first.range)
+    {
+        return Err("ambiguous");
+    }
+    let weight = if mode == Mode::Direct {
+        1
+    } else {
+        let mut weights = BTreeMap::new();
+        for edge in &candidates {
+            if weights
+                .insert(edge.to, edge.weight)
+                .is_some_and(|old| old != edge.weight)
+            {
+                return Err("ambiguous");
+            }
+        }
+        weights.values().try_fold(0u64, |sum, weight| {
+            sum.checked_add(*weight).ok_or("overflow")
+        })?
+    };
+    if weight == 0 || weight > first.range {
+        return Err("ambiguous");
+    }
+    Ok(Edge {
+        from: None,
+        to: None,
+        mode,
+        cost: first.cost.clone(),
+        weight,
+        range: first.range,
+    })
+}
 fn plan(
     graphs: &SlotGraphs,
     order: &[u8],
@@ -363,23 +409,31 @@ fn plan(
     let mut result = Vec::new();
     let mut prior_filled = true;
     for &socket in order {
-        let Some((initial, goal, rows)) = graphs.get(&socket) else {
+        let Some(graph) = graphs.get(&socket) else {
             prior_filled = false;
             continue;
         };
-        let Some(goal) = goal else {
-            prior_filled &= baseline == Baseline::Current && initial.is_some();
-            continue;
-        };
         let initial = if baseline == Baseline::Current {
-            *initial
+            graph.initial
         } else {
             None
         };
+        if matches!(graph.goal, Goal::Skip) {
+            prior_filled &= initial.is_some();
+            continue;
+        }
         if initial.is_none() && !prior_filled {
             return Err((socket, "priorSlot"));
         }
-        for edge in path(rows, initial, *goal, mode).map_err(|reason| (socket, reason))? {
+        let steps = match graph.goal {
+            Goal::Skip => unreachable!(),
+            Goal::Any if initial.is_some() => vec![],
+            Goal::Any => vec![any_edge(&graph.edges, mode).map_err(|reason| (socket, reason))?],
+            Goal::Item(goal) => {
+                path(&graph.edges, initial, goal, mode).map_err(|reason| (socket, reason))?
+            }
+        };
+        for edge in steps {
             result.push((socket, edge));
         }
     }
@@ -459,35 +513,62 @@ fn simulate(
     reset: Option<&Reset>,
     resolve: &impl Fn(&str) -> Option<u64>,
     draw: &mut impl FnMut(u64) -> Result<u64, String>,
+    cancelled: &impl Fn() -> bool,
 ) -> Result<(Exact, Simulation), &'static str> {
+    // Native item-code resolution and allocation happen once, not on every
+    // individual random draw. All trials still roll each enchant/reset.
+    let prepare = |plan: &Plan| -> Result<Vec<_>, &'static str> {
+        plan.iter()
+            .map(|(socket, edge)| {
+                Ok((
+                    edge.weight,
+                    edge.range,
+                    ActionKey::enchant(*socket, edge),
+                    material_lines(&edge.cost, resolve)?,
+                ))
+            })
+            .collect()
+    };
+    let initial = prepare(initial)?;
+    let blank = prepare(blank)?;
+    let reset_materials = if initial.iter().any(|(weight, range, _, _)| weight < range) {
+        Some(material_lines(
+            &reset.ok_or("resetUnavailable")?.cost,
+            resolve,
+        )?)
+    } else {
+        None
+    };
     let mut totals = Exact::new();
     let mut stats = Simulation::default();
-    let mut current = initial;
+    let mut current = &initial;
     'restart: loop {
-        for (socket, edge) in current {
-            if stats.enchant_attempts + stats.reset_attempts >= MAX_ATTEMPTS {
-                return Err("simulationLimit");
+        for (weight, range, action, materials) in current {
+            if cancelled() {
+                return Err("simulationCancelled");
             }
-            add_exact(&mut totals, &edge.cost, resolve)?;
-            stats.enchant_attempts += 1;
-            let action = ActionKey::enchant(*socket, edge);
-            *totals.entry(Metric::Attempt(action)).or_default() += 1;
-            let roll = draw(edge.range).map_err(|_| "randomSource")?;
-            if roll >= edge.range {
+            add_materials(&mut totals, materials)?;
+            stats.enchant_attempts = stats.enchant_attempts.checked_add(1).ok_or("overflow")?;
+            *totals.entry(Metric::Attempt(*action)).or_default() += 1;
+            let roll = draw(*range).map_err(|_| "randomSource")?;
+            if roll >= *range {
                 return Err("randomSource");
             }
-            if roll < edge.weight {
-                *totals.entry(Metric::Success(action)).or_default() += 1;
+            if roll < *weight {
+                *totals.entry(Metric::Success(*action)).or_default() += 1;
                 continue;
             }
             stats.wrong_enchants += 1;
             let reset = reset.ok_or("resetUnavailable")?;
             loop {
-                if stats.enchant_attempts + stats.reset_attempts >= MAX_ATTEMPTS {
-                    return Err("simulationLimit");
+                if cancelled() {
+                    return Err("simulationCancelled");
                 }
-                add_exact(&mut totals, &reset.cost, resolve)?;
-                stats.reset_attempts += 1;
+                add_materials(
+                    &mut totals,
+                    reset_materials.as_deref().ok_or("resetUnavailable")?,
+                )?;
+                stats.reset_attempts = stats.reset_attempts.checked_add(1).ok_or("overflow")?;
                 *totals.entry(Metric::Attempt(ActionKey::Reset)).or_default() += 1;
                 let roll = draw(RESET_RANGE).map_err(|_| "randomSource")?;
                 if roll >= RESET_RANGE {
@@ -501,7 +582,7 @@ fn simulate(
             }
             // Successful reset clears the whole piece, not just the failed
             // slot. Everything in the blank plan is now necessary again.
-            current = blank;
+            current = &blank;
             continue 'restart;
         }
         return Ok((totals, stats));
@@ -515,7 +596,7 @@ fn action_view(
     label: &impl Fn(u64) -> String,
 ) -> BudgetAction {
     let (socket, from_label, to_label) = match key {
-        ActionKey::Enchant { socket, from, to } => (Some(socket), from.map(label), Some(label(to))),
+        ActionKey::Enchant { socket, from, to } => (Some(socket), from.map(label), to.map(label)),
         ActionKey::Reset => (None, None, None),
     };
     BudgetAction {
@@ -572,7 +653,16 @@ fn expected_actions(totals: &Expected, label: &impl Fn(u64) -> String) -> Vec<Bu
 pub fn compare(
     runtime: &RuntimeCatalog,
     request: &BudgetRequest,
+    draw: impl FnMut(u64) -> Result<u64, String>,
+) -> Result<BudgetResult, String> {
+    compare_with_cancel(runtime, request, draw, || false)
+}
+/// Same exact trials, cooperatively cancellable by the embedding host.
+pub fn compare_with_cancel(
+    runtime: &RuntimeCatalog,
+    request: &BudgetRequest,
     mut draw: impl FnMut(u64) -> Result<u64, String>,
+    cancelled: impl Fn() -> bool,
 ) -> Result<BudgetResult, String> {
     if request.grade > 4 || request.slots.is_empty() || request.slots.len() > 4 {
         return Err("invalid enchant budget scope".into());
@@ -605,7 +695,7 @@ pub fn compare(
     if order.iter().copied().collect::<BTreeSet<_>>().len() != order.len() {
         return Err("invalid enchant slot order".into());
     }
-    let mut graphs = BTreeMap::<u8, (Option<u64>, Option<u64>, Vec<Edge>)>::new();
+    let mut graphs = SlotGraphs::new();
     for target in &request.slots {
         if target.socket >= 4
             || !order.contains(&target.socket)
@@ -631,20 +721,29 @@ pub fn compare(
         {
             return Err("enchant socket not found".into());
         }
+        let goal = match (target.any_goal, target.goal_item_id.as_deref()) {
+            (true, None) => Goal::Any,
+            (false, Some(id)) => Goal::Item(official(id)?),
+            (false, None) => Goal::Skip,
+            (true, Some(_)) => return Err("conflicting enchant goals".into()),
+        };
         graphs.insert(
             target.socket,
-            (
-                target
+            SlotGraph {
+                initial: target
                     .initial_item_id
                     .as_deref()
                     .map(official)
                     .transpose()?,
-                target.goal_item_id.as_deref().map(official).transpose()?,
-                rows,
-            ),
+                goal,
+                edges: rows,
+            },
         );
     }
-    if graphs.values().all(|(_, goal, _)| goal.is_none()) {
+    if graphs
+        .values()
+        .all(|graph| matches!(graph.goal, Goal::Skip))
+    {
         return Err("select at least one goal enchantment".into());
     }
     let mut result = BudgetResult {
@@ -669,6 +768,9 @@ pub fn compare(
         Mode::Random
     };
     for baseline in [Baseline::Current, Baseline::Blank] {
+        if cancelled() {
+            return Err("simulationCancelled".into());
+        }
         let route = match plan(&graphs, order, baseline, mode) {
             Ok(route) => route,
             Err((socket, reason)) => {
@@ -730,14 +832,7 @@ pub fn compare(
                     actions,
                 });
             }
-            // Validate every potential material before making the first draw.
-            for (_, edge) in route.iter().chain(retry.iter()) {
-                material_lines(&edge.cost, &resolve)?;
-            }
-            if can_fail(&route) {
-                material_lines(&reset.ok_or("resetUnavailable")?.cost, &resolve)?;
-            }
-            let (totals, stats) = simulate(&route, retry, reset, &resolve, &mut draw)?;
+            let (totals, stats) = simulate(&route, retry, reset, &resolve, &mut draw, &cancelled)?;
             let actions = exact_actions(&totals, &label);
             let materials = totals
                 .into_iter()
@@ -758,6 +853,7 @@ pub fn compare(
             actions,
         } = match outcome {
             Ok(v) => v,
+            Err("simulationCancelled") => return Err("simulationCancelled".into()),
             Err(reason) => {
                 result.unavailable.push(Unavailable {
                     baseline,
@@ -773,8 +869,8 @@ pub fn compare(
             .map(|(socket, edge)| BudgetStep {
                 socket: *socket,
                 from_item_id: edge.from.map(|v| v.to_string()),
-                to_item_id: edge.to.to_string(),
-                label: label(edge.to),
+                to_item_id: edge.to.map(|id| id.to_string()),
+                label: edge.to.map(&label).unwrap_or_default(),
                 weight: edge.weight,
                 range: edge.range,
             })
@@ -892,7 +988,7 @@ mod tests {
     fn failed_enchant_resets_until_success_and_restarts_all_slots() {
         let edge = |to, weight, zeny| Edge {
             from: None,
-            to,
+            to: Some(to),
             mode: Mode::Random,
             cost: Cost {
                 zeny,
@@ -914,9 +1010,14 @@ mod tests {
         // A fails on the second slot, reset fails twice, then succeeds.
         // Both slots must be paid again; the first one's existing value is gone.
         let mut rolls = [99999, 99999, 80000, 0, 0, 0].into_iter();
-        let (cost, stats) = simulate(&initial, &blank, Some(&reset), &resolve, &mut |_| {
-            Ok(rolls.next().unwrap())
-        })
+        let (cost, stats) = simulate(
+            &initial,
+            &blank,
+            Some(&reset),
+            &resolve,
+            &mut |_| Ok(rolls.next().unwrap()),
+            &|| false,
+        )
         .unwrap();
         assert_eq!(cost[&Metric::Material(None)], 65);
         assert_eq!(

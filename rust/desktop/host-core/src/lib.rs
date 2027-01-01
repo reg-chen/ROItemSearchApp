@@ -43,4 +43,5 @@ pub mod updater_shutdown;
 
 pub mod updater_selection;
 
+pub mod budget_trial;
 pub mod updater;

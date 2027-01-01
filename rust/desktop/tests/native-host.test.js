@@ -57,7 +57,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool","item-reference-tool","pet-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool","item-reference-tool","pet-tool","refinement-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
   const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window|item_window|updater)::([a-z_]+),/g)].map(x=>x[1]).sort();
@@ -78,7 +78,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   assert.deepEqual(commands,manifest);
   const all=new Set([...acl.permissions,...child.permissions,...lapine.permissions,...toolCaps.flatMap(cap=>cap.permissions)].filter(p=>p.startsWith('allow-')));
   assert.deepEqual([...all].sort(),commands.map(name=>'allow-'+name.replaceAll('_','-')).sort());
-  assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-catalog-enchant-budget','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit','allow-item-reference-open'].sort());
+  assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-catalog-enchant-budget','allow-budget-trial-begin','allow-budget-trial-cancel','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit','allow-item-reference-open'].sort());
   assert.deepEqual(child.windows,['query-enchant','query-lapine','query-reform','query-rune']);assert.equal(child.remote,undefined);assert.deepEqual(lapine.windows,['query-lapine']);assert.ok(lapine.permissions.every(p=>p.startsWith('allow-lapine-')));
   assert.ok(!acl.permissions.includes('allow-query-window-submit'));
   assert.deepEqual(acl.windows,['main']);assert.equal(acl.remote,undefined);
@@ -101,7 +101,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'diagnostic-tool':[],
     'project-image-tool':[],
     'preferences-tool':['divine-pride-preferences','divine-pride-config'],
-    'pet-tool':['pet-catalog','item-reference-open']
+    'pet-tool':['pet-catalog','item-reference-open'],'refinement-tool':['refinement-options','refinement-budget','budget-trial-begin','budget-trial-cancel']
   };
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
@@ -311,4 +311,12 @@ test('enchant budget is a read-only explicit native request, not an automatic ca
  const request={targetId:'9007199254740993',tableId:'1',grade:2,method:'simulation',slots:[{socket:3,initialItemId:'123',goalItemId:'456'},{socket:2,initialItemId:null,goalItemId:null}]};
  assert.deepEqual(await host.query.budget(request),{cases:[]});
  assert.deepEqual(calls,[{name:'catalog_enchant_budget',args:{request}}]);
+});
+
+test('native real trial has a scoped reservation and cancellation ticket',async()=>{
+ const calls=[];const host=createNativeHost(async(name,args)=>{calls.push({name,args});return name.endsWith('_begin')?'73':null;});
+ const id=await host.query.budgetBegin();
+ await host.query.budget({method:'simulation'},id);
+ await host.query.budgetCancel(id);
+ assert.deepEqual(calls,[{name:'budget_trial_begin',args:{}},{name:'catalog_enchant_budget',args:{request:{method:'simulation'},runId:'73'}},{name:'budget_trial_cancel',args:{runId:'73'}}]);
 });

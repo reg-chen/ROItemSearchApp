@@ -139,6 +139,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    resolvedMonster=null;queryingRevision=null;monsterId.value='';
    status.textContent=active?t('workspace.currentPart',{part:t('slot.'+slot),kind:t('catalog.'+session.kind)+(['card','enchant','attachment'].includes(session.kind)?' '+(session.socket+1):'')}):t('workspace.unlocked');
    clear.hidden=apply.hidden=!active;
+   clear.title=session.kind==='equipment'?t('workspace.clearEquipmentTip'):'';
    searchInput.value=session.query;
    forceControl.hidden=!['equipment','card','enchant','attachment'].includes(session.kind);
    forceInput.checked=!!project.draft.force;

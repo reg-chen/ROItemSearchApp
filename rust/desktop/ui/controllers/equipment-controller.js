@@ -11,7 +11,7 @@ import {clearSearch,matchingContext,resetAppliedSearch,searchKindForSlot,searchS
 import {workspaceSearchView} from '../views/workspace-search.js';
 import {partNavigation} from '../views/part-navigation.js';
 import {catalog} from '../presentation/catalog.js';
-import {current,emptyEquipment,replaceEquipmentAttachment,replaceEquipmentItem} from '../state/workspace.js';
+import {current,emptyEquipment,replaceEquipmentAttachment,clearEquipmentBody} from '../state/workspace.js';
 import {tabColumn} from '../state/layout.js';
 
 export function createEquipmentController({state,ui,controllers}){
@@ -42,7 +42,10 @@ export function createEquipmentController({state,ui,controllers}){
     if(functionColumn!==column&&state.settings.layout.active[functionColumn]==='function')controllers.workspace.renderPanel(functionColumn);
     ui.$(column).querySelector('input[type=search]')?.focus({preventScroll:true});
   }
-  function clearSearchField(){if(state.selection.slot===null)return;const session=searchSession(state.sessions.search,current(state.workspace));controllers.workspace.commit(d=>{if(session.kind==='equipment'){const host=session.sharedHost;if(host&&d.equipment[host.hostSlot]?.itemId===host.hostId)replaceEquipmentItem(d,host.hostSlot,null);else if(!host)replaceEquipmentItem(d,state.selection.slot,null);}else if(['card','enchant','attachment'].includes(session.kind)){const socket=state.selection.socket??0;if(d.equipment[state.selection.slot])replaceEquipmentAttachment(d,state.selection.slot,socket,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==state.selection.slot||r.socket!==socket);}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')clearMonster(d);},true);}
+  function bodyClearButton(slot,physicalSlot=slot){
+    return ui.element('button',{type:'button',text:ui.t('clear'),title:ui.t('workspace.clearEquipmentTip'),onclick:event=>controllers.workspace.commit(d=>clearEquipmentBody(d,slot,!!event.ctrlKey,physicalSlot),true)});
+  }
+  function clearSearchField(event){if(state.selection.slot===null)return;const session=searchSession(state.sessions.search,current(state.workspace));controllers.workspace.commit(d=>{if(session.kind==='equipment'){const host=session.sharedHost;if(host&&d.equipment[host.hostSlot]?.itemId===host.hostId)clearEquipmentBody(d,state.selection.slot,!!event?.ctrlKey,host.hostSlot);else if(!host)clearEquipmentBody(d,state.selection.slot,!!event?.ctrlKey);}else if(['card','enchant','attachment'].includes(session.kind)){const socket=state.selection.socket??0;if(d.equipment[state.selection.slot])replaceEquipmentAttachment(d,state.selection.slot,socket,'cards',null);d.slotEnchants=(d.slotEnchants??[]).filter(r=>r.slot!==state.selection.slot||r.socket!==socket);}else if(session.kind==='rune')d.rune=null;else if(session.kind==='pet')d.pet=null;else if(session.kind==='monster')clearMonster(d);},true);}
   function refreshEquipmentFields(){
    const draft=current(state.workspace).draft;
    for(const key of ['refine','grade']){
@@ -82,7 +85,7 @@ export function createEquipmentController({state,ui,controllers}){
         const grade=ui.element('select',{class:'short-grade','data-grade-slot':occupied.hostSlot,'aria-label':ui.t('grade'),onchange:e=>patch(occupied.hostSlot,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>ui.element('option',{value:i,text:name})));grade.value=String(host.grade);
         section.append(ui.element('div',{class:'native-inline'},[
           nameBox(ui.t('workspace.equipmentName'),host.itemId,id),
-          ui.button(ui.t('clear'),()=>controllers.workspace.commit(x=>replaceEquipmentItem(x,occupied.hostSlot,null),true)),refine,grade
+          bodyClearButton(id,occupied.hostSlot),refine,grade
         ]));
         for(let i=0;i<4;i++){
           const independent=id>=41&&id<=43,physical=independent?id:occupied.hostSlot;
@@ -102,7 +105,7 @@ export function createEquipmentController({state,ui,controllers}){
         section.append(ui.element('div',{class:'native-inline preset-strip'},[preset,ui.button(ui.t('save'),()=>savePreset(id,piece,preset.value),!piece.itemId||!state.host.status?.equipmentReady),ui.button(ui.t('workspace.loadEquipment'),e=>controllers.tools.openPreset(id,e.currentTarget),!state.host.status?.equipmentReady||!state.host.client?.presets)]));
         const refine=ui.element('input',{class:'short-number',type:'number',min:0,max:20,step:1,value:piece.refine,'data-refine-slot':id,'aria-label':ui.t('refine'),onchange:e=>{if(e.target.validity.valid)patch(id,x=>x.refine=Number(e.target.value));}});
         const grade=ui.element('select',{class:'short-grade','data-grade-slot':id,'aria-label':ui.t('grade'),onchange:e=>patch(id,x=>x.grade=Number(e.target.value))},['N','D','C','B','A'].map((name,i)=>ui.element('option',{value:i,text:name})));grade.value=String(piece.grade);
-        section.append(ui.element('div',{class:'native-inline equipment-main'},[nameBox(ui.t('workspace.equipmentName'),piece.itemId,id),ui.button(ui.t('clear'),()=>controllers.workspace.commit(x=>replaceEquipmentItem(x,id,null),true)),refine,grade]));
+        section.append(ui.element('div',{class:'native-inline equipment-main'},[nameBox(ui.t('workspace.equipmentName'),piece.itemId,id),bodyClearButton(id),refine,grade]));
         for(let i=0;i<4;i++){
           const independentId=d.slotEnchants?.find(r=>r.slot===id&&r.socket===i)?.itemId,selected=piece.cards[i]??piece.enchants[i]??independentId;
           section.append(ui.element('div',{class:'native-inline'},[nameBox(ui.t('workspace.cardName',{index:i+1}),selected,id,independentId?'enchant':'attachment',i,!!independentId),...(piece.itemId&&state.catalog.enchantSlots.get(piece.itemId)?.includes(i)?[ui.button(ui.t('enchant'),()=>controllers.tools.openSlotEnchant(id,i),!!piece.cards[i])]:[]),ui.button(ui.t('clear'),()=>controllers.workspace.commit(x=>{replaceEquipmentAttachment(x,id,i,'cards',null);x.slotEnchants=(x.slotEnchants??[]).filter(r=>r.slot!==id||r.socket!==i);},true))]));

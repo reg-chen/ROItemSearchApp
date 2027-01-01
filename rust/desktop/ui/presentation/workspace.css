@@ -90,6 +90,7 @@ body {min-width:920px;background:var(--bg)}
 #status button {min-height:22px;padding:2px 7px;font-size:11px;flex:none;white-space:nowrap}
 #panel-buff {scrollbar-gutter:stable}
 .buff-search-sticky {position:sticky;top:0;z-index:2;padding:3px 0 5px;background:var(--surface)}
+.buff-search-sticky>button {flex:none;white-space:nowrap}
 .panel-body {padding:7px 10px;background:var(--bg)}
 .panel-body[data-tab=search] {padding:12px 18px}
 .panel-body .native-form-row {grid-template-columns:80px minmax(0,1fr)}

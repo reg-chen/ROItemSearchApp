@@ -3,7 +3,7 @@ import {clearEffectPreview} from '../state/project-scope.js';
 import {characterPoolsView} from '../views/character-pools.js';
 import {coverDataUrl,loadProjectCover,removeProjectCover,ensureProjectCover} from '../presentation/project-cover.js';
 import {targetConditionBuffRows,selectedTargetConditions,setTargetCondition} from '../state/target-conditions.js';
-import {applyBuffSelection,buffSelectionState,buffLevelControlState} from '../state/buff-selection.js';
+import {applyBuffSelection,buffSelectionState,buffLevelControlState,clearAllBuffSelections} from '../state/buff-selection.js';
 import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
 import {formatSetRequirements,activeSetGroups,activeSetTitle,findItemEffect} from '../presentation/set-list.js';
@@ -23,7 +23,7 @@ import {firstDefaultSkill} from '../state/skill-choices.js';
 import {selectDamageSkill,skillMetadata} from '../state/damage-inputs.js';
 import {CAST_MODE_KEY} from './workspace-state.js';
 
-export function createProjectionController({state,ui,controllers}){
+export function createProjectionController({state,ui,controllers,startup}){
   const projectionKey=project=>JSON.stringify([project.nativeId??null,project.draft]);
   function selectDefaultDamage(project,rows){
    if(current(state.workspace)!==project)return false;
@@ -43,7 +43,7 @@ export function createProjectionController({state,ui,controllers}){
      if(state.projection.character.get(project.id)!==entry||projectionKey(project)!==key){if(state.projection.character.get(project.id)===entry)state.projection.character.delete(project.id);return;}
      try{const data=await state.host.client.characterStats(entry.draft,project.nativeId??null);if(state.projection.character.get(project.id)!==entry||projectionKey(project)!==key)return;entry.data=data;if(data.buffOrder)state.projection.buffOrder.set(project.id,data.buffOrder);state.projection.damageChoice.set(project.id,{key:controllers.damage.damageChoicesKey(project),rows:data.damageSkills??[]});}
      catch(error){entry.error=error.message??String(error);}
-     if(current(state.workspace)===project){if(entry.data&&selectDefaultDamage(project,entry.data.damageSkills))return;paintCharacterProjection();controllers.workspace.renderStatus();updateEffectPreview();if(state.comparison.continuous)void controllers.damage.synchronizedDamage(project,entry);if(state.defenseComparison.continuous)void controllers.damage.synchronizedDefense(project,entry);}
+     if(current(state.workspace)===project){if(entry.data&&selectDefaultDamage(project,entry.data.damageSkills))return;if(state.comparison.continuous)void controllers.damage.synchronizedDamage(project,entry);paintCharacterProjection();controllers.workspace.renderStatus();updateEffectPreview();if(state.defenseComparison.continuous)void controllers.damage.synchronizedDefense(project,entry);}
    },60);
   }
   function paintCharacterProjection(){
@@ -83,7 +83,7 @@ export function createProjectionController({state,ui,controllers}){
      if(row&&state.projection.mergeBonuses)out.setAttribute('tabindex','0');else out.removeAttribute('tabindex');
      attachEffectTooltip(out,null,statBonusTooltipLines(row,ui.t,state.projection.mergeBonuses));
    }
-   controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageReport,compareDefense:controllers.damage.comparedDefenseReport,modes:state.settings.reportModes});
+   controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageReport,compareDefense:controllers.damage.comparedDefenseReport,modes:state.settings.reportModes,damageComparisonPending:state.comparison.continuous&&state.comparison.syncRequest?.data===displayEntry?.data&&!!displayEntry?.data&&!state.comparison.shown.has(displayEntry.data)});
    const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,displayEntry,state.settings.castMode,{element:ui.element,t:ui.t});
    const movementNode=document.getElementById('movement-status');if(movementNode)paintMovementStatus(movementNode,displayEntry,{element:ui.element,t:ui.t});
    const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
@@ -91,6 +91,10 @@ export function createProjectionController({state,ui,controllers}){
    controllers.workspace.refreshTabCounts?.();
    const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?ui.t('log.incomplete'):'';note.hidden=!note.textContent;}
    restoreEquipmentScroll(equipmentPanel,equipmentAnchor);controllers.tools.publishLog();
+   // Reveal only after the active projection has painted. Default-skill
+   // selection replaces the draft first, so an intermediate result cannot
+   // release the startup veil. An actual terminal error also reveals the UI.
+   if(currentEntry?.data||currentEntry?.error)startup?.finish();
   }
   function characterCover(project){
    const preview=ui.element('img',{class:'character-cover-image',alt:ui.t('workspace.coverPreview')});preview.hidden=true;
@@ -327,7 +331,7 @@ export function createProjectionController({state,ui,controllers}){
      regularControls=reconcileKeyedRows(regularBody,regular,regularControls,create,update);
    }
    filter.addEventListener('input',fill);body.addEventListener('buff-order-changed',fill);
-   fill();return [ui.element('div',{class:'buff-search-sticky'},[filter]),body];
+   fill();return [ui.element('div',{class:'buff-search-sticky native-inline'},[filter,ui.button(ui.t('workspace.clearAllBuffs'),()=>{controllers.workspace.commit(clearAllBuffSelections);refreshSelection();})]),body];
   }
   function triggerView(){
    const p=current(state.workspace),d=p.draft,key=JSON.stringify(d.equipment),filter=ui.element('input',{type:'search',placeholder:ui.t('workspace.triggerSearch')}),body=ui.element('div',{class:'workspace-choice-list'});

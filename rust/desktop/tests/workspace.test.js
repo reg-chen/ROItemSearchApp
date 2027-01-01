@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWorkspace,current,applyEdit,undo,redo,addProject,duplicateProjectName,closeProject,parseOfficialId,emptyEquipment,replaceEquipmentItem} from '../ui/state/workspace.js';
+import {newWorkspace,current,applyEdit,undo,redo,addProject,duplicateProjectName,closeProject,parseOfficialId,emptyEquipment,replaceEquipmentItem,clearEquipmentBody} from '../ui/state/workspace.js';
 import {catalog} from '../ui/presentation/catalog.js';
 import {zhTW} from '../ui/presentation/strings.js';
 
@@ -60,4 +60,28 @@ test('clearing a physical body retains attachments and enables forced calculatio
  // or a body with no attached items must not enable force.
  p.draft.force=false;replaceEquipmentItem(p.draft,4,null);assert.equal(p.draft.force,false);
  replaceEquipmentItem(p.draft,6,'100');replaceEquipmentItem(p.draft,6,null);assert.equal(p.draft.force,false);
+});
+
+test('Ctrl body clear removes every enhancement and attached trigger in one undo, without touching other slots',()=>{
+ const p=current(newWorkspace()),d=p.draft;
+ d.equipment[4]={...emptyEquipment(),itemId:'640034',refine:12,grade:3,cards:['300455',null,null,null],enchants:[null,null,null,'310853'],note:'affix'};
+ d.equipment[6]={...emptyEquipment(),itemId:'123'};
+ d.slotEnchants=[{slot:4,socket:2,itemId:'111'},{slot:6,socket:3,itemId:'222'}];
+ d.attackSelections=[{slot:4},{slot:6}];
+ const before=structuredClone(d);
+ assert.equal(applyEdit(p,x=>clearEquipmentBody(x,4,true)),true);
+ assert.deepEqual(p.draft.equipment[4],emptyEquipment());
+ assert.deepEqual(p.draft.equipment[6],before.equipment[6]);
+ assert.deepEqual(p.draft.slotEnchants,[before.slotEnchants[1]]);
+ assert.deepEqual(p.draft.attackSelections,[before.attackSelections[1]]);
+ assert.equal(p.draft.force,false);
+ assert.equal(p.past.length,1);undo(p);assert.deepEqual(p.draft,before);
+ redo(p);assert.equal(applyEdit(p,x=>clearEquipmentBody(x,4,true)),false);
+});
+test('Ctrl clearing a shared equipment row removes its physical host and only selected visible slot',()=>{
+ const d=current(newWorkspace()).draft;
+ d.equipment[1]={...emptyEquipment(),itemId:'123'};
+ d.slotEnchants=[{slot:1,itemId:'111'},{slot:2,itemId:'222'},{slot:3,itemId:'333'}];
+ clearEquipmentBody(d,2,true,1);
+ assert.deepEqual(d.equipment[1],emptyEquipment());assert.deepEqual(d.slotEnchants,[{slot:3,itemId:'333'}]);
 });

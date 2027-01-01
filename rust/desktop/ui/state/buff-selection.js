@@ -7,6 +7,16 @@ export function applyBuffSelection(current,memberIds,on,byId){
  const kept=[...new Set(current)].filter(id=>!members.has(id)&&(!on||!(byId.get(id)?.exclusiveGroups??[]).some(group=>groups.has(group))));
  return on?[...kept,...members]:kept;
 }
+// Uncheck all scenario selections, including legacy movement-only switches
+// and target conditions exposed by the Buff panel. Level preferences remain
+// dormant, just as when individually unchecking a buff.
+export function clearAllBuffSelections(draft){
+ draft.selectedBuffs=[];draft.dynamicSkills=[];
+ if(draft.combatSettings){
+  delete draft.combatSettings.movement;
+  delete draft.combatSettings.target_conditions;
+ }
+}
 export function buffSelectionState(current,memberIds){
  const chosen=new Set(current);
  const count=memberIds.filter(id=>chosen.has(id)).length;

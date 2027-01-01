@@ -410,6 +410,9 @@ impl RuntimeCatalog {
                 "lapine_refine_tools.json",
             )?)?,
             enchant_occurrences: tables,
+            refinement: crate::core::tools::refinement_budget::RefinementCatalog::read(&json(
+                "refinement_budget.json",
+            )?)?,
         })
     }
 }

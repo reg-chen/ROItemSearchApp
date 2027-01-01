@@ -36,7 +36,14 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     return saved;
   }
   const compareBaseline=(source,synchronized)=>call('damage_baseline_sync',{source,synchronized});
+  const budgetBegin=()=>call('budget_trial_begin');
+  const budgetCancel=runId=>call('budget_trial_cancel',{runId});
   return Object.freeze({
+    refinement:Object.freeze({
+      options:()=>call('refinement_options'),
+      budget:(request,runId=null)=>call('refinement_budget',{request,...(runId===null?{}:{runId})}),
+      budgetBegin,budgetCancel
+    }),
     updater:Object.freeze({check:programOnly=>call('updater_check',{programOnly}),toggle:(id,checked)=>call('updater_toggle',{id,checked}),apply:()=>call('updater_apply'),cancel:()=>call('updater_cancel')}),
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request}),rotationCatalog:jobId=>call('rotation_catalog',{jobId})}),
     damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>compareBaseline(source,true),compare:source=>compareBaseline(source,false)}),
@@ -128,7 +135,8 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
       targets:request=>call('catalog_targets',{request}),
       routes:request=>call('catalog_routes',{request}),
       detail:request=>call('catalog_detail',{request}),
-      budget:request=>call('catalog_enchant_budget',{request})
+      budget:(request,runId=null)=>call('catalog_enchant_budget',{request,...(runId===null?{}:{runId})}),
+      budgetBegin,budgetCancel
     }),
     replay:Object.freeze({
       open:()=>call('replay_open'),

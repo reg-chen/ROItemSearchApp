@@ -137,25 +137,162 @@ pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<De
     })
     .await
 }
+fn enchant_budget_window(window: &WebviewWindow) -> Result<(), String> {
+    if !matches!(window.label(), "main" | "query-enchant") {
+        return Err("enchant budget window required".into());
+    }
+    Ok(())
+}
+
+fn budget_trial_window(window: &WebviewWindow) -> Result<(), String> {
+    if matches!(window.label(), "main" | "query-enchant" | "tool-refinement") {
+        Ok(())
+    } else {
+        Err("budget window required".into())
+    }
+}
+
+#[tauri::command]
+pub fn budget_trial_begin(window: WebviewWindow) -> Result<String, String> {
+    budget_trial_window(&window)?;
+    window
+        .state::<ro_host_core::budget_trial::BudgetTrials>()
+        .begin(window.label())
+}
+
+#[tauri::command]
+pub fn budget_trial_cancel(window: WebviewWindow, run_id: String) -> Result<(), String> {
+    budget_trial_window(&window)?;
+    window
+        .state::<ro_host_core::budget_trial::BudgetTrials>()
+        .cancel(window.label(), Some(&run_id));
+    Ok(())
+}
+
+fn claim_budget_trial(
+    window: &WebviewWindow,
+    simulation: bool,
+    run_id: Option<&str>,
+) -> Result<Option<ro_host_core::budget_trial::TrialPermit>, String> {
+    if simulation {
+        Ok(Some(
+            window
+                .state::<ro_host_core::budget_trial::BudgetTrials>()
+                .claim(window.label(), run_id.ok_or("Trial ID required")?)?,
+        ))
+    } else if run_id.is_some() {
+        Err("Trial ID not valid for this method".into())
+    } else {
+        Ok(None)
+    }
+}
 #[tauri::command]
 pub async fn catalog_enchant_budget(
     window: WebviewWindow,
     request: ro_core::core::tools::enchant_budget::BudgetRequest,
+    run_id: Option<String>,
 ) -> Result<ro_core::core::tools::enchant_budget::BudgetResult, String> {
-    if !matches!(window.label(), "main" | "query-enchant") {
-        return Err("enchant budget window required".into());
-    }
+    use ro_core::core::tools::enchant_budget::{compare_with_cancel, Method};
+    use ro_host_core::budget_trial::TrialPacer;
+    enchant_budget_window(&window)?;
+    let permit = claim_budget_trial(
+        &window,
+        request.method == Method::Simulation,
+        run_id.as_deref(),
+    )?;
     let app = window.app_handle().clone();
     worker(move || {
         let state = app.state::<HostState>();
         let runtime = lock(&state.persistence)?
             .runtime_snapshot()
             .ok_or("Select runtime catalog first")?;
-        ro_core::core::tools::enchant_budget::compare(
+        let mut pacer = TrialPacer::default();
+        compare_with_cancel(
             &runtime,
             &request,
-            ro_host_core::catalog::os_bounded,
+            |upper| {
+                pacer.checkpoint();
+                ro_host_core::catalog::os_bounded(upper)
+            },
+            || permit.as_ref().is_some_and(|trial| trial.cancelled()),
         )
+    })
+    .await
+}
+
+fn refinement_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == "tool-refinement" {
+        Ok(())
+    } else {
+        Err("refinement window required".into())
+    }
+}
+#[tauri::command]
+pub async fn refinement_options(
+    window: WebviewWindow,
+) -> Result<ro_core::core::tools::refinement_budget::RefineOptions, String> {
+    refinement_window(&window)?;
+    let app = window.app_handle().clone();
+    worker(move || {
+        let state = app.state::<HostState>();
+        let runtime = lock(&state.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        Ok(runtime.refinement.options())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn refinement_budget(
+    window: WebviewWindow,
+    request: ro_core::core::tools::refinement_budget::RefineRequest,
+    run_id: Option<String>,
+) -> Result<ro_core::core::tools::refinement_budget::RefinementResult, String> {
+    use ro_core::core::tools::refinement_budget::{mathematical, trial, RefineMethod};
+    use ro_host_core::budget_trial::TrialPacer;
+    refinement_window(&window)?;
+    let permit = claim_budget_trial(
+        &window,
+        request.method == RefineMethod::Simulation,
+        run_id.as_deref(),
+    )?;
+    let app = window.app_handle().clone();
+    worker(move || {
+        let state = app.state::<HostState>();
+        let runtime = lock(&state.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        let policy = runtime.refinement.policy(&request)?;
+        let resolve = |code: &str| {
+            ro_core::enchant_source::resolve_item_code(
+                &runtime.item_codes,
+                runtime.items.legacy_name_index(),
+                code,
+            )
+        };
+        let label = |id: u64| {
+            runtime
+                .items
+                .get(id)
+                .map(|item| item.display_name())
+                .unwrap_or_else(|| format!("#{id}"))
+        };
+        let mut pacer = TrialPacer::default();
+        let result = match request.method {
+            RefineMethod::Mathematical => mathematical(&policy, resolve, label),
+            RefineMethod::Simulation => trial(
+                &policy,
+                resolve,
+                label,
+                |range| {
+                    pacer.checkpoint();
+                    ro_host_core::catalog::os_bounded(range)
+                },
+                || permit.as_ref().is_some_and(|p| p.cancelled()),
+            ),
+        };
+        result.map_err(str::to_owned)
     })
     .await
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newDamageComparison,maximizeComparison,worksheetLine,compareVisible,MAXIMUM_BUFFS} from '../ui/state/damage-comparison.js';
+import {newDamageComparison,maximizeComparison,worksheetLine,compareVisible,displayedDamageComparison,MAXIMUM_BUFFS} from '../ui/state/damage-comparison.js';
 
 test('save selects exact maximum buffs; startup ignores unusable browser-only baselines',()=>{
  const draft={selectedBuffs:['other',MAXIMUM_BUFFS[0]]};maximizeComparison(draft);
@@ -63,4 +63,18 @@ test('worksheet renderer binds actual display rows to native typed keys',async()
  assert.match(text,/魔法體型: +20% → 25% +\(\+5%\)/);
  assert.match(text,/前MATK: +90,071,992,547,409,935 → 90,071,992,547,409,936 +\(\+1\)/);
  assert.match(text,/技能公式: +raw\*2/);
+});
+
+test('continuous comparison keeps last painted pair until new native comparison is ready',()=>{
+ const c=newDamageComparison(),old={calculation:{damage:{}}},next={calculation:{damage:{}}},pair={worksheet:{old:true}},updated={worksheet:{new:true}};
+ c.continuous=true;c.shown.set(old,pair);
+ const entry={data:next,previous:{data:old}};
+ assert.equal(displayedDamageComparison(c,entry),null);
+ c.syncSerial=1;c.syncRequest={data:next,serial:1};
+ assert.equal(displayedDamageComparison(c,entry),pair);
+ assert.equal(compareVisible(c,entry),null);
+ c.shown.set(next,updated);
+ assert.equal(displayedDamageComparison(c,entry),updated);
+ c.shown.delete(next);c.syncRequest=null;
+ assert.equal(displayedDamageComparison(c,entry),null);
 });

@@ -238,3 +238,35 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   controls[2].listeners.change();assert.equal(calls.length,3);assert.equal(find(dialog,n=>n.tag==='h4').length,0);
  }finally{globalThis.document=previous;}
 });
+
+test('unit prices multiply exact native decimal quantities without JS number loss',async()=>{
+ const {budgetPriceTotal}=await import('../ui/state/budget-prices.js');
+ const prices=new Map([['1','9007199254740993'],['2','0']]);
+ const materials=[{itemId:'1',quantity:'2.50'},{itemId:null,quantity:'12.34'},{itemId:'2',quantity:'100000000000000000000'},{itemId:'3',quantity:'1'},{itemId:'4',quantity:'0.00'}];
+ assert.deepEqual(budgetPriceTotal(materials,prices),{amount:'22,517,998,136,852,494.84',missing:1});
+ assert.equal(budgetPriceTotal([{itemId:'5',quantity:'?'}],prices),null);
+});
+
+test('budget wildcard accepts any result and an unenchanting stop disables later holes',async()=>{
+ const previous=globalThis.document;
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],listeners:{},
+  append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;},
+  addEventListener(name,fn){this.listeners[name]=fn;},setAttribute(){},showModal(){},close(){this.listeners.close?.();},remove(){}
+ });
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ globalThis.document={body:node('body')};const calls=[];
+ try{
+  await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),
+   adapter:{loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'}}]}),budget:async request=>{calls.push(request);return {cases:[],unavailable:[]};}},
+   targetId:'42',targetLabel:'Equipment',routes:[1,2,3].map(i=>({id:'1:'+i,groupId:'1',label:'Socket '+i})),
+   context:{},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:1'});
+  const dialog=globalThis.document.body.children[0],controls=find(dialog,n=>n.tag==='select');
+  const goals=[controls[2],controls[4],controls[6]];
+  assert.deepEqual(goals.map(g=>g.value),['*','*','100']);
+  assert.ok(!goals[0].children.some(o=>o.value===''));
+  goals[1].value='';goals[1].listeners.change();assert.equal(goals[2].disabled,true);assert.equal(goals[2].value,'');
+  goals[1].value='*';goals[1].listeners.change();assert.equal(goals[2].disabled,false);
+  find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls[0].slots.map(s=>[s.socket,s.anyGoal??false,s.goalItemId]),[[3,true,null],[2,true,null],[1,false,null]]);
+ }finally{globalThis.document=previous;}
+});

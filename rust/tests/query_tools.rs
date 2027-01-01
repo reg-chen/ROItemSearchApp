@@ -280,6 +280,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             socket: 3,
             initial_item_id: Some(goal.clone()),
             goal_item_id: Some(goal),
+            any_goal: false,
         }],
     };
     let direct = compare(&runtime, &request, |_| panic!("direct must not draw")).unwrap();
@@ -384,6 +385,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             socket: 3,
             initial_item_id: None,
             goal_item_id: Some(id("Gear_ATK")),
+            any_goal: false,
         }],
     };
     let d = compare(&runtime, &dual, |_| panic!("direct must not draw")).unwrap();
@@ -405,14 +407,262 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             socket: 3,
             initial_item_id: None,
             goal_item_id: None,
+            any_goal: false,
         },
         BudgetTarget {
             socket: 2,
             initial_item_id: None,
             goal_item_id: Some(id("Gear_ATK")),
+            any_goal: false,
         },
     ];
     let later = compare(&runtime, &dual, |_| panic!("invalid route must not draw")).unwrap();
     assert!(later.cases.is_empty());
     assert!(later.unavailable.iter().all(|r| r.reason == "priorSlot"));
+}
+
+#[test]
+fn jupiter_lt_three_level_three_goals_are_not_truncated_at_a_million() {
+    use ro_core::core::io::{runtime_catalog::RuntimeCatalog, source_snapshot::SourceSnapshot};
+    use ro_core::core::tools::enchant_budget::{
+        compare, compare_with_cancel, Baseline, BudgetRequest, BudgetTarget, Method,
+    };
+    use ro_core::enchant_source::resolve_item_code;
+    let source =
+        SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let id = |code| {
+        resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+            .unwrap()
+            .to_string()
+    };
+    let mut request = BudgetRequest {
+        target_id: id("Jupiter_Armor_TW_LT"),
+        table_id: "10002".into(),
+        grade: 0,
+        method: Method::Mathematical,
+        slots: [
+            (3, "Neev_INT_3"),
+            (2, "Nebula_Of_FS3"),
+            (1, "Star_Cluster_Of_Spl3"),
+        ]
+        .into_iter()
+        .map(|(socket, code)| {
+            let goal = id(code);
+            BudgetTarget {
+                socket,
+                initial_item_id: Some(goal.clone()),
+                goal_item_id: Some(goal),
+                any_goal: false,
+            }
+        })
+        .collect(),
+    };
+    let math = compare(&runtime, &request, |_| panic!("math must not draw")).unwrap();
+    let blank = math
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        blank
+            .steps
+            .iter()
+            .map(|s| (s.weight, s.range))
+            .collect::<Vec<_>>(),
+        vec![(600, 100000), (1570, 100000), (225, 100000)]
+    );
+    let expected_attempts: f64 = blank
+        .actions
+        .iter()
+        .map(|a| a.attempts.parse::<f64>().unwrap())
+        .sum();
+    assert!(expected_attempts > 10_000_000.0);
+    request.method = Method::Simulation;
+    let mut draws = 0u64;
+    let result = compare(&runtime, &request, |_| {
+        draws += 1;
+        // 500,000 failed first-slot rolls and successful full resets, then
+        // all three goals succeed. This must run past the old fixed limit.
+        Ok(if draws <= 1_000_000 && draws % 2 == 1 {
+            99999
+        } else {
+            0
+        })
+    })
+    .unwrap();
+    let blank = result
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    let stats = blank.simulation.as_ref().unwrap();
+    assert_eq!(
+        (
+            stats.enchant_attempts,
+            stats.reset_attempts,
+            stats.successful_resets
+        ),
+        (500003, 500000, 500000)
+    );
+    assert_eq!(draws, 1_000_003);
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some(&id("Silvervine")))
+            .unwrap()
+            .quantity,
+        "2500017"
+    );
+    let draws = std::cell::Cell::new(0u64);
+    let cancelled = compare_with_cancel(
+        &runtime,
+        &request,
+        |_| {
+            draws.set(draws.get() + 1);
+            Ok(99999)
+        },
+        || draws.get() >= 8,
+    );
+    assert_eq!(cancelled.unwrap_err(), "simulationCancelled");
+    assert_eq!(draws.get(), 8);
+    request.method = Method::Mathematical;
+    request.slots[0].goal_item_id = None;
+    request.slots[0].any_goal = true;
+    request.slots[1].goal_item_id = None;
+    request.slots[1].any_goal = true;
+    let any = compare(&runtime, &request, |_| panic!("math must not draw")).unwrap();
+    let blank = any
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        blank
+            .steps
+            .iter()
+            .map(|s| (s.weight, s.range))
+            .collect::<Vec<_>>(),
+        vec![(100000, 100000), (100000, 100000), (225, 100000)]
+    );
+    assert_eq!(blank.steps[0].to_item_id, None);
+    assert_eq!(blank.steps[1].to_item_id, None);
+    request.method = Method::Simulation;
+    let mut draws = [0, 0, 99999, 99999, 0, 0, 0, 0].into_iter();
+    let any = compare(&runtime, &request, |_| Ok(draws.next().unwrap())).unwrap();
+    let blank = any
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    let stats = blank.simulation.as_ref().unwrap();
+    assert_eq!(
+        (
+            stats.enchant_attempts,
+            stats.reset_attempts,
+            stats.successful_resets
+        ),
+        (6, 2, 1)
+    );
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some(&id("Silvervine")))
+            .unwrap()
+            .quantity,
+        "40"
+    );
+    request.method = Method::Mathematical;
+    request.slots[2].goal_item_id = None;
+    request.slots[2].any_goal = false;
+    let truncated = compare(&runtime, &request, |_| panic!("math must not draw")).unwrap();
+    let blank = truncated
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        blank
+            .steps
+            .iter()
+            .map(|step| step.socket)
+            .collect::<Vec<_>>(),
+        vec![3, 2]
+    );
+    assert!(blank.actions.iter().all(|a| a.socket != Some(1)));
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some(&id("Silvervine")))
+            .unwrap()
+            .quantity,
+        "7.00"
+    );
+    request.method = Method::Simulation;
+    let mut count = 0;
+    let truncated = compare(&runtime, &request, |_| {
+        count += 1;
+        Ok(0)
+    })
+    .unwrap();
+    let blank = truncated
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(count, 2);
+    assert_eq!(blank.simulation.as_ref().unwrap().enchant_attempts, 2);
+    assert_eq!(
+        serde_json::to_value(blank.simulation.as_ref().unwrap()).unwrap()["enchantAttempts"],
+        "2"
+    );
+}
+
+#[test]
+fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
+    use ro_core::core::io::{runtime_catalog::RuntimeCatalog, source_snapshot::SourceSnapshot};
+    use ro_core::core::tools::refinement_budget::{mathematical, RefineMethod, RefineRequest};
+    use ro_core::enchant_source::resolve_item_code;
+    let source =
+        SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    for profile in runtime.refinement.options().profiles {
+        let target = if profile.grade {
+            14
+        } else {
+            profile.max_refine
+        };
+        let request = RefineRequest {
+            profile_id: profile.id.clone(),
+            initial_refine: profile.min_initial,
+            initial_grade: 0,
+            goal_refine: target,
+            goal_grade: if profile.grade { 4 } else { 0 },
+            blessing_from: 10,
+            grade_at: [9, 10, 11, 11],
+            method: RefineMethod::Mathematical,
+        };
+        let policy = runtime.refinement.policy(&request).unwrap();
+        let resolve = |code: &str| {
+            resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+        };
+        let label = |id: u64| runtime.items.get(id).unwrap().display_name();
+        let result = mathematical(&policy, resolve, label).unwrap();
+        assert!(!result.materials.is_empty());
+        if profile.grade {
+            let high = RefineRequest {
+                initial_refine: 14,
+                initial_grade: 4,
+                goal_refine: 20,
+                goal_grade: 4,
+                ..request
+            };
+            let policy = runtime.refinement.policy(&high).unwrap();
+            let cost = mathematical(&policy, resolve, label).unwrap();
+            assert!(cost.base_equipment_count.parse::<f64>().unwrap() > 1_000_000.0);
+        }
+    }
 }

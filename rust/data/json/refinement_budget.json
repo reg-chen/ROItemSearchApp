@@ -1,0 +1,1082 @@
+{
+  "source": "https://ro.gnjoy.com.tw/Notice/Guide_View?id=216542",
+  "schema_version": 1,
+  "blessing_item_id": 6635,
+  "profiles": [
+    {
+      "id": "weapon1",
+      "min_initial": 7,
+      "max_refine": 20,
+      "grade": false,
+      "stages": [
+        {
+          "from": 7,
+          "rate": 90,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 1,
+          "require_blessing": true
+        },
+        {
+          "from": 8,
+          "rate": 70,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 2,
+          "require_blessing": true
+        },
+        {
+          "from": 9,
+          "rate": 30,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 3,
+          "require_blessing": true
+        },
+        {
+          "from": 10,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 15,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 15,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": null
+    },
+    {
+      "id": "weapon2",
+      "min_initial": 7,
+      "max_refine": 20,
+      "grade": false,
+      "stages": [
+        {
+          "from": 7,
+          "rate": 70,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 1,
+          "require_blessing": true
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 2,
+          "require_blessing": true
+        },
+        {
+          "from": 9,
+          "rate": 30,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 3,
+          "require_blessing": true
+        },
+        {
+          "from": 10,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 15,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 15,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": null
+    },
+    {
+      "id": "weapon3",
+      "min_initial": 7,
+      "max_refine": 20,
+      "grade": false,
+      "stages": [
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 1,
+          "require_blessing": true
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 2,
+          "require_blessing": true
+        },
+        {
+          "from": 9,
+          "rate": 30,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 3,
+          "require_blessing": true
+        },
+        {
+          "from": 10,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 18,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 17,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 15,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 15,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": null
+    },
+    {
+      "id": "weapon4",
+      "min_initial": 7,
+      "max_refine": 20,
+      "grade": false,
+      "stages": [
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 1,
+          "require_blessing": true
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 2,
+          "require_blessing": true
+        },
+        {
+          "from": 9,
+          "rate": 20,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 3,
+          "require_blessing": true
+        },
+        {
+          "from": 10,
+          "rate": 8,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 8,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 8,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 8,
+          "item_id": 6224,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 7,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 7,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 7,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 7,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 5,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 5,
+          "item_id": 6226,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": null
+    },
+    {
+      "id": "armor1",
+      "min_initial": 7,
+      "max_refine": 20,
+      "grade": false,
+      "stages": [
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 7619,
+          "drop": null,
+          "blessing": 1,
+          "require_blessing": true
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 7619,
+          "drop": null,
+          "blessing": 2,
+          "require_blessing": true
+        },
+        {
+          "from": 9,
+          "rate": 20,
+          "item_id": 7619,
+          "drop": null,
+          "blessing": 3,
+          "require_blessing": true
+        },
+        {
+          "from": 10,
+          "rate": 8,
+          "item_id": 6223,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 8,
+          "item_id": 6223,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 8,
+          "item_id": 6223,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 8,
+          "item_id": 6223,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 7,
+          "item_id": 6225,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 7,
+          "item_id": 6225,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 7,
+          "item_id": 6225,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 7,
+          "item_id": 6225,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 5,
+          "item_id": 6225,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 5,
+          "item_id": 6225,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": null
+    },
+    {
+      "id": "armor2",
+      "min_initial": 0,
+      "max_refine": 20,
+      "grade": true,
+      "stages": [
+        {
+          "from": 0,
+          "rate": 100,
+          "item_id": 1000331,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 1,
+          "rate": 100,
+          "item_id": 1000331,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 2,
+          "rate": 100,
+          "item_id": 1000331,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 3,
+          "rate": 90,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 4,
+          "rate": 70,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 5,
+          "rate": 60,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 6,
+          "rate": 60,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 1,
+          "require_blessing": false
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 2,
+          "require_blessing": false
+        },
+        {
+          "from": 9,
+          "rate": 20,
+          "item_id": 1000333,
+          "drop": 1,
+          "blessing": 3,
+          "require_blessing": false
+        },
+        {
+          "from": 10,
+          "rate": 15,
+          "item_id": 1000335,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 15,
+          "item_id": 1000335,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 15,
+          "item_id": 1000335,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 15,
+          "item_id": 1000335,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 10,
+          "item_id": 1000335,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 10,
+          "item_id": 1000371,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 10,
+          "item_id": 1000371,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 10,
+          "item_id": 1000371,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 7,
+          "item_id": 1000371,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 7,
+          "item_id": 1000371,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": 14
+    },
+    {
+      "id": "weapon5",
+      "min_initial": 0,
+      "max_refine": 20,
+      "grade": true,
+      "stages": [
+        {
+          "from": 0,
+          "rate": 100,
+          "item_id": 1000332,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 1,
+          "rate": 100,
+          "item_id": 1000332,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 2,
+          "rate": 100,
+          "item_id": 1000332,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 3,
+          "rate": 90,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 4,
+          "rate": 70,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 5,
+          "rate": 60,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 6,
+          "rate": 60,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 1,
+          "require_blessing": false
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 2,
+          "require_blessing": false
+        },
+        {
+          "from": 9,
+          "rate": 20,
+          "item_id": 1000334,
+          "drop": 1,
+          "blessing": 3,
+          "require_blessing": false
+        },
+        {
+          "from": 10,
+          "rate": 15,
+          "item_id": 1000336,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 11,
+          "rate": 15,
+          "item_id": 1000336,
+          "drop": null,
+          "blessing": 4,
+          "require_blessing": true
+        },
+        {
+          "from": 12,
+          "rate": 15,
+          "item_id": 1000336,
+          "drop": null,
+          "blessing": 9,
+          "require_blessing": true
+        },
+        {
+          "from": 13,
+          "rate": 15,
+          "item_id": 1000336,
+          "drop": null,
+          "blessing": 15,
+          "require_blessing": true
+        },
+        {
+          "from": 14,
+          "rate": 10,
+          "item_id": 1000336,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 15,
+          "rate": 10,
+          "item_id": 1000369,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 16,
+          "rate": 10,
+          "item_id": 1000369,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 17,
+          "rate": 10,
+          "item_id": 1000369,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 18,
+          "rate": 7,
+          "item_id": 1000369,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 19,
+          "rate": 7,
+          "item_id": 1000369,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ],
+      "replacement_from": 14
+    },
+    {
+      "id": "shadowArmor",
+      "min_initial": 4,
+      "max_refine": 10,
+      "grade": false,
+      "replacement_from": 4,
+      "stages": [
+        {
+          "from": 4,
+          "rate": 90,
+          "item_id": 7619,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 5,
+          "rate": 70,
+          "item_id": 7619,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 6,
+          "rate": 70,
+          "item_id": 7619,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 6241,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 6241,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 9,
+          "rate": 20,
+          "item_id": 6241,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ]
+    },
+    {
+      "id": "shadowWeapon",
+      "min_initial": 4,
+      "max_refine": 10,
+      "grade": false,
+      "replacement_from": 4,
+      "stages": [
+        {
+          "from": 4,
+          "rate": 90,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 5,
+          "rate": 70,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 6,
+          "rate": 70,
+          "item_id": 7620,
+          "drop": null,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 7,
+          "rate": 40,
+          "item_id": 6240,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 8,
+          "rate": 40,
+          "item_id": 6240,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        },
+        {
+          "from": 9,
+          "rate": 20,
+          "item_id": 6240,
+          "drop": 1,
+          "blessing": 0,
+          "require_blessing": false
+        }
+      ]
+    }
+  ],
+  "grade_steps": [
+    {
+      "grade": 0,
+      "refine": 9,
+      "rate": 10,
+      "item_id": 1000325,
+      "quantity": 5,
+      "zeny": 500000
+    },
+    {
+      "grade": 0,
+      "refine": 10,
+      "rate": 20,
+      "item_id": 1000325,
+      "quantity": 5,
+      "zeny": 500000
+    },
+    {
+      "grade": 0,
+      "refine": 11,
+      "rate": 70,
+      "item_id": 1000325,
+      "quantity": 5,
+      "zeny": 500000
+    },
+    {
+      "grade": 1,
+      "refine": 10,
+      "rate": 20,
+      "item_id": 1000326,
+      "quantity": 5,
+      "zeny": 625000
+    },
+    {
+      "grade": 1,
+      "refine": 11,
+      "rate": 60,
+      "item_id": 1000326,
+      "quantity": 5,
+      "zeny": 625000
+    },
+    {
+      "grade": 2,
+      "refine": 11,
+      "rate": 50,
+      "item_id": 1000327,
+      "quantity": 5,
+      "zeny": 1000000
+    },
+    {
+      "grade": 3,
+      "refine": 11,
+      "rate": 40,
+      "item_id": 1000328,
+      "quantity": 10,
+      "zeny": 2500000
+    }
+  ]
+}

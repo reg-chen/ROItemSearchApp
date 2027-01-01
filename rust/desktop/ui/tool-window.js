@@ -1,6 +1,7 @@
 import {coverDataUrl} from './presentation/project-cover.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {renderProjectImage} from './presentation/project-image.js';
+import {openRefinementTool} from './views/refinement-tool.js';
 import {openPetTool} from './views/pet-tool.js';
 import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
@@ -58,6 +59,7 @@ if(typeof tauri?.core?.invoke==='function'){
     controller=openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
     break;
    }
+   case 'refinement':await openRefinementTool({...common,adapter:host.refinement});break;
    case 'pet':{
     let controller=null,pending=context.petId;
     await tauri.event.listen('ro-tool-context',async()=>{try{pending=(await host.toolWindow.context()).petId;if(pending)controller?.select(pending);}catch{}});

@@ -40,7 +40,8 @@
         "project-image-tool",
         "preferences-tool",
         "item-reference-tool",
-        "pet-tool"
+        "pet-tool",
+        "refinement-tool"
       ]
     }
   },

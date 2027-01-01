@@ -23,6 +23,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::HostState::default())
+        .manage(ro_host_core::budget_trial::BudgetTrials::default())
         .manage(updater::UpdaterState::default())
         .manage(ro_host_core::updater_shutdown::ShutdownCoordinator::default())
         .manage(window_geometry::WindowGeometry::default())
@@ -57,6 +58,9 @@ fn main() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                window
+                    .state::<ro_host_core::budget_trial::BudgetTrials>()
+                    .cancel(window.label(), None);
                 if window.label() == "main" {
                     // Workspace persistence and native destruction are both
                     // required before the private helper receives approval.
@@ -162,6 +166,10 @@ fn main() {
             commands::catalog::catalog_routes,
             commands::catalog::catalog_detail,
             commands::catalog::catalog_enchant_budget,
+            commands::catalog::budget_trial_begin,
+            commands::catalog::budget_trial_cancel,
+            commands::catalog::refinement_options,
+            commands::catalog::refinement_budget,
             commands::lapine::lapine_profile,
             commands::lapine::lapine_roll,
             commands::lapine::lapine_profile_save,

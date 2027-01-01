@@ -24,6 +24,7 @@ pub enum Kind {
     Diagnostic,
     ProjectImage,
     Pet,
+    Refinement,
 }
 impl Kind {
     fn label(self) -> &'static str {
@@ -40,6 +41,7 @@ impl Kind {
             Self::Diagnostic => "tool-diagnostic",
             Self::ProjectImage => "tool-project-image",
             Self::Pet => "tool-pet",
+            Self::Refinement => "tool-refinement",
         }
     }
     fn title(self, english: bool) -> &'static str {
@@ -57,6 +59,7 @@ impl Kind {
                 Self::Diagnostic => "Legacy project diagnostics",
                 Self::ProjectImage => "Project image preview",
                 Self::Pet => "Pet lookup",
+                Self::Refinement => "Refinement budget",
             };
         }
         match self {
@@ -72,6 +75,7 @@ impl Kind {
             Self::Diagnostic => "舊版專案診斷",
             Self::ProjectImage => "專案圖片預覽",
             Self::Pet => "寵物查詢工具",
+            Self::Refinement => "精煉與升階試算",
         }
     }
     fn has_projects(self) -> bool {

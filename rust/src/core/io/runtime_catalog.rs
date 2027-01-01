@@ -80,6 +80,7 @@ pub struct RuntimeCatalog {
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
     pub(crate) lapine_refine_only: BTreeSet<u64>,
     pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
+    pub refinement: crate::core::tools::refinement_budget::RefinementCatalog,
 }
 
 impl RuntimeCatalog {

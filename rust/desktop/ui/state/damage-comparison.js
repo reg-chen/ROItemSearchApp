@@ -14,6 +14,15 @@ export function compareVisible(state,entry){
  // A comparison is visible only after native IPC returns evaluated deltas.
  return state.shown.get(entry.data)??null;
 }
+// Keep the last displayed comparison as presentation only while a new
+// native comparison is in flight. Never use it as the active calculation.
+export function displayedDamageComparison(state,entry){
+ const pair=compareVisible(state,entry);
+ if(pair)return pair;
+ if(state.continuous&&entry?.data&&state.syncRequest?.data===entry.data&&state.syncRequest.serial===state.syncSerial)
+  return compareVisible(state,entry.previous);
+ return null;
+}
 // Presentation only: every difference and relative percentage comes from
 // Core through native IPC. Exact integer strings never become JS Number.
 const signedText=(value,scale=1,suffix='')=>{

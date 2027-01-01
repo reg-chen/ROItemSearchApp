@@ -17,6 +17,8 @@
     "allow-catalog-routes",
     "allow-catalog-detail",
     "allow-catalog-enchant-budget",
+    "allow-budget-trial-begin",
+    "allow-budget-trial-cancel",
     "allow-project-compare",
     "allow-damage-baseline-restore",
     "allow-damage-baseline-save",

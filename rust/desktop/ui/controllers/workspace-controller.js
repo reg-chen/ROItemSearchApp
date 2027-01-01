@@ -45,6 +45,7 @@ export function createWorkspaceController({state,ui,controllers}){
       ['itemLookup.title',()=>state.host.client?.itemReference?.open().catch(error=>{state.host.message=String(error.message??error);renderStatus();})],
       ...['enchant','lapine','reform','rune'].map(kind=>['q.'+kind,()=>controllers.tools.showQueryWindow(kind)]),
       ['pet.title',()=>{if(state.host.status?.catalogReady)controllers.tools.openStandalone('pet');}],
+      ['refine.title',()=>{if(state.host.status?.catalogReady)controllers.tools.openStandalone('refinement');}],
       ['tool.compare',()=>controllers.tools.openTool('tool.compare')],
       ['tool.rotation',()=>controllers.tools.openTool('tool.rotation')],
       ['batch.title',()=>{if(state.host.status?.catalogReady)controllers.tools.openStandalone('batch');}]
@@ -137,7 +138,7 @@ export function createWorkspaceController({state,ui,controllers}){
   function tabButton(id,column,key){
     const node=ui.element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
       id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:ui.t(id)+(id==='buff'?' ('+(((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+targetConditionCount(current(state.workspace))))+')':id==='triggers'?' ('+(current(state.workspace).draft.attackSelections?.length??0)+')':''),
-      title:ui.t('moveTabHint'),onclick:()=>{state.settings.layout.active[column]=id;persistLayout();renderPanel(column);ui.$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
+      'aria-description':ui.t('moveTabHint'),'aria-keyshortcuts':'Control+Shift+ArrowLeft Control+Shift+ArrowRight Control+Shift+ArrowUp Control+Shift+ArrowDown',onclick:()=>{state.settings.layout.active[column]=id;persistLayout();renderPanel(column);ui.$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
     const label=ui.element('span',{'data-tab-label':'1',text:node.textContent});
     node.replaceChildren(label);addWorkspaceIcon(node,TAB_ICONS[id]);
     node.addEventListener('contextmenu',event=>openContextMenu(event,[

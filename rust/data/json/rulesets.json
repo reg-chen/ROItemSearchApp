@@ -86,6 +86,10 @@
         "lapine_refine_tools": {
           "path": "lapine_refine_tools.json",
           "sha256": "d3668d3047368ee854193d449409ef25c760b8b6bfd5c9d0e0c8df00e54d65a3"
+        },
+        "refinement_budget": {
+          "path": "refinement_budget.json",
+          "sha256": "c398457daf799d86a935d7d258e5bb641b950d3cc0008835835ace6b736ea925"
         }
       },
       "migration_sources": [
@@ -651,6 +655,10 @@
       {
         "path": "data/ruleset/json/placement_profiles.json",
         "size": 7385
+      },
+      {
+        "path": "data/ruleset/json/refinement_budget.json",
+        "size": 23147
       },
       {
         "path": "data/ruleset/json/replay_noncombat_statuses.json",

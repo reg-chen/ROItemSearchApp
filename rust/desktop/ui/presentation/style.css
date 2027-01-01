@@ -392,3 +392,15 @@ select:not([multiple]):not([size]),select[size="1"] {
 .enchant-budget-luck{display:inline-block;margin-inline-start:5px;font-size:.9em;line-height:1;vertical-align:baseline}
 
 .enchant-budget-actions td:not(:first-child),.enchant-budget-actions th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.enchant-budget-pricing {margin:0 14px 6px;flex:none;max-height:24vh;overflow:auto}
+.enchant-budget-pricing .analysis-table input[type=text] {width:100%;min-width:80px;text-align:right}
+.budget-price-total {display:block;margin:4px 0;overflow-wrap:anywhere}
+.refinement-form {display:grid;gap:8px;position:relative;flex:none}
+.refinement-form .native-inline {flex-wrap:wrap}
+.refinement-form .field {display:flex;gap:8px;align-items:center}
+.refinement-form .field select,.refinement-form .field input[type=text] {max-width:250px;flex:1}
+.refinement-grade-rows {display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:6px}
+.refinement-grade-rows[hidden] {display:none}
+.refinement-results {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;min-height:0}
+.refinement-form .field[hidden] {display:none}

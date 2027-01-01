@@ -200,6 +200,7 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "skill_rule_corrections",
         "skill_rule_supplements",
         "replay_noncombat_statuses",
+        "refinement_budget",
     ];
     assert_eq!(catalogs.len(), expected.len());
     for key in expected {

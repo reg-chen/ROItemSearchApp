@@ -36,7 +36,7 @@
 | `placement_profiles.json` | `data/equipment_slot_rules.json`、`equipment_slot_rules.py`、`data/job_dict.py`、`data/iteminfo_new.lua` 和原版部位／職業邏輯；另有來源核對補充 | 位置 ID、職業家族及別名、武器雙持／雙手限制、可精煉飾品、明確可升階武器、缺表但有正面證據的補充附魔路線和服飾附魔部位。補充路線使用實際物品 ID，官方 EnchantList 同一裝備／附魔 ID 若已具有路線，則以官方格位為優先；不得捏造機率、材料或未確認部位。原始 `equipment_slot_rules.json` 仍直接讀取；profile 和官方來源共同建立合法性檢核，不能只更新其中一份便認定合法性已完整。 |
 | `legacy_confirmed_attachments.json` | 原版匿名存檔、RRF 觀測、`data/iteminfo_new.lua`、`data/EquipmentProperties.lua`、`data/ItemDBNameTbl.lua`；新增人工確認與來源佐證 | 舊版相容層限定於部位、孔位、主裝備與附件 ID 的轉譯／保留證據，含純外觀及既有 V3 歷史附件證據；同名服飾石改用共通資料辨識，已不需待確認清單，無法使用的殘留投射物改由正式職業及物品類型檢核。不等於一般官方附魔合法性；新增資料必須有來源或確認，且重新驗證現行程式。詳見 [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。 |
 | `monster_aliases.json` | `ro_core.py:stage18_parse_monster_payload` 的 element／size／race／class aliases | Divine Pride／離線怪物資料的名稱正規化。Core 及獨立解析器共用內嵌表；目前外部 manifest 資源若與 EXE 內嵌表不同，啟動會拒絕。此檔變動須同步發布新 EXE。 |
-| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、20 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
+| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、21 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
 
 另外有以下獨立檔案：
 
@@ -199,3 +199,5 @@ Bindings = {
 發布流程（來源經作者確認後才執行）：先用現有 portable staging 流程取得完整目錄與 exe，再使用 `python rust/desktop/scripts/prepare-update-release.py <portable> <asset-dir>/rulesets.json --repo <owner/repo> --tag <tag> --source 'portable=https://<host>/{tag}/' --source 'repository=https://raw.githubusercontent.com/<owner/repo>/{tag}/'`。依需要額外加入 NAS 等 HTTPS mirror；順序即 fallback 順序。工具產生與 portable 內完全相同的獨立 manifest asset，更新既有 DATA-SHA256，並不發布或寫回來源 checkout。將 manifest asset、主程式個別 asset 及完整 portable 包發布至同一 release，資料型 mirrors 必須供應該版本內容；不得用可變 main 取代固定 tag。
 
 暫用 branch 設定位於 `rust/data/json/rulesets.json` 的 `updater.repository`、`updater.branch`、`updater.sources`；來源使用 `repository` layout，`{tag}` 由已解析的固定 commit 取代。修改資料後沿用 `prepare_data_profiles.py` 更新現行 profile 及 branch inventory，不須修改 Rust 或重新編譯。正式發布時上述 release packaging 指令將 staging manifest 的 branch 區段轉成 release 區段（不修改 source checkout）。未提供 updater 區段即完全停用，偏好未勾選也不會在主程式啟動產生 updater 網路請求。
+
+精煉與階級強化的 refinement_budget.json 由同一 manifest 管理，使用台服官方指南及使用者提供之圖表，保存材料穩定 ID、機率、保護數量及升階門檻。

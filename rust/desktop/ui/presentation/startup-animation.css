@@ -1,0 +1,33 @@
+/* Reusable wait veil. The effect is out of flow and never captures input.
+   Theme variables keep even custom palettes consistent. */
+.startup-animation {
+  position:fixed;
+  inset:0;
+  z-index:1000;
+  overflow:hidden;
+  pointer-events:none;
+  background:color-mix(in srgb,var(--bg) 38%,transparent);
+  backdrop-filter:blur(5px);
+  opacity:1;
+  transition:opacity 200ms ease-out,backdrop-filter 200ms ease-out;
+}
+.startup-animation::before {
+  content:"";
+  position:absolute;
+  inset:-30%;
+  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--accent) 20%,transparent),transparent 55%);
+  animation:startup-glow 1800ms ease-in-out infinite alternate;
+}
+@keyframes startup-glow {
+  from {transform:translate3d(-20%, -10%,0)}
+  to {transform:translate3d(20%, 10%,0)}
+}
+.startup-animation.startup-reveal {opacity:0;backdrop-filter:blur(0)}
+.startup-animation.startup-reveal::before {animation-play-state:paused}
+@media (prefers-reduced-motion:reduce), (forced-colors:active) {
+  .startup-animation {backdrop-filter:none;transition:none}
+  .startup-animation::before {animation:none}
+}
+
+.enchant-budget-dialog>.analysis-body {position:relative}
+.startup-animation.scoped-wait-animation {position:absolute;z-index:4;border-radius:inherit}

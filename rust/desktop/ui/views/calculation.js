@@ -338,13 +338,13 @@ function paintSurvival(node,calculation,english,doc){
  if(recovery&&!recovery.dataset.survivalTooltip){recovery.dataset.survivalTooltip='1';recovery.title=L('一般站立、未負重；不含恢復阻斷及特定藥品。','Standing, unencumbered; excludes blocked recovery and specific items.');}
 }
 
-export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null,compareDefense=null,modes={}}){
+export function paintCalculation(entry,{t,english=false,document:doc=globalThis.document,compareDamage=null,compareDefense=null,modes={},damageComparisonPending=false}){
  const data=entry?.data,c=data?.calculation;
  const trace=doc.getElementById('calculation-trace-button');if(trace)trace.disabled=!c?.damage||!!entry?.pending;
  for(const [id,formatter] of [['damage',damageReport],['defense',defenseReport]]){
   const node=doc.getElementById('calculation-'+id);
   if(!node)continue;
-  node.setAttribute('aria-busy',String(!!entry?.pending));
+  node.setAttribute('aria-busy',String(!!entry?.pending||id==='damage'&&damageComparisonPending));
   const noSkill=id==='damage'&&data?.issues?.some(i=>i.code==='no_skill_selected');
   const raw=entry?.error?[message(t('log.incomplete'))]:noSkill&&!c?.damage?[message(t('calc.noSkill'))]:formatter(c,t,english);
   const compare=id==='damage'?compareDamage:compareDefense;

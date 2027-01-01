@@ -1,7 +1,7 @@
 import {writeJsonPreference} from '../state/ui-preferences.js';
 // Damage/defense controls, skill choices and existing comparison workflow.
 import {monsterScope,manualTarget,TARGET_CATEGORIES} from '../state/monster-window.js';
-import {compareVisible,maximizeComparison} from '../state/damage-comparison.js';
+import {displayedDamageComparison,maximizeComparison} from '../state/damage-comparison.js';
 import {damageReport,defenseReport} from '../views/calculation.js';
 import {visibleDefenseComparison} from '../state/defense-comparison.js';
 import {REPORT_MODE_KEY} from './workspace-state.js';
@@ -13,7 +13,7 @@ import {addWorkspaceIcon} from '../presentation/workspace-icons.js';
 
 export function createDamageController({state,ui,controllers}){
   function comparedDamageReport(raw,entry){
-   const baseline=compareVisible(state.comparison,entry);
+   const baseline=displayedDamageComparison(state.comparison,entry);
    return baseline?.worksheet?damageReport(baseline.current,ui.t,state.settings.locale==='en-US',baseline.worksheet):raw;
   }
   function comparedDefenseReport(raw,entry){
@@ -106,7 +106,14 @@ export function createDamageController({state,ui,controllers}){
     controllers.projection.paintCharacterProjection();
     if(!pair.complete){state.host.message=ui.t('tool.incomplete');controllers.workspace.renderStatus();}
    }catch(error){if(c.syncSerial===serial&&current(state.workspace)===project&&controllers.projection.projectionKey(project)===key){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}}
-   finally{if(c.syncRequest?.serial===serial)c.syncRequest=null;}
+   finally{
+    if(c.syncRequest?.serial===serial){
+      c.syncRequest=null;
+      // On failure, release the previous displayed pair and show the new
+      // actual calculation instead of leaving a stale comparison onscreen.
+      if(!c.shown.has(entry.data)&&current(state.workspace)===project&&controllers.projection.projectionKey(project)===key)controllers.projection.paintCharacterProjection();
+    }
+   }
   }
   function runDamageComparison(project){
    const entry=controllers.projection.activeProjection(project),c=state.comparison;
@@ -213,7 +220,7 @@ export function createDamageController({state,ui,controllers}){
      controls.push(ui.element('div',{class:'damage-tools damage-separator'},[
        addWorkspaceIcon(ui.button(ui.t('workspace.multiCompare'),()=>controllers.tools.openTool('tool.compare')),'compare'),
        ui.button(ui.t('workspace.saveCompare'),()=>saveDamageComparison(project),!state.host.client?.damageBaseline||comparison.busy),
-       ui.check(ui.t('workspace.continuousCompare'),comparison.continuous,v=>{comparison.continuous=v;if(!v)comparison.syncSerial++;},comparison.busy),
+       ui.check(ui.t('workspace.continuousCompare'),comparison.continuous,v=>{comparison.continuous=v;if(!v){comparison.syncSerial++;comparison.syncRequest=null;controllers.projection.paintCharacterProjection();}},comparison.busy),
        ui.check(ui.t('workspace.syncCompare'),comparison.sync,v=>setDamageSync(project,v),comparison.busy||!comparison.baseline?.syncAvailable),
        ui.button(ui.t('workspace.runCompare'),()=>runDamageComparison(project),comparison.busy||!state.host.client?.analysis),
        ui.button(ui.t('workspace.editSkill'),controllers.tools.openFormulaEditor)

@@ -29,11 +29,20 @@ export function replaceEquipmentItem(draft,slot,itemId){
   if(piece.itemId!==null&&itemId===null&&[...piece.cards,...piece.enchants].some(id=>id!=null))draft.force=true;
   piece.itemId=itemId;
 }
-// Explicit two-handed selection is an atomic edit of the real left-hand slot.
-export function clearOffhand(draft){
-  if(draft.equipment[3])draft.equipment[3]=emptyEquipment();
-  draft.slotEnchants=(draft.slotEnchants??[]).filter(row=>row.slot!==3);
+// Clear the physical host and, for a shared body, the explicitly selected
+// visible slot. Preserve every unrelated slot and the existing force mode.
+export function clearEquipmentSlot(draft,slot,physicalSlot=slot){
+  const slots=new Set([slot,physicalSlot]);
+  for(const id of slots)if(draft.equipment[id])draft.equipment[id]=emptyEquipment();
+  draft.slotEnchants=(draft.slotEnchants??[]).filter(row=>!slots.has(row.slot));
+  draft.attackSelections=(draft.attackSelections??[]).filter(row=>!slots.has(row.slot));
 }
+export function clearEquipmentBody(draft,slot,wholeSlot=false,physicalSlot=slot){
+  if(wholeSlot)clearEquipmentSlot(draft,slot,physicalSlot);
+  else replaceEquipmentItem(draft,physicalSlot,null);
+}
+// Explicit two-handed selection is an atomic edit of the real left-hand slot.
+export function clearOffhand(draft){clearEquipmentSlot(draft,3);}
 export function replaceEquipmentAttachment(draft,slot,socket,kind,id){
   const piece=draft.equipment[slot]??=emptyEquipment();
   piece.cards[socket]=null;piece.enchants[socket]=null;piece[kind][socket]=id;
