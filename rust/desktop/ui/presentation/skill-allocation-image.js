@@ -1,3 +1,5 @@
+import {currentPngPalette} from '../state/appearance-storage.js';
+import {skillPngDefaults} from '../state/theme-images.js';
 import {formatDisplayName} from '../state/display-names.js';
 // Render all real occupation tabs in one image, using the same positions and
 // exact level/point projection as the interactive editor. No formulas or DOM
@@ -7,7 +9,6 @@ import {catalogId} from '../state/catalog-identity.js';
 import {stageName,skillPointBalance} from './skill-tree.js';
 import {encodeCanvasPng} from './canvas-png.js';
 const WIDTH=2240,MAX_HEIGHT=12000,M=24,G=20,COLS=7,CARD_H=98,GAP=7;
-const colors={bg:'#101722',panel:'#192331',card:'#222e3f',learned:'#153d39',border:'#3b4b5e',active:'#55bba8',text:'#e5edf5',muted:'#b2c1d1',negative:'#ff998f'};
 const font=(size,bold=false)=>`${bold?'600':'400'} ${size}px "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif`;
 export function allocationImageSections(view,locale){
  const t=(k,p)=>translate(locale,k,p),tree=view.tree,levels=new Map(view.scope.levels.map(row=>[String(row.id),row.level]));
@@ -35,7 +36,7 @@ export function allocationImageSections(view,locale){
  if(external.rows.length)groups.push(external);
  return groups;
 }
-export function paintSkillAllocationImage(canvas,view,locale='zh-TW',icons=new Map(),theme=colors){
+export function paintSkillAllocationImage(canvas,view,locale='zh-TW',icons=new Map(),theme=currentPngPalette('skills')){
  if(!view?.scope||!view.tree||!view.result?.report)throw Error('Invalid skill allocation view');
  const t=(k,p)=>translate(locale,k,p),sections=allocationImageSections(view,locale);
  const panelW=(WIDTH-2*M-G)/2,cardW=(panelW-24-(COLS-1)*GAP)/COLS;
@@ -71,7 +72,6 @@ export function paintSkillAllocationImage(canvas,view,locale='zh-TW',icons=new M
  return canvas;
 }
 export function skillAllocationImageTheme(style){
- const variables={bg:'--bg',panel:'--surface',card:'--subtle',learned:'--accent-soft',border:'--border',active:'--accent',text:'--text',muted:'--muted',negative:'--warning'};
- return Object.fromEntries(Object.entries(variables).map(([key,value])=>[key,style.getPropertyValue(value).trim()||colors[key]]));
+ return currentPngPalette('skills',skillPngDefaults(token=>style.getPropertyValue(token).trim()));
 }
 export function renderSkillAllocationImage(view,locale,icons,theme){return encodeCanvasPng(paintSkillAllocationImage(document.createElement('canvas'),view,locale,icons,theme));}

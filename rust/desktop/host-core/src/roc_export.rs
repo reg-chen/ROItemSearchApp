@@ -143,13 +143,14 @@ pub fn prepare_resolved(
             (Some(_), None) => true,
             _ => false,
         };
-    let template = serde_json::from_str(include_str!("../../../../data/default.txt"))
-        .map_err(|e| format!("ROC template: {e}"))?;
+    let template = runtime
+        .roc_template()
+        .map_err(|e| format!("ROC template unavailable: {e}"))?;
     let codes = runtime
         .roc_codes
         .as_ref()
         .map_err(|e| format!("ROC code data unavailable: {e}"))?;
-    let exported = roc::export_native(&template, &projection, codes, runtime, &native, &project, 0)
+    let exported = roc::export_native(template, &projection, codes, runtime, &native, &project, 0)
         .map_err(|message| {
             // The external encoder reports data/format failures as strings; never
             // infer a missing external code by searching those human messages.

@@ -17,10 +17,26 @@ use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 pub const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
+const TEMPORARY_CACHE_TTL: u64 = 24 * 60 * 60;
+const CACHE_SWEEP_MAX_ENTRIES: usize = 512;
+const CACHE_SWEEP_MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+// Native window save confirmation and provider/drop requests use different
+// service locks. Serialize temporary-cache file operations across those paths;
+// this lock owns no application state and is never held over network IO.
+static TEMPORARY_CACHE_IO: Mutex<()> = Mutex::new(());
+fn temporary_cache_guard(provider: Provider) -> Option<MutexGuard<'static, ()>> {
+    (provider == Provider::RagnaPlace).then(|| {
+        TEMPORARY_CACHE_IO
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    })
+}
 
 /// The selected provider is a fixed native allowlist, never a renderer URL.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, Serialize)]
@@ -99,17 +115,28 @@ impl Provider {
         })
     }
     pub fn read_cache(self, root: &Path, id: u32) -> Result<MonsterLookup, String> {
-        let mut result = read_cache_for(&self.cache_dir(root), id, self)?;
+        let _guard = temporary_cache_guard(self);
+        let dir = if self == Self::RagnaPlace {
+            checked_monster_dir(root, self.cache_dir_name(), false)
+                .map_err(|_| "No valid cached monster data")?
+        } else {
+            self.cache_dir(root)
+        };
+        let path = monster_snapshot_path(&dir, id);
+        let bytes = read_regular_bounded(&path, RESPONSE_LIMIT as u64)
+            .map_err(|_| "No valid cached monster data")?;
+        let value: Value =
+            serde_json::from_slice(&bytes).map_err(|_| "Invalid cached monster data")?;
+        let mut result = decode_cache_snapshot(&value, id, self)?;
         if self == Self::RagnaPlace {
-            // RagnaPlace allows temporary caching; do not retain stale data as live.
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| "Invalid clock")?
-                .as_secs();
+            let now = now_seconds()?;
             if !result
                 .fetched_at
                 .is_some_and(|at| cache_timestamp_valid(at, now))
             {
+                if snapshot_expired(&value, now) {
+                    remove_unchanged_cache(&path, &bytes);
+                }
                 return Err("RagnaPlace cache expired".into());
             }
             result.source = "ragnaplace_cache";
@@ -177,6 +204,7 @@ impl Provider {
         local: Option<&Monster>,
     ) -> Result<MonsterLookup, String> {
         let result = self.validate_response(id, body, key, local)?;
+        let _guard = temporary_cache_guard(self);
         cache_response(&self.cache_dir(root), id, &result);
         Ok(result)
     }
@@ -541,10 +569,7 @@ fn sanitize(
     .map_err(str::to_owned)?;
     Ok((data, parsed))
 }
-fn read_cache_for(dir: &Path, id: u32, provider: Provider) -> Result<MonsterLookup, String> {
-    let bytes = read_regular_bounded(&monster_snapshot_path(dir, id), RESPONSE_LIMIT as u64)
-        .map_err(|_| "No valid cached monster data")?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid cached monster data")?;
+fn decode_cache_snapshot(v: &Value, id: u32, provider: Provider) -> Result<MonsterLookup, String> {
     if provider == Provider::RagnaPlace && v["schema"].as_u64() != Some(2) {
         return Err("RagnaPlace cached snapshot requires refresh".into());
     }
@@ -636,7 +661,37 @@ fn checked_monster_dir(root: &Path, name: &str, create: bool) -> Result<PathBuf,
     Ok(dir)
 }
 fn cache_timestamp_valid(at: u64, now: u64) -> bool {
-    at <= now && now - at < 86400
+    now.checked_sub(at)
+        .is_some_and(|age| age < TEMPORARY_CACHE_TTL)
+}
+fn cache_timestamp_expired(at: u64, now: u64) -> bool {
+    now.checked_sub(at)
+        .is_some_and(|age| age >= TEMPORARY_CACHE_TTL)
+}
+fn snapshot_expired(value: &Value, now: u64) -> bool {
+    // Only an envelope actually written by this cache may be deleted. Leave
+    // unknown/legacy formats, future timestamps and malformed JSON untouched.
+    value.as_object().is_some_and(|fields| {
+        fields.len() == 4
+            && ["schema", "fetched_at", "data", "class_source"]
+                .iter()
+                .all(|field| fields.contains_key(*field))
+    }) && value["schema"].as_u64() == Some(2)
+        && value["fetched_at"]
+            .as_u64()
+            .is_some_and(|at| cache_timestamp_expired(at, now))
+}
+fn remove_unchanged_cache(path: &Path, original: &[u8]) -> bool {
+    // Callers validated the provider/schema/path under the temporary-cache
+    // lock. A changed file (including an external refresh) is not our target.
+    if !path.parent().is_some_and(|dir| {
+        std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_dir())
+            && dir.canonicalize().ok().as_deref() == Some(dir)
+    }) || !read_regular_bounded(path, RESPONSE_LIMIT as u64).is_ok_and(|bytes| bytes == original)
+    {
+        return false;
+    }
+    std::fs::remove_file(path).is_ok()
 }
 
 /// Name-only index entries retain provider expiry without retaining combat data.
@@ -666,6 +721,10 @@ impl CachedMonsterName {
     }
 }
 
+fn snapshot_file_id(name: &std::ffi::OsStr) -> Option<u32> {
+    canonical_id(name.to_str()?.strip_suffix(".json")?).ok()
+}
+
 /// The window is not a filesystem reader. Both official snapshots and
 /// provider caches enumerate only direct, canonical numeric JSON identities,
 /// then use their original validated reader (including provider expiry).
@@ -676,12 +735,7 @@ fn scan_monster_names(
     let mut result = BTreeMap::new();
     if let Ok(entries) = std::fs::read_dir(directory) {
         for entry in entries.flatten().take(512) {
-            let name = entry.file_name();
-            let Some(id) = name
-                .to_str()
-                .and_then(|s| s.strip_suffix(".json"))
-                .and_then(|s| canonical_id(s).ok())
-            else {
+            let Some(id) = snapshot_file_id(&entry.file_name()) else {
                 continue;
             };
             if let Ok(monster) = read(id) {
@@ -724,6 +778,11 @@ impl PreparedMonsterJson {
             _ => return Err("No new API snapshot to save".into()),
         };
         let mut value = value.ok_or("Missing validated monster data")?;
+        let _guard = temporary_cache_guard(if result.source == "ragnaplace_live" {
+            Provider::RagnaPlace
+        } else {
+            Provider::DivinePride
+        });
         let dir = checked_monster_dir(root, dir_name, true)?;
         let path = monster_snapshot_path(&dir, id);
         let previous = match std::fs::symlink_metadata(&path) {
@@ -779,6 +838,11 @@ impl PreparedMonsterJson {
             .and_then(Path::file_name)
             .and_then(|p| p.to_str())
             .ok_or("Invalid monster directory")?;
+        let _guard = temporary_cache_guard(if dir_name == Provider::RagnaPlace.cache_dir_name() {
+            Provider::RagnaPlace
+        } else {
+            Provider::DivinePride
+        });
         if checked_monster_dir(root, dir_name, false)?
             != self.path.parent().ok_or("Invalid monster directory")?
         {
@@ -832,6 +896,68 @@ fn now_seconds() -> Result<u64, String> {
         .map(|d| d.as_secs())
         .map_err(|_| "Invalid clock".into())
 }
+/// Best-effort maintenance of application-owned temporary RagnaPlace caches.
+/// A bounded sweep is called once on application startup, even when DP is
+/// selected. Further expired entries are removed on access. Never scan the
+/// selected data root, other providers' caches, or descend into subdirectories.
+pub fn prune_expired_ragnaplace_cache(root: &Path) -> usize {
+    now_seconds().map_or(0, |now| prune_expired_ragnaplace_cache_at(root, now))
+}
+fn prune_expired_ragnaplace_cache_at(root: &Path, now: u64) -> usize {
+    let provider = Provider::RagnaPlace;
+    let _guard = temporary_cache_guard(provider);
+    let mut removed = 0;
+    for (name, drops) in [
+        (provider.cache_dir_name(), false),
+        (drop_dir(provider), true),
+    ] {
+        let Ok(dir) = checked_monster_dir(root, name, false) else {
+            continue;
+        };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut remaining = CACHE_SWEEP_MAX_BYTES;
+        for entry in entries.take(CACHE_SWEEP_MAX_ENTRIES).flatten() {
+            let Some(id) = snapshot_file_id(&entry.file_name()) else {
+                continue;
+            };
+            let path = monster_snapshot_path(&dir, id);
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.file_type().is_file()
+                || meta.len() > RESPONSE_LIMIT as u64
+                || meta.len() > remaining
+            {
+                continue;
+            }
+            // Charge every attempted read and reject files that grow after
+            // inspection, so failures cannot bypass the aggregate read budget.
+            remaining -= meta.len();
+            let Ok(bytes) = read_regular_bounded(&path, meta.len()) else {
+                continue;
+            };
+            let expired = if drops {
+                serde_json::from_slice::<CachedDrops>(&bytes).is_ok_and(|saved| {
+                    saved.schema_version == 1
+                        && cache_timestamp_expired(saved.fetched_at, now)
+                        && saved.report.validate(id, provider.into()).is_ok()
+                })
+            } else {
+                serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| {
+                    snapshot_expired(&value, now)
+                        && decode_cache_snapshot(&value, id, provider).is_ok()
+                })
+            };
+            if expired && remove_unchanged_cache(&path, &bytes) {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
 pub fn read_local_drops(root: &Path, id: u32) -> Result<DropLookup, String> {
     let dir = checked_monster_dir(root, MONSTER_SNAPSHOT_DIR, false)?;
     let bytes = read_regular_bounded(&monster_snapshot_path(&dir, id), RESPONSE_LIMIT as u64)?;
@@ -844,15 +970,20 @@ pub fn read_local_drops(root: &Path, id: u32) -> Result<DropLookup, String> {
     })
 }
 pub fn read_drop_cache(root: &Path, id: u32, provider: Provider) -> Result<DropLookup, String> {
+    let _guard = temporary_cache_guard(provider);
     let dir = checked_monster_dir(root, drop_dir(provider), false)?;
-    let bytes = read_regular_bounded(&monster_snapshot_path(&dir, id), RESPONSE_LIMIT as u64)?;
+    let path = monster_snapshot_path(&dir, id);
+    let bytes = read_regular_bounded(&path, RESPONSE_LIMIT as u64)?;
     let saved: CachedDrops =
         serde_json::from_slice(&bytes).map_err(|_| "Invalid monster drop cache")?;
     let now = now_seconds()?;
-    if saved.schema_version != 1
-        || saved.fetched_at > now
-        || provider == Provider::RagnaPlace && now - saved.fetched_at >= 86400
-    {
+    if saved.schema_version != 1 || saved.fetched_at > now {
+        return Err("Monster drop cache expired or invalid".into());
+    }
+    if provider == Provider::RagnaPlace && cache_timestamp_expired(saved.fetched_at, now) {
+        if saved.report.validate(id, provider.into()).is_ok() {
+            remove_unchanged_cache(&path, &bytes);
+        }
         return Err("Monster drop cache expired or invalid".into());
     }
     saved.report.validate(id, provider.into())?;
@@ -889,6 +1020,7 @@ pub fn validate_and_cache_drops(
     }
     let fetched_at = now_seconds()?;
     let result = (|| {
+        let _guard = temporary_cache_guard(provider);
         std::fs::create_dir_all(root).map_err(|_| "Cannot create monster drop cache root")?;
         let dir = checked_monster_dir(root, drop_dir(provider), true)?;
         let path = monster_snapshot_path(&dir, id);
@@ -1001,9 +1133,156 @@ mod tests {
         let path = dir.join("monster-drop-cache-ragnaplace-twro/21064.json");
         let mut cache: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         cache["fetched_at"] = serde_json::json!(now_seconds().unwrap() - 86401);
-        std::fs::write(path, serde_json::to_vec(&cache).unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&cache).unwrap()).unwrap();
         assert!(read_drop_cache(&dir, 21064, Provider::RagnaPlace).is_err());
+        assert!(!path.exists());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn startup_prunes_only_recognized_expired_temporary_cache_files() {
+        let root = crate::files::test_dir("temporary-cache-prune");
+        let provider = Provider::RagnaPlace;
+        let now = now_seconds().unwrap();
+        let mut mob = serde_json::json!({"id":1002,"gatewayId":"twro","name":"Poring","level":1,"element":"Water","elementLevel":1,"size":"Medium","race":"Plant","class":"Normal","def":0,"mdef":5,"attack":7,"magicAttack":1,"resistance":0,"magicResistance":0,"stats":{"str":1,"vit":1,"int":0,"luk":30},"drops":[{"item":{"id":501},"map":null,"chance":500,"amount":1,"isMvpDrop":false}]});
+        let cache_dir = checked_monster_dir(&root, provider.cache_dir_name(), true).unwrap();
+        let drop_cache_dir = checked_monster_dir(&root, drop_dir(provider), true).unwrap();
+        let set_time = |path: &Path, at: u64| {
+            let mut json: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            json["fetched_at"] = at.into();
+            std::fs::write(path, serde_json::to_vec(&json).unwrap()).unwrap();
+        };
+        let write_snapshot_and_drops = |id: u32, at: u64, mob: &Value| {
+            let bytes = serde_json::to_vec(mob).unwrap();
+            provider
+                .validate_and_cache(&root, id, &bytes, "secret", None)
+                .unwrap();
+            assert!(
+                validate_and_cache_drops(&root, id, provider, &bytes, "secret")
+                    .unwrap()
+                    .save_error
+                    .is_none()
+            );
+            set_time(&monster_snapshot_path(&cache_dir, id), at);
+            set_time(&monster_snapshot_path(&drop_cache_dir, id), at);
+        };
+        // Exact 24-hour boundary and immediately preceding second.
+        write_snapshot_and_drops(1002, now - TEMPORARY_CACHE_TTL, &mob);
+        mob["id"] = 1003.into();
+        write_snapshot_and_drops(1003, now - TEMPORARY_CACHE_TTL + 1, &mob);
+        mob["id"] = 1004.into();
+        write_snapshot_and_drops(1004, now + 1, &mob);
+
+        // Unknown/edited file shapes, noncanonical names, invalid identity,
+        // subdirectories and user-managed locations are outside the cleanup.
+        let expired = std::fs::read(monster_snapshot_path(&cache_dir, 1002)).unwrap();
+        let expired_drop = std::fs::read(monster_snapshot_path(&drop_cache_dir, 1002)).unwrap();
+        let mut unrelated = vec![
+            (cache_dir.join("01002.json"), expired.clone()),
+            (cache_dir.join("1005.json"), expired.clone()), // mismatched ID
+            (drop_cache_dir.join("1005.json"), expired_drop.clone()),
+            (cache_dir.join("notes.txt"), expired.clone()),
+            (cache_dir.join("1006.json"), b"not a cache".to_vec()),
+            (cache_dir.join("nested/1002.json"), expired.clone()),
+            (root.join("monster/1002.json"), expired.clone()),
+            (root.join("monster-cache/1002.json"), expired.clone()),
+            (root.join("monster-drop-cache/1002.json"), expired_drop),
+        ];
+        let mut edited: Value = serde_json::from_slice(&expired).unwrap();
+        edited["notes"] = "user-managed".into();
+        edited["data"]["id"] = 1008.into();
+        unrelated.push((
+            cache_dir.join("1008.json"),
+            serde_json::to_vec(&edited).unwrap(),
+        ));
+        let mut foreign_drop: Value = serde_json::from_slice(
+            &std::fs::read(monster_snapshot_path(&drop_cache_dir, 1002)).unwrap(),
+        )
+        .unwrap();
+        foreign_drop["report"]["monsterId"] = 1009.into();
+        foreign_drop["report"]["provider"] = "divine_pride".into();
+        unrelated.push((
+            drop_cache_dir.join("1009.json"),
+            serde_json::to_vec(&foreign_drop).unwrap(),
+        ));
+        for (path, bytes) in &unrelated {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        #[cfg(unix)]
+        {
+            let target = root.join("monster/1002.json");
+            std::os::unix::fs::symlink(&target, cache_dir.join("1007.json")).unwrap();
+        }
+        assert_eq!(prune_expired_ragnaplace_cache_at(&root, now), 2);
+        for dir in [&cache_dir, &drop_cache_dir] {
+            assert!(!monster_snapshot_path(dir, 1002).exists());
+            assert!(monster_snapshot_path(dir, 1003).exists());
+            assert!(monster_snapshot_path(dir, 1004).exists());
+        }
+        for (path, expected) in unrelated {
+            assert_eq!(std::fs::read(path).unwrap(), expected);
+        }
+        #[cfg(unix)]
+        assert!(std::fs::symlink_metadata(cache_dir.join("1007.json"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(prune_expired_ragnaplace_cache_at(&root, now), 0);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temporary_cache_sweep_never_follows_redirected_directory() {
+        let root = crate::files::test_dir("temporary-cache-redirect");
+        let target = checked_monster_dir(&root, "monster", true).unwrap();
+        let now = now_seconds().unwrap();
+        // A perfectly valid expired snapshot in a redirected directory must
+        // remain untouched, even though the cache-named directory exists.
+        let sample = serde_json::json!({"id":1002,"gatewayId":"twro","name":"Poring","level":1,"element":"Water","elementLevel":1,"size":"Medium","race":"Plant","class":"Normal","def":0,"mdef":5,"attack":7,"magicAttack":1,"resistance":0,"magicResistance":0,"stats":{"str":1,"vit":1,"int":0,"luk":30}});
+        let mut snapshot = Provider::RagnaPlace
+            .validate_response(1002, &serde_json::to_vec(&sample).unwrap(), "secret", None)
+            .unwrap();
+        snapshot.fetched_at = Some(now - TEMPORARY_CACHE_TTL);
+        let bytes = serde_json::to_vec(&cache_value(&snapshot).unwrap()).unwrap();
+        let file = monster_snapshot_path(&target, 1002);
+        std::fs::write(&file, &bytes).unwrap();
+        std::os::unix::fs::symlink(&target, Provider::RagnaPlace.cache_dir(&root)).unwrap();
+        assert_eq!(prune_expired_ragnaplace_cache_at(&root, now), 0);
+        assert!(Provider::RagnaPlace.read_cache(&root, 1002).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn expired_snapshot_read_removes_past_timestamp_but_not_future_or_changed_cache() {
+        let root = crate::files::test_dir("temporary-cache-read");
+        let provider = Provider::RagnaPlace;
+        let sample = serde_json::json!({"id":1002,"gatewayId":"twro","name":"Poring","level":1,"element":"Water","elementLevel":1,"size":"Medium","race":"Plant","class":"Normal","def":0,"mdef":5,"attack":7,"magicAttack":1,"resistance":0,"magicResistance":0,"stats":{"str":1,"vit":1,"int":0,"luk":30}});
+        let body = serde_json::to_vec(&sample).unwrap();
+        provider
+            .validate_and_cache(&root, 1002, &body, "secret", None)
+            .unwrap();
+        let path = monster_snapshot_path(&provider.cache_dir(&root).canonicalize().unwrap(), 1002);
+        let mut json: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        json["fetched_at"] = (now_seconds().unwrap() + 3600).into();
+        std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+        assert!(provider.read_cache(&root, 1002).is_err());
+        assert!(path.exists());
+        json["fetched_at"] = (now_seconds().unwrap() - TEMPORARY_CACHE_TTL).into();
+        let expired = serde_json::to_vec(&json).unwrap();
+        std::fs::write(&path, &expired).unwrap();
+        // A refresh between expiration inspection and deletion must survive.
+        provider
+            .validate_and_cache(&root, 1002, &body, "secret", None)
+            .unwrap();
+        assert!(!remove_unchanged_cache(&path, &expired));
+        assert!(provider.read_cache(&root, 1002).is_ok());
+        std::fs::write(&path, &expired).unwrap();
+        assert!(provider.read_cache(&root, 1002).is_err());
+        assert!(!path.exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! External data formats and wire adapters; domain computation lives outside.
 pub mod adapters;
 pub mod bounded_file;
+pub mod combat_fields;
 pub mod custom_catalogs;
 mod domain_loaders;
 pub mod equipment_json;

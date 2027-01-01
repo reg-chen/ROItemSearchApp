@@ -3,9 +3,10 @@ use crate::persistence::LearnedSkillDraft;
 use ro_core::core::entities::build::parse_official_u32;
 use ro_core::core::io::skill_allocation_json::{SkillAllocationFile, MAX_BYTES};
 use ro_core::{
-    core::io::runtime_catalog::RuntimeCatalog,
+    core::io::runtime_catalog::{JobTreeView, RuntimeCatalog},
     skill_allocation::{LearnedSkill, SkillAllocationReport, SkillEditStatus},
     skills::SkillIndex,
+    timing::SkillTimingLevel,
 };
 use serde::Serialize;
 const PNG_LIMIT: usize = 16 * 1024 * 1024 + MAX_BYTES + 128;
@@ -37,6 +38,44 @@ pub fn scope_skill_names(
         })
         .collect()
 }
+/// Query the existing official timing catalog once per skill-tree snapshot.
+/// Tree skills expose every legal level; extra observations expose only the
+/// recorded level when their maximum is not known. Missing records are omitted.
+pub fn scope_skill_timings(
+    runtime: &RuntimeCatalog,
+    tree: &JobTreeView,
+    levels: &[LearnedSkillDraft],
+) -> BTreeMap<String, Vec<SkillTimingLevel>> {
+    let Ok(catalog) = &runtime.skill_timing else {
+        return BTreeMap::new();
+    };
+    let mut result = BTreeMap::new();
+    for row in tree.nodes.iter().chain(&tree.common_nodes) {
+        let Some(id) = row.id.as_deref().and_then(parse_official_u32) else {
+            continue;
+        };
+        if let Some(base) = catalog.get(id.get()) {
+            result.insert(
+                id.to_string(),
+                (1..=row.maximum)
+                    .map(|level| base.at_level(level))
+                    .collect(),
+            );
+        }
+    }
+    for row in levels.iter().filter(|row| row.level > 0) {
+        let Some(id) = parse_official_u32(&row.id) else {
+            continue;
+        };
+        if let Some(base) = catalog.get(id.get()) {
+            result
+                .entry(row.id.clone())
+                .or_insert_with(|| vec![base.at_level(row.level)]);
+        }
+    }
+    result
+}
+
 pub fn apply(
     runtime: &RuntimeCatalog,
     job_id: u32,

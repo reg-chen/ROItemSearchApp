@@ -14,47 +14,6 @@ use std::{collections::BTreeMap, num::NonZeroU32};
 pub(super) const STAT_KEYS: [&str; 12] = [
     "str", "agi", "vit", "int", "dex", "luk", "pow", "sta", "wis", "spl", "con", "crt",
 ];
-const COMBAT_KEYS: &[&str] = &[
-    "size",
-    "element",
-    "element_lv",
-    "race",
-    "class",
-    "def",
-    "defc",
-    "res",
-    "mdef",
-    "mdefc",
-    "mres",
-    "monster_luk",
-    "enemy_flee",
-    "enemy_required_cri",
-    "enemy_luck",
-    "target_conditions",
-    "monster",
-    "monster_attack_element",
-    "include_job_bonus",
-    "hp_percent",
-    "sp_percent",
-    "use_logout_hpsp",
-    "hpsp_input_widget",
-    "skill_weights",
-    "attack_element",
-    "attack_element_auto",
-    "damage_multiplier_percent",
-    "betelgeuse_def",
-    "betelgeuse_soul",
-    "betelgeuse_reduction_percent",
-    "special",
-    "movement",
-    "editor_force_search",
-    "rrf_import_evidence",
-    // The legacy blank project may retain a null attack selection.
-    "skill_id",
-    "skill_level",
-    "formula_override",
-];
-
 pub(super) fn invalid(field: &str) -> ProjectCalculationError {
     ProjectCalculationError::InvalidField(field.to_owned())
 }
@@ -246,7 +205,13 @@ impl RuntimeCatalog {
                 })
             })
             .transpose()?;
-        fields(&project.combat, COMBAT_KEYS, "combat")?;
+        if let Some(key) = project
+            .combat
+            .keys()
+            .find(|key| !crate::io::combat_fields::is_known(key))
+        {
+            return Err(invalid(&format!("combat.{key}")));
+        }
         let d = &project.details;
         let mut inactive_equipment = Vec::new();
         let mut unresolved_slots = Vec::new();

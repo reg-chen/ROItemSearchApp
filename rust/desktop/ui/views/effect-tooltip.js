@@ -1,6 +1,7 @@
 import {formatDisplayName} from '../state/display-names.js';
 import {refreshRoRichTextColors,parseRoRichText} from '../presentation/ro-rich-text.js';
-import {tooltipPosition} from '../presentation/tooltip-position.js';
+import {tooltipPosition,pairedTooltipPosition} from '../presentation/tooltip-position.js';
+import {watchTooltipEnabled} from '../state/tooltip-preferences.js';
 // Source-backed detail presentation; no effect evaluation or eligibility.
 const join=values=>values.filter(v=>v!==null&&v!==undefined&&v!=='').join(' · ');
 // Comparison is for display only. Preserve original source strings, not
@@ -164,24 +165,56 @@ export function redundantPlainTitle(control,title){
  const clipped=node=>Number(node.scrollWidth)>Number(node.clientWidth)+1||Number(node.scrollHeight)>Number(node.clientHeight)+1;
  return !clipped(control)&&![...(control.children??[])].some(clipped);
 }
-const instances=new WeakMap(),bindings=new WeakMap(),titleObservers=new WeakMap();
+const instances=new WeakMap(),bindings=new WeakMap(),titleObservers=new WeakMap(),scopes=new WeakMap();
 function sharedTooltip(doc){
  if(instances.has(doc))return instances.get(doc);
  const tip=doc.createElement('aside');tip.className='effect-tooltip';tip.id='effect-detail-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;doc.body.append(tip);
- let anchor=null,focusTarget=null,point=null,geometry=null,frame=null,hideFrame=null,activeContent=null;
+ let anchor=null,focusTarget=null,point=null,geometry=null,frame=null,hideFrame=null,activeContent=null,companion=null,hideTimer=null,interactive=false;
  const win=doc.defaultView;
- const cancelHide=()=>{if(hideFrame!=null)win.cancelAnimationFrame(hideFrame);hideFrame=null;};
+ let enabled=true;
+ const cancelHide=()=>{if(hideFrame!=null)win.cancelAnimationFrame(hideFrame);if(hideTimer!=null)win.clearTimeout(hideTimer);hideFrame=null;hideTimer=null;};
  const resetPosition=()=>{if(frame!=null)win.cancelAnimationFrame(frame);frame=null;geometry=null;};
- const removeDescription=()=>{if(focusTarget?.getAttribute('aria-describedby')===tip.id)focusTarget.removeAttribute('aria-describedby');};
- const hide=()=>{cancelHide();resetPosition();removeDescription();anchor=null;focusTarget=null;point=null;activeContent=null;tip.hidden=true;};
+ const descriptionIds=()=>tip.id+(companion&&!companion.hidden?' '+companion.id:'');
+ const removeDescription=()=>{if(focusTarget?.getAttribute('aria-describedby')===descriptionIds())focusTarget.removeAttribute('aria-describedby');};
+ const trackPanel=panel=>{panel.addEventListener('pointerenter',cancelHide);panel.addEventListener('pointerleave',event=>leave(anchor,event.relatedTarget));};
+ const ensureCompanion=()=>{
+  if(!companion){companion=doc.createElement('aside');companion.className='effect-tooltip effect-tooltip-companion';companion.id='effect-companion-tooltip';companion.setAttribute('role','tooltip');companion.hidden=true;trackPanel(companion);}
+  return companion;
+ };
+ const hide=()=>{cancelHide();resetPosition();removeDescription();anchor=null;focusTarget=null;point=null;activeContent=null;interactive=false;tip.hidden=true;if(companion)companion.hidden=true;};
  // Close before the following paint unless the pointer entered a new
  // tooltip owner in the same frame. No timer or visible show delay.
- const leave=node=>{if(anchor!==node)return;cancelHide();hideFrame=win.requestAnimationFrame(()=>{hideFrame=null;if(anchor===node)hide();});};
+ const leave=(node,related=null)=>{
+   if(!node||anchor!==node)return;cancelHide();
+   if(interactive){
+    if(related&&(node.contains(related)||tip.contains(related)||companion?.contains(related)))return;
+    // Crossing the small gap to a scrollable panel must not dismiss it.
+    // Ordinary noninteractive hints retain the original one-frame close.
+    hideTimer=win.setTimeout(()=>{hideTimer=null;if(anchor===node)hide();},180);
+   }else hideFrame=win.requestAnimationFrame(()=>{hideFrame=null;if(anchor===node)hide();});
+ };
+ trackPanel(tip);
  const position=()=>{
    if(!anchor?.isConnected){hide();return;}
-   geometry??={rect:anchor.getBoundingClientRect(),width:tip.offsetWidth,height:tip.offsetHeight,viewportWidth:win.innerWidth,viewportHeight:win.innerHeight};
-   const {left,top}=tooltipPosition({point,...geometry});
-   tip.style.left=left+'px';tip.style.top=top+'px';
+   const paired=companion&&!companion.hidden;
+   if(!geometry){
+    tip.style.maxHeight='';tip.classList?.toggle('effect-tooltip-interactive',false);if(companion){companion.style.maxHeight='';companion.classList?.toggle('effect-tooltip-interactive',false);}
+    geometry={rect:anchor.getBoundingClientRect(),width:tip.offsetWidth,height:tip.offsetHeight,viewportWidth:win.innerWidth,viewportHeight:win.innerHeight};
+    if(paired)Object.assign(geometry,{secondaryWidth:companion.offsetWidth,secondaryHeight:companion.offsetHeight});
+   }
+   const place=(panel,{left,top,maxHeight})=>{panel.style.left=left+'px';panel.style.top=top+'px';panel.style.maxHeight=maxHeight==null?'':maxHeight+'px';};
+   if(paired){
+    const {primary,secondary}=pairedTooltipPosition({point,...geometry});place(tip,primary);place(companion,secondary);
+   }else place(tip,tooltipPosition({point,...geometry}));
+   // A constrained tooltip remains readable rather than clipping the
+   // description. Both panels become one hover region only when scrolling
+   // is needed; otherwise they never intercept the pointer.
+   if(geometry.interactive===undefined){
+    const clips=panel=>Number(panel.scrollHeight)>Number(panel.clientHeight)+1;
+    interactive=geometry.interactive=clips(tip)||!!(paired&&clips(companion));
+    tip.classList?.toggle('effect-tooltip-interactive',interactive);
+    if(companion)companion.classList?.toggle('effect-tooltip-interactive',interactive);
+   }
  };
  const schedulePosition=(invalidate=false)=>{
    if(invalidate)geometry=null;
@@ -189,10 +222,14 @@ function sharedTooltip(doc){
    frame=win.requestAnimationFrame(()=>{frame=null;position();});
  };
  const show=(node,content,cursor=null)=>{
-   if(!content||!node.isConnected||(content.plain&&redundantPlainTitle(node,content.lines[0]?.text)))return;
+   if(!enabled||!content||!node.isConnected||(content.plain&&redundantPlainTitle(node,content.lines[0]?.text)))return;
    cancelHide();
    if(anchor===node&&activeContent===content&&!tip.hidden){point=cursor;schedulePosition();return;}
-   resetPosition();removeDescription();point=cursor;anchor=node;activeContent=content;focusTarget=node.querySelector('input')??node;
+   resetPosition();removeDescription();point=cursor;anchor=node;activeContent=content;focusTarget=node.querySelector('input,button,select,textarea')??node;
+   // A modal dialog is a top-layer element; a body-level tooltip would be
+   // painted behind it. Reparent the same shared instance into its owner.
+   const host=node.closest?.('dialog[open]')??doc.body;
+   if(tip.parentElement!==host)host.append(tip);
    if(content.nodes){
      tip.replaceChildren(...content.nodes);
      refreshRoRichTextColors(tip);
@@ -202,15 +239,20 @@ function sharedTooltip(doc){
      for(const line of content.lines){const p=doc.createElement('div');p.className='effect-tip-'+line.kind;p.textContent=line.text;children.push(p);}
      tip.replaceChildren(...children);
    }
-   tip.hidden=false;focusTarget.setAttribute('aria-describedby',tip.id);position();
+   if(content.companion?.length){
+     const second=ensureCompanion();if(second.parentElement!==host)host.append(second);
+     second.replaceChildren(...content.companion);refreshRoRichTextColors(second);second.hidden=false;
+   }else if(companion)companion.hidden=true;
+   tip.hidden=false;focusTarget.setAttribute('aria-describedby',descriptionIds());position();
  };
  doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tip.hidden)hide();});
- doc.addEventListener('scroll',e=>{if(e.target!==tip&&!tip.contains(e.target)&&anchor)schedulePosition(true);},true);
+ doc.addEventListener('scroll',e=>{if(e.target!==tip&&!tip.contains(e.target)&&e.target!==companion&&!companion?.contains(e.target)&&anchor)schedulePosition(true);},true);
  win.addEventListener('resize',()=>{if(anchor)schedulePosition(true);});
  // A workspace rerender can remove the owner without a mouseleave.
  new MutationObserver(()=>{if(anchor&&!anchor.isConnected)hide();}).observe(doc.body,{childList:true,subtree:true});
  const move=(node,cursor)=>{if(anchor===node&&point){point=cursor;schedulePosition();}};
  const refresh=(node,content)=>{if(anchor===node){if(content)show(node,content,point);else hide();}};
+ watchTooltipEnabled(scopes.get(doc)??'workspace',win,value=>{enabled=value;if(!enabled)hide();});
  const instance={doc,show,hide,leave,move,refresh};
  instances.set(doc,instance);return instance;
 }
@@ -232,7 +274,7 @@ function bindTooltip(control,content,explicit){
  let cursor=null;
  control.addEventListener('pointerenter',event=>{cursor={x:event.clientX,y:event.clientY};shared.show(control,record.content,cursor);});
  control.addEventListener('pointermove',event=>{if(cursor){cursor.x=event.clientX;cursor.y=event.clientY;shared.move(control,cursor);}});
- control.addEventListener('pointerleave',()=>{cursor=null;shared.leave(control);});
+ control.addEventListener('pointerleave',event=>{cursor=null;shared.leave(control,event?.relatedTarget);});
  control.addEventListener('focusin',()=>shared.show(control,record.content,cursor));
  control.addEventListener('focusout',()=>shared.leave(control));
  return control;
@@ -242,12 +284,32 @@ export function attachEffectTooltip(control,label,lines){
  if(!unique.length)return bindings.has(control)?bindTooltip(control,null,true):control;
  return bindTooltip(control,{label,lines:unique},true);
 }
-export function attachPreparedTooltip(control,nodes){
- return bindTooltip(control,{nodes},true);
+export function attachPreparedTooltip(control,nodes,companion=null){
+ return bindTooltip(control,{nodes,companion},true);
+}
+// Large visualizations can use one delegated binding instead of one listener
+// set per mark. They share the same enable policy and tooltip instance.
+export function attachDelegatedTooltip(container,selector,readLabel){
+ const shared=sharedTooltip(container.ownerDocument);
+ let current=null;
+ const owner=target=>{const node=target?.closest?.(selector);return node&&container.contains(node)?node:null;};
+ const point=e=>({x:e.clientX,y:e.clientY});
+ container.addEventListener('pointerover',e=>{
+  const node=owner(e.target);if(node===current)return;
+  if(current)shared.leave(current,e.relatedTarget);
+  current=node;const label=node&&readLabel(node);
+  if(label)shared.show(node,{label:null,lines:[{kind:'detail',text:label}]},point(e));
+ });
+ container.addEventListener('pointermove',e=>{if(current)shared.move(current,point(e));});
+ container.addEventListener('pointerout',e=>{
+  if(!current||owner(e.relatedTarget)===current)return;
+  shared.leave(current,e.relatedTarget);current=null;
+ });
 }
 export function hideTooltip(doc=document){instances.get(doc)?.hide();}
-export function installTitleTooltips(doc=document){
+export function installTitleTooltips(doc=document,scope='workspace'){
  if(titleObservers.has(doc))return;
+ scopes.set(doc,scope);
  const collect=element=>{
    if(!element.hasAttribute('title'))return;
    const title=element.getAttribute('title');

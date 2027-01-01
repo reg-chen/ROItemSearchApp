@@ -58,12 +58,26 @@ fn packaged_portable_data_drives_real_native_services() {
             .contains("SHA256 mismatch")
     );
     fs::write(&placement, original).unwrap();
+    // A selected external template is captured with the same generation,
+    // rather than silently using the executable's historic template.
+    let roc_template_path = data.join("default.txt");
+    let mut template: serde_json::Value =
+        serde_json::from_slice(&fs::read(&roc_template_path).unwrap()).unwrap();
+    template["AuditPortableTemplate"] = serde_json::json!("selected");
+    fs::write(&roc_template_path, serde_json::to_vec(&template).unwrap()).unwrap();
     let loaded = LoadedData::load_portable(
         &portable_data_dir(&exe).unwrap().unwrap(),
         temp.0.join("skill-rules.json"),
     )
     .unwrap();
     assert!(loaded.legacy_error.is_none());
+    assert_eq!(
+        loaded.runtime.roc_template().unwrap()["AuditPortableTemplate"],
+        "selected"
+    );
+    // An on-disk replacement is not read until the next catalog load.
+    fs::write(&roc_template_path, b"invalid next-generation template").unwrap();
+    let runtime = loaded.runtime.clone();
     let q:SearchRequest=serde_json::from_value(serde_json::json!({"kind":"equipment","query":"491123","player":{"jobId":4255,"baseLevel":260},"slot":7,"eligibleOnly":true})).unwrap();
     let page = loaded.runtime.search(&q).unwrap();
     assert_eq!(page.rows[0].id, "491123");
@@ -85,6 +99,23 @@ fn packaged_portable_data_drives_real_native_services() {
     let reopened = persistence.open_project(&output, None).unwrap();
     assert_eq!(saved.draft, reopened.draft);
     assert!(output.is_file());
+    let roc_input = root.join("rust/fixtures/real_builds/case-001.json");
+    let roc_session = persistence.open_project(&roc_input, None).unwrap();
+    let prepared = ro_host_core::roc_export::prepare(
+        &persistence,
+        Some(&roc_session.id),
+        &roc_session.draft,
+        &runtime.skill_rules,
+    )
+    .unwrap();
+    let roc_output = temp.0.join("export.roc");
+    prepared.write(&roc_output).unwrap();
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(fs::read_to_string(roc_output).unwrap())
+        .unwrap();
+    let exported: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(exported["AuditPortableTemplate"], "selected");
     assert!(reopened
         .draft
         .equipment

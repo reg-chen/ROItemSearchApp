@@ -22,6 +22,13 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
         "shared name index diverged from frozen ingress"
     );
     assert_eq!(catalog.source_fingerprint(), source.fingerprint());
+    assert_eq!(
+        catalog.roc_template().unwrap(),
+        &serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(
+            source.bytes("default.txt").unwrap()
+        )
+        .unwrap()
+    );
     assert!(legacy.display_name(1000682).is_some());
     assert!(catalog.items.get(1000682).is_none());
 
@@ -103,6 +110,10 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
     let assets = ro_core::io::rulesets::RulesetAssets::load(&profile.0).unwrap();
     let external = RuntimeCatalog::load_from_snapshot(&source, &assets).unwrap();
     assert_eq!(external.source_fingerprint(), catalog.source_fingerprint());
+    assert_eq!(
+        external.roc_template().unwrap(),
+        catalog.roc_template().unwrap()
+    );
     assert_eq!(external.item_codes, catalog.item_codes);
     assert_eq!(external.items.len(), catalog.items.len());
     assert_eq!(external.attacks.rule_count(), catalog.attacks.rule_count());

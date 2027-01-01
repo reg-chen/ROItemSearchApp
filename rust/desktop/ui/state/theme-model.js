@@ -1,6 +1,9 @@
 // The original skin JSON schema is the presentation contract; no executable CSS
 // or HTML may be supplied through a preset or a custom color.
-export const COLOR_FIELDS=Object.freeze(['window','base','alternate','button','text','muted','border','highlight','highlighted','tooltip','light','shadow']);
+import {normalizePngPalettes} from './theme-images.js';
+import {BASE_COLOR_FIELDS,COLOR_FIELDS,THEME_COLOR_GROUPS} from './theme-colors.js';
+export {BASE_COLOR_FIELDS,COLOR_FIELDS,THEME_COLOR_GROUPS,CHART_SERIES} from './theme-colors.js';
+const isColor=value=>typeof value==='string'&&/^#[a-fA-F0-9]{6}$/.test(value);
 export const MODES=Object.freeze(['system','light','dark']);
 export function normalizeSkin(raw){
   if(!raw||typeof raw.id!=='string'||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.id)||typeof raw.name!=='string')return null;
@@ -8,9 +11,12 @@ export function normalizeSkin(raw){
   if(!name||name.length>80)return null;
   const result={id:raw.id,name};
   for(const mode of ['light','dark']){
-    if(!raw[mode]||!COLOR_FIELDS.every(key=>typeof raw[mode][key]==='string'&&/^#[a-fA-F0-9]{6}$/.test(raw[mode][key])))return null;
-    result[mode]=Object.fromEntries(COLOR_FIELDS.map(key=>[key,raw[mode][key].toLowerCase()]));
+    if(!raw[mode]||!BASE_COLOR_FIELDS.every(key=>isColor(raw[mode][key])))return null;
+    const provided=COLOR_FIELDS.filter(key=>Object.hasOwn(raw[mode],key));
+    if(!provided.every(key=>isColor(raw[mode][key])))return null;
+    result[mode]=Object.fromEntries(provided.map(key=>[key,raw[mode][key].toLowerCase()]));
   }
+  if(Object.hasOwn(raw,'png')){const png=normalizePngPalettes(raw.png);if(!png)return null;result.png=png;}
   return result;
 }
 export function defaultAppearance(){return {version:1,skinId:'fluent',mode:'system',custom:[]};}
@@ -87,13 +93,27 @@ export function readableRichColor(background,source){
   }
   return candidates.sort((a,b)=>a.amount-b.amount)[0].color;
 }
-export function cssTokens(palette){
-  const fields={bg:'window',surface:'base',subtle:'alternate',button:'button',text:'text',muted:'muted',border:'border',accent:'highlight',selected:'highlighted',tooltip:'tooltip',edge:'light',shadow:'shadow',focus:'highlight'};
-  const tokens=Object.fromEntries(Object.entries(fields).map(([key,value])=>['--'+key,palette[value]]));
-  // Preserve original palette values; derive readable control-state foregrounds.
-  tokens['--primary-text']=readableForeground(palette.highlight,palette.highlighted);
-  tokens['--hover-text']=readableForeground(palette.alternate,palette.text);
-  tokens['--tooltip-text']=readableRichColor(palette.tooltip,palette.text);
-  tokens['--tooltip-muted']=readableRichColor(palette.tooltip,palette.muted);
-  return tokens;
+// Absent extension fields derive from the current base palette. Explicit user
+// overrides are authoritative, including derived colors and foregrounds.
+export function resolvePalette(palette,mode='light'){
+  const resolved={...palette};
+  const put=(key,value)=>{if(!Object.hasOwn(resolved,key))resolved[key]=value;};
+  for(const group of THEME_COLOR_GROUPS)for(const field of group.fields){
+    if(field[mode]!==null&&field[mode]!==undefined)put(field.key,field[mode]);
+  }
+  put('focus',resolved.highlight);
+  put('accentSoft',mixHex(resolved.highlight,resolved.base,.85));
+  put('primaryText',readableForeground(resolved.highlight,resolved.highlighted));
+  put('hoverBackground',resolved.alternate);
+  put('hoverBorder',resolved.highlight);
+  put('hoverText',readableForeground(resolved.hoverBackground,resolved.text));
+  put('tooltipText',readableRichColor(resolved.tooltip,resolved.text));
+  put('tooltipMuted',readableRichColor(resolved.tooltip,resolved.muted));
+  put('hpFill',resolved.accentSoft);
+  put('spFill',resolved.accentSoft);
+  return resolved;
+}
+export function cssTokens(palette,mode='light'){
+  const resolved=resolvePalette(palette,mode);
+  return Object.fromEntries(THEME_COLOR_GROUPS.flatMap(group=>group.fields.map(f=>['--'+f.token,resolved[f.key]])));
 }

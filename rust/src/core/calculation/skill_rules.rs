@@ -110,6 +110,12 @@ pub enum TargetCondition {
     BelowHalfHp,
 }
 
+impl TargetCondition {
+    /// Available interactive conditions; the legacy BelowHalfHp fact remains
+    /// accepted by calculation/import but is not an editor checkbox.
+    pub const EDITOR_OPTIONS: [Self; 3] = [Self::Frost, Self::CloudPoison, Self::CrimsonMarker];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Projectile {
     Ammo(u32),

@@ -1,3 +1,4 @@
+import {clearEffectPreview} from '../state/project-scope.js';
 import {confirmMessage} from '../presentation/confirmation.js';
 // Equipment editor, search scope, preset names and function-note editor.
 import {updateEquipmentSearchScope} from '../presentation/panel-scroll.js';
@@ -29,7 +30,7 @@ export function createEquipmentController({state,ui,controllers}){
     names.lookupMany('item',missing).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('[data-item-name]')){const id=node.dataset.itemName;if(names.has('item',id)){node.textContent=names.label('item',id);node.title=names.label('item',id,{includeId:true});}}}).catch(()=>{});
   }
   function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
-    state.selection.slot=slot;state.selection.socket=socket;state.selection.preview=null;state.selection.effectFocus=null;state.projection.effectPreview=null;const project=current(state.workspace),session=searchSession(state.sessions.search,project);session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
+    state.selection.slot=slot;state.selection.socket=socket;state.selection.preview=null;state.selection.effectFocus=null;clearEffectPreview(state);const project=current(state.workspace),session=searchSession(state.sessions.search,project);session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
     const column=tabColumn(state.settings.layout,'search');state.settings.layout.active[column]='search';controllers.workspace.persistLayout();
     // The linked scope changes only the search pane. Keep the equipment form
     // (including a lower visible row, scroll position and unsaved input) mounted.
@@ -52,15 +53,17 @@ export function createEquipmentController({state,ui,controllers}){
   }
   function updateEnchantSlots(){
    if(!state.host.status?.catalogReady||!state.host.client?.enchantSlots)return;
-   const project=current(state.workspace),ids=[...new Set(Object.values(project.draft.equipment??{}).map(p=>p.itemId).filter(Boolean))].filter(id=>!state.catalog.enchantSlots.has(id));
+   const cache=state.catalog.enchantSlots,project=current(state.workspace),ids=cache.missing(Object.values(project.draft.equipment??{}).map(p=>p.itemId).filter(Boolean));
    if(!ids.length)return;
-   for(const id of ids)state.catalog.enchantSlots.set(id,null);
-   state.host.client.enchantSlots(ids.slice(0,64)).then(rows=>{for(const id of ids)state.catalog.enchantSlots.set(id,rows[id]??[]);const col=tabColumn(state.settings.layout,'equipment');if(state.settings.layout.active[col]==='equipment')controllers.workspace.renderPanel(col);}).catch(()=>{for(const id of ids)state.catalog.enchantSlots.delete(id);});
+   const generation=cache.generation;
+   cache.readMany(ids,async batch=>{const rows=await state.host.client.enchantSlots(batch);return new Map(batch.map(id=>[id,rows[id]??[]]));},{batchSize:64}).then(rows=>{
+     if(rows&&generation===cache.generation)controllers.workspace.renderTabs(['equipment']);
+   }).catch(()=>{});
   }
   function equipment(){
     const project=current(state.workspace),d=project.draft;
     const patch=(slot,update,rerender=false)=>controllers.workspace.commit(x=>{x.equipment[slot]??=emptyEquipment();update(x.equipment[slot]);},rerender);
-    const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel,placementMode:d.force?'forced':'strict'},key,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}});
+    const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel,placementMode:d.force?'forced':'strict'},key,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}},{tabs:['equipment']});
     const slots=catalog.slots.filter(({id})=>id!==3||!hideOffhand(project,state.catalog.enhancements));
     const nav=partNavigation({element:ui.element,t:ui.t,slots});
     const result=[ui.element('div',{class:'native-inline equipment-top'},[ui.element('strong',{text:ui.t('workspace.equipmentCard')}),nav])];
@@ -120,7 +123,7 @@ export function createEquipmentController({state,ui,controllers}){
           preset,ui.button(ui.t('save'),()=>controllers.project.nativeOperation(async()=>{
             const payload={kind:group,value:structuredClone(group==='skill'?project.draft.skills??[]:project.draft[group])};
             if(await saveNamedPreset(preset.value,(name,replace,legacyName)=>state.host.client.categoryPreset.save(payload,name,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(key)??null)){forgetPresetName(key);state.host.message=ui.t('native.saved');}
-          }),!ready||!(group==='skill'?value.length:value?.itemId)),
+          },{tabs:['equipment']}),!ready||!(group==='skill'?value.length:value?.itemId)),
           ui.button(ui.t('workspace.loadEquipment'),e=>{
             const field=group==='skill'?'skills':group,baseline=JSON.stringify(project.draft[field]??null);
             openPresetManager({element:ui.element,t:ui.t,button:ui.button,slot:id,anchor:e.currentTarget,adapter:state.host.client.presets,
@@ -128,7 +131,7 @@ export function createEquipmentController({state,ui,controllers}){
               hasData:()=>group==='skill'?(project.draft.skills??[]).length>0:!!project.draft[group]?.itemId,
               load:name=>state.host.client.categoryPreset.open(group,name),
               replace:result=>{if(result.preset?.kind!==group)throw Error(ui.t('preset.invalid'));controllers.workspace.commit(x=>{x[field]=structuredClone(result.preset.value);},false);},
-              onLoaded:(name,result)=>{rememberPresetName(key,name,result.legacyName);state.host.message=ui.t('native.opened');controllers.workspace.renderAll();}
+              onLoaded:(name,result)=>{rememberPresetName(key,name,result.legacyName);state.host.message=ui.t('native.opened');controllers.workspace.refreshProject(null,{tabs:['equipment','search','function']});}
             });
           },!ready||!state.host.client?.presets)
         ]));
@@ -160,7 +163,7 @@ export function createEquipmentController({state,ui,controllers}){
   function finishEquipmentApply(project,request,row){
    state.selection.effectFocus={projectId:project.id,slot:request.slot,socket:request.socket??null,id:row.id??row.itemId,kind:row.kind??request.kind};
    if(request.slot===4&&request.kind==='equipment'&&row.occupiesOffhand===true)forgetPresetName(project.id+':3');
-   resetAppliedSearch(searchSession(state.sessions.search,project));state.selection.slot=null;state.selection.socket=null;state.selection.preview=null;state.projection.effectPreview=null;
+   resetAppliedSearch(searchSession(state.sessions.search,project));state.selection.slot=null;state.selection.socket=null;state.selection.preview=null;clearEffectPreview(state);
   }
   function search(){
    const project=current(state.workspace),session=searchSession(state.sessions.search,project),slot=state.selection.slot;
@@ -169,12 +172,12 @@ export function createEquipmentController({state,ui,controllers}){
    if(session.request&&!matchingContext(project,slot,session,session.request))clearSearch(session);
    return workspaceSearchView({element:ui.element,t:ui.t,button:ui.button,project,slot:state.selection.slot,session,ready:!!state.host.status?.catalogReady,active:slot!==null&&!(slot===3&&offhandOccupied(project,state.catalog.enhancements)),
      invoke:request=>state.host.client.choices(request),loadSource:id=>state.host.client.itemSources([id]),loadMonster:id=>state.host.client.monsterSnapshot(id),database:state.host.client?.database,clearField:clearSearchField,
-     onSelected:row=>{if(row){state.selection.preview=row;state.catalog.displayNames.remember(session.kind==='monster'?'monster':'item',row.id,row.name);controllers.projection.refreshSourceView();}else{state.selection.preview=null;state.projection.effectPreview=null;controllers.projection.paintEvaluatedEffects();}},
+     onSelected:row=>{if(row){state.selection.preview=row;state.catalog.displayNames.remember(session.kind==='monster'?'monster':'item',row.id,row.name);controllers.projection.refreshSourceView();}else{state.selection.preview=null;clearEffectPreview(state);controllers.projection.paintEvaluatedEffects();}},
      onForce:v=>controllers.workspace.commit(d=>d.force=v,true),onChanged:(selected,request)=>{
        if(request&&['equipment','card','enchant','attachment'].includes(request.kind)){
          finishEquipmentApply(project,request,selected);
        }
-       state.host.message='';controllers.workspace.renderAll();
+       state.host.message='';controllers.workspace.refreshProject(project.past.at(-1),{tabs:request&&['equipment','card','enchant','attachment'].includes(request.kind)?['equipment','search','function']:[]});
      },isCurrent:p=>current(state.workspace)===p
    });
   }

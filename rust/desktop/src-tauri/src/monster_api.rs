@@ -139,6 +139,7 @@ impl MonsterApis {
         self.ragna.restore_remembered();
         if let Some(root) = root {
             self.active = self.active.restore_selection(root);
+            ro_host_core::monster_api::prune_expired_ragnaplace_cache(root);
         }
     }
     pub fn select(&mut self, provider: Provider, root: &Path) -> Result<(), String> {

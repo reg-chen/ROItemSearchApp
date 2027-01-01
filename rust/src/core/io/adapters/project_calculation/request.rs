@@ -258,7 +258,7 @@ impl RuntimeCatalog {
         let c = &project.combat;
         let movement: MovementState = c
             .get("movement")
-            .map(|v| serde_json::from_value(v.clone()).map_err(|_| invalid("movement")))
+            .map(|v| crate::io::combat_fields::read_movement(v).map_err(|_| invalid("movement")))
             .transpose()?
             .unwrap_or_default();
         let int = |key, default| integer(c.get(key), default, key);
@@ -448,7 +448,8 @@ impl RuntimeCatalog {
                 .get("target_conditions")
                 .filter(|v| !v.is_null())
                 .map(|v| {
-                    serde_json::from_value(v.clone()).map_err(|_| invalid("target_conditions"))
+                    crate::io::combat_fields::read_target_conditions(v)
+                        .map_err(|_| invalid("target_conditions"))
                 })
                 .transpose()?
                 .unwrap_or_default(),

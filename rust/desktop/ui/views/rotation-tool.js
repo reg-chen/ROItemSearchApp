@@ -6,7 +6,7 @@ import {targetValue} from '../state/damage-inputs.js';
 const seconds=ms=>ms==null?'—':(ms/1000).toFixed(3);
 const fmt=v=>v==null?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
 const elements=['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'];
-const colors=['#307cc9','#1a9d69','#a766ce','#d56b3b','#b39d23','#36919e','#b84e70','#7a879a'];
+import {CHART_SERIES} from '../state/theme-colors.js';
 export function rotationPickerRows(rows,draft,query,attackOnly){
  const term=query.trim().toLocaleLowerCase(),learned=new Map((draft.skills??[]).map(s=>[String(s.id),s.level]));
  return rows.filter(r=>(term?(r.name+' '+r.code+' '+r.id).toLocaleLowerCase().includes(term):r.profession)&&(!attackOnly||r.attack)).flatMap(r=>{
@@ -18,7 +18,8 @@ export function drawTimeline(canvas,result,name,t){
  const rows=result?.bySkill??[],dpr=globalThis.devicePixelRatio||1,w=Math.max(720,canvas.parentElement.clientWidth||720),h=Math.max(140,65+44*rows.length);
  canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.width=w*dpr;canvas.height=h*dpr;
  const p=canvas.getContext('2d');p.scale(dpr,dpr);
- const style=getComputedStyle(canvas),fg=style.color,border=style.getPropertyValue('--border')||'#9aa0a6',surface=style.getPropertyValue('--surface')||'#ffffff';
+ const style=getComputedStyle(canvas),color=token=>style.getPropertyValue(token).trim(),fg=color('--text'),border=color('--border'),surface=color('--surface');
+ const colors=CHART_SERIES.map(color);
  p.fillStyle=surface;p.fillRect(0,0,w,h);p.fillStyle=fg;p.font='12px sans-serif';
  if(!result){p.fillText(t('rotation.timelineEmpty'),16,30);return;}
  const left=190,right=18,top=34,width=w-left-right,duration=result.durationMs;
@@ -36,9 +37,9 @@ export function drawTimeline(canvas,result,name,t){
   p.font='10px sans-serif';p.fillText(t('tool.aspdInterval')+' '+range(intervals)+'s / '+t('rotation.motionShort')+' '+range(motions)+'s',5,y+31,left-10);p.font='12px sans-serif';
   p.strokeStyle=border;p.strokeRect(left,y,width,26);
   p.globalAlpha=.28;for(const e of events)rect(e.castEndMs,e.cooldownEndMs,y+3,15,c);
-  p.globalAlpha=.34;for(const e of events)rect(e.castEndMs,e.gcdEndMs,y+3,15,'#111111');
+  p.globalAlpha=.34;for(const e of events)rect(e.castEndMs,e.gcdEndMs,y+3,15,color('--global-delay'));
   p.globalAlpha=1;for(const e of events){const automatic=e.triggeredByEntry!=null||e.triggeredBy!=null;const start=px(e.startMs);if(e.startMs>=duration)continue;p.fillStyle=c;p.fillRect(start,y+(automatic?9:3),Math.max(3,px(e.castEndMs)-start),automatic?4:15);}
-  for(const e of events){rect(e.castEndMs,e.aspdEndMs,y+18,4,'#ffffff');if(e.motionMs>0)rect(e.castEndMs,e.castEndMs+e.motionMs,y+22,4,'#add8e6');}
+  for(const e of events){rect(e.castEndMs,e.aspdEndMs,y+18,4,color('--attack-interval'));if(e.motionMs>0)rect(e.castEndMs,e.castEndMs+e.motionMs,y+22,4,color('--timeline-motion'));}
  });
  p.fillStyle=fg;p.fillText(t('rotation.legend'),5,h-7,w-10);
 }
@@ -131,8 +132,10 @@ export function openRotationTool(workspace,project,session,{element:el,t,button,
   if(!s.cards.length&&!defaultAdded&&catalog.length){defaultAdded=true;if(row(project.draft.attackSkill)&&project.draft.attackLevel>0)addCurrent();}
   showResults();
  }
- const observer=new ResizeObserver(()=>{if(!closed&&canvas.isConnected)drawTimeline(canvas,result,name,t);});observer.observe(timelineHost);
- surface.node.addEventListener('close',()=>{closed=true;clearTimeout(timer);observer.disconnect();surface.node.remove();},{once:true});
+ const repaint=()=>{if(!closed&&canvas.isConnected)drawTimeline(canvas,result,name,t);};
+ const observer=new ResizeObserver(repaint);observer.observe(timelineHost);
+ globalThis.addEventListener('ro-theme-change',repaint);
+ surface.node.addEventListener('close',()=>{closed=true;clearTimeout(timer);observer.disconnect();globalThis.removeEventListener('ro-theme-change',repaint);surface.node.remove();},{once:true});
  options();renderPicker();renderCards();showResults();void refresh();
  return {refresh};
 }

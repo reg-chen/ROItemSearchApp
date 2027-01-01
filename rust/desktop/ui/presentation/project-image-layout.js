@@ -1,10 +1,9 @@
 import {translate} from './strings.js';
+import {currentPngPalette} from '../state/appearance-storage.js';
 import {paintCompactReport} from './project-image-compact.js';
 // Shared image painter; both layouts consume the same immutable report DTO.
 // Layout, text wrapping and exact value formatting only; no domain formulas.
 const LIMIT=12000;
-const CLASSIC={bg:'#050e20',light:'#194370',card:['#10233d','#09172a','#060f1e'],head:['#285388','#18375f','#0d203b'],edge:'#376bab',accent:'#62d0ff',text:'#e2edf9',muted:'#b6d5ef',line:'#2b4564',stripe:'#182b42',hero:['#f3fbff','#a5cdec']};
-const WIDE={...CLASSIC,editorial:true,bg:'#0b1320',light:'#142b42',card:['#142234','#142234'],edge:'#2b3c52',accent:'#6cc9ee',text:'#edf3fa',muted:'#b3c4d7',line:'#26394c',stripe:'#17283b',hero:['#edf9ff','#65c8f0']};
 const font=(size,bold=false)=>`${bold?'600':'400'} ${size}px "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif`;
 const row=(label,value)=>({label:String(label),value:String(value??'—')});
 const words=(ctx,text,width)=>{
@@ -63,7 +62,7 @@ function renderEngine(canvas,theme,width,scale){
   if(modern){ctx.fillStyle=theme.line;ctx.fillRect(x+17,y+s.head-3,cw-34,1);}
   if(s.portrait){
    const frame=s.portraitWidth,px=x+w-frame-14,py=y+12,availableH=h-24;
-   round(ctx,px,py,frame,availableH,10,'#0b1320',theme.edge);
+   round(ctx,px,py,frame,availableH,10,theme.portrait??theme.bg,theme.edge);
    const scale=Math.min((frame-20)/s.portrait.width,(availableH-20)/s.portrait.height);
    const pw=Math.max(1,Math.round(s.portrait.width*scale)),ph=Math.max(1,Math.round(s.portrait.height*scale));
    ctx.drawImage(s.portrait,px+Math.round((frame-pw)/2),py+Math.round((availableH-ph)/2),pw,ph);
@@ -166,10 +165,10 @@ function statCards(report,locale){
 // A report reads in semantic bands, not a masonry grid. Cards of a single
 // category stay together; a portrait belongs to the summary, never an entire
 // side column. The report shows relevant battle metrics, not duplicate totals.
-function paintWideReport(canvas,report,spec,locale,portrait){
+function paintWideReport(canvas,report,spec,locale,portrait,theme){
  const en=locale==='en-US',pair=(zh,eng)=>en?eng:zh;
  const width=1960,m=26,g=16,columns=4,w=(width-m*2-g*(columns-1))/columns,start=116;
- const engine=renderEngine(canvas,WIDE,width,1),items=[],bands=[];
+ const engine=renderEngine(canvas,theme,width,1),items=[],bands=[];
  const pos=i=>m+i*(w+g),spanW=span=>w*span+g*(span-1);
  const measured=(s,span=1)=>engine.metrics(s,spanW(span));
  const add=(section,col,y,span=1,h)=>{
@@ -228,13 +227,13 @@ function paintWideReport(canvas,report,spec,locale,portrait){
  engine.paint(items,y+38,{...spec,bands,credit:pair('此圖片專案檔功能源自 蘭格的 ROCalculator','Project image concept credited to Landgris ROCalculator')});
 }
 
-export function paintReportLayout(canvas,report,spec,locale,style='classic',portrait=null){
+export function paintReportLayout(canvas,report,spec,locale,style='classic',portrait=null,theme=currentPngPalette(style)){
  if(!['classic','compact','wide'].includes(style))throw Error('Unknown project image layout');
- if(style==='wide')return paintWideReport(canvas,report,spec,locale,portrait);
- if(style==='compact')return paintCompactReport(canvas,report,spec,locale,effectGroups(report,locale),{font,words,valueLines,gradient,round});
+ if(style==='wide')return paintWideReport(canvas,report,spec,locale,portrait,theme);
+ if(style==='compact')return paintCompactReport(canvas,report,spec,locale,effectGroups(report,locale),{font,words,valueLines,gradient,round},theme);
  const en=locale==='en-US',pair=(zh,eng)=>en?eng:zh;
  const width=1320,scale=1,m=22,g=14,inner=width-m*2;
- const engine=renderEngine(canvas,CLASSIC,width,scale);
+ const engine=renderEngine(canvas,theme,width,scale);
  const items=[];
  const add=(section,x,y,w,force)=>{const s=engine.metrics(section,w);const h=force??s.h;items.push({section:s,x,y,h});return y+h+g;};
  const stack=(sections,x,y,w)=>sections.reduce((p,s)=>add(s,x,p,w),y);

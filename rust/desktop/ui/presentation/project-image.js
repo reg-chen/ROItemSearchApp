@@ -5,6 +5,7 @@ import {buffLevelLabel} from '../state/buff-selection.js';
 // calculation projection; no DOM scraping, network, or second calculator.
 import {translate} from './strings.js';
 import {encodeCanvasPng} from './canvas-png.js';
+import {currentPngPalette} from '../state/appearance-storage.js';
 import {paintReportLayout} from './project-image-layout.js';
 import {damageReport,defenseText} from '../views/calculation.js';
 
@@ -103,12 +104,12 @@ function summarySections(report,locale){
     ]};
 }
 
-export function paintReport(canvas,report,locale,style='classic',portrait=null){
-  paintReportLayout(canvas,report,reportSections(report,locale),locale,style,portrait);
+export function paintReport(canvas,report,locale,style='classic',portrait=null,theme=currentPngPalette(style)){
+  paintReportLayout(canvas,report,reportSections(report,locale),locale,style,portrait,theme);
 }
 // Classic/compact insert a portrait after the header. The wide renderer
 // integrates the portrait directly into its summary. Native preserves the original.
-export function combineReportCover(reportCanvas,bitmap,canvas,style){
+export function combineReportCover(reportCanvas,bitmap,canvas,style,theme=currentPngPalette(style)){
   if(!['classic','compact'].includes(style))throw Error('Unsupported cover composition layout');
   const width=reportCanvas.width,header=style==='compact'?216:108;
   const margin=style==='compact'?40:22,gap=style==='compact'?28:14;
@@ -119,7 +120,7 @@ export function combineReportCover(reportCanvas,bitmap,canvas,style){
   const inserted=h+gap*2;
   canvas.width=width;canvas.height=reportCanvas.height+inserted;
   const ctx=canvas.getContext('2d',{alpha:false});
-  ctx.fillStyle=style==='compact'?'#14171d':'#050e20';ctx.fillRect(0,0,width,canvas.height);
+  ctx.fillStyle=theme.bg;ctx.fillRect(0,0,width,canvas.height);
   ctx.drawImage(reportCanvas,0,0,width,header,0,0,width,header);
   ctx.drawImage(bitmap,Math.round((width-w)/2),header+gap,w,h);
   ctx.drawImage(reportCanvas,0,header,width,reportCanvas.height-header,0,header+inserted,width,reportCanvas.height-header);
@@ -127,14 +128,15 @@ export function combineReportCover(reportCanvas,bitmap,canvas,style){
 }
 export async function renderProjectImage(report,locale,style='classic',cover=null){
   let canvas=document.createElement('canvas');
-  if(!cover)paintReport(canvas,report,locale,style);
+  const theme=currentPngPalette(style);
+  if(!cover)paintReport(canvas,report,locale,style,null,theme);
   if(cover){
     const {coverDataUrl}=await import('./project-cover.js');
     if(!coverDataUrl(cover))throw Error('Invalid custom PNG');
     const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(cover),c=>c.charCodeAt(0))],{type:'image/png'}));
     try{
-      if(style==='wide')paintReport(canvas,report,locale,style,bitmap);
-      else{paintReport(canvas,report,locale,style);canvas=combineReportCover(canvas,bitmap,document.createElement('canvas'),style);}
+      if(style==='wide')paintReport(canvas,report,locale,style,bitmap,theme);
+      else{paintReport(canvas,report,locale,style,null,theme);canvas=combineReportCover(canvas,bitmap,document.createElement('canvas'),style,theme);}
     }
     finally{bitmap.close?.();}
   }

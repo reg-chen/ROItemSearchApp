@@ -148,6 +148,9 @@ impl RuntimeCatalog {
             let source = String::from_utf8(bytes).map_err(|e| e.to_string())?;
             crate::io::roc::RocCodes::read(&source, skill_csv)
         });
+        let roc_template = source
+            .bytes("default.txt")
+            .and_then(crate::io::roc::read_native_template);
         let combat_tables = CombatTables::read(
             &String::from_utf8(json("combat_tables.json")?).map_err(|e| e.to_string())?,
         )?;
@@ -383,6 +386,7 @@ impl RuntimeCatalog {
             skills,
             skill_rules,
             roc_codes,
+            roc_template,
             rrf_noncombat_statuses:
                 crate::io::adapters::rrf_project::noncombat::NoncombatStatuses::read(&json(
                     "replay_noncombat_statuses.json",

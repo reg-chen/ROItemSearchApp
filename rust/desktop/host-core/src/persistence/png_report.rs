@@ -148,7 +148,7 @@ impl Persistence {
         current: bool,
     ) -> Result<StagedPngSave, String> {
         self.reserve_session()?;
-        let path = check_selected(path, &["png"], current)?;
+        let (path, existed) = check_selected_with_presence(path, &["png"], current)?;
         let previous = id
             .map(|id| self.sessions.get(id).ok_or("unknown project session"))
             .transpose()?;
@@ -167,8 +167,7 @@ impl Persistence {
         // Recovery may remember a PNG path even after the actual file was
         // deleted. An explicit Save As to that empty location is a new file,
         // not an overwrite. Refuse if a file appears before the commit.
-        let expected_absent = !current
-            && matches!(fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        let expected_absent = !current && !existed;
         let expected = if (current || same_source) && !expected_absent {
             let source = source
                 .filter(|s| s.writable && same_source && is_png(&s.path))

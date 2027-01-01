@@ -62,7 +62,7 @@ function displayColor(doc,source,surface){
   if(!theme)return source;
   const {palette,cache}=theme,key=surface+":"+source;
   if(cache.has(key))return cache.get(key);
-  const backdrop=surface==='selected'?mixHex(palette.base,palette.highlight,.15):palette[surface]??palette.base;
+  const backdrop=surface==='selected'?(palette.accentSoft??mixHex(palette.base,palette.highlight,.15)):palette[surface]??palette.base;
   const color=readableRichColor(backdrop,source);
   // Repeated item/skill markers are common; bound the per-theme cache.
   if(cache.size<512)cache.set(key,color);

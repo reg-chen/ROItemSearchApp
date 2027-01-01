@@ -1,7 +1,9 @@
 // Render pre-projected chart geometry supplied by the Rust application adapter.
 // No damage accumulation or grouping, and never insert adapter-supplied markup.
 const svgNs='http://www.w3.org/2000/svg';
-const colors=['#4b90e2','#d97d35','#46a581','#aa73d0','#d35a68','#7f8e9a'];
+import {attachDelegatedTooltip} from './effect-tooltip.js';
+import {CHART_SERIES} from '../state/theme-colors.js';
+const colors=CHART_SERIES.map(token=>'var('+token+')');
 const coord=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
 export function validReplayMark(mark){
   return !!mark&&(mark.type==='rect'
@@ -16,7 +18,7 @@ export function replayChart(geometry){
   const append=(tag,attrs,title)=>{
     const node=document.createElementNS(svgNs,tag);
     for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));
-    if(title!==undefined){const tooltip=document.createElementNS(svgNs,'title');tooltip.textContent=String(title);node.append(tooltip);}
+    if(title!==undefined){node.setAttribute('data-chart-tooltip',String(title));node.setAttribute('aria-label',String(title));}
     svg.append(node);return node;
   };
   const x=v=>45+v*940,y=v=>10+v*250;
@@ -37,6 +39,7 @@ export function replayChart(geometry){
       else append('polyline',{points:mark.points.map(([a,b])=>x(a)+','+y(b)).join(' '),fill:'none',stroke:color,'stroke-width':2},mark.label??series.label);
     }
   });
+  attachDelegatedTooltip(svg,'[data-chart-tooltip]',node=>node.getAttribute('data-chart-tooltip'));
   const wrapper=document.createElement('figure');wrapper.style.margin='8px 0';wrapper.append(svg);
   const caption=document.createElement('figcaption');
   geometry.series.slice(0,64).forEach((series,i)=>{const span=document.createElement('span');span.style.marginRight='12px';span.textContent='● '+String(series.label??'');span.style.color=colors[i%colors.length];caption.append(span);});

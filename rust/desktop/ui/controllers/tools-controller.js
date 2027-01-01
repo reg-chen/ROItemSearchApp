@@ -1,3 +1,4 @@
+import {clearEffectPreview} from '../state/project-scope.js';
 // Scoped auxiliary native windows, presets, query events and session synchronization.
 import {applyMonsterWindowPatch,monsterScopeMatches} from '../state/monster-window.js';
 import {skillTreeScopeMatches} from '../presentation/skill-tree.js';
@@ -34,7 +35,7 @@ export function createToolsController({state,ui,controllers}){
     hasData:()=>{const piece=d.equipment[slot];return !!(piece?.itemId||piece?.note||piece?.cards?.some(Boolean)||piece?.enchants?.some(Boolean));},
     load:name=>state.host.client.equipment.open(slot,player,name),
     replace:result=>{if(applyEquipmentPreset(project,slot,result,baseline))controllers.equipment.finishEquipmentApply(project,{slot,kind:'equipment'},result);},
-    onLoaded:(name,result)=>{controllers.equipment.rememberPresetName(project.id+':'+slot,name,result.legacyName);state.host.message=ui.t('native.opened');controllers.workspace.renderAll();}
+    onLoaded:(name,result)=>{controllers.equipment.rememberPresetName(project.id+':'+slot,name,result.legacyName);state.host.message=ui.t('native.opened');controllers.workspace.refreshProject(d,{tabs:['equipment','search','function']});}
    });
   }
   let rotationOpened=false;
@@ -104,7 +105,16 @@ export function createToolsController({state,ui,controllers}){
    try{await state.host.client.toolWindow.open('trace');await state.host.client.toolWindow.traceUpdate({complete:data.complete,calculation:{damage:structuredClone(data.calculation.damage)}});}
    catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
   }
-  function refreshSkillRules(){return state.host.client?.skills?.rows().then(rows=>{state.catalog.customSkillRows=rows;state.projection.character.clear();state.projection.effectPreview=null;state.projection.damageChoice.clear();controllers.workspace.renderPanels();controllers.projection.updateCharacterProjection();}).catch(()=>{});}
+  function refreshSkillRules(initial=false){
+   if(!state.host.client?.skills?.rows)return;
+   const cache=state.catalog.skillCache;cache.clear();
+   const generation=cache.generation;
+   return cache.read('rows',()=>state.host.client.skills.rows()).then(rows=>{
+     if(rows===undefined||generation!==cache.generation)return;
+     state.projection.character.clear();clearEffectPreview(state);state.projection.damageChoice.clear();
+     if(initial)controllers.workspace.renderTabs(['damage','search']);else controllers.workspace.refreshProject(null,{tabs:['damage','search']});
+   }).catch(()=>{});
+  }
   function openFormulaEditor(){if(state.host.client?.toolWindow)return openStandalone('skills');openSkillEditor({element:ui.element,t:ui.t,button:ui.button,adapter:null});}
   function openReplayWindow(){if(state.host.client?.toolWindow)return openStandalone('replay');openReplayTool({element:ui.element,t:ui.t,button:ui.button,adapter:replayAdapter});}
   function installQueryListeners(){
@@ -128,13 +138,7 @@ export function createToolsController({state,ui,controllers}){
      try{
        const patch=await state.host.client.skillTreeWindow.pending(token),project=current(state.workspace);
        if(patch.token!==token||!skillTreeScopeMatches(project,patch.scope))throw Error(ui.t('q.scopeMismatch'));
-       if(applyEdit(project,d=>{d.skills=structuredClone(patch.levels);})){
-         // Preserve main layout/focus: repaint only the derived projection and
-         // history/status controls, never replace the entire workspace.
-         controllers.workspace.renderToolbar();controllers.projection.updateCharacterProjection();
-         const label=document.querySelector('#projects .project.active > button:first-child');
-         if(label)label.textContent=ui.t('projectLabel',{name:project.name})+(project.nativeDraft&&!snapshotMatches(project)?' *':'');
-       }
+       controllers.workspace.commit(d=>{d.skills=structuredClone(patch.levels);});
        accepted=true;
      }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
      await state.host.client.skillTreeWindow.finish(token,accepted).catch(()=>{});
@@ -146,7 +150,7 @@ export function createToolsController({state,ui,controllers}){
      try{
        const project=current(state.workspace);
        if(!binding||binding.token!==token||binding.project!==project||binding.sessionId!==project.nativeId)throw Error(ui.t('q.scopeMismatch'));
-       const before=JSON.stringify(project.draft),draft=structuredClone(project.draft);
+       const previousDraft=project.draft,before=JSON.stringify(previousDraft),draft=structuredClone(previousDraft);
        const result=await state.host.client.queryWindow.apply(token,draft),patch=result.patch,lapinePatch=result.lapinePatch;
        if((state.catalog.activeEnchant!==binding&&state.catalog.activeLapine!==binding)||current(state.workspace)!==project||project.nativeId!==binding.sessionId||JSON.stringify(project.draft)!==before)throw Error(ui.t('q.scopeMismatch'));
        if(patch){
@@ -163,7 +167,7 @@ export function createToolsController({state,ui,controllers}){
          generated.set(binding.slot,{hostId:binding.hostId,lines:lapinePatch.generatedLines??[]});
        }
        message=result.outcome?.attempts?result.outcome.attempts.map(a=>a.group+' '+(a.selected?.display_text??ui.t('q.rollFailed'))).join('\n'):result.outcome?ui.t('q.rollResult',{item:patch?controllers.equipment.itemName(patch.itemId):ui.t('q.rollFailed'),roll:result.outcome.roll,range:result.outcome.rollRange}):ui.t('q.applied');
-       succeeded=true;state.host.message=message;controllers.workspace.renderAll();
+       succeeded=true;state.host.message=message;controllers.workspace.refreshProject(previousDraft,{tabs:['equipment','search','function']});
      }catch(error){message=error.message??String(error);state.host.message=message;controllers.workspace.renderStatus();}
      await state.host.client.queryWindow.finish(token,succeeded,message).catch(()=>{});
    });
@@ -197,18 +201,13 @@ export function createToolsController({state,ui,controllers}){
   }
   function updateLapineTargets(){
    if(!state.host.status?.catalogReady||!state.host.client?.query?.routes)return;
-   const status=state.host.status,project=current(state.workspace);
-   const ids=[...new Set(Object.values(project.draft.equipment??{}).map(p=>p.itemId).filter(Boolean))].filter(id=>!state.catalog.lapineTargets.has(id));
+   const cache=state.catalog.lapineTargets,project=current(state.workspace),ids=cache.missing(Object.values(project.draft.equipment??{}).map(p=>p.itemId).filter(Boolean));
    if(!ids.length)return;
-   for(const id of ids)state.catalog.lapineTargets.set(id,null);
-   Promise.allSettled(ids.map(async id=>({id,eligible:(await state.host.client.query.routes({kind:'lapine',targetId:id,showAll:true})).some(route=>route.id.startsWith('lapine:'))}))).then(results=>{
-     if(state.host.status!==status)return;
-     for(let i=0;i<results.length;i++){
-       const row=results[i];if(row.status==='fulfilled')state.catalog.lapineTargets.set(row.value.id,row.value.eligible);
-       else state.catalog.lapineTargets.delete(ids[i]);
-     }
-     const col=tabColumn(state.settings.layout,'equipment');if(state.settings.layout.active[col]==='equipment')controllers.workspace.renderPanel(col);
-   });
+   const generation=cache.generation;
+   cache.readMany(ids,async batch=>{
+     const results=await Promise.allSettled(batch.map(async id=>(await state.host.client.query.routes({kind:'lapine',targetId:id,showAll:true})).some(route=>route.id.startsWith('lapine:'))));
+     return new Map(results.flatMap((row,i)=>row.status==='fulfilled'?[[batch[i],row.value]]:[]));
+   }).then(rows=>{if(rows&&rows.size&&generation===cache.generation)controllers.workspace.renderTabs(['equipment']);}).catch(()=>{});
   }
   function skillTreeDialog(){
    const project=current(state.workspace),job=project.draft.jobId;
@@ -229,6 +228,7 @@ export function createToolsController({state,ui,controllers}){
    openTool,
    openTraceWindow,
    publishLog,
+   refreshSkillRules,
    scheduleRotationSync,
    setQueryTransport,
    setReplayAdapter,

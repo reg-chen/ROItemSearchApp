@@ -571,6 +571,47 @@ pub fn map_template(
     Ok(output)
 }
 
+/// Read the original ROC template from the selected immutable source bundle.
+/// Native export requires Status/Enemy objects; the common mapper checks the
+/// remaining shape without altering the captured template. Invalid sources
+/// are rejected explicitly rather than falling back to an executable copy.
+pub(crate) fn read_native_template(bytes: &[u8]) -> Result<Object, String> {
+    if bytes.len() > 1024 * 1024 {
+        return Err("ROC template exceeds size limit".into());
+    }
+    let template: Object =
+        serde_json::from_slice(bytes).map_err(|e| format!("ROC template: {e}"))?;
+    for key in ["Status", "Enemy"] {
+        if !template
+            .get(key)
+            .and_then(Value::as_object)
+            .is_some_and(|section| !section.is_empty())
+        {
+            return Err(format!("ROC template missing {key} object"));
+        }
+    }
+    map_template(&template, &RocProjection::default(), &RocCodes::default())?;
+    Ok(template)
+}
+
+#[cfg(test)]
+#[test]
+fn native_template_rejects_missing_or_invalid_required_sections() {
+    let original = include_bytes!("../../../../data/default.txt");
+    // The actual original is an external source at runtime, only pinned
+    // here as a fixture to test the receiver's expected shape.
+    let template = read_native_template(original).unwrap();
+    for key in ["Equip", "Enemy", "Status"] {
+        let mut invalid = template.clone();
+        invalid.remove(key);
+        assert!(read_native_template(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    }
+    assert!(read_native_template(b"[]").is_err());
+    let mut invalid = template;
+    invalid.insert("SkillOption".to_owned(), Value::Bool(false));
+    assert!(read_native_template(&serde_json::to_vec(&invalid).unwrap()).is_err());
+}
+
 /// Encode mapped JSON as standard padded base64 over UTF-8, without a newline.
 pub fn export(
     template: &Object,

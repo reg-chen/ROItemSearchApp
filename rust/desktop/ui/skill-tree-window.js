@@ -8,11 +8,11 @@ import {translate} from './presentation/strings.js';
 import {readLocale} from './presentation/locale-preference.js';
 import {catalogId} from './state/catalog-identity.js';
 import {element} from './presentation/dom.js';
-import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
+import {stageName,skillPointBalance,skillIconIds,applySkillIcon,skillTimingRows,readSkillTiming,writeSkillTiming} from './presentation/skill-tree.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 import {roRichText} from './presentation/ro-rich-text.js';
-installTitleTooltips();
+installTitleTooltips(document,'skillTable');
 installScopedSelection();
 
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
@@ -23,7 +23,7 @@ if(typeof tauri?.core?.invoke==='function'){
  const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);
  root.replaceChildren(element('section',{class:'native-tool-surface','aria-label':t('workspace.skillTable')},[body]));
  const hideTip=()=>hideTooltip(document);
- let view=null,editing=false,cards=new Map(),allocation=null,activeStage=0,iconsReady=Promise.resolve();
+ let view=null,editing=false,cards=new Map(),allocation=null,activeStage=0,iconsReady=Promise.resolve(),showTiming=readSkillTiming();
  function paint(){
   const {scope,tree,result,message}=view,learned=new Map(scope.levels.map(r=>[r.id,r.level]));
   const nodes=new Map(tree.nodes.map(r=>[r.code,r]));
@@ -46,7 +46,7 @@ if(typeof tauri?.core?.invoke==='function'){
   }
   const diagnostics=describeViolations(result.report).join(' · ');
   const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
-  allocation.textContent=[message?t(message):'',diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
+  allocation.textContent=[message?t(message):'',diagnostics,status].filter(Boolean).join(' · ');
  }
  function skillName(id){
   const key=catalogId(id);
@@ -126,7 +126,30 @@ if(typeof tauri?.core?.invoke==='function'){
    for(const [pre,level] of next){const card=cards.get(pre);if(card){const target=card.querySelector('.skill-prereq'),text='+'+level;if(target.textContent!==text)target.textContent=text;}}
    marked=new Set(next.keys());
   }
-  body.replaceChildren(element('div',{class:'native-inline'},[element('strong',{text:t('job.'+scope.jobId)}),element('span',{text:t('workspace.skillProfileMode')}),element('button',{type:'button',text:t('skills.importAllocation'),onclick:()=>allocationFile('import')}),element('button',{type:'button',text:t('skills.exportAllocation'),onclick:()=>allocationFile('export')})]));
+  const tooltipCards=[];
+  function registerTip(card,id,name,content){
+   const groups=skillTimingRows(view.timings?.[id]);
+   const prepareTiming=groups.length?()=>[
+    element('strong',{text:name}),
+    element('div',{class:'effect-tip-muted',text:t('skills.officialTiming')}),
+    element('table',{class:'skill-timing-table','aria-label':t('skills.officialTiming')},[
+     element('thead',{},[element('tr',{},['workspace.skillLevel','cast.fixed','cast.variable','cast.gcd','cast.cooldown'].map(key=>element('th',{scope:'col',text:t(key)})))]),
+     element('tbody',{},groups.map(row=>element('tr',{},[element('th',{scope:'row',text:row.first===row.last?String(row.first):row.first+'–'+row.last}),...row.values.map(ms=>element('td',{text:String(ms/1000)}))])))
+    ])
+   ]:null;
+   tooltipCards.push({card,content,prepareTiming,timing:null});
+   bindTip(tooltipCards.at(-1));
+  }
+  function bindTip(entry){
+   const {card,content,prepareTiming}=entry;
+   if(showTiming&&prepareTiming&&!entry.timing)entry.timing=prepareTiming();
+   attachPreparedTooltip(card,content,showTiming?entry.timing:null);
+  }
+  const toggle=element('input',{type:'checkbox',checked:showTiming,onchange:e=>{
+   hideTip();showTiming=e.target.checked;writeSkillTiming(showTiming);
+   for(const entry of tooltipCards)bindTip(entry);
+  }});
+  body.replaceChildren(element('div',{class:'native-inline skill-tree-toolbar'},[element('strong',{text:t('job.'+scope.jobId)}),element('span',{text:t('workspace.skillProfileMode')}),element('button',{type:'button',text:t('skills.importAllocation'),onclick:()=>allocationFile('import')}),element('button',{type:'button',text:t('skills.exportAllocation'),onclick:()=>allocationFile('export')}),element('label',{class:'check'},[toggle,element('span',{text:t('skills.showTiming')})])]));
   const tabs=element('nav',{class:'skill-stage-tabs','aria-label':t('workspace.skillTable')});
   const pages=element('div',{class:'skill-stage-pages'});
   const sections=new Map(),buttons=new Map();
@@ -159,7 +182,7 @@ if(typeof tauri?.core?.invoke==='function'){
     const content=[element('strong',{text:detail.title}),element('p',{text:t('workspace.skillMax')+': '+row.maximum+(requirements?' · '+requirements:'')}),element('div',{class:'skill-description'},[roRichText(detail.description,document,'tooltip')])];
     prerequisites(row.code);
     const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'', 'aria-label':row.name??row.code,onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:()=>hover(row.code),onmouseleave:()=>hover(null)},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
-    attachPreparedTooltip(card,content);
+    registerTip(card,row.id,detail.title,content);
     card.style.gridColumn=String(entry.index%7+1);card.style.gridRow=String(Math.floor(entry.index/7)+1);grid.append(card);cards.set(row.code,card);
    }
    if(!tree.groups?.[group]?.length){for(const card of [...grid.children]){card.style.gridColumn='';card.style.gridRow='';otherGrid.append(card);}}
@@ -171,7 +194,7 @@ if(typeof tauri?.core?.invoke==='function'){
    const card=element('div',{class:'skill-tree-card'+(row.level>0?' learned':''),tabindex:'0',...(commonSkill?{'data-common-skill-id':row.id}:{}),'aria-label':name},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:name}),element('output',{text:'Lv '+(row.level??0)+(row.maximum?'/'+row.maximum:'')})]);
    const detail=skillTooltipDescription(name,null,null,description??[t('workspace.sourceMissing')]);
    const content=[element('strong',{text:detail.title}),element('p',{text:commonSkill?t(row.code==='NV_TRICKDEAD'?'skills.noviceOnly':'skills.commonInherited'):t('workspace.skillLearned')+': '+row.level}),element('div',{class:'skill-description'},[roRichText(detail.description,document,'tooltip')])];
-   attachPreparedTooltip(card,content);return card;
+   registerTip(card,row.id,detail.title,content);return card;
   }
   const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
   for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,skillName(row.id),view.extraDescriptions?.[row.id]));

@@ -4,14 +4,13 @@ import {translate} from './strings.js';
 // Compact build-card presentation: graphite surfaces, gold focal accents,
 // independent food and buff chips, and an equipment-first three-column grid.
 // It only formats values in the native report; it never estimates damage/DPS.
-const C={bg:'#14171d',card:'#1b1f28',edge:'#2d323d',chip:'#282f39',text:'#e5e8ee',muted:'#9da8b8',gold:'#f6bd41',green:'#80c99b',blue:'#83c7f0',purple:'#c0a1f2',line:'#303640'};
 const num=v=>v===null||v===undefined?'—':typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:2}):String(v);
 const signed=v=>{try{const n=BigInt(v);return(n>=0n?'+':'')+n.toString();}catch{return '—';}};
 const row=(label,value)=>({label,value:num(value)});
 const nonzero=v=>!/^[-+]?0(?:\.0+)?%?$/.test(String(v).trim());
 const EL=['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'];
 
-export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,valueLines,gradient,round}){
+export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,valueLines,gradient,round},C){
  const en=locale==='en-US',L=(z,e)=>en?e:z,t=k=>translate(locale,k);
  const ctx=canvas.getContext('2d',{alpha:false}),width=1080,scale=2,m=20,g=14,W=width-2*m;
  const placements=[];const text=(v,x,y,w,size=16,bold=false,color=C.text,right=false)=>{
@@ -116,7 +115,7 @@ export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,
   for(const id of report.draft.dynamicSkills??[]){const s=(v.skills??[]).find(s=>String(s.id)===String(id));if(s?.name&&!buff.includes(s.name))buff.push(s.name);}
   for(const r of buffs.rows.filter(r=>r.label!=='Buff'))if(!buff.includes(r.value))buff.push(r.value);
   const heroCard={h:117,draw(x,y,h){
-   round(ctx,x,y,W,h,12,gradient(ctx,x,y,W,h,['#332a18','#1b2028']), '#71602f');
+   round(ctx,x,y,W,h,12,gradient(ctx,x,y,W,h,[C.hero1,C.hero2]), C.heroEdge);
    text(hero.heroLabel??L('總傷害','Total damage'),x+17,y+12,W*.62,15,false,C.muted);
    text(hero.hero,x+17,y+35,W*.62,46,true,C.gold);
    const hit=hero.rows[0]?.value??'—',hits=hero.rows[1]?.value??'—';

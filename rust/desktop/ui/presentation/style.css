@@ -1,14 +1,11 @@
+@import url("./theme-defaults.css");
 :root {
   color-scheme: light dark;
   font-family: "Segoe UI", "Microsoft JhengHei UI", "Noto Sans CJK TC", sans-serif;
-  --bg:#f3f3f3; --surface:#fff; --subtle:#f7f7f8; --border:#dedfe2; --text:#202124; --muted:#61656d; --accent:#0067c0; --accent-soft:#e6f1fa; --focus:#0067c0; --warning:#925500; --button:#fff; --selected:#fff; --tooltip:#fff; --edge:#fff; --shadow:#e5e5e5;
   background:var(--bg);
   font-size:13px;
 }
-@media(prefers-color-scheme:dark) {
-  :root:not([data-theme="light"]) { --bg:#202124; --surface:#292a2d; --subtle:#303135; --border:#494b50; --text:#f0f0f0; --muted:#b2b5bd; --accent:#81b7fa; --accent-soft:#263b52; --focus:#81b7fa; --warning:#ffc26a; --button:#343539; --selected:#0b1b32; --tooltip:#343539; --edge:#3c3d42; --shadow:#17181a; }
-}
-:root[data-theme="dark"] { color-scheme:dark; --bg:#202124; --surface:#292a2d; --subtle:#303135; --border:#494b50; --text:#f0f0f0; --muted:#b2b5bd; --accent:#81b7fa; --accent-soft:#263b52; --focus:#81b7fa; --warning:#ffc26a; --button:#343539; --selected:#0b1b32; --tooltip:#343539; --edge:#3c3d42; --shadow:#17181a; }
+:root[data-theme="dark"] {color-scheme:dark}
 :root[data-theme="light"] {color-scheme:light}
 * {box-sizing:border-box}
 body {margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); min-width:760px;user-select:none}
@@ -17,12 +14,12 @@ body {margin:0; height:100vh; display:flex; flex-direction:column; background:va
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]),textarea,[contenteditable]:not([contenteditable="false"]),
 .native-textbox,.analysis-table-wrap,.query-description,.query-log-pane,.migration-list,.rotation-timeline,[data-selectable-output],pre {user-select:text}
 button,select,summary,label,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio],input[type=range] {user-select:none}
-button,input,select {font:inherit; color:inherit}
-button,input,select {background:var(--surface); border:1px solid var(--border); border-radius:5px; min-height:30px}
+button,input,select,textarea {font:inherit; color:inherit}
+button,input,select,textarea {background:var(--surface); border:1px solid var(--border); border-radius:5px; min-height:30px}
 /* Shared control palette: modules select a variant, never independently paint hover. */
 button {
   --control-bg:var(--button); --control-fg:var(--text); --control-border:var(--border);
-  --control-hover-bg:var(--subtle); --control-hover-fg:var(--hover-text,var(--text)); --control-hover-border:var(--accent);
+  --control-hover-bg:var(--hover-background); --control-hover-fg:var(--hover-text,var(--text)); --control-hover-border:var(--hover-border);
   background:var(--control-bg);color:var(--control-fg);border-color:var(--control-border);
   padding:5px 10px;cursor:pointer
 }
@@ -32,7 +29,18 @@ button:disabled {opacity:.52; cursor:default}
 :focus-visible {outline:2px solid var(--focus); outline-offset:2px}
 input,select {width:100%; min-width:0; padding:4px 7px}
 input[type=checkbox],input[type=range] {width:auto; min-height:auto; accent-color:var(--accent)}
-input:invalid {border-color:var(--warning)}
+input:invalid,select:invalid,textarea:invalid {border-color:var(--warning)}
+/* Any editable field, empty or populated, uses the same theme hover border.
+   Toggle/range controls keep their native accent; checkbox hover is shared below. */
+:is(input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]),select,textarea):hover:not(:disabled):not([readonly]) {
+  border-color:var(--hover-border);
+}
+/* Native checkbox borders are painted by the WebView. An outline gives every
+   checkbox the theme hover feedback without changing its size or check mark.
+   The associated wrapping label also activates the hover state. */
+input[type=checkbox]:not(:disabled):not(:focus-visible):is(:hover,label:hover input) {
+  outline:1px solid var(--hover-border);outline-offset:1px;
+}
 #toolbar {display:flex; align-items:center; gap:8px; padding:9px 12px; flex-wrap:wrap}
 .brand {font-weight:650;font-size:15px;margin-right:10px}
 .toolbar-end {margin-left:auto;display:flex;gap:6px;align-items:center}
@@ -62,7 +70,7 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .stat {display:grid;grid-template-columns:36px 1fr 24px;align-items:center;gap:5px}
 .stat output {color:var(--muted);text-align:right}
 .check {display:flex;align-items:center;gap:6px;color:var(--muted);margin:10px 0}
-.card {border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px;background:var(--subtle)}
+.card {border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px;background:var(--subtle);box-shadow:inset 0 1px 0 var(--edge)}
 .card.selected {border-color:var(--accent)}
 .card summary {cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
 .card summary small {color:var(--muted);font-weight:400}
@@ -73,6 +81,7 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .search {display:flex;gap:6px}
 .muted {color:var(--muted)}
 .notice {border:1px solid var(--border);border-radius:6px;padding:12px;line-height:1.65;color:var(--muted);background:var(--subtle);margin:10px 0}
+.notice:empty {display:none}
 .notice strong {display:block;color:var(--text);margin-bottom:3px}
 .empty {min-height:100px;display:grid;align-content:center;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:6px;margin-top:12px;padding:12px}
 .metrics {display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -92,28 +101,31 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .panel.drop-target {outline:2px solid var(--accent);outline-offset:-2px}
 .empty-tab-hint {color:var(--muted);padding:7px 8px}
 
-[data-theme] {--accent-soft:color-mix(in srgb,var(--accent) 15%,var(--surface))}
-.skin-preview[data-theme=dark] {color-scheme:dark;--warning:#ffc26a}
-.skin-preview[data-theme=light] {color-scheme:light;--warning:#925500}
+.skin-preview[data-theme=dark] {color-scheme:dark}
+.skin-preview[data-theme=light] {color-scheme:light}
 ::selection {background:var(--accent);color:var(--selected)}
 .toolbar-end select {width:auto;max-width:155px}
 .skin-editor {background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:18px;width:min(720px,90vw);max-height:90vh;overflow:auto;box-shadow:0 6px 24px var(--shadow)}
-.skin-editor::backdrop {background:rgba(0,0,0,.4)}
+.skin-editor::backdrop {background:color-mix(in srgb,var(--backdrop) 40%,transparent)}
 .compact-settings-dialog {width:min(300px,90vw)}
 .compact-settings-dialog select {width:100%}
 .compact-settings-dialog .skin-actions {margin-top:12px}
 .skin-editor .grid2 {margin-bottom:10px}
 .skin-editor-body {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
-.skin-fields {display:grid;gap:5px}
+.skin-fields {display:grid;gap:5px;align-content:start;max-height:min(50vh,430px);overflow:auto;padding:2px 5px 2px 0}
+.skin-field-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.skin-field-row button{min-height:24px;padding:2px 5px;font-size:11px}
+.skin-group-selector{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.skin-group-selector select{width:auto;flex:1}
+.skin-preview-swatch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}.skin-preview-swatch span{padding:4px;border:1px solid var(--border);border-radius:4px;overflow-wrap:anywhere}
 .skin-color {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
-.skin-color input {width:50px;height:28px;padding:2px}
 .skin-preview {background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:12px;align-self:start}
 .skin-preview .card {margin-top:10px}
 .skin-feedback {min-height:18px;color:var(--warning)}
 .skin-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:7px}
 
 .analysis-dialog {width:min(1300px,96vw);max-height:94vh;overflow:hidden;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:0}
-.analysis-dialog::backdrop {background:rgba(0,0,0,.4)}
+.analysis-dialog::backdrop {background:color-mix(in srgb,var(--backdrop) 40%,transparent)}
 .analysis-head {display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
 .analysis-head h2 {margin:0}
 .analysis-body {padding:14px 16px;max-height:calc(94vh - 64px);overflow:auto}
@@ -171,7 +183,7 @@ button.analysis-baseline {--control-bg:var(--accent-soft)}
 
 /* Rotation timeline is a projection of Core event start/end timestamps. */
 .rotation-timeline { overflow:auto; max-height:22rem; border:1px solid currentColor; padding:.2rem; }
-.rotation-event { box-sizing:border-box; overflow:hidden; min-width:2px; white-space:nowrap; height:.85rem; font-size:.65rem; border-radius:2px; background:var(--accent,#7892bc); color:var(--surface,#fff); margin-bottom:2px; }
+.rotation-event { box-sizing:border-box; overflow:hidden; min-width:2px; white-space:nowrap; height:.85rem; font-size:.65rem; border-radius:2px; background:var(--accent); color:var(--surface); margin-bottom:2px; }
 
 .about-body .about-license {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:45vh;overflow:auto;margin:8px 0 0}
 /* Frozen original rotation layout: one outer scroller, natural height cards,
@@ -207,8 +219,8 @@ button.analysis-baseline {--control-bg:var(--accent-soft)}
 /* Short confirmations share the theme in every renderer. Independent tool
    windows still have their own native title bars and lifecycles. */
 dialog.confirmation-layer {position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:transparent;color:var(--text);overflow:hidden}
-dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 38%,transparent);backdrop-filter:blur(3px)}
-.confirmation-card {position:absolute;z-index:1;width:max-content;min-width:min(320px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--accent);border-radius:12px;padding:16px;box-shadow:0 8px 28px color-mix(in srgb,#000 28%,transparent)}
+dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--backdrop) 38%,transparent);backdrop-filter:blur(3px)}
+.confirmation-card {position:absolute;z-index:1;width:max-content;min-width:min(320px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--accent);border-radius:12px;padding:16px;box-shadow:0 8px 28px color-mix(in srgb,var(--shadow) 28%,transparent)}
 .confirmation-title {font-size:14px;font-weight:650;margin:0 0 12px}
 .confirmation-message {line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;margin:0 0 16px}
 .confirmation-actions {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
@@ -220,12 +232,13 @@ dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 
 .confirmation-anchor[hidden] {display:none}
 
 /* Shared application-owned right-click surface, not a WebView browser menu. */
-.ro-context-menu {position:fixed;z-index:12000;min-width:150px;max-width:min(360px,calc(100vw - 8px));max-height:calc(100vh - 8px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 18px color-mix(in srgb,#000 25%,transparent)}
+.ro-context-menu {position:fixed;z-index:12000;min-width:150px;max-width:min(360px,calc(100vw - 8px));max-height:calc(100vh - 8px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 18px color-mix(in srgb,var(--shadow) 25%,transparent)}
 .ro-context-menu button {text-align:start;white-space:normal;border:0;border-radius:5px;min-height:28px;--control-bg:transparent}
 .ro-context-menu hr {border:0;border-top:1px solid var(--border);margin:3px}
 
 /* One tooltip style shared by every application window. */
-.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;background:var(--tooltip);color:var(--tooltip-text,var(--text));border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;background:var(--tooltip);color:var(--tooltip-text,var(--text));border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px color-mix(in srgb,var(--shadow) 27%,transparent);padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip.effect-tooltip-interactive {overflow:auto;pointer-events:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .effect-tooltip[hidden] {display:none}
 .effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
 .effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
@@ -240,6 +253,8 @@ dialog.preferences-dialog:not([open]) {display:none}
 .preferences-dialog>* {flex:none;min-width:0}
 .api-preference-section {display:grid;gap:6px;padding-block:8px;border-block-start:1px solid var(--border)}
 .preferences-dialog .check,.preferences-dialog p {margin:0;line-height:1.4}
+.tooltip-preference-section {display:grid;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.tooltip-preference-groups {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding-inline-start:22px}
 .preferences-dialog .native-inline {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .preferences-notes {display:grid;gap:4px}
 .preferences-error[hidden] {display:none}
@@ -276,13 +291,15 @@ select:not([multiple]):not([size]),select[size="1"] {
 .character-pools{display:grid;grid-template-columns:1fr;gap:4px;margin:5px 0 9px;min-width:0}
 .character-pool{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;min-width:0}
 .character-pool-label{font-weight:650;color:var(--muted)}
+.character-pool-track[data-pool="HP"]{--pool-fill:var(--hp-fill)}
+.character-pool-track[data-pool="SP"]{--pool-fill:var(--sp-fill)}
 .character-pool-track{position:relative;isolation:isolate;min-height:19px;border:1px solid var(--border);border-radius:5px;background:var(--subtle);overflow:hidden;display:grid;place-items:center;padding:1px 5px;color:var(--text);font-variant-numeric:tabular-nums}
-.character-pool-fill{position:absolute;z-index:-1;inset:0 auto 0 0;width:0;background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent);pointer-events:none}
+.character-pool-fill{position:absolute;z-index:-1;inset:0 auto 0 0;width:0;background:var(--pool-fill);box-shadow:inset 0 -2px 0 var(--accent);pointer-events:none}
 .character-pool-value{position:relative;text-align:center;white-space:nowrap;font-weight:600;line-height:17px}
 .character-pool-track.editable:hover,.character-pool-track.editable:focus-within{border-color:var(--accent)}
 .character-pool-track.editable:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 .character-pool-track input.character-pool-slider{position:absolute;inset:0;width:100%;height:100%;min-height:0;box-sizing:border-box;margin:0;padding:0;opacity:0;cursor:ew-resize;z-index:1;touch-action:pan-y}
-.skill-allocation-points.negative{color:var(--warning)}
+.skill-allocation-points.negative{color:var(--negative)}
 
 .item-reference-button{border:0;background:transparent;color:var(--accent);padding:0 2px;min-height:0;text-align:left;font-weight:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .item-reference-button:hover:not(:disabled){background:var(--accent-soft);color:var(--accent)}
@@ -292,3 +309,20 @@ select:not([multiple]):not([size]),select[size="1"] {
 .lookup-category-buttons{display:flex;flex-wrap:wrap;gap:4px}
 .lookup-category-buttons button{min-height:26px;padding:3px 7px}
 .lookup-category-buttons button[aria-pressed="true"]{--control-bg:var(--accent);--control-fg:var(--primary-text,var(--selected));--control-border:var(--accent)}
+
+/* The color picker uses application-owned controls, not the OS color popup. */
+.skin-page-tabs{display:flex;gap:6px;margin:8px 0}
+.skin-page-tabs button{flex:1}
+.skin-page-tabs button[aria-pressed=true]{--control-bg:var(--accent-soft);--control-border:var(--accent)}
+.skin-group-selector [hidden]{display:none}
+.skin-color-button{display:flex;align-items:center;gap:6px;font-family:Consolas,monospace;font-size:11px;min-height:28px}
+.skin-color-chip,.picker-color-sample{display:block;width:23px;height:23px;border:1px solid var(--border);border-radius:6px;flex:none}
+.skin-color-picker{width:min(340px,90vw);padding:14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 24px var(--shadow)}
+.skin-color-picker::backdrop{background:color-mix(in srgb,var(--backdrop) 40%,transparent);backdrop-filter:blur(2px)}
+.skin-color-picker h3{margin:0 0 10px;color:var(--text)}
+.picker-square{position:relative;height:150px;border-radius:8px;border:1px solid var(--border);background-image:linear-gradient(to top,hsl(0 0% 0%),transparent),linear-gradient(to right,hsl(0 0% 100%),transparent);touch-action:none;cursor:crosshair}
+.picker-marker{position:absolute;width:12px;height:12px;transform:translate(-50%,-50%);border:2px solid var(--selected);box-shadow:0 0 0 1px var(--shadow);border-radius:50%;pointer-events:none}
+.picker-range{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:center;gap:6px;margin:7px 0}
+.picker-range input{width:100%}
+.picker-hex{display:flex;align-items:center;gap:6px;margin:10px 0}
+.picker-hex input{font-family:Consolas,monospace;flex:1}

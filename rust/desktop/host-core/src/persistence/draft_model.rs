@@ -454,7 +454,7 @@ pub(super) fn projection(project: &NativeProject) -> Result<Draft, String> {
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     for (key, value) in &project.combat {
-        if combat_editable(key) {
+        if ro_core::io::combat_fields::is_editor_control(key) {
             draft.combat_settings.insert(key.clone(), value.clone());
         }
     }
@@ -568,57 +568,8 @@ pub(super) fn projection(project: &NativeProject) -> Result<Draft, String> {
     validate_basic(&draft)?;
     Ok(draft)
 }
-/// Known original persisted combat controls. Unknown native fields remain opaque.
-fn combat_editable(key: &str) -> bool {
-    matches!(
-        key,
-        "monster"
-            | "monster_attack_element"
-            | "skill_weights"
-            | "attack_element"
-            | "attack_element_auto"
-            | "use_logout_hpsp"
-            | "hpsp_input_widget"
-            | "damage_multiplier_percent"
-            | "betelgeuse_def"
-            | "betelgeuse_soul"
-            | "betelgeuse_reduction_percent"
-            | "special"
-            | "movement"
-            | "size"
-            | "element"
-            | "race"
-            | "class"
-            | "mdef"
-            | "mdefc"
-            | "mres"
-            | "def"
-            | "defc"
-            | "res"
-            | "element_lv"
-            | "monster_luk"
-            | "enemy_flee"
-            | "enemy_required_cri"
-            | "enemy_luck"
-            | "target_conditions"
-    )
-}
 pub(super) fn validate_combat(key: &str, value: &serde_json::Value) -> Result<(), String> {
     use serde_json::Value;
-    let ok =
-        match key {
-            "attack_element_auto" | "use_logout_hpsp" | "hpsp_input_widget" => value.is_boolean(),
-            "monster" | "skill_weights" | "special" => value.is_object(),
-            "target_conditions" => {
-                serde_json::from_value::<Vec<ro_core::skill_rules::TargetCondition>>(value.clone())
-                    .is_ok_and(|v| v.len() <= 4)
-            }
-            "movement" => serde_json::from_value::<
-                ro_core::core::calculation::movement::MovementState,
-            >(value.clone())
-            .is_ok(),
-            _ => matches!(value, Value::Number(_) | Value::String(_) | Value::Null),
-        };
     // Old opaque evidence remains intact on unedited round-trip. New typed
     // controls never introduce localized identity keys or lossy JS integers.
     fn stable(value: &Value, depth: u8) -> bool {
@@ -641,9 +592,8 @@ pub(super) fn validate_combat(key: &str, value: &serde_json::Value) -> Result<()
             _ => true,
         }
     }
-    if !combat_editable(key)
+    if !ro_core::io::combat_fields::valid_editor_shape(key, value)
         || !stable(value, 0)
-        || !ok
         || serde_json::to_vec(value).map_err(|e| e.to_string())?.len() > 65536
     {
         return Err(format!("invalid editable combat control: {key}"));

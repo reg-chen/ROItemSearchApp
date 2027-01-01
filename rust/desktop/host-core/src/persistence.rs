@@ -28,10 +28,8 @@ use ro_core::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
 };
 use std::{num::NonZeroU64, sync::Arc};
 pub(crate) mod png_report;
@@ -312,7 +310,7 @@ mod equipment;
 mod legacy;
 mod project;
 mod replay_import;
-mod selected_file;
+pub(crate) mod selected_file;
 
 use draft_model::{
     default_region, id_string, known_slot, parse_id, projection, validate_basic, validate_combat,
@@ -332,7 +330,7 @@ use replay_import::{rrf_review_pending, rrf_warnings};
 pub(crate) use selected_file::read_selected;
 pub use selected_file::write_selected;
 pub(crate) use selected_file::write_selected_guarded;
-use selected_file::{check_selected, display_name, write_selected_checked};
+use selected_file::{check_selected, check_selected_with_presence, display_name};
 
 #[derive(Clone)]
 struct Snapshot {

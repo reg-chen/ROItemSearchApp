@@ -7,13 +7,13 @@ import {clearSearch} from '../state/catalog-search.js';
 import {STAT_CODES,addOpenedProject,addProject,closeProject,current,duplicateProjectName} from '../state/workspace.js';
 import {analysisSessionIds} from '../state/analysis-drafts.js';
 import {restoreWorkspace,workspaceRequest} from '../state/workspace-session.js';
+import {releaseProject,clearProjectSelection} from '../state/project-scope.js';
 
 export function createProjectController({state,ui,controllers}){
-  const treeCache=new Map();
   function syncHostStatus(status){
-    state.host.status=status;state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.enchantSlots.clear();state.catalog.lapineTargets.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.catalog.sourceCache.clear();state.catalog.displayNames.clear();state.catalog.runeRows=[];treeCache.clear();state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();for(const session of state.sessions.search.values())clearSearch(session);state.catalog.customSkillRows=[];
-    if(status?.catalogReady&&state.host.client.runeChoices)state.host.client.runeChoices().then(rows=>{state.catalog.runeRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
-    if(status?.skillsReady)state.host.client.skills.rows().then(rows=>{state.catalog.customSkillRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
+    state.host.status=status;state.catalog.scope.clear();state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();clearProjectSelection(state);for(const session of state.sessions.search.values())clearSearch(session);
+    if(status?.catalogReady&&state.host.client.runeChoices){const cache=state.catalog.runeCache,generation=cache.generation;cache.read('rows',()=>state.host.client.runeChoices()).then(rows=>{if(rows!==undefined&&generation===cache.generation)controllers.workspace.renderTabs(['equipment']);}).catch(()=>{});}
+    if(status?.skillsReady)controllers.tools.refreshSkillRules(true);
     controllers.tools.setQueryTransport(status?.catalogReady?state.host.client.query:null);
     controllers.tools.setReplayAdapter(status?.replayReady?state.host.client.replay:null);
   }
@@ -71,12 +71,21 @@ export function createProjectController({state,ui,controllers}){
     finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;}
     controllers.workspace.renderAll();
   }
-  async function nativeOperation(action,{reportSaveFailure=false}={}){
+  async function nativeOperation(action,{reportSaveFailure=false,tabs=[]}={}){
     if(state.host.busy||!state.host.client)return;
+    const project=current(state.workspace),before=project.draft,metadata=JSON.stringify(project.nativeMetadata),status=state.host.status;
+    const focused=globalThis.document?.activeElement;
     state.host.busy=true;state.host.message='';state.host.issues=[];state.host.issueProject=null;const operationProject=current(state.workspace).id;ui.$('workspace').inert=true;ui.$('projects').inert=true;controllers.workspace.renderToolbar();controllers.workspace.renderStatus();
     try{await action();}
     catch(error){state.host.message=error.message??String(error);state.host.issues=Array.isArray(error.issues)?error.issues:[];state.host.issueProject=operationProject;if(reportSaveFailure){controllers.workspace.renderStatus();await confirmMessage(ui.t,ui.t('workspace.saveFailed'),{title:ui.t('workspace.saveFailedTitle'),inform:true,anchor:null});}}
-    finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;controllers.workspace.renderAll();}
+    finally{
+      state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;
+      // Saving is a file operation, not an editor navigation. Restore focus
+      // without scrolling before any necessary canonical-data refresh.
+      if(focused?.isConnected&&(document.activeElement===document.body||document.activeElement===focused))focused.focus({preventScroll:true});
+      if(current(state.workspace)!==project||state.host.status!==status){if(current(state.workspace)!==project)clearProjectSelection(state);controllers.workspace.renderAll();}
+      else controllers.workspace.refreshProject(before,{tabs:[...tabs,...(metadata!==JSON.stringify(project.nativeMetadata)?['equipment','search','function']:[])]});
+    }
   }
   function selectCatalog(){return nativeOperation(async()=>{
     const status=await state.host.client.selectCatalog();
@@ -126,7 +135,8 @@ export function createProjectController({state,ui,controllers}){
     }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
     finally{workspacePromptBusy=false;}
   }
-  function saveNativeProject(as=false,format='json'){return nativeOperation(async()=>{
+  function saveNativeProject(as=false,format='json'){
+    return nativeOperation(async()=>{
     const project=current(state.workspace),draft=structuredClone(project.draft);
     if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
     const selectedCover=await projectCoverForSave(project,state.host.client);
@@ -146,14 +156,17 @@ export function createProjectController({state,ui,controllers}){
     }
     if(!state.workspace.projects.includes(project)){await state.host.client.closeProject(result.id);return;}
     const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
-    setNativeSnapshot(project,result,{keepDraft:!unchanged});
+    // Native saves issue a new guarded session even for the same file.
+    // Only real canonical draft/metadata changes warrant rebuilding panels.
+    const sameDraft=JSON.stringify(project.draft)===JSON.stringify(result.draft);
+    setNativeSnapshot(project,result,{keepDraft:!unchanged||sameDraft});
     if(previousId&&previousId!==result.id)await state.host.client.closeProject(previousId);
     state.host.message=unchanged?ui.t(result.requiresReview?'native.savedReview':'native.saved'):ui.t('native.savedSnapshot');
   },{reportSaveFailure:true});}
   function newNativeProject(){if(!state.host.client?.newProject)return;return nativeOperation(async()=>{const result=await state.host.client.newProject();if(!result)return;const project=addOpenedProject(state.workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);if(result.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}});}
   function duplicateCurrent(){
     const source=current(state.workspace),name=duplicateProjectName(state.workspace,source.name,ui.t('workspace.copySuffix'));
-    if(!source.nativeId){const project=addProject(state.workspace,true);project.name=name;project.coverPng=source.coverPng;project.coverLocal=source.coverLocal;controllers.workspace.renderAll();return;}
+    if(!source.nativeId){const project=addProject(state.workspace,true);project.name=name;project.coverPng=source.coverPng;project.coverLocal=source.coverLocal;clearProjectSelection(state);controllers.workspace.renderAll();return;}
     return nativeOperation(async()=>{
       const draft=structuredClone(source.draft);
       const result=await state.host.client.duplicateProject(source.nativeId);
@@ -166,8 +179,8 @@ export function createProjectController({state,ui,controllers}){
     workspacePromptBusy=true;
     try{if(!await promptWorkspace('close_tab','workspace.confirmCloseTab',{name:project.name,anchor,highlight:true}))return;}catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();return;}finally{workspacePromptBusy=false;}
     if(!state.workspace.projects.includes(project)||state.workspace.projects.length<=1)return;
-    const close=()=>{if(closeProject(state.workspace,project.id)){state.sessions.analysis.delete(project.id);state.sessions.search.delete(project.id);state.catalog.enhancements.release(project.id);state.projection.buffOrder.delete(project.id);const projection=state.projection.character.get(project.id);if(projection?.timer)clearTimeout(projection.timer);state.projection.character.delete(project.id);state.projection.damageChoice.delete(project.id);state.projection.damageGroups.delete(project.id);}controllers.workspace.renderAll();};
-    if(!project.nativeId){close();return;}
+    const close=()=>{const active=current(state.workspace)===project;if(closeProject(state.workspace,project.id)){releaseProject(state,project);if(active)clearProjectSelection(state);}};
+    if(!project.nativeId){const active=current(state.workspace);close();if(current(state.workspace)!==active)controllers.workspace.renderAll();else controllers.workspace.refreshProject();return;}
     return nativeOperation(async()=>{for(const id of analysisSessionIds(state.sessions.analysis.get(project.id)))await state.host.client.closeProject(id);await state.host.client.closeProject(project.nativeId);close();});
   }
 

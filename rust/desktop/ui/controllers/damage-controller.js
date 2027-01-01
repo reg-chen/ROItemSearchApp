@@ -1,3 +1,4 @@
+import {writeJsonPreference} from '../state/ui-preferences.js';
 // Damage/defense controls, skill choices and existing comparison workflow.
 import {monsterScope,manualTarget,TARGET_CATEGORIES} from '../state/monster-window.js';
 import {compareVisible,maximizeComparison} from '../state/damage-comparison.js';
@@ -7,7 +8,6 @@ import {REPORT_MODE_KEY} from './workspace-state.js';
 import {SPECIAL_DAMAGE_KEYS,betelgeuseVisible,selectDamageSkill,setBetelgeuse,skillMetadata,visibleWeights} from '../state/damage-inputs.js';
 import {filterSkillChoices,skillChoices} from '../state/skill-choices.js';
 import {current} from '../state/workspace.js';
-import {tabColumn} from '../state/layout.js';
 import {comparisonSource} from '../state/analysis-drafts.js';
 import {addWorkspaceIcon} from '../presentation/workspace-icons.js';
 
@@ -30,7 +30,7 @@ export function createDamageController({state,ui,controllers}){
    try{
      if(!await controllers.project.promptWorkspace('save_defense_baseline','workspace.confirmDefenseBaseline')||current(state.workspace)!==project)return;
      c.serial++;c.request=null;
-     controllers.workspace.renderPanel(tabColumn(state.settings.layout,'defense'));
+     controllers.workspace.renderTabs(['defense']);
      c.baseline=await host.defenseBaseline.save(comparisonSource(project));
      c.shown=new WeakMap();
      c.continuous=true;
@@ -38,7 +38,7 @@ export function createDamageController({state,ui,controllers}){
    }catch(error){state.host.message=error.message??String(error);}
    finally{
      c.busy=false;
-     controllers.workspace.renderPanel(tabColumn(state.settings.layout,'defense'));
+     controllers.workspace.renderTabs(['defense']);
      controllers.workspace.renderStatus();
      const active=current(state.workspace),entry=controllers.projection.activeProjection(active);
      if(c.continuous&&entry?.data)void synchronizedDefense(active,entry);
@@ -82,7 +82,7 @@ export function createDamageController({state,ui,controllers}){
    c.continuous=false;c.syncSerial++;
    // Original benchmark always selects both maximum-value buffs before evaluating.
    controllers.workspace.commit(maximizeComparison,true);
-   controllers.workspace.renderPanel(tabColumn(state.settings.layout,'damage'));
+   controllers.workspace.renderTabs(['damage']);
    const source=comparisonSource(project);
    try{
      c.baseline=await host.damageBaseline.save(source);
@@ -91,7 +91,7 @@ export function createDamageController({state,ui,controllers}){
      c.continuous=true;
      const active=current(state.workspace);state.projection.character.delete(active.id);controllers.projection.updateCharacterProjection();
    }catch(error){state.host.message=error.message??String(error);}
-   finally{c.busy=false;controllers.workspace.renderPanel(tabColumn(state.settings.layout,'damage'));controllers.workspace.renderStatus();}
+   finally{c.busy=false;controllers.workspace.renderTabs(['damage']);controllers.workspace.renderStatus();}
   }
   async function synchronizedDamage(project,entry,manual=false){
    const c=state.comparison;
@@ -124,6 +124,7 @@ export function createDamageController({state,ui,controllers}){
   }
   function damageChoicesKey(project){return JSON.stringify([project.draft.jobId,project.draft.skills??[]]);}
   function paintDamageChoices(){
+   const reduction=document.querySelector('[data-damage-reduction]');if(reduction){const value=String(current(state.workspace).draft.combatSettings?.damage_multiplier_percent??100);if(reduction.value!==value)reduction.value=value;}
    const select=document.querySelector('[data-damage-skill]');if(!select)return;
    const project=current(state.workspace),entry=controllers.projection.activeProjection(project),cached=state.projection.damageChoice.get(project.id),source=entry?.data?.damageSkills??(cached?.key===damageChoicesKey(project)?cached.rows:[]),groups=skillChoices(source,state.catalog.customSkillRows);
    const d=project.draft,chosen=filterSkillChoices(groups,d.attackSkill,d.attackLevel,state.projection.damageGroups.get(project.id),state.projection.damageFilters.get(project.id)??'');
@@ -159,7 +160,7 @@ export function createDamageController({state,ui,controllers}){
   function calculationDisplaySelect(kind){
    const select=ui.element('select',{'aria-label':ui.t('calc.displayMode'),onchange:e=>{
      state.settings.reportModes[kind]=e.target.value==='ui'?'ui':'text';
-     try{localStorage.setItem(REPORT_MODE_KEY,JSON.stringify(state.settings.reportModes));}catch{}
+     writeJsonPreference(REPORT_MODE_KEY,state.settings.reportModes);
      controllers.projection.paintCharacterProjection();
    }},['ui','text'].map(mode=>ui.element('option',{value:mode,text:ui.t('calc.display.'+mode)})));
    select.value=state.settings.reportModes[kind];
@@ -168,7 +169,7 @@ export function createDamageController({state,ui,controllers}){
   function calculationOutput(kind){return ui.element('div',{class:'native-textbox results-text',id:'calculation-'+kind,role:'status',text:ui.t('calc.waiting')});}
   function damageReductionSelect(){
    const d=current(state.workspace).draft,c=d.combatSettings??{};
-   const select=ui.element('select',{'aria-label':ui.t('workspace.reduction'),onchange:e=>combatPatch('damage_multiplier_percent',Number(e.target.value),true)},[100,10,1,0.1].map(v=>ui.element('option',{value:v,text:v+'%'})));
+   const select=ui.element('select',{'data-damage-reduction':'','aria-label':ui.t('workspace.reduction'),onchange:e=>combatPatch('damage_multiplier_percent',Number(e.target.value),true)},[100,10,1,0.1].map(v=>ui.element('option',{value:v,text:v+'%'})));
    select.value=String(c.damage_multiplier_percent??100);return select;
   }
   function results(key){
@@ -223,7 +224,7 @@ export function createDamageController({state,ui,controllers}){
          const value=Number(e.target.value),serial=controllers.projection.projectionKey(project);
          const stars=key==='betelgeuse_def'?value:Number(combat.betelgeuse_def??0),souls=key==='betelgeuse_soul'?value:Number(combat.betelgeuse_soul??0);
          try{const reduction=await state.host.client.betelgeuseReduction(stars,souls);if(current(state.workspace)===project&&controllers.projection.projectionKey(project)===serial)controllers.workspace.commit(x=>setBetelgeuse(x,key,value,reduction),true);}
-         catch(error){state.host.message=error.message;controllers.workspace.renderStatus();controllers.workspace.renderPanel(tabColumn(state.settings.layout,'damage'));}
+         catch(error){state.host.message=error.message;controllers.workspace.renderStatus();controllers.workspace.renderTabs(['damage']);}
        }},Array.from({length:max+1},(_,i)=>ui.element('option',{value:i,text:i})));select.value=String(combat[key]??0);return damageField('workspace.'+key,select);};
        controls.push(ui.element('div',{class:'damage-target-attributes'},[choose('betelgeuse_def',5),choose('betelgeuse_soul',10),damageField('workspace.betelgeuse_reduction',ui.element('output',{text:String(combat.betelgeuse_reduction_percent??0)+'%'}))]));
      }

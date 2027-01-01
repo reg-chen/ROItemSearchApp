@@ -44,3 +44,16 @@ Frontend: state/ holds pure UI state; adapters/ holds the typed invocation map; 
 ### Batch legacy JSON migration
 
 The Tools menu offers a native folder chooser for complete projects or single-equipment/category presets. The preview scans only the selected directory, never writes, and lists ready, skipped and blocked entries. Explicit confirmation converts each ready project in place to V3; presets are saved to the canonical name and the original is retired only after the new file is committed. Files changed after preview, conflicting targets and unsupported data remain untouched. Equipment preview uses the current character's job and level. Each file is revalidated at execution; a failure does not stop other valid entries.
+
+### 自訂主題與 PNG 色票
+原有六個 `skins/*.json` 與 12 個明／暗基礎色維持原格式。新版自訂主題可選擇介面五組共 38 個語意色票及 PNG 四種獨立版型；額外欄位皆為可選覆寫，舊主題自動套用預設。介面色票由 `ui/state/theme-colors.js` 註冊，在 `theme-model.js` 解析為 CSS token；`npm run prepare-skins` 同步產生啟動畫面的 Fluent CSS 預設值，禁止各視窗另設固定色碼。HP/SP 的底色、文字、強調線共用基本色票，只有填色可個別設定；時間軸與主視窗的延遲、ASPD 共用語意顏色。圖表同樣使用共用 token，Canvas 在主題切換時重繪。自訂選色使用共用圓角 HSV 取色器／HEX 輸入，不依賴原生色彩彈窗。
+
+PNG 色票以 `png.classic`、`png.compact`、`png.wide`、`png.skills` 儲存於自訂主題，與 UI 明暗分開；三種報表保留原版預設，技能樹 PNG 未覆寫時沿用介面色票。報表漸層各色階可獨立修改，合併角色圖片時沿用同一份已解析色票。原始 RO 文字色碼、使用者提供的圖片像素及 OS 原生外觀不是 UI 寫死色彩；不改變其來源資料。內建自動前景保留對比保護，使用者明確覆寫則使用其選擇。主題不進入 Core 或專案檔。
+
+### 技能表官方延遲
+
+所有 Tooltip 預設顯示；偏好設定統一提供「關閉全域提示」及主畫面、技能表、物品查詢、敵方編輯、其他工具（含圖表）分組勾選。總開關全選或全取消，部分勾選時顯示半勾選，所有分組以同一組本機偏好原子保存。技能表首次開啟預設不顯示延遲，並記憶上次勾選狀態。勾選「顯示延遲」後，滑鼠移至任意技能卡片位置時，主 Tooltip 旁同步顯示獨立延遲 Tooltip（空間不足則上下排列），可檢視固詠、變詠、共通延遲、技能冷卻，單位秒；相同相鄰等級合併顯示。主說明保持不變，兩個 Tooltip 同步開關；超出可用高度時可捲動，空白提示不佔據版面。沿用 Core 已載入的 `skilldelaylist.lua` 與 `SkillTimingBase::at_level`，不重新讀檔或發 IPC 查詢，不套用角色加成；來源缺漏不偽造零值。非本職技能紀錄仍保留且不計入本職點數，只移除冗餘狀態提示。
+
+### 工作區更新邊界
+
+專案操作、復原／重做、附魔與詞綴回寫共用 `refreshProject`。依草稿實際變更透過 `affectedDraftTabs` 決定需重建的可見頁籤；數值投影仍依 Host session／draft key 驗證後原位更新。Ctrl+S 未改資料時不重建三欄、不清除焦點或捲動；改變 native session 時仍會向 Core 取得新計算結果。專案列保留原 DOM，詠唱模式與原始效果區獨立刷新。全工作區重建保留給初始載入、切換專案／語系與資料目錄等結構變更。

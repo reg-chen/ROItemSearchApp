@@ -155,3 +155,16 @@ test('report names keep item, buff, skill and enemy IDs independent without a lo
  assert.equal(sections.right[0].rows[0].value,'Monster for exact ID');
  assert.match(sections.left[3].rows[0].value,/Exact item/);
 });
+
+test('actual report painter and combined cover use the independently selected PNG colors',()=>{
+ for(const style of ['classic','compact','wide']){
+  const fills=[],ctx={measureText:t=>({width:String(t).length*10}),fillRect(){fills.push(this.fillStyle);},fillText(){},drawImage(){},scale(){}};
+  const canvas={getContext:()=>ctx};
+  const color='#123456';
+  const base=style==='classic'?{card:['#123456'],head:['#123456'],hero:['#123456']}:style==='wide'?{editorial:true,card:['#123456'],hero:['#123456']}: {card:color};
+  const theme={...base,bg:color,text:color,muted:color,edge:color,accent:color,line:color,gold:color,chip:color,green:color,blue:color,purple:color,hero1:color,hero2:color,heroEdge:color,stripe:color};
+  paintReport(canvas,report(),'zh-TW',style,null,theme);
+  assert.equal(fills[0],color);
+  if(style!=='wide'){fills.length=0;combineReportCover(canvas,{width:40,height:80},{getContext:()=>ctx},style,theme);assert.equal(fills[0],color);}
+ }
+});

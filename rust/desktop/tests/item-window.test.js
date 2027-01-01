@@ -9,8 +9,8 @@ test('actual item window entry opens exact ID, browses pages, and rejects missin
   setAttribute(key,value){this.attrs[key]=value;if(key==='value')this.value=value;},hasAttribute(key){return Object.hasOwn(this.attrs,key);},
   addEventListener(name,fn){this.handlers[name]=fn;},querySelectorAll(){return [];},ownerDocument:null});
  const root=node('main'),documentElement=node('html');
- const doc={documentElement,createElement(tag){const n=node(tag);n.ownerDocument=doc;return n;},createTextNode(text){return Object.assign(node('#text'),{textContent:text});},createDocumentFragment(){return node('#fragment');},getElementById:()=>root,addEventListener(){},querySelectorAll(){return [];}};
- root.ownerDocument=doc;
+ const doc={body:node('body'),documentElement,createElement(tag){const n=node(tag);n.ownerDocument=doc;return n;},createTextNode(text){return Object.assign(node('#text'),{textContent:text});},createDocumentFragment(){return node('#fragment');},getElementById:()=>root,addEventListener(){},querySelectorAll(){return [];}};
+ root.ownerDocument=doc;doc.body.nodeType=1;doc.body.append(root);
  globalThis.document=doc;globalThis.localStorage={getItem:()=>null};globalThis.matchMedia=()=>({matches:false,addEventListener(){}});
  globalThis.addEventListener=()=>{};globalThis.MutationObserver=class{observe(){}};
  globalThis.getComputedStyle=()=>({getPropertyValue:()=> '#f3f3f3'});globalThis.requestAnimationFrame=fn=>setImmediate(fn);

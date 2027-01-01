@@ -1,3 +1,5 @@
+import {writeJsonPreference} from '../state/ui-preferences.js';
+import {clearProjectSelection} from '../state/project-scope.js';
 import {selectedTargetConditions} from '../state/target-conditions.js';
 import {projectCoverForPreview} from '../presentation/project-cover.js';
 import {openContextMenu} from '../presentation/context-menu.js';
@@ -14,18 +16,23 @@ import {bindToolbarMenus} from '../state/toolbar-menus.js';
 import {TAB_ICONS,addWorkspaceIcon} from '../presentation/workspace-icons.js';
 import {visualProjection} from '../state/projection-view.js';
 import {LAYOUT_KEY} from './workspace-state.js';
+import {affectedDraftTabs,affectedColumns} from '../state/workspace-refresh.js';
 
 export function createWorkspaceController({state,ui,controllers}){
-  const persistLayout=()=>{try{localStorage.setItem(LAYOUT_KEY,JSON.stringify({version:1,...state.settings.layout}));}catch{/* Layout preferences only; no project data. */}};
+  const persistLayout=()=>writeJsonPreference(LAYOUT_KEY,{version:1,...state.settings.layout});
   const resultTabs=new Set(['current_effect','set_effect','total_effect','damage','defense']);
   const scrollByTab=new Map();
-  let draggedTab=null;
+  let draggedTab=null,renderedProjects=[];
   function commit(edit,rerender=false) {
-    if(applyEdit(current(state.workspace),edit)) {
+    const project=current(state.workspace),before=project.draft;
+    if(applyEdit(project,edit)) {
       state.host.message='';
-      if(rerender) renderPanels();else{controllers.equipment.refreshEquipmentFields();controllers.equipment.refreshSearchScope();}
-      renderToolbar();renderProjects();renderStatus();controllers.equipment.updateNames();controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();controllers.projection.updateCharacterProjection();for(const id of ['buff','triggers']){const tab=document.getElementById('tab-'+id);if(tab){const label=tab.querySelector('[data-tab-label]');if(label)label.textContent=ui.t(id)+' ('+(id==='buff'?((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+selectedTargetConditions(current(state.workspace).draft).length):current(state.workspace).draft.attackSelections?.length??0)+')';}}
+      refreshProject(rerender?before:null);
     }
+  }
+  function historyEdit(edit){
+    const project=current(state.workspace),before=project.draft;
+    if(edit(project)){state.host.message='';refreshProject(before);}
   }
   function toolsMenu(){
     const menu=ui.element('details',{class:'tools-menu'}),open=callback=>{menu.open=false;callback();};
@@ -66,8 +73,8 @@ export function createWorkspaceController({state,ui,controllers}){
     addWorkspaceIcon(ui.element('button',{id:'calculation-trace-button',type:'button',text:ui.t('workspace.damageHistory'),onclick:controllers.tools.openTraceWindow,disabled:!controllers.projection.activeProjection(p)?.data?.calculation?.damage}),'total'),menu(ui.t('workspace.debug'),[[ui.t('native.diagnose'),controllers.project.diagnoseNativeProject,!state.host.status?.legacyCatalogReady||state.host.busy]]),
     ui.element('div',{class:'toolbar-end'},[
       ...appearanceControls(ui.element,ui.t,ui.button,renderToolbar).slice(0,2),
-      ui.button('↶ '+ui.t('undo')+' '+p.past.length,()=>{if(undo(p)){state.host.message='';renderAll();}},!p.past.length||state.host.busy),
-      ui.button('↷ '+ui.t('redo')+' '+p.future.length,()=>{if(redo(p)){state.host.message='';renderAll();}},!p.future.length||state.host.busy)
+      ui.button('↶ '+ui.t('undo')+' '+p.past.length,()=>historyEdit(undo),!p.past.length||state.host.busy),
+      ui.button('↷ '+ui.t('redo')+' '+p.future.length,()=>historyEdit(redo),!p.future.length||state.host.busy)
     ]));
   }
   function openLanguage(){
@@ -82,7 +89,7 @@ export function createWorkspaceController({state,ui,controllers}){
     select.value=state.settings.locale;return select;
   }
   function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}
-  function selectProject(p){state.workspace.active=p.id;state.host.message='';state.selection.preview=null;state.selection.slot=null;state.selection.socket=null;state.selection.effectFocus=null;renderAll();}
+  function selectProject(p){const changed=p.id!==state.workspace.active;state.workspace.active=p.id;state.host.message='';clearProjectSelection(state);if(changed)renderAll();else refreshProject(null,{tabs:['equipment','search','function']});}
   async function previewProject(p){
     if(state.host.busy||!state.host.client?.toolWindow||!state.workspace.projects.includes(p))return;
     selectProject(p);
@@ -90,10 +97,29 @@ export function createWorkspaceController({state,ui,controllers}){
     try{const cover=await projectCoverForPreview(p,state.host.client);if(!state.workspace.projects.includes(p)||state.workspace.active!==p.id)return;await state.host.client.toolWindow.open('project_image',workspace,null,false,cover);}catch(error){state.host.message=error.message??String(error);renderStatus();}
   }
   function renderProjects(){
-    ui.$('projects').replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':''),oncontextmenu:e=>openContextMenu(e,[{label:ui.t('context.previewProject'),disabled:state.host.busy||!state.host.client?.toolWindow,action:()=>previewProject(p)}])},[
-      ui.button(ui.t('projectLabel',{name:projectTabName(p)})+(p.nativeDraft&&!snapshotMatches(p)?' *':''),()=>selectProject(p)),
-      ui.element('button',{type:'button',class:'close',text:'×','aria-label':ui.t('closeProjectLabel',{name:projectTabName(p)}),disabled:state.workspace.projects.length<=1||state.host.busy,onclick:e=>controllers.project.closeCurrentProject(p,e.currentTarget.closest('.project'))})
-    ]))),ui.button('＋',controllers.project.newNativeProject,state.host.busy),ui.button(ui.t('workspace.copy'),controllers.project.duplicateCurrent,state.host.busy),ui.button(ui.t('resetLayout'),resetTabLayout));
+    const root=ui.$('projects'),items=root.querySelector('.project-items');
+    const signature=JSON.stringify([state.settings.locale,state.workspace.projects.map(p=>p.id)]);
+    const label=p=>ui.t('projectLabel',{name:projectTabName(p)})+(p.nativeDraft&&!snapshotMatches(p)?' *':'');
+    const closeLabel=p=>ui.t('closeProjectLabel',{name:projectTabName(p)});
+    const blockClose=state.workspace.projects.length<=1||state.host.busy;
+    if(items&&root.dataset.projectStructure===signature&&renderedProjects.every((project,i)=>project===state.workspace.projects[i])){
+      for(const [i,p] of state.workspace.projects.entries()){
+        const row=items.children[i],name=row.children[0],close=row.children[1];
+        row.classList.toggle('active',p.id===state.workspace.active);
+        const text=label(p);if(name.textContent!==text)name.textContent=text;
+        close.setAttribute('aria-label',closeLabel(p));close.disabled=blockClose;
+      }
+      for(const button of root.querySelectorAll('[data-project-busy]'))button.disabled=state.host.busy;
+      return;
+    }
+    const scroll=items?.scrollLeft??0;
+    root.dataset.projectStructure=signature;
+    renderedProjects=[...state.workspace.projects];
+    root.replaceChildren(ui.element('strong',{text:ui.t('workspace.projects')}),ui.element('div',{class:'project-items'},state.workspace.projects.map(p=>ui.element('div',{class:'project'+(p.id===state.workspace.active?' active':''),oncontextmenu:e=>openContextMenu(e,[{label:ui.t('context.previewProject'),disabled:state.host.busy||!state.host.client?.toolWindow,action:()=>previewProject(p)}])},[
+      ui.button(label(p),()=>selectProject(p)),
+      ui.element('button',{type:'button',class:'close',text:'×','aria-label':closeLabel(p),disabled:blockClose,onclick:e=>controllers.project.closeCurrentProject(p,e.currentTarget.closest('.project'))})
+    ]))),ui.element('button',{type:'button',text:'＋','data-project-busy':'',disabled:state.host.busy,onclick:controllers.project.newNativeProject}),ui.element('button',{type:'button',text:ui.t('workspace.copy'),'data-project-busy':'',disabled:state.host.busy,onclick:controllers.project.duplicateCurrent}),ui.button(ui.t('resetLayout'),resetTabLayout));
+    root.querySelector('.project-items').scrollLeft=scroll;
   }
   function moveAndRender(id,column,before=null){
     const selected=tabColumn(state.settings.layout,id);
@@ -103,9 +129,13 @@ export function createWorkspaceController({state,ui,controllers}){
     if(column!==selected)renderPanel(column);
     ui.$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();
   }
+  function targetConditionCount(project){
+    const order=controllers.projection.activeProjection?.(project)?.data?.buffOrder??state.projection.buffOrder?.get(project.id);
+    return selectedTargetConditions(project.draft,order?.targetConditions).length;
+  }
   function tabButton(id,column,key){
     const node=ui.element('button',{type:'button',role:'tab',draggable:'true','data-tab-id':id,
-      id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:ui.t(id)+(id==='buff'?' ('+(((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+selectedTargetConditions(current(state.workspace).draft).length))+')':id==='triggers'?' ('+(current(state.workspace).draft.attackSelections?.length??0)+')':''),
+      id:'tab-'+id,'aria-controls':'panel-'+id,'aria-selected':String(id===key),text:ui.t(id)+(id==='buff'?' ('+(((current(state.workspace).draft.selectedBuffs?.length??0)+(current(state.workspace).draft.dynamicSkills?.length??0)+targetConditionCount(current(state.workspace))))+')':id==='triggers'?' ('+(current(state.workspace).draft.attackSelections?.length??0)+')':''),
       title:ui.t('moveTabHint'),onclick:()=>{state.settings.layout.active[column]=id;persistLayout();renderPanel(column);ui.$(column).querySelector('[data-tab-id="'+id+'"]')?.focus();}});
     const label=ui.element('span',{'data-tab-label':'1',text:node.textContent});
     node.replaceChildren(label);addWorkspaceIcon(node,TAB_ICONS[id]);
@@ -144,7 +174,7 @@ export function createWorkspaceController({state,ui,controllers}){
     const ids=state.settings.layout.tabs[column];
     return {before:after?ids[ids.indexOf(id)+1]??null:id,target,after};
   }
-  function renderPanel(column){
+  function renderPanel(column,paint=true){
     const key=state.settings.layout.active[column];
     const oldBody=ui.$(column).querySelector('.panel-body');
     const equipmentAnchor=oldBody?.dataset.tab===key?captureEquipmentScroll(oldBody):null;
@@ -160,19 +190,26 @@ export function createWorkspaceController({state,ui,controllers}){
     const reuseCast=oldCast?.dataset.mode===state.settings.castMode&&oldCast?.dataset.locale===state.settings.locale;
     if(oldCast&&!reuseCast)for(const animation of oldCast.getAnimations?.({subtree:true})??[])animation.cancel();
     const body=ui.element('div',{class:'panel-body',role:'tabpanel','data-tab':key??'',id:key?'panel-'+key:'panel-empty-'+column,...(key?{'aria-labelledby':'tab-'+key}:{})},content);
-    if(reuseCast&&oldBody){ui.$(column).querySelector('.tabs').replaceWith(bar);oldBody.replaceWith(body);}
+    const oldRaw=column==='right'?ui.$(column).querySelector('.native-effects'):null,oldFilters=column==='right'?ui.$(column).querySelector('.native-result-filters'):null;
+    const reuseRight=oldRaw?.dataset.locale===state.settings.locale&&oldFilters?.dataset.locale===state.settings.locale;
+    if((reuseCast||reuseRight)&&oldBody){ui.$(column).querySelector('.tabs').replaceWith(bar);oldBody.replaceWith(body);}
     else ui.$(column).replaceChildren(...(column==='right'?[controllers.projection.rawView()]:[]),bar,body,...(column==='left'?[controllers.projection.castStatus()]:column==='right'?[controllers.projection.resultFilters()]:[]));
     body.scrollTop=scrollByTab.get(key)??0;
     if(focusState){
       const fields=[...body.querySelectorAll('input,select,textarea')],target=focusState.id?fields.find(node=>node.id===focusState.id):fields.find(node=>focusState.slot&&node.closest('[id^="equip-"]')?.id===focusState.slot&&node.getAttribute('aria-label')===focusState.label&&node.tagName===focusState.type)??fields[focusState.index];
       if(target&&!target.disabled&&target.tagName===focusState.type&&target.getAttribute('aria-label')===focusState.label)target.focus({preventScroll:true});
     }
-    controllers.projection.refreshSourceView();controllers.projection.paintCharacterProjection();
+    if(paint){controllers.projection.refreshSourceView();controllers.projection.paintCharacterProjection();}
     // Restore after dynamic notes and cast-status layout have been painted.
     // On real tab transitions keep the existing per-tab numeric behavior.
     restoreEquipmentScroll(body,equipmentAnchor);
   }
-  function renderPanels(){for(const column of COLUMN_IDS)renderPanel(column);}
+  function renderColumns(columns){
+    for(const column of columns)renderPanel(column,false);
+    if(columns.length){controllers.projection.refreshSourceView();controllers.projection.paintCharacterProjection();}
+  }
+  function renderTabs(tabs){const columns=affectedColumns(state.settings.layout,tabs);renderColumns(columns);return columns.length;}
+  function renderPanels(){renderColumns(COLUMN_IDS);}
   function renderStatus(){
     const project=current(state.workspace);
     const n=Object.values(project.draft.equipment).filter(x=>x.itemId!==null).length;
@@ -180,6 +217,24 @@ export function createWorkspaceController({state,ui,controllers}){
     const diagnostic=live?.error||complete===false?ui.t('log.incomplete'):complete!==true&&project.nativeMetadata?.requiresReview?ui.t('log.reviewRequired'):'';
     ui.$('status').replaceChildren(ui.element('span',{text:ui.t('draftStatus',{count:n})}),ui.element('span',{'aria-live':'polite',text:state.host.message||ui.t(visualProjection(state.projection.character.get(project.id),controllers.projection.projectionKey(project))?.pending?'workspace.calculationUpdating':project.nativeMetadata?.playerConfigured===false?'native.blankSnapshot':state.host.status&&!state.host.status.catalogReady?'native.catalogPending':state.host.status?.catalogReady?'workspace.dataReady':'pending')}),...(diagnostic?[ui.button(diagnostic,controllers.tools.openLog,!state.host.client?.toolWindow)]:[]));controllers.tools.publishLog();
 
+  }
+  // A project transaction updates only mounted structural dependencies.
+  // Numeric projections, buff selection and effect outputs update in place.
+  function refreshProject(before=null,{tabs=[]}={}){
+    const project=current(state.workspace),dirty=[...affectedDraftTabs(before,project.draft),...tabs];
+    if(!renderTabs(dirty))controllers.projection.refreshSourceView();
+    controllers.equipment.refreshEquipmentFields();controllers.equipment.refreshSearchScope();
+    renderToolbar();renderProjects();renderStatus();controllers.equipment.updateNames();controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();controllers.projection.updateCharacterProjection();
+    refreshTabCounts();
+  }
+  function refreshTabCounts(){
+    const project=current(state.workspace);
+    for(const id of ['buff','triggers']){
+      const label=document.getElementById('tab-'+id)?.querySelector('[data-tab-label]');
+      if(!label)continue;
+      const text=ui.t(id)+' ('+(id==='buff'?((project.draft.selectedBuffs?.length??0)+(project.draft.dynamicSkills?.length??0)+targetConditionCount(project)):project.draft.attackSelections?.length??0)+')';
+      if(label.textContent!==text)label.textContent=text;
+    }
   }
   function renderAll(){
     document.documentElement.lang=state.settings.locale;document.title=ui.t('title');
@@ -239,11 +294,12 @@ export function createWorkspaceController({state,ui,controllers}){
   window.addEventListener('blur',()=>{delete toolbar.dataset.pointerActive;});
   window.addEventListener('resize',resize);
   document.addEventListener('keydown',e=>{
-    if(state.host.busy||!(e.ctrlKey||e.metaKey)||e.altKey)return;
-    if(e.key.toLowerCase()==='o'){e.preventDefault();controllers.project.openNativeProject();return;}
-    if(e.key.toLowerCase()==='s'){e.preventDefault();controllers.project.saveNativeProject(e.shiftKey);return;}
+    if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+    if(e.key.toLowerCase()==='o'){e.preventDefault();if(!state.host.busy)controllers.project.openNativeProject();return;}
+    if(e.key.toLowerCase()==='s'){e.preventDefault();if(!state.host.busy)controllers.project.saveNativeProject(e.shiftKey);return;}
+    if(state.host.busy)return;
     if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
-    if(e.key.toLowerCase()==='z'){e.preventDefault();if((e.shiftKey?redo:undo)(current(state.workspace))){state.host.message='';renderAll();}}
+    if(e.key.toLowerCase()==='z'){e.preventDefault();historyEdit(e.shiftKey?redo:undo);}
   });
   renderAll();
   resize();
@@ -253,6 +309,9 @@ export function createWorkspaceController({state,ui,controllers}){
    commit,
    mount,
    persistLayout,
+   refreshProject,
+   refreshTabCounts,
+   renderTabs,
    renderAll,
    renderPanel,
    renderPanels,

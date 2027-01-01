@@ -30,6 +30,7 @@ pub struct View {
     names: BTreeMap<String, String>,
     descriptions: BTreeMap<String, Vec<String>>,
     extra_descriptions: BTreeMap<String, Vec<String>>,
+    timings: BTreeMap<String, Vec<ro_core::timing::SkillTimingLevel>>,
     result: serde_json::Value,
     message: Option<String>,
 }
@@ -145,6 +146,7 @@ pub async fn skill_tree_window_open(
                 .collect()
         })
         .unwrap_or_default();
+    let timings = skill_allocation_view::scope_skill_timings(runtime, &tree, &scope.levels);
     let result = serde_json::to_value(result).map_err(|e| e.to_string())?;
     drop(persistence);
     guard.0 = guard.0.checked_add(1).ok_or("skill-tree token exhausted")?;
@@ -157,6 +159,7 @@ pub async fn skill_tree_window_open(
             names,
             descriptions,
             extra_descriptions,
+            timings,
             result,
             message: None,
         },

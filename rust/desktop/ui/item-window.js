@@ -7,6 +7,8 @@ import {renderRoRichText} from './presentation/ro-rich-text.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import './views/appearance.js';
+import {installTitleTooltips} from './views/effect-tooltip.js';
+installTitleTooltips(document,'itemLookup');
 const root=document.getElementById('item-reference-root'),tauri=globalThis.__TAURI__;
 const locale=readLocale();
 document.documentElement.lang=locale;

@@ -3,7 +3,7 @@ use ro_host_core::{
     persistence::LearnedSkillDraft,
     skill_allocation_view::{
         apply, export_allocation, export_allocation_png, import_allocation, prepare_allocation,
-        scope_skill_names,
+        scope_skill_names, scope_skill_timings,
     },
 };
 use std::path::Path;
@@ -21,6 +21,30 @@ fn real_snapshot_and_allocation() {
     assert!(runtime.monster_snapshot(22669).is_err());
     let boss = runtime.monster_snapshot(21981).unwrap();
     assert_eq!(boss.monster_c_atk, Some(30_407));
+    let tree = runtime.trees.for_job(4256, &runtime.skills).unwrap();
+    let observed = [
+        LearnedSkillDraft {
+            id: "148".into(),
+            level: 1,
+        },
+        LearnedSkillDraft {
+            id: "4294967295".into(),
+            level: 1,
+        },
+    ];
+    let timings = scope_skill_timings(&runtime, &tree, &observed);
+    let resurrection = &timings["54"];
+    assert_eq!(resurrection.len(), 4);
+    assert_eq!(
+        resurrection
+            .iter()
+            .map(|row| row.fixed_ms)
+            .collect::<Vec<_>>(),
+        vec![1200, 800, 400, 0]
+    );
+    assert_eq!(resurrection[3].global_post_ms, 3000);
+    assert_eq!(timings["148"][0].fixed_ms, 800);
+    assert!(!timings.contains_key("4294967295"));
     let source = runtime.skill_allocation(4255).unwrap();
     let node = source
         .nodes()

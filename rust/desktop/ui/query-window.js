@@ -8,7 +8,7 @@ import {readLocale} from './presentation/locale-preference.js';
 import {element as el,button} from './presentation/dom.js';
 import './views/appearance.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
-installTitleTooltips();
+installTitleTooltips(document,'tools');
 installScopedSelection();
 const root=document.getElementById('native-query-root');
 const tauri=globalThis.__TAURI__;

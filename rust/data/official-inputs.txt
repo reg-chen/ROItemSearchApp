@@ -1,4 +1,5 @@
 AddRandomOptionNameTable.lua
+default.txt
 EnchantList.lua
 EnchantName.lua
 EquipmentProperties.lua

@@ -97,6 +97,8 @@ export const skillTreeZhTW={
   "skills.commonInherited": "起始職業共通技能，不占本職技能點數",
   "skills.noviceOnly": "初學者專用任務技能，轉職後僅供查看",
   "skills.noExtra": "目前沒有其他已學技能或未排版技能。",
+  "skills.showTiming": "顯示延遲",
+  "skills.officialTiming": "官方基礎延遲（秒，未套用素質／裝備）",
   "skills.stageBalance": "{used}/{total} 點（{balance}）",
   "skills.fundedBalance": "跨轉職分配後 {balance}"
 };
@@ -198,6 +200,8 @@ export const skillTreeEnUS={
   "skills.commonInherited": "Common starting skill; not charged to this job",
   "skills.noviceOnly": "Novice-only quest skill; read-only after advancement",
   "skills.noExtra": "No other learned or unpositioned skills.",
+  "skills.showTiming": "Show timing",
+  "skills.officialTiming": "Official base timing (seconds, before modifiers)",
   "skills.stageBalance": "{used}/{total} points ({balance})",
   "skills.fundedBalance": "After cross-stage funding {balance}"
 };

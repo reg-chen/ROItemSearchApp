@@ -1,3 +1,5 @@
+import {writePreference} from '../state/ui-preferences.js';
+import {clearEffectPreview} from '../state/project-scope.js';
 import {characterPoolsView} from '../views/character-pools.js';
 import {coverDataUrl,loadProjectCover,removeProjectCover,ensureProjectCover} from '../presentation/project-cover.js';
 import {targetConditionBuffRows,selectedTargetConditions,setTargetCondition} from '../state/target-conditions.js';
@@ -86,6 +88,7 @@ export function createProjectionController({state,ui,controllers}){
    const movementNode=document.getElementById('movement-status');if(movementNode)paintMovementStatus(movementNode,displayEntry,{element:ui.element,t:ui.t});
    const character=document.getElementById('panel-character');if(character)character.setAttribute('aria-busy',String(!!displayEntry?.pending));
    document.querySelectorAll("[data-buff-order]").forEach(node=>node.dispatchEvent(new Event("buff-order-changed")));
+   controllers.workspace.refreshTabCounts?.();
    const note=document.getElementById('character-projection-status');if(note){note.textContent=displayEntry?.error||data?.complete===false?ui.t('log.incomplete'):'';note.hidden=!note.textContent;}
    restoreEquipmentScroll(equipmentPanel,equipmentAnchor);controllers.tools.publishLog();
   }
@@ -94,7 +97,7 @@ export function createProjectionController({state,ui,controllers}){
    const remove=ui.button(ui.t('workspace.coverRemove'),()=>{removeProjectCover(project);paint();});remove.hidden=true;
    const file=ui.element('input',{type:'file',accept:'image/png,image/jpeg,image/webp,image/bmp,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.gif','aria-label':ui.t('workspace.coverLoad'),onchange:async e=>{
     const chosen=e.target.files?.[0];e.target.value='';if(!chosen)return;
-    try{if(await loadProjectCover(project,chosen)){paint();if(!preview.isConnected&&current(state.workspace)===project)controllers.workspace.renderPanels();}}
+    try{if(await loadProjectCover(project,chosen)){paint();if(!preview.isConnected&&current(state.workspace)===project)controllers.workspace.renderTabs(['character']);}}
     catch(error){state.host.message=ui.t(error.message==='workspace.coverInvalid'?error.message:'workspace.coverInvalid');controllers.workspace.renderStatus();}
    }});file.hidden=true;
    const choose=ui.button(ui.t('workspace.coverLoad'),()=>file.click());
@@ -153,26 +156,27 @@ export function createProjectionController({state,ui,controllers}){
    body.append(priorityBody,separator,tabs,regularBody);
    let priorityControls=new Map(),regularControls=new Map(),allRows=[],byId=new Map();
    let orderRef=null,orderSignature='',viewSignature=null;
+   let movementPolicy=null,targetConditions=[];
    const names=state.catalog.displayNames;
    const monsterName=id=>names.peek('monster',id);
    const categoryName=category=>BUFF_CATEGORY_ICONS[category]?ui.t('workspace.buffCategory.'+category):'';
    const selected=row=>row.dynamic?(project.draft.dynamicSkills??[]).includes(Number(row.id)):(project.draft.selectedBuffs??[]).includes(row.id);
    function selection(entry){
-     if(entry.kind==='target-condition')return {checked:selectedTargetConditions(project.draft).includes(entry.condition),partial:false};
+     if(entry.kind==='target-condition')return {checked:selectedTargetConditions(project.draft,targetConditions).includes(entry.condition),partial:false};
      if(entry.kind==='preset')return buffSelectionState(project.draft.selectedBuffs??[],entry.members);
      if(entry.kind==='movement')return {checked:movementBuffSelected(project.draft,entry.row,allRows),partial:false};
-     return {checked:!movementCancelsBuff(project.draft,entry.row)&&(selected(entry.row)||movementLinkedSelection(project.draft,entry.row)),partial:false};
+     return {checked:!movementCancelsBuff(project.draft,entry.row,movementPolicy)&&(selected(entry.row)||movementLinkedSelection(project.draft,entry.row,movementPolicy)),partial:false};
    }
    function change(entry,on){
      controllers.workspace.commit(draft=>{
-       if(entry.kind==='target-condition'){setTargetCondition(draft,entry.condition,on);return;}
+       if(entry.kind==='target-condition'){setTargetCondition(draft,entry.condition,on,targetConditions);return;}
        if(entry.kind==='preset'){
          draft.selectedBuffs=applyBuffSelection(draft.selectedBuffs??[],entry.members,on,byId);return;
        }
        const row=entry.row;
-       if(entry.kind==='movement'){applyMovementBuff(draft,row,on,allRows,byId);return;}
-       if(on&&movementCancelsBuff(draft,row))on=false;
-       if(isMovementLinkedRow(row)){applyLinkedBuffSelection(draft,row,on,byId,allRows);return;}
+       if(entry.kind==='movement'){applyMovementBuff(draft,row,on,allRows,byId,movementPolicy);return;}
+       if(on&&movementCancelsBuff(draft,row,movementPolicy))on=false;
+       if(isMovementLinkedRow(row,movementPolicy)){applyLinkedBuffSelection(draft,row,on,byId,allRows,movementPolicy);return;}
        if(row.dynamic){
          const id=Number(row.id);draft.dynamicSkills=(draft.dynamicSkills??[]).filter(v=>v!==id);
          if(on)draft.dynamicSkills.push(id);return;
@@ -237,7 +241,7 @@ export function createProjectionController({state,ui,controllers}){
      const {entry,node,input}=record,value=selection(entry);
      if(input.checked!==value.checked)input.checked=value.checked;
      if(input.indeterminate!==value.partial)input.indeterminate=value.partial;
-     const legacy=entry.kind==='buff'&&movementLinkedSelection(project.draft,entry.row)&&!selected(entry.row);
+     const legacy=entry.kind==='buff'&&movementLinkedSelection(project.draft,entry.row,movementPolicy)&&!selected(entry.row);
      const tipKey=entry.tipKey+(legacy?'|legacy':'');
      if(record.tipKey!==tipKey){
        record.tipKey=tipKey;
@@ -262,7 +266,7 @@ export function createProjectionController({state,ui,controllers}){
      if(orderRef!==order){
        const ids=[...order.priority,...order.regular].flatMap(row=>row.monsterScope??[]);
        if(ids.some(id=>!names.has('monster',id))){const epoch=names.epoch;void names.lookupMany('monster',ids).then(()=>{if(epoch===names.epoch&&body.isConnected&&current(state.workspace)===project)fill();}).catch(()=>{});}
-       orderRef=order;const nextSignature=JSON.stringify(order);
+       orderRef=order;movementPolicy=order.movementSelection;targetConditions=order.targetConditions??[];const nextSignature=JSON.stringify(order);
        if(nextSignature!==orderSignature||!viewSignature){
          orderSignature=nextSignature;
          allRows=[...order.priority,...order.regular];byId=new Map(allRows.filter(row=>!row.dynamic).map(row=>[String(row.id),row]));
@@ -270,7 +274,7 @@ export function createProjectionController({state,ui,controllers}){
      }
      // Reuse the same row identities when a new Core object has identical
      // content: linked movement exclusivity also relies on that identity.
-     const conditions=targetConditionBuffRows(state.catalog.customSkillRows);
+     const conditions=targetConditionBuffRows(state.catalog.customSkillRows,targetConditions);
      const signature=[orderSignature,query,regularBuffCategory,state.settings.locale,JSON.stringify(conditions),JSON.stringify(allRows.flatMap(row=>(row.monsterScope??[]).map(id=>[id,monsterName(id)])))];
      // Typical Buff edits only affect selection. Pending and resolved Core
      // projections both preserve the DOM, focus, scroll, and active tooltip.
@@ -306,11 +310,11 @@ export function createProjectionController({state,ui,controllers}){
      }
      regular.push(...describeRows(regularBuffCategory==='all'?order.regular:order.regular.filter(row=>row.category===regularBuffCategory)));
      // Other supplementary controls follow the original Buff catalog.
-     for(const row of movementBuffRows(allRows)){
+     for(const row of movementBuffRows(allRows,movementPolicy)){
        if(regularBuffCategory!=='all'&&row.category!==regularBuffCategory)continue;
        const label=ui.t(row.label),category=categoryName(row.category);
        if(![label,category,ui.t('movement.label')].join(' ').toLocaleLowerCase().includes(query))continue;
-       const details=[{kind:'muted',text:ui.t(row.key==='debuff'&&row.value==='quagmire'?'movement.quagmireCancels':row.key==='posture'?'movement.postureSelection':'movement.manualState')}];
+       const details=[{kind:'muted',text:ui.t(row.detail)}];
        regular.push(describe({key:'movement:'+row.key+':'+row.value,kind:'movement',row,label,category:row.category,details}));
      }
      // Keep uncommon target-state toggles after familiar regular Buffs.
@@ -351,27 +355,27 @@ export function createProjectionController({state,ui,controllers}){
   function sourceReport(ids,callback){
    if(!ids.length){callback({items:[],sets:[]});return;}
    if(!state.host.status?.catalogReady||!state.host.client?.itemSources)return;
-   const key=JSON.stringify(ids.slice().sort()),old=state.catalog.sourceCache.get(key);
-   if(old?.data){callback(old.data);return;}
-   if(!old){
-     const record={data:null};state.catalog.sourceCache.set(key,record);
-     record.promise=state.host.client.itemSources(ids.slice(0,64)).then(data=>{if(ids.length>64)data={...data,truncated:true};record.data=data;if(state.catalog.sourceCache.size>40)state.catalog.sourceCache.delete(state.catalog.sourceCache.keys().next().value);return data;}).catch(error=>{state.catalog.sourceCache.delete(key);throw error;});
-   }
-   state.catalog.sourceCache.get(key)?.promise.then(callback).catch(()=>{});
+   const cache=state.catalog.sourceCache,key=JSON.stringify(ids.slice().sort()),old=cache.get(key);
+   if(old){callback(old);return;}
+   const generation=cache.generation;
+   cache.read(key,async()=>{const data=await state.host.client.itemSources(ids.slice(0,64));return ids.length>64?{...data,truncated:true}:data;}).then(data=>{
+     if(data!==undefined&&generation===cache.generation)callback(data);
+   }).catch(()=>{});
   }
   function updateEffectPreview(){
    if(!document.getElementById('source-current_effect')||!state.host.status?.catalogReady)return;
-   if(state.selection.slot===null){state.projection.effectPreview=null;paintEvaluatedEffects();return;}
+   if(state.selection.slot===null){clearEffectPreview(state);paintEvaluatedEffects();return;}
    const project=current(state.workspace),session=searchSession(state.sessions.search,project);
    const row=session.page?.rows.find(r=>r.id===state.selection.preview?.id&&r.kind===state.selection.preview?.kind);
-   if(!row||!['equipment','card','enchant'].includes(row.kind)){state.projection.effectPreview=null;paintEvaluatedEffects();return;}
-   const key=JSON.stringify([project.id,project.draft,state.selection.slot,state.selection.socket,row.id,row.kind]);
+   if(!row||!['equipment','card','enchant'].includes(row.kind)){clearEffectPreview(state);paintEvaluatedEffects();return;}
+   const key=JSON.stringify([project.id,project.nativeId??null,project.draft,state.selection.slot,state.selection.socket,row.id,row.kind]);
    if(state.projection.effectPreview?.key===key)return;
-   if(state.projection.effectPreview?.timer)clearTimeout(state.projection.effectPreview.timer);
+   clearEffectPreview(state);
    const temp={id:project.id,draft:structuredClone(project.draft),past:[],future:[]};
-   if(!applyCatalogSelection(temp,state.selection.slot,session,row)){state.projection.effectPreview=null;paintEvaluatedEffects();return;}
+   if(!applyCatalogSelection(temp,state.selection.slot,session,row)){clearEffectPreview(state);paintEvaluatedEffects();return;}
    const entry={key,project,slot:state.selection.slot,socket:state.selection.socket,id:row.id,data:null};state.projection.effectPreview=entry;
    entry.timer=setTimeout(async()=>{
+     if(state.projection.effectPreview!==entry||current(state.workspace)!==project)return;
      try{const data=await state.host.client.characterStats(temp.draft,project.nativeId??null);if(state.projection.effectPreview===entry&&current(state.workspace)===project&&state.selection.slot===entry.slot&&state.selection.socket===entry.socket&&state.selection.preview?.id===entry.id){entry.data=data;paintEvaluatedEffects();}}
      catch(error){if(state.projection.effectPreview===entry){entry.error=error.message;paintEvaluatedEffects();}}
    },100);
@@ -432,7 +436,9 @@ export function createProjectionController({state,ui,controllers}){
   function refreshSourceView(){
    const row=state.selection.preview;
    const raw=document.getElementById('raw-item'),setList=document.getElementById('selected-set-list');
-   if(row&&['equipment','card','enchant','unknown'].includes(row.kind??'equipment')&&(raw||setList))sourceReport([row.id],data=>{
+   const sourceSelected=row&&['equipment','card','enchant','unknown'].includes(row.kind??'equipment');
+   if(!sourceSelected){if(raw)raw.textContent=ui.t('workspace.notImplemented');if(setList)setList.textContent='';}
+   if(sourceSelected&&(raw||setList))sourceReport([row.id],data=>{
      if(state.selection.preview?.id!==row.id)return;
      const item=data.items[0];
      if(raw?.isConnected)raw.textContent=item?.rawProgram.join('\n')??'';
@@ -442,8 +448,8 @@ export function createProjectionController({state,ui,controllers}){
   }
   function castStatus(){
    const node=castStatusView({element:ui.element,t:ui.t,button:ui.button,mode:state.settings.castMode,onMode:mode=>{
-     state.settings.castMode=mode;try{localStorage.setItem(CAST_MODE_KEY,mode);}catch{}
-     controllers.workspace.renderPanel('left');
+     state.settings.castMode=mode;writePreference(CAST_MODE_KEY,mode);
+     const previous=document.querySelector('.native-cast');if(previous)previous.replaceWith(castStatus());paintCharacterProjection();
    }});
    node.append(movementStatusView({element:ui.element,t:ui.t}));
    node.dataset.mode=state.settings.castMode;node.dataset.locale=state.settings.locale;return node;
@@ -452,9 +458,9 @@ export function createProjectionController({state,ui,controllers}){
   let showEffectSources=true;
   let hidePhysicalEffects=false;
   let hideMagicEffects=false;
-  function rawView(){return ui.element('section',{class:'native-effects'},[...(showRawEffects?[ui.element('div',{class:'native-section-label',text:ui.t('workspace.rawEffects')}),ui.element('div',{class:'native-textbox',id:'raw-item',text:ui.t('workspace.notImplemented')}),ui.element('div',{class:'native-textbox',text:ui.t('workspace.notImplemented')})]:[]),ui.element('div',{class:'native-section-label',text:ui.t('workspace.effectParse')})]);}
-  function resultFilters(){return ui.element('div',{class:'native-result-filters'},[
-   ui.check(ui.t('workspace.hideRaw'),!showRawEffects,v=>{showRawEffects=!v;controllers.workspace.renderPanel('right');}),
+  function rawView(){return ui.element('section',{class:'native-effects','data-locale':state.settings.locale},[...(showRawEffects?[ui.element('div',{class:'native-section-label',text:ui.t('workspace.rawEffects')}),ui.element('div',{class:'native-textbox',id:'raw-item',text:ui.t('workspace.notImplemented')}),ui.element('div',{class:'native-textbox',text:ui.t('workspace.notImplemented')})]:[]),ui.element('div',{class:'native-section-label',text:ui.t('workspace.effectParse')})]);}
+  function resultFilters(){return ui.element('div',{class:'native-result-filters','data-locale':state.settings.locale},[
+   ui.check(ui.t('workspace.hideRaw'),!showRawEffects,v=>{showRawEffects=!v;const previous=document.querySelector('.native-effects');if(previous)previous.replaceWith(rawView());refreshSourceView();}),
    ui.check(ui.t('workspace.sources'),showEffectSources,v=>{showEffectSources=v;paintEvaluatedEffects();}),
    ui.check(ui.t('workspace.hidePhysical'),hidePhysicalEffects,v=>{hidePhysicalEffects=v;paintEvaluatedEffects();}),
    ui.check(ui.t('workspace.hideMagic'),hideMagicEffects,v=>{hideMagicEffects=v;paintEvaluatedEffects();}),

@@ -1,3 +1,4 @@
+import {readPreference,writePreference} from '../state/ui-preferences.js';
 // Skills use stable lineage codes; translations are display-only.
 export function stageName(codes,t,index){
  return codes?.length?codes.map(code=>t('skillJob.'+code)).join(' / '):t('skills.stage',{stage:index+1});
@@ -34,3 +35,21 @@ export function applySkillIcon(image,bytes){
  image.src=url;
  return true;
 }
+
+// Group only consecutive levels with identical official milliseconds.
+// Missing skills have no timing record; zero in a record is a real value.
+export function skillTimingRows(rows){
+ const groups=[];
+ for(const row of rows??[]){
+  const values=[row.fixed_ms,row.variable_ms,row.global_post_ms,row.cooldown_ms],previous=groups.at(-1);
+  if(previous&&row.level===previous.last+1&&values.every((v,i)=>v===previous.values[i]))previous.last=row.level;
+  else groups.push({first:row.level,last:row.level,values});
+ }
+ return groups;
+}
+
+
+// A display preference, independent of character/skill allocation files.
+export const SKILL_TIMING_KEY='ro-desktop-skill-timing-v1';
+export function readSkillTiming(storage){return readPreference(SKILL_TIMING_KEY,storage)==='true';}
+export function writeSkillTiming(enabled,storage){writePreference(SKILL_TIMING_KEY,String(enabled===true),storage);}

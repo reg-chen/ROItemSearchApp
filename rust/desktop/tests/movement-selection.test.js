@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {movementCancelsBuff,movementBuffRows,movementBuffSelected,applyMovementBuff,applyLinkedBuffSelection,movementLinkedSelection} from '../ui/state/movement-selection.js';
+import {movementCancelsBuff as cancels,movementBuffRows as choices,movementBuffSelected,applyMovementBuff as applyMovement,applyLinkedBuffSelection as applyLinked,movementLinkedSelection as linked} from '../ui/state/movement-selection.js';
+import {readFileSync} from 'node:fs';
+// Core test asserts this exact transport fixture against serialized policy.
+const policy=JSON.parse(readFileSync(new URL('./fixtures/movement-selection-policy.json',import.meta.url)));
+
+const movementBuffRows=rows=>choices(rows,policy);
+const movementCancelsBuff=(draft,row)=>cancels(draft,row,policy);
+const movementLinkedSelection=(draft,row)=>linked(draft,row,policy);
+const applyMovementBuff=(...args)=>applyMovement(...args,policy);
+const applyLinkedBuffSelection=(...args)=>applyLinked(...args,policy);
 
 const gene={id:'custom:gene',skillIds:[2478],category:'skill'};
 const mado={id:'custom:mado',skillIds:[2255],category:'skill'};

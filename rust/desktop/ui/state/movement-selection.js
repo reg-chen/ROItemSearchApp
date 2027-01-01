@@ -1,126 +1,79 @@
-// Movement controls are activation state, not invented Buff IDs or formulas.
-// Real Buff rows advertise their Skill IDs through the Core ordering DTO.
+// Apply activation policy projected by Core, never infer movement rules
+// from IDs, skill labels or the renderer's preferred controls.
 import {applyBuffSelection} from './buff-selection.js';
 
-const linked = Object.freeze({
-  2478:{key:'cart_boost',value:'genetic',off:'none',cart:true},
-  387:{key:'cart_boost',value:'whitesmith',off:'none',cart:true},
-  2255:{key:'mount',value:'mado',off:'none',also:'mado_acceleration'},
-  2033:{key:'posture',value:'cloaking_exceed',off:'normal'},
-  383:{key:'wind_walk',value:true,off:false},
-  2459:{key:'wind_elemental',value:true,off:false},
-});
 const movement=draft=>draft.combatSettings?.movement??{};
 function ensure(draft){draft.combatSettings??={};return draft.combatSettings.movement??={};}
 const hasSkill=(row,id)=>row.skillIds?.includes(id)??false;
 const selector=(rows,id)=>rows.find(r=>!r.dynamic&&hasSkill(r,id))??rows.find(r=>r.dynamic&&!r.stale&&hasSkill(r,id));
 const active=(draft,row)=>row.dynamic?(draft.dynamicSkills??[]).includes(Number(row.id)):(draft.selectedBuffs??[]).includes(row.id);
+const matches=(state,rule)=>state[rule.key]===rule.value;
 function setBuff(draft,row,on,byId){
  if(row.dynamic){draft.dynamicSkills=(draft.dynamicSkills??[]).filter(v=>v!==Number(row.id));if(on)draft.dynamicSkills.push(Number(row.id));}
  else draft.selectedBuffs=applyBuffSelection(draft.selectedBuffs??[],[row.id],on,byId);
 }
-
-// A quagmire cancels the active skill, not equipment's persistent movement bonus.
-export function movementCancelsBuff(draft,row){
- return movement(draft).debuff==='quagmire'&&hasSkill(row,29);
+function applyEdits(draft,edits,rows,byId,source=null){
+ for(const assignment of edits?.fields??[]){
+  if(assignment.whenSkill==null||rows.some(r=>hasSkill(r,assignment.whenSkill)&&active(draft,r)))ensure(draft)[assignment.key]=assignment.value;
+ }
+ for(const edit of edits?.skills??[]){
+  const matching=edit.all?rows.filter(r=>hasSkill(r,edit.id)&&active(draft,r)):[selector(rows,edit.id)];
+  for(const row of matching)if(row&&row!==source)setBuff(draft,row,edit.selected,byId);
+ }
 }
-function clearCancelledMovementBuffs(draft,rows,byId){
- for(const row of rows)if(movementCancelsBuff(draft,row)&&active(draft,row))setBuff(draft,row,false,byId);
-}
 
-const hasLegacyConsumable=(draft,row)=>{
+export function movementCancelsBuff(draft,row,policy){
+ return (policy?.cancellations??[]).some(rule=>movement(draft).debuff===rule.debuff&&rule.skillIds.some(id=>hasSkill(row,id)));
+}
+function clearCancelledMovementBuffs(draft,rows,byId,policy){
+ for(const row of rows)if(movementCancelsBuff(draft,row,policy)&&active(draft,row))setBuff(draft,row,false,byId);
+}
+const itemIds=row=>[row.movement.itemId,...row.movement.aliases];
+const hasLegacyConsumable=(draft,row,policy)=>{
  if(row.movement?.kind!=='consumable')return false;
- const state=movement(draft),ids=[row.movement.itemId,...row.movement.aliases];
- return (state.consumable_ids??[]).some(id=>ids.includes(id))||ids.includes(12710)&&state.jelly===true;
+ const state=movement(draft),ids=itemIds(row);
+ return (state.consumable_ids??[]).some(id=>ids.includes(id))
+    ||(policy?.legacyConsumables??[]).some(rule=>ids.includes(rule.itemId)&&state[rule.key]===true);
 };
-export function movementLinkedSelection(draft,row){
- return hasLegacyConsumable(draft,row)||Object.entries(linked).some(([id,l])=>hasSkill(row,Number(id))&&(movement(draft)[l.key]===l.value||l.also!==undefined&&movement(draft)[l.key]===l.also));
+const linksFor=(row,policy)=>(policy?.controls??[]).filter(control=>control.fallbackSkill!=null&&hasSkill(row,control.fallbackSkill));
+const linkMatches=(state,link)=>matches(state,link)||(link.also??[]).includes(state[link.key]);
+export function movementLinkedSelection(draft,row,policy){
+ return hasLegacyConsumable(draft,row,policy)||linksFor(row,policy).some(link=>linkMatches(movement(draft),link));
 }
-export function isMovementLinkedRow(row){
- return row.movement?.kind==="consumable"||Object.keys(linked).some(id=>hasSkill(row,Number(id)));
+export function isMovementLinkedRow(row,policy){
+ return row.movement?.kind==='consumable'||linksFor(row,policy).length>0;
 }
-export function applyLinkedBuffSelection(draft,row,on,byId,rows=[...byId.values()]){
+export function applyLinkedBuffSelection(draft,row,on,byId,rows,policy){
  setBuff(draft,row,on,byId);
  if(row.movement?.kind==='consumable'){
-  // The common Buff ID and exclusivity remain authoritative. On editing an
-  // old saved movement-only selection, remove its legacy item identity.
   const state=ensure(draft),groups=new Set(row.exclusiveGroups??[]);
   const affected=on?rows.filter(other=>other.movement?.kind==='consumable'&&(other===row||(other.exclusiveGroups??[]).some(g=>groups.has(g)))):[row];
-  const ids=new Set(affected.flatMap(other=>[other.movement.itemId,...other.movement.aliases]));
+  const ids=new Set(affected.flatMap(itemIds));
   state.consumable_ids=(state.consumable_ids??[]).filter(id=>!ids.has(id));
-  if(ids.has(12710))state.jelly=false;
+  for(const rule of policy?.legacyConsumables??[])if(ids.has(rule.itemId))state[rule.key]=false;
   return;
  }
- for(const [id,l] of Object.entries(linked)){
-  if(!hasSkill(row,Number(id)))continue;
+ for(const link of linksFor(row,policy)){
   const state=ensure(draft);
   if(on){
-   // Normal buff selection already feeds the Core; reset any conflicting
-   // legacy movement-only state. Mado acceleration may remain active.
-   if(l.key!=='mount'||state.mount!=='mado_acceleration')state[l.key]=l.off;
-   if(l.key==='posture'){
-    for(const other of rows)if(other!==row&&hasSkill(other,2033)&&active(draft,other))setBuff(draft,other,false,byId);
-   }
-   if(l.cart){
-    state.cart=true;
-    const conflict=selector(rows,Number(id)===2478?387:2478);
-    if(conflict&&conflict!==row)setBuff(draft,conflict,false,byId);
-   }
-  }else if(state[l.key]===l.value||l.also!==undefined&&state[l.key]===l.also){
-   state[l.key]=l.off;
-  }
+   if(!(link.preserveOn??[]).includes(state[link.key]))state[link.key]=link.off;
+   applyEdits(draft,link.select,rows,byId,row);
+  }else if(linkMatches(state,link))state[link.key]=link.off;
  }
 }
-const aux=(key,value,label,category='skill')=>({key,value,label,category});
-export function movementBuffRows(rows){
- const fallback=(id,row)=>selector(rows,id)?[]:[row];
- return [
-   aux('cart',true,'movement.control.cart'),
-   ...fallback(387,aux('cart_boost','whitesmith','movement.buff.whitesmith')),
-   ...fallback(2478,aux('cart_boost','genetic','movement.buff.genetic')),
-   aux('mount','standard','movement.option.standard'),
-   aux('mount','wolf','movement.option.wolf'),
-   ...fallback(2255,aux('mount','mado','movement.option.mado')),
-   aux('mount','mado_acceleration','movement.option.mado_acceleration'),
-   ...fallback(383,aux('wind_walk',true,'movement.control.wind_walk')),
-   ...fallback(2459,aux('wind_elemental',true,'movement.control.wind_elemental')),
-   aux('debuff','decrease_agility','movement.option.decrease_agility'),
-   aux('debuff','quagmire','movement.option.quagmire'),
-   aux('posture','hiding','movement.option.hiding'),
-   aux('posture','cloaking','movement.option.cloaking'),
-   aux('posture','cloaking_wall','movement.option.cloaking_wall'),
-   ...fallback(2033,aux('posture','cloaking_exceed','movement.option.cloaking_exceed')),
-   aux('posture','camouflage','movement.option.camouflage'),
- ];
+export function movementBuffRows(rows,policy){
+ return (policy?.controls??[]).filter(row=>row.fallbackSkill==null||!selector(rows,row.fallbackSkill));
 }
 export function movementBuffSelected(draft,row,rows){
- if(row.key==='cart'){
-  return movement(draft).cart===true||['whitesmith','genetic'].includes(movement(draft).cart_boost)||[387,2478].some(id=>rows.some(r=>hasSkill(r,id)&&active(draft,r)));
- }
- return movement(draft)[row.key]===row.value;
+ const state=movement(draft);
+ return matches(state,row)||(row.selectedIf??[]).some(rule=>matches(state,rule))
+    ||(row.selectedIfSkills??[]).some(id=>rows.some(r=>hasSkill(r,id)&&active(draft,r)));
 }
-export function applyMovementBuff(draft,row,on,rows,byId){
+export function applyMovementBuff(draft,row,on,rows,byId,policy){
  const state=ensure(draft);
- if(row.key==='debuff')clearCancelledMovementBuffs(draft,rows,byId);
- const unset=typeof row.value==='boolean'?false:row.key==='posture'?'normal':'none';
+ if(row.cancelsBeforeAfter)clearCancelledMovementBuffs(draft,rows,byId,policy);
  if(on)state[row.key]=row.value;
- else if(state[row.key]===row.value)state[row.key]=unset;
- if(row.key==='debuff')clearCancelledMovementBuffs(draft,rows,byId);
- const toggleSkill=(id,value)=>{const real=selector(rows,id);if(real)setBuff(draft,real,value,byId);};
- if(row.key==='posture'&&on){
-  for(const real of rows)if(hasSkill(real,2033)&&active(draft,real))setBuff(draft,real,false,byId);
- }else if(row.key==='cart'&&!on){
-  state.cart=false;state.cart_boost='none';toggleSkill(387,false);toggleSkill(2478,false);
- }else if(row.key==='cart_boost'&&on){
-  state.cart=true;
-  toggleSkill(row.value==='genetic'?387:2478,false);
- }else if(row.key==='mount'){
-  if(on){
-   if(row.value==='standard'||row.value==='wolf')toggleSkill(2255,false);
-   else if(row.value==='mado_acceleration')toggleSkill(2255,true);
-  }else if(row.value==='mado_acceleration'&&rows.some(r=>hasSkill(r,2255)&&active(draft,r))){
-   // Stop acceleration while staying in the existing selected mount.
-   state.mount='none';
-  }
- }
+ else if(matches(state,row))state[row.key]=row.off;
+ if(row.cancelsBeforeAfter)clearCancelledMovementBuffs(draft,rows,byId,policy);
+ applyEdits(draft,on?row.select:row.deselect,rows,byId);
 }

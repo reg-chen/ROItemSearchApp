@@ -84,6 +84,9 @@ pub struct BuffEffectDetail {
 #[serde(rename_all = "camelCase")]
 pub struct BuffOrder {
     pub equipment_resolved: bool,
+    pub movement_selection:
+        &'static crate::core::calculation::movement::selection::MovementSelectionPolicy,
+    pub target_conditions: [crate::skill_rules::TargetCondition; 3],
     pub priority: Vec<OrderedBuff>,
     pub regular: Vec<OrderedBuff>,
     pub presets: Vec<crate::buffs::BuffSelectionPreset>,
@@ -328,6 +331,8 @@ pub fn project(
     let (priority, regular) = rows.into_iter().partition(|row| row.group < 4);
     BuffOrder {
         equipment_resolved: auxiliary.is_some(),
+        movement_selection: crate::core::calculation::movement::selection::policy(),
+        target_conditions: crate::skill_rules::TargetCondition::EDITOR_OPTIONS,
         priority,
         regular,
         presets: runtime.buffs.selection_presets().to_vec(),

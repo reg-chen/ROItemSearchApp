@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {TARGET_CONDITIONS,targetConditionBuffRows,selectedTargetConditions,setTargetCondition} from '../ui/state/target-conditions.js';
+import {targetConditionBuffRows as conditionRows,selectedTargetConditions as selected,setTargetCondition as setCondition} from '../ui/state/target-conditions.js';
+
+// Only test fixtures enumerate the expected editor options.
+const TARGET_CONDITIONS=['frost','cloud_poison','crimson_marker'];
+const targetConditionBuffRows=rows=>conditionRows(rows,TARGET_CONDITIONS);
+const selectedTargetConditions=draft=>selected(draft,TARGET_CONDITIONS);
+const setTargetCondition=(draft,key,on)=>setCondition(draft,key,on,TARGET_CONDITIONS);
 
 test('all target conditions are visible regardless of profession or catalog readiness',async()=>{
  const supplement=JSON.parse(await readFile(new URL('../../data/json/skill_rule_supplements.json',import.meta.url),'utf8'));
@@ -34,8 +40,8 @@ test('Buff selections keep actual scenario identities independent of effect IDs 
 test('real Buff list owns the control while monster editor no longer renders it',async()=>{
  const projection=await readFile(new URL('../ui/controllers/projection-controller.js',import.meta.url),'utf8');
  const monster=await readFile(new URL('../ui/monster-window.js',import.meta.url),'utf8');
- assert.match(projection,/targetConditionBuffRows\(state.catalog.customSkillRows\)/);
- assert.match(projection,/setTargetCondition\(draft,entry.condition,on\)/);
+ assert.match(projection,/targetConditionBuffRows\(state.catalog.customSkillRows,targetConditions\)/);
+ assert.match(projection,/setTargetCondition\(draft,entry.condition,on,targetConditions\)/);
  const regularStart=projection.indexOf('regular.push(...describeRows(regularBuffCategory');
  assert.ok(projection.indexOf('for(const preset of order.presets')<regularStart,'concentrated presets remain at the front');
  for(const marker of ['for(const row of movementBuffRows','for(const row of conditions)'])

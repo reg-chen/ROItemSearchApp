@@ -77,7 +77,7 @@ test('defense save button confirms and captures only the explicit project draft 
    button:(label,onclick)=>({label,onclick,classList:{add:()=>{}},dataset:{}}),
    check:(label,checked,onchange)=>({label,checked,onchange})
  };
- const controllers={project:{promptWorkspace:async kind=>{promptKind=kind;return true;}},workspace:{renderPanel:()=>{},renderStatus:()=>{}},projection:{activeProjection:()=>null}};
+ const controllers={project:{promptWorkspace:async kind=>{promptKind=kind;return true;}},workspace:{renderTabs:tabs=>assert.deepEqual(tabs,['defense']),renderStatus:()=>{}},projection:{activeProjection:()=>null}};
  const controller=createDamageController({state,ui,controllers});
  const controls=controller.results('defense');
  const details=controls.find(n=>n.tag==='details');

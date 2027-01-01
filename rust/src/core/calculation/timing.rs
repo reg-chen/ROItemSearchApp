@@ -247,6 +247,37 @@ pub struct SkillTimingBase<'a> {
     pub cooldown_ms: &'a [u32],
 }
 
+/// Unmodified official timing values for one skill level, in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct SkillTimingLevel {
+    pub level: u16,
+    pub fixed_ms: u32,
+    pub variable_ms: u32,
+    pub global_post_ms: u32,
+    pub cooldown_ms: u32,
+}
+
+impl SkillTimingBase<'_> {
+    /// Use the same level selection for calculated and reference timing.
+    pub fn at_level(&self, level: u16) -> SkillTimingLevel {
+        let level = level.max(1);
+        let pick = |values: &[u32]| {
+            values
+                .get(usize::from(level - 1))
+                .or_else(|| values.last())
+                .copied()
+                .unwrap_or(0)
+        };
+        SkillTimingLevel {
+            level,
+            fixed_ms: pick(self.fixed_ms),
+            variable_ms: pick(self.variable_ms),
+            global_post_ms: pick(self.global_post_ms),
+            cooldown_ms: pick(self.cooldown_ms),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct SkillTiming {
     pub level: u16,
@@ -266,36 +297,27 @@ pub fn calculate_skill_timing(
     total_dex: f64,
     total_int: f64,
 ) -> Result<SkillTiming, &'static str> {
-    let level = level.max(1);
-    let pick = |values: &[u32]| {
-        f64::from(
-            values
-                .get(usize::from(level - 1))
-                .or_else(|| values.last())
-                .copied()
-                .unwrap_or(0),
-        )
-    };
-    let fixed = fixed_cast(effects, skill_id, pick(base.fixed_ms))?;
+    let base = base.at_level(level);
+    let fixed = fixed_cast(effects, skill_id, f64::from(base.fixed_ms))?;
     let variable = variable_cast(
         effects,
         skill_id,
-        pick(base.variable_ms),
+        f64::from(base.variable_ms),
         total_dex,
         total_int,
     )?;
     let delays = skill_delays(
         effects,
         skill_id,
-        pick(base.global_post_ms),
-        pick(base.cooldown_ms),
+        f64::from(base.global_post_ms),
+        f64::from(base.cooldown_ms),
     )?;
     let cast_total_ms = (fixed.final_ms + variable.final_ms).max(0.0);
     if !cast_total_ms.is_finite() {
         return Err("nonfinite combined cast time");
     }
     Ok(SkillTiming {
-        level,
+        level: base.level,
         fixed,
         variable,
         delays,

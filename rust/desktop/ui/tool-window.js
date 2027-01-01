@@ -18,7 +18,7 @@ import {readLocale} from './presentation/locale-preference.js';
 import {element,button} from './presentation/dom.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
-installTitleTooltips();
+installTitleTooltips(document,'tools');
 installScopedSelection();
 
 const root=document.getElementById('native-tool-root');

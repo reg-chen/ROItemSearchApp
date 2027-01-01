@@ -11,7 +11,7 @@ import {readLocale} from './presentation/locale-preference.js';
 import {element as el,button} from './presentation/dom.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
-installTitleTooltips();
+installTitleTooltips(document,'monster');
 installScopedSelection();
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
 const locale=readLocale();

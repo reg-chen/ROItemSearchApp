@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attackTooltipLines,buffTooltipLines,attachEffectTooltip,installTitleTooltips,attachPreparedTooltip,distinctTooltipLines,statBonusTooltipLines,skillTooltipDescription,redundantPlainTitle} from '../ui/views/effect-tooltip.js';
+import {attackTooltipLines,buffTooltipLines,attachEffectTooltip,installTitleTooltips,attachPreparedTooltip,distinctTooltipLines,statBonusTooltipLines,skillTooltipDescription,redundantPlainTitle,attachDelegatedTooltip} from '../ui/views/effect-tooltip.js';
 import {translate} from '../ui/presentation/strings.js';
 const t=(key,params)=>translate('zh-TW',key,params);
 test('rescue angel and other eligible source details retain exact effects, duration and requirements',()=>{
@@ -41,17 +41,19 @@ test('attack descriptions preserve exact source, omit unknown duration and chanc
 });
 
 test('hover opens immediately, reuses one tip, and repositions once per frame without remeasuring',()=>{
- const frames=new Map(),observers=[];let nextFrame=0,measurements=0;
- const win={innerWidth:900,innerHeight:600,addEventListener(){},
+ const frames=new Map(),timers=new Map(),observers=[];let nextFrame=0,measurements=0;
+ const events=new EventTarget();
+ const win={innerWidth:900,innerHeight:600,addEventListener:events.addEventListener.bind(events),
   requestAnimationFrame(fn){frames.set(++nextFrame,fn);return nextFrame;},
-  cancelAnimationFrame(id){frames.delete(id);}};
+  cancelAnimationFrame(id){frames.delete(id);},
+  setTimeout(fn){timers.set(++nextFrame,fn);return nextFrame;},clearTimeout(id){timers.delete(id);}};
  const doc={defaultView:win,addEventListener(){},createElement(tag){return node(tag);}};
  function node(tag){
-  const events=new Map(),attrs=new Map();
-  return {tag,nodeType:1,ownerDocument:doc,isConnected:true,hidden:false,style:{},children:[],
+  const events=new Map(),attrs=new Map(),classes=new Set();
+  return {tag,nodeType:1,ownerDocument:doc,isConnected:true,hidden:false,style:{},children:[],classList:{toggle(key,on){if(on)classes.add(key);else classes.delete(key);},contains:key=>classes.has(key)},
     addEventListener(type,fn){events.set(type,fn);},fire(type,event={}){events.get(type)?.(event);},
     setAttribute(key,value){attrs.set(key,value);},getAttribute(key){return attrs.get(key);},hasAttribute(key){return attrs.has(key);},removeAttribute(key){attrs.delete(key);},
-    append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},
+    append(...children){for(const child of children){if(child.parentElement)child.parentElement.children=child.parentElement.children.filter(c=>c!==child);child.parentElement=this;this.children.push(child);}},replaceChildren(...children){for(const child of this.children)child.parentElement=null;this.children=[];this.append(...children);},
     querySelector(){return null;},querySelectorAll(){return this.children.flatMap(c=>[...(c.hasAttribute("title")?[c]:[]),...c.querySelectorAll()]);},contains(){return false;},
     getBoundingClientRect(){measurements++;return {left:4,right:50,top:4};},
     get offsetWidth(){measurements++;return 160;},get offsetHeight(){measurements++;return 60;}};
@@ -99,7 +101,63 @@ test('hover opens immediately, reuses one tip, and repositions once per frame wi
   attachPreparedTooltip(rich,[content]);
   plain.fire('pointerleave');rich.fire('pointerenter',{clientX:210,clientY:170});
   assert.equal(tip.children[0],content);
-  assert.equal(doc.body.children.filter(c=>c.tag==='aside').length,1);
+  const level=node('output'),timing=node('table');timing.textContent='Official base timing';
+  rich.append(level);
+  attachPreparedTooltip(rich,[content],[timing]);
+  const second=doc.body.children.find(c=>c.id==='effect-companion-tooltip');
+  assert.equal(tip.children[0],content);assert.equal(second.children[0],timing);
+  assert.equal(second.hidden,false);assert.equal(rich.getAttribute('aria-describedby'),tip.id+' '+second.id);
+  rich.fire('pointermove',{target:rich,clientX:211,clientY:171});
+  rich.fire('pointermove',{target:level,clientX:212,clientY:172});
+  assert.equal(tip.children[0],content);assert.equal(second.children[0],timing);
+  assert.equal(second.hidden,false);assert.equal(frames.size,1);
+  for(const [id,run] of frames){frames.delete(id);run();}
+  assert.ok(parseInt(second.style.left)>=parseInt(tip.style.left)+160);
+  rich.fire('pointerleave');next.fire('pointerenter',{clientX:150,clientY:140});
+  assert.equal(tip.hidden,false);assert.equal(second.hidden,true);
+  assert.equal(rich.getAttribute('aria-describedby'),undefined);
+  next.fire('pointerleave');rich.fire('focusin');
+  assert.equal(second.hidden,false);assert.equal(tip.children[0],content);
+  rich.fire('focusout');
+  for(const [id,run] of frames){frames.delete(id);run();}
+  assert.equal(tip.hidden,true);assert.equal(second.hidden,true);
+  rich.fire('pointerenter',{clientX:210,clientY:170});
+  attachPreparedTooltip(rich,[content]);
+  assert.equal(tip.children[0],content);assert.equal(second.hidden,true);
+  assert.equal(rich.getAttribute('aria-describedby'),tip.id);
+  assert.equal(doc.body.children.filter(c=>c.tag==='aside').length,2);
+  // A tall paired hint is scrollable, and crossing its gap must not hide
+  // it. Nonoverflowing hints keep their original one-frame behavior.
+  Object.defineProperties(tip,{scrollHeight:{value:400},clientHeight:{value:60}});
+  attachPreparedTooltip(rich,[content],[timing]);
+  assert.equal(tip.classList.contains('effect-tooltip-interactive'),true);
+  assert.equal(second.classList.contains('effect-tooltip-interactive'),true);
+  rich.fire('pointerleave');
+  assert.equal(timers.size,1);
+  second.fire('pointerenter');assert.equal(timers.size,0);
+  assert.equal(tip.hidden,false);assert.equal(second.hidden,false);
+  second.fire('pointerleave');
+  for(const [id,run] of timers){timers.delete(id);run();}
+  assert.equal(tip.hidden,true);assert.equal(second.hidden,true);
+  // Both standard and delegated chart tooltips obey live global changes,
+  // including a currently active companion, without touching content data.
+  const globalChange=value=>events.dispatchEvent(Object.assign(new Event('storage'),{key:'ro-desktop-tooltip-groups-v1',newValue:JSON.stringify(value==='false'?['workspace','skillTable','itemLookup','monster','tools']:[])}));
+  rich.fire('pointerenter',{clientX:210,clientY:170});
+  assert.equal(second.hidden,false);
+  globalChange('false');assert.equal(tip.hidden,true);assert.equal(second.hidden,true);
+  plain.fire('pointerenter',{clientX:200,clientY:160});assert.equal(tip.hidden,true);
+  rich.fire('focusin');assert.equal(tip.hidden,true);
+  const chart=node('svg'),mark=node('rect');
+  chart.contains=target=>target===mark;mark.closest=()=>mark;mark.setAttribute('data-chart-tooltip','Damage: 123');
+  attachDelegatedTooltip(chart,'[data-chart-tooltip]',target=>target.getAttribute('data-chart-tooltip'));
+  chart.fire('pointerover',{target:mark,clientX:30,clientY:40});assert.equal(tip.hidden,true);
+  chart.fire('pointerout',{target:mark,relatedTarget:null});
+  globalChange('true');chart.fire('pointerover',{target:mark,clientX:30,clientY:40});
+  assert.equal(tip.hidden,false);assert.equal(second.hidden,true);assert.equal(tip.children[0].textContent,'Damage: 123');
+  globalChange('false');assert.equal(tip.hidden,true);
+  globalChange('true');plain.fire('pointerenter',{clientX:200,clientY:160});
+  assert.equal(tip.hidden,false);assert.equal(tip.children[0].textContent,'Updated title');
+
  }finally{globalThis.MutationObserver=original;}
 });
 

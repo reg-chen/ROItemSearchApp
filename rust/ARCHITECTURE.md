@@ -30,6 +30,24 @@ projection, while the runtime catalog separates loading, assembly, queries and
 skill-tree preparation. Domain data file parsing resides in `io/domain_loaders.rs`.
 These internal boundaries preserve the existing public API.
 
+Desktop editor data follows two explicit lifetimes: the loaded Catalog generation
+owns name/enchant/lapine/source/rune/skill lookup caches and their pending requests;
+each open project owns its draft-related registries, timers and previews. Catalog
+replacement invalidates old replies before publishing a new result; closing a
+project releases every registered project/slot resource together. Cached DTOs
+remain read-only and UI does not derive game eligibility. Movement activation
+links, mutual exclusions and dispel policies, and selectable target conditions
+are projected from the existing Core identities through BuffOrder. The renderer
+applies these descriptors, not independent game rules.
+
+Native user-selected and preset files share a same-directory staged writer and
+explicit publication policy (new-only or authorized replacement). New-only
+publication is atomic no-clobber on supported filesystems; replacement compares
+expected bytes immediately before atomic rename but is not an OS compare-and-swap.
+Temporary RagnaPlace cache entries are cleaned on expired access and through a
+bounded startup sweep; persistent user-managed monster/drop data remains separate.
+
+
 Use the canonical public calculation contract rather than adding a second
 evaluator or creating a renderer dependency in Core. The short crate-level
 module paths are compatibility re-exports of the same modules. No Tauri,
@@ -45,7 +63,13 @@ numeric monster snapshots once. Its fingerprint identifies the raw captured
 official inputs, independently of ruleset identity. Runtime, lookup tools,
 legacy name/route adapters and official skill rules use that same capture.
 Catalog replacement validates inputs before replacing the loaded bundle;
-an incomplete optional source is explicitly unavailable, not guessed.
+an incomplete optional source is explicitly unavailable, not guessed. The
+original ROC `data/default.txt` travels in the portable source manifest and
+is parsed once with the catalog snapshot; Host never embeds or reparses the
+template. If absent or invalid, ROC export is unavailable without blocking
+other calculation services. `io/combat_fields.rs` classifies persisted
+combat keys and editor wire shapes once: Host keeps transport bounds and
+opaque evidence, while Core alone owns calculation semantics.
 
 `rust/data/json` contains numeric calculation profiles, structured custom
 static food/NPC buff declarations, stable mappings and the ruleset registry;

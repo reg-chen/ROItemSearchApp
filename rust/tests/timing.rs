@@ -282,3 +282,30 @@ fn invalid_skill_delay_base_is_not_silently_clamped() {
     assert!(skill_delays(&effects, 1, f64::NAN, 0.0).is_err());
     assert!(skill_delays(&effects, 1, 0.0, -1.0).is_err());
 }
+
+#[test]
+fn official_timing_level_projection_reuses_calculation_selection() {
+    use ro_core::timing::SkillTimingBase;
+    let base = SkillTimingBase {
+        fixed_ms: &[1200, 800, 400, 0],
+        variable_ms: &[4800, 3200, 1600, 0],
+        global_post_ms: &[0, 1000, 2000, 3000],
+        cooldown_ms: &[],
+    };
+    let first = base.at_level(0);
+    assert_eq!(
+        (first.level, first.fixed_ms, first.variable_ms),
+        (1, 1200, 4800)
+    );
+    let last = base.at_level(5);
+    assert_eq!(
+        (
+            last.level,
+            last.fixed_ms,
+            last.variable_ms,
+            last.global_post_ms,
+            last.cooldown_ms
+        ),
+        (5, 0, 0, 3000, 0)
+    );
+}

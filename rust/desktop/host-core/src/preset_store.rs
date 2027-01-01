@@ -1,5 +1,8 @@
 //! Portable, part-scoped preset directory. IPC accepts names, never paths.
-use crate::persistence::{CategoryPresetDraft, EquipmentDraft, OpenedCategoryPreset, Persistence};
+use crate::persistence::{
+    selected_file::{is_link, Destination, PublishError, StagedFile},
+    CategoryPresetDraft, EquipmentDraft, OpenedCategoryPreset, Persistence,
+};
 use ro_core::{
     core::io::category_preset::PresetKind,
     legality::{PlacementMode, Player},
@@ -9,10 +12,8 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
 };
 pub const EXISTS: &str = "preset already exists";
-static NEXT: AtomicU64 = AtomicU64::new(0);
 // Stable project filename codes, derived from official English item labels;
 // numeric slot IDs remain the only Core identities. The third field is the
 // frozen Python filename prefix, used solely to recognize old files.
@@ -64,15 +65,6 @@ fn safe_name(name: &str) -> Result<&str, String> {
     }
     Ok(name)
 }
-fn linked(meta: &fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        meta.file_type().is_symlink() || meta.file_attributes() & 0x400 != 0
-    }
-    #[cfg(not(windows))]
-    meta.file_type().is_symlink()
-}
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NamedEquipmentPreset {
@@ -114,7 +106,7 @@ impl PresetStore {
             return Err("preset directory must be absolute".into());
         }
         let m = fs::symlink_metadata(root).map_err(|e| e.to_string())?;
-        if linked(&m) || !m.is_dir() {
+        if is_link(&m) || !m.is_dir() {
             return Err("preset directory must be a regular directory".into());
         }
         Ok(Self {
@@ -136,7 +128,7 @@ impl PresetStore {
     }
     fn regular(path: &Path) -> Result<bool, String> {
         match fs::symlink_metadata(path) {
-            Ok(m) if !linked(&m) && m.is_file() => Ok(true),
+            Ok(m) if !is_link(&m) && m.is_file() => Ok(true),
             Ok(_) => Err("preset is not a regular file".into()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(e) => Err(e.to_string()),
@@ -479,38 +471,36 @@ impl PresetStore {
             .as_ref()
             .map(|path| crate::files::read_regular_bounded(path, 256 * 1024))
             .transpose()?;
-        let stage = self.root.join(format!(
-            ".ro-preset-stage-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&stage)
-            .map_err(|e| e.to_string())?;
-        let guard = Remove(stage.clone());
-        writer(&stage)?;
-        // Replacement is authorized only for the previously present canonical
-        // destination. For a new destination even a legacy overwrite uses
-        // atomic no-clobber commit rather than replacing another process's file.
-        if target_exists {
+        let target_bytes = if target_exists {
+            Some(crate::files::read_regular_bounded(&target, 256 * 1024)?)
+        } else {
+            None
+        };
+        let (stage, reserved) = StagedFile::reserve(&target, "json")?;
+        drop(reserved);
+        writer(stage.path())?;
+        // Keep the feature-specific identity policy and delegate guarded
+        // atomic publication to the same primitive as native Save As.
+        let destination = if let Some(bytes) = &target_bytes {
             if !Self::regular(&target)?
                 || Self::file_identity(&target) != Some((slot, name.to_owned()))
             {
                 return Err("preset destination changed during save".into());
             }
-            fs::rename(&stage, &target).map_err(|e| e.to_string())?;
+            Destination::Matching {
+                bytes,
+                limit: 256 * 1024,
+            }
         } else {
-            fs::hard_link(&stage, &target).map_err(|e| {
-                if e.kind() == std::io::ErrorKind::AlreadyExists {
-                    EXISTS.into()
-                } else {
-                    format!("cannot create a new preset safely on this filesystem: {e}")
-                }
+            Destination::Absent
+        };
+        stage
+            .publish(&target, destination)
+            .map_err(|error| match error {
+                PublishError::Exists => EXISTS.into(),
+                PublishError::Changed => "preset destination changed during save".into(),
+                PublishError::Io(message) => message,
             })?;
-        }
-        drop(guard);
         // Only after the new version is committed and synced at its final
         // name, retire the exact matching legacy source. Cleanup failures explicitly
         // report the already-committed new preset instead of claiming rollback.
@@ -546,12 +536,6 @@ impl PresetStore {
 enum BatchDraft {
     Equipment(EquipmentDraft, Player),
     Category(CategoryPresetDraft),
-}
-struct Remove(PathBuf);
-impl Drop for Remove {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }
 #[cfg(test)]
 mod tests {
@@ -708,6 +692,28 @@ mod tests {
         );
         fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn canonical_overwrite_rejects_external_target_edit() {
+        let dir = crate::files::test_dir("preset-target-edited");
+        let store = PresetStore::new(&dir).unwrap();
+        let target = dir.join("existing.headgear_upper.json");
+        let legacy = dir.join("頭上_existing.json");
+        fs::write(&target, "original").unwrap();
+        fs::write(&legacy, "legacy").unwrap();
+        let err = store
+            .save(10, "existing", true, |stage| {
+                fs::write(&target, "external edit").unwrap();
+                fs::write(stage, "new").unwrap();
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(err.contains("destination changed"));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "external edit");
+        assert_eq!(fs::read_to_string(&legacy).unwrap(), "legacy");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn batch_discovery_is_read_only_and_commit_cannot_clobber() {
         let dir = crate::files::test_dir("preset-batch");

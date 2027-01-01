@@ -13,6 +13,18 @@ use std::{
     sync::OnceLock,
 };
 
+pub mod selection;
+
+// Skill identities shared by calculation and the editor-facing selection policy.
+const INCREASE_AGILITY: u32 = 29;
+const WIND_WALK: u32 = 383;
+const WHITESMITH_CART_BOOST: u32 = 387;
+const CLOAKING_EXCEED: u32 = 2033;
+const MADO: u32 = 2255;
+const WIND_ELEMENTAL: u32 = 2459;
+const GENETIC_CART_BOOST: u32 = 2478;
+const MOVEMENT_JELLY: u64 = 12710;
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Posture {
@@ -58,7 +70,14 @@ impl Debuff {
     /// TWRO Quagmire dispels the temporary Increase Agility skill buff.
     /// Equipment movement bonuses are deliberately not skill buffs.
     pub fn cancels_skill_buff(self, skill_id: u32) -> bool {
-        self == Self::Quagmire && skill_id == 29
+        self.cancelled_skill_ids().contains(&skill_id)
+    }
+
+    fn cancelled_skill_ids(self) -> &'static [u32] {
+        match self {
+            Self::Quagmire => &[INCREASE_AGILITY],
+            _ => &[],
+        }
     }
 }
 
@@ -126,7 +145,7 @@ impl MovementRules {
             || r.base_delay == 0
             || r.minimum_delay == 0
             || r.minimum_delay > r.base_delay
-            || [29, 383, 387]
+            || [INCREASE_AGILITY, WIND_WALK, WHITESMITH_CART_BOOST]
                 .iter()
                 .any(|id| !r.buff_delay_reductions.contains_key(id))
             || ["standard", "wolf"]
@@ -482,7 +501,7 @@ fn equipment_sources(
     let has = |id| items.contains(&id);
     let refine = |id| refs.get(&id).copied().unwrap_or(0);
     let eq = |id, reduction, reason| source(SourceKind::Equipment, Some(id), reduction, reason);
-    let agi = r.buff_delay_reductions[&29];
+    let agi = r.buff_delay_reductions[&INCREASE_AGILITY];
     for &id in &r.agility_effect_items {
         if has(id) {
             output.push(eq(id, Some(agi), "permanent_agi"));
@@ -558,9 +577,9 @@ fn calculate_with_rules(
     let state = &req.state;
     let mut sources = Vec::new();
     equipment_sources(r, &req, &mut sources);
-    for id in [29, 383] {
+    for id in [INCREASE_AGILITY, WIND_WALK] {
         if !state.debuff.cancels_skill_buff(id)
-            && (req.buff_skills.contains(&id) || (id == 383 && state.wind_walk))
+            && (req.buff_skills.contains(&id) || (id == WIND_WALK && state.wind_walk))
         {
             sources.push(source(
                 SourceKind::Skill,
@@ -580,7 +599,7 @@ fn calculate_with_rules(
             ));
         }
     }
-    let mount = if state.mount == Mount::None && req.buff_skills.contains(&2255) {
+    let mount = if state.mount == Mount::None && req.buff_skills.contains(&MADO) {
         Mount::Mado
     } else {
         state.mount
@@ -614,15 +633,20 @@ fn calculate_with_rules(
             sources.push(source(SourceKind::Mount, None, Some(reduction), "rrf_mado"));
         }
     }
-    if state.wind_elemental || req.buff_skills.contains(&2459) {
-        let level = skill_level(req.available_skills, 2459, 3);
-        sources.push(skill(2459, level, None, "elemental_mode_unverified"));
+    if state.wind_elemental || req.buff_skills.contains(&WIND_ELEMENTAL) {
+        let level = skill_level(req.available_skills, WIND_ELEMENTAL, 3);
+        sources.push(skill(
+            WIND_ELEMENTAL,
+            level,
+            None,
+            "elemental_mode_unverified",
+        ));
     }
     // Legacy consumable state and selected, shared Buff entries resolve
     // against the same definitions; a source is never applied twice.
     let mut selected_items = state.consumable_ids.clone();
     if state.jelly {
-        selected_items.insert(12710);
+        selected_items.insert(MOVEMENT_JELLY);
     }
     let mut consumable_cart_unverified = false;
     let mut casting_delay = None;
@@ -750,22 +774,23 @@ fn calculate_with_rules(
     }
     // Selecting an actual Cart Boost buff establishes that the cart is in
     // use. A separate movement checkbox is not required to activate it.
-    let cart = if req.buff_skills.contains(&2478) {
+    let cart = if req.buff_skills.contains(&GENETIC_CART_BOOST) {
         CartBoost::Genetic
-    } else if req.buff_skills.contains(&387) {
+    } else if req.buff_skills.contains(&WHITESMITH_CART_BOOST) {
         CartBoost::Whitesmith
     } else {
         state.cart_boost
     };
-    let cart_active =
-        state.cart || req.buff_skills.contains(&2478) || req.buff_skills.contains(&387);
+    let cart_active = state.cart
+        || req.buff_skills.contains(&GENETIC_CART_BOOST)
+        || req.buff_skills.contains(&WHITESMITH_CART_BOOST);
     if cart != CartBoost::None {
         let id = if cart == CartBoost::Whitesmith {
-            387
+            WHITESMITH_CART_BOOST
         } else {
-            2478
+            GENETIC_CART_BOOST
         };
-        let max = if id == 387 { 1 } else { 5 };
+        let max = if id == WHITESMITH_CART_BOOST { 1 } else { 5 };
         let effective_level = skill_level(req.available_skills, id, max);
         // A selected Cart Boost without a learned/granted level uses its
         // declared preset (GN Lv.5, WS Lv.1), consistent with Buff execution.
@@ -791,7 +816,7 @@ fn calculate_with_rules(
         let level = explicit_level.or(effective_level).or(preset_level);
 
         let reduction = level.map(|n| {
-            if id == 2478 {
+            if id == GENETIC_CART_BOOST {
                 r.genetic_cart_delay_reductions[usize::from(n - 1)]
             } else {
                 r.buff_delay_reductions[&id]
@@ -838,7 +863,8 @@ fn calculate_with_rules(
         row.state = SourceState::Active;
         sources.push(row);
     }
-    let posture = if state.posture == Posture::Normal && req.buff_skills.contains(&2033) {
+    let posture = if state.posture == Posture::Normal && req.buff_skills.contains(&CLOAKING_EXCEED)
+    {
         Posture::CloakingExceed
     } else {
         state.posture
@@ -877,8 +903,13 @@ fn calculate_with_rules(
             )
         }
         Posture::CloakingExceed => {
-            let n = skill_level(req.available_skills, 2033, 5);
-            (2033, n, n.map(|n| 90 + 10 * n), "client_ratio_unverified")
+            let n = skill_level(req.available_skills, CLOAKING_EXCEED, 5);
+            (
+                CLOAKING_EXCEED,
+                n,
+                n.map(|n| 90 + 10 * n),
+                "client_ratio_unverified",
+            )
         }
         Posture::Camouflage => {
             let n = skill_level(req.available_skills, 2247, 5);
@@ -905,11 +936,11 @@ fn calculate_with_rules(
     }
     if state.posture != Posture::Normal
         && state.posture != Posture::CloakingExceed
-        && req.buff_skills.contains(&2033)
+        && req.buff_skills.contains(&CLOAKING_EXCEED)
     {
         sources.push(source(
             SourceKind::Skill,
-            Some(2033),
+            Some(u64::from(CLOAKING_EXCEED)),
             None,
             "conflicting_posture",
         ));

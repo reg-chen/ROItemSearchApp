@@ -8,15 +8,22 @@ body {display:block}
 .skill-stage-head {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .skill-stage-head h3 {margin:7px 0 0}
 .skill-stage-head output {font-variant-numeric:tabular-nums;font-weight:600}
-.skill-stage-head output.negative {color:#e14b4b}
+.skill-stage-head output.negative {color:var(--negative)}
 .skill-tree-icon {width:24px;height:24px;object-fit:contain}
 .skill-tree-icon[hidden]{display:none}
 .skill-description{line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.skill-tree-toolbar{flex-wrap:wrap}
+.skill-tree-toolbar .check input{flex:none}
+.skill-timing-table{border-collapse:collapse;margin-top:6px;width:100%;font-variant-numeric:tabular-nums}
+.skill-timing-table th,.skill-timing-table td{border-bottom:1px solid var(--border);padding:3px 6px;text-align:right;white-space:nowrap}
+.skill-timing-table th:first-child{text-align:left}
+.skill-timing-table tbody tr:last-child>*{border-bottom:0}
+
 .skill-stage-tabs {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;border-bottom:1px solid var(--border);padding-bottom:6px}
 .skill-stage-tabs button {display:flex;align-items:center;gap:8px;--control-bg:var(--surface);padding:6px 10px}
 .skill-stage-tabs button.active {--control-border:var(--accent);--control-bg:var(--accent-soft)}
 .skill-stage-tabs output {font-weight:600;font-variant-numeric:tabular-nums}
-.skill-stage-tabs output.negative {color:var(--warning)}
+.skill-stage-tabs output.negative {color:var(--negative)}
 .skill-stage-page[hidden]{display:none}
 .project-image-preview {display:block;width:100%;height:auto;object-fit:contain;margin:auto}
 #native-tool-root:has(>.project-image-preview) {overflow:auto}

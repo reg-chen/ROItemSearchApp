@@ -491,7 +491,8 @@ impl Persistence {
     ) -> Result<ProjectSession, String> {
         self.reserve_session()?;
         validate_basic(draft)?;
-        let selected = check_selected(path, &["json"], false)?;
+        let (selected, existed) = check_selected_with_presence(path, &["json"], false)?;
+        let expected_absent = expected_source.is_none() && !existed;
         let previous = id
             .map(|id| {
                 self.sessions
@@ -522,7 +523,14 @@ impl Persistence {
         let bytes = project.encode()?;
         let canonical = projection(&project)?;
         let name = display_name(path)?;
-        write_selected_checked(&selected, &["json"], &bytes, PROJECT_LIMIT, expected_source)?;
+        write_selected_guarded(
+            &selected,
+            &["json"],
+            &bytes,
+            PROJECT_LIMIT,
+            expected_source,
+            expected_absent,
+        )?;
         Ok(self.insert(Snapshot {
             source: Some(SourceFile {
                 path: selected,

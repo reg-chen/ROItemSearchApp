@@ -56,6 +56,8 @@ pub struct RuntimeCatalog {
     pub skill_rules: SkillRuleCatalog,
     /// ROC external-code mapping for the same selected skill source.
     pub roc_codes: Result<crate::io::roc::RocCodes, String>,
+    /// Parsed ROC template captured with the other selected original sources.
+    roc_template: Result<serde_json::Map<String, serde_json::Value>, String>,
     /// Source-derived RRF option templates; missing optional source stays explicit.
     pub(crate) rrf_noncombat_statuses:
         crate::io::adapters::rrf_project::noncombat::NoncombatStatuses,
@@ -78,4 +80,10 @@ pub struct RuntimeCatalog {
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
     pub(crate) lapine_refine_only: BTreeSet<u64>,
     pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
+}
+
+impl RuntimeCatalog {
+    pub fn roc_template(&self) -> Result<&serde_json::Map<String, serde_json::Value>, &str> {
+        self.roc_template.as_ref().map_err(String::as_str)
+    }
 }
