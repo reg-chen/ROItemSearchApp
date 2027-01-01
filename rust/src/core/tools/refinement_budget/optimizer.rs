@@ -11,6 +11,9 @@ pub struct OptimizationPrices {
     pub incomplete_items: BTreeSet<u64>,
     #[serde(default)]
     pub excluded_items: BTreeSet<u64>,
+    /// A hard feasibility constraint, irrespective of replacement price.
+    #[serde(default)]
+    pub forbid_break: bool,
     #[serde(default)]
     pub base_price: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22,6 +25,9 @@ pub struct OptimizationSummary {
     pub strategy: Vec<OptimizationChoice>,
     pub unpriced_candidates: usize,
     pub unpriced_base: bool,
+    /// The user requested no destruction, but explicitly chose a configured
+    /// upper segment where destruction is unavoidable for ordinary refinement.
+    pub forbid_break_waived: bool,
     /// Mathematical result only. Missing prices contribute zero, as
     /// indicated by the two unpriced fields.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,8 +125,22 @@ pub(super) fn optimize(
     {
         return Err("invalidRefinementRange");
     }
-    let base_refine = profile.replacement_from.filter(|&base| goal.refine > base);
-    let fixed_priced_base = hammer.is_some() || base_refine.is_some();
+    let minimum_high = profile
+        .minimum_high
+        .filter(|high| !box_only && goal.refine >= high.minimum_goal);
+    let forbid_break_waived =
+        prices.forbid_break && minimum_high.is_some_and(|high| high.break_unavoidable);
+    let forbid_break = prices.forbid_break && !forbid_break_waived;
+    if minimum_high
+        .is_some_and(|high| initial.refine != high.base_refine || initial.grade != goal.grade)
+    {
+        return Err("refinementRequiresBase");
+    }
+    let base_refine = profile
+        .replacement_from
+        .filter(|&base| goal.refine > base)
+        .map(|base| minimum_high.map_or(base, |high| high.base_refine));
+    let fixed_priced_base = hammer.is_some() || base_refine.is_some() || minimum_high.is_some();
     let legacy = profile.legacy_protection_floor.is_some();
     let can_replace = fixed_priced_base || legacy;
     let protection_floor = profile
@@ -159,15 +179,21 @@ pub(super) fn optimize(
             material_cost,
         }
     };
-    // A material exclusion is a hard feasibility constraint, not a price.
-    // Filter the shared Step costs before reachability/recurrence/SSP.
+    // Hard constraints filter actual transitions before reachability,
+    // recurrence or SSP; a missing replacement price cannot bypass them.
     let allowed = |step: &Step| {
-        !step
-            .materials
-            .iter()
-            .any(|(id, qty)| *qty > 0 && id.is_some_and(|id| prices.excluded_items.contains(&id)))
+        (!forbid_break
+            || !step
+                .outcomes
+                .iter()
+                .any(|outcome| outcome.destroyed && outcome.weight > 0))
+            && !step.materials.iter().any(|(id, qty)| {
+                *qty > 0 && id.is_some_and(|id| prices.excluded_items.contains(&id))
+            })
     };
-    let no_path = if prices.excluded_items.is_empty() {
+    let no_path = if forbid_break {
+        "noBreakPath"
+    } else if prices.excluded_items.is_empty() {
         "unreachableGoal"
     } else {
         "excludedMaterialsNoPath"
@@ -332,7 +358,14 @@ pub(super) fn optimize(
         }
         (RefineMethod::Mathematical, None) => {
             let (policy, total) = if states.is_empty() {
-                (vec![], Amount::zero())
+                (
+                    vec![],
+                    if priced_base {
+                        base_price
+                    } else {
+                        Amount::zero()
+                    },
+                )
             } else if base_refine.is_some()
                 && hammer.is_none()
                 && replacement_chain(&states, &actions, initial, goal)
@@ -375,6 +408,7 @@ pub(super) fn optimize(
     let summary = OptimizationSummary {
         unpriced_candidates: missing.len(),
         unpriced_base: priced_base && prices.base_price.is_none(),
+        forbid_break_waived,
         strategy,
         expected_cost,
     };
@@ -551,6 +585,7 @@ mod tests {
             unit_prices: entries.iter().map(|&(id, p)| (id, p.to_string())).collect(),
             incomplete_items: BTreeSet::new(),
             excluded_items: BTreeSet::new(),
+            forbid_break: false,
             base_price: None,
             strategy: None,
         }
@@ -575,6 +610,7 @@ mod tests {
             grade: false,
             replacement_from: None,
             legacy_protection_floor: Some(7),
+            minimum_high: None,
             early_stages: vec![],
             stages: (0..9)
                 .map(|from| RefineStage {
@@ -728,6 +764,205 @@ mod tests {
     }
 
     #[test]
+    fn no_break_is_hard_constraint_even_when_replacement_price_is_missing() {
+        let c = test_catalog();
+        let mut r = request("weapon4", 4, 5);
+        let entries: Vec<_> = c
+            .material_ids()
+            .into_iter()
+            .map(|id| (id, if id == 7620 { 1 } else { 10_000 }))
+            .collect();
+        r.optimization = Some(prices(&entries));
+        let raw = math(&c, &r);
+        assert_eq!(raw.actions[0].failure, Failure::Replace);
+        assert!(raw.optimization.as_ref().unwrap().unpriced_base);
+
+        r.optimization.as_mut().unwrap().forbid_break = true;
+        let protected = math(&c, &r);
+        assert_eq!(protected.actions.len(), 1);
+        assert_eq!(protected.actions[0].method, "specialRefine");
+        assert_eq!(
+            protected.actions[0].selected_item_id.as_deref(),
+            Some("6456")
+        );
+        assert_eq!(protected.actions[0].failure, Failure::Stay);
+        assert_eq!(protected.base_equipment_count, "0.00");
+        let receipt = protected.optimization.unwrap().strategy;
+
+        // Even changing only the checkbox must invalidate a signed receipt.
+        r.method = RefineMethod::Simulation;
+        let inputs = r.optimization.as_mut().unwrap();
+        inputs.strategy = Some(receipt);
+        inputs.forbid_break = false;
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("invalidOptimizationStrategy")
+        ));
+        r.optimization.as_mut().unwrap().forbid_break = true;
+        let trial = c
+            .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+            .unwrap();
+        assert_eq!(trial.actions[0].break_failures, "0");
+
+        r.method = RefineMethod::Mathematical;
+        let inputs = r.optimization.as_mut().unwrap();
+        inputs.strategy = None;
+        inputs.excluded_items.insert(6456);
+        // Both ordinary ores may destroy the equipment, so excluding the
+        // only +5 voucher makes the hard constraint infeasible.
+        assert!(matches!(
+            c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+            Err("noBreakPath")
+        ));
+    }
+
+    #[test]
+    fn no_break_filters_mixed_failures_and_advanced_destructive_routes() {
+        let c = test_catalog();
+        for (profile_id, normal_ore, safe_ore) in [
+            ("weapon1", 6224, "6226"),
+            ("weapon2", 6224, "6226"),
+            ("weapon3", 6224, "6226"),
+            ("weapon4", 6224, "6226"),
+            ("armor1", 6223, "6225"),
+        ] {
+            let mut r = request(profile_id, 14, 15);
+            let entries: Vec<_> = c
+                .material_ids()
+                .into_iter()
+                .map(|id| (id, if id == normal_ore { 1 } else { 100 }))
+                .collect();
+            let mut p = prices(&entries);
+            p.forbid_break = true;
+            p.excluded_items.extend([6872, 6878]);
+            r.optimization = Some(p);
+            let protected = math(&c, &r);
+            let from14 = protected
+                .actions
+                .iter()
+                .find(|action| action.from.refine == 14)
+                .unwrap();
+            assert_eq!(
+                from14.selected_item_id.as_deref(),
+                Some(safe_ore),
+                "{profile_id}"
+            );
+            assert_eq!(from14.failure, Failure::Drop { refine: 13 });
+            assert!(!protected.optimization.as_ref().unwrap().forbid_break_waived);
+            assert!(protected
+                .actions
+                .iter()
+                .all(|action| !matches!(action.failure, Failure::Replace | Failure::Mixed { .. })));
+        }
+
+        for profile_id in ["weapon5", "armor2"] {
+            let mut advanced = request(profile_id, 14, 15);
+            advanced.initial_grade = 4;
+            advanced.goal_grade = 4;
+            let mut p = prices(&[]);
+            p.forbid_break = true;
+            advanced.optimization = Some(p);
+            // This configured upper segment cannot protect ordinary attempts.
+            let result = math(&c, &advanced);
+            assert!(
+                result.optimization.as_ref().unwrap().forbid_break_waived,
+                "{profile_id}"
+            );
+            assert!(result.optimization.as_ref().unwrap().unpriced_base);
+            assert_eq!(result.actions[0].from.refine, 14);
+            assert_eq!(result.actions[0].failure, Failure::Replace);
+        }
+        for profile_id in ["shadowArmor", "shadowWeapon"] {
+            let mut shadow = request(profile_id, 4, 7);
+            let mut p = prices(&[]);
+            p.forbid_break = true;
+            shadow.optimization = Some(p);
+            assert!(
+                matches!(
+                    c.calculate(&shadow, resolve, |id| id.to_string(), |_| Ok(0), || false),
+                    Err("noBreakPath")
+                ),
+                "{profile_id} cannot safely refine from +4 without a hammer"
+            );
+            shadow.initial_refine = 0;
+            shadow.hammer = Some(HammerRequest {
+                item_id: 23436,
+                target_refine: 7,
+            });
+            let protected = math(&c, &shadow);
+            assert!(!protected.optimization.as_ref().unwrap().forbid_break_waived);
+            assert!(protected
+                .actions
+                .iter()
+                .all(|action| !matches!(action.failure, Failure::Replace | Failure::Mixed { .. })));
+        }
+
+        // Below the boundary, selecting the same checkbox never waives it.
+        let mut lower = request("weapon5", 0, 14);
+        let mut p = prices(&[]);
+        p.forbid_break = true;
+        lower.optimization = Some(p);
+        let result = math(&c, &lower);
+        assert!(!result.optimization.as_ref().unwrap().forbid_break_waived);
+        assert!(result
+            .actions
+            .iter()
+            .all(|a| { !matches!(a.failure, Failure::Replace | Failure::Mixed { .. }) }));
+    }
+
+    #[test]
+    fn legacy_no_break_requires_voucher_to_cross_unsafe_low_refine() {
+        let c = test_catalog();
+        for (profile_id, safe_start, voucher) in [
+            ("weapon2", 6, 6230),
+            ("weapon3", 5, 6230),
+            ("weapon4", 4, 6230),
+            ("armor1", 4, 6234),
+        ] {
+            for start in [0, safe_start, 6] {
+                let mut request = request(profile_id, start, 7);
+                let entries: Vec<_> = c
+                    .material_ids()
+                    .into_iter()
+                    .map(|id| (id, if id == voucher { 1 } else { 100 }))
+                    .collect();
+                let mut p = prices(&entries);
+                p.forbid_break = true;
+                request.optimization = Some(p);
+                let result = math(&c, &request);
+                assert!(result
+                    .actions
+                    .iter()
+                    .any(|a| a.selected_item_id.as_deref() == Some(voucher.to_string().as_str())));
+                assert!(result
+                    .actions
+                    .iter()
+                    .all(|a| !matches!(a.failure, Failure::Replace | Failure::Mixed { .. })));
+                // The cheaper +5/+6 vouchers can never bridge the final
+                // destructive +6 -> +7 stage; forbidding +7 must fail closed.
+                request
+                    .optimization
+                    .as_mut()
+                    .unwrap()
+                    .excluded_items
+                    .insert(voucher);
+                assert!(
+                    matches!(
+                        c.calculate(&request, resolve, |id| id.to_string(), |_| Ok(0), || false),
+                        Err("noBreakPath")
+                    ),
+                    "{profile_id} +{start}"
+                );
+                request.optimization.as_mut().unwrap().forbid_break = false;
+                assert!(math(&c, &request)
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a.failure, Failure::Replace | Failure::Mixed { .. })));
+            }
+        }
+    }
+
+    #[test]
     fn official_legacy_normal_high_ore_uses_mixed_failure_and_blessing_overrides() {
         let c = test_catalog();
         for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
@@ -783,6 +1018,7 @@ mod tests {
             grade: false,
             replacement_from: None,
             legacy_protection_floor: Some(7),
+            minimum_high: None,
             early_stages: vec![],
             stages: (0..11)
                 .map(|from| RefineStage {
@@ -870,6 +1106,7 @@ mod tests {
             grade: true,
             replacement_from: None,
             legacy_protection_floor: None,
+            minimum_high: None,
             early_stages: vec![],
             stages: vec![
                 RefineStage {
@@ -1033,6 +1270,7 @@ mod tests {
             grade: true,
             replacement_from: None,
             legacy_protection_floor: None,
+            minimum_high: None,
             early_stages: vec![],
             stages: (0..2)
                 .map(|from| RefineStage {
@@ -1423,7 +1661,7 @@ mod tests {
                     )
                 })
                 .collect();
-            let mut r = request(name, 7, 15);
+            let mut r = request(name, 14, 15);
             let mut p = prices(&entries);
             p.base_price = Some("123".into());
             r.optimization = Some(p);
@@ -1433,11 +1671,11 @@ mod tests {
             let summary = result.optimization.unwrap();
             assert_eq!(
                 summary.expected_cost.unwrap(),
-                ExpectedCost::from(&(probability(2000, rate) + integer(123)))
+                ExpectedCost::from(&(probability(2000, rate) + integer(113)))
             );
             r.method = RefineMethod::Simulation;
             r.optimization.as_mut().unwrap().strategy = Some(summary.strategy);
-            let mut draws = [0, 99, 0, 0].into_iter();
+            let mut draws = [99, 0, 0].into_iter();
             let trial = c
                 .calculate(
                     &r,
@@ -1448,10 +1686,10 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(trial.base_equipment_count, "1");
-            assert_eq!(trial.attempts, "4");
-            assert_eq!(trial.actions[1].from.refine, 13);
-            assert_eq!(trial.actions[1].special_item_id, Some(ticket.to_string()));
-            assert_eq!(trial.actions[2].failure, Failure::Drop { refine: 13 });
+            assert_eq!(trial.attempts, "3");
+            assert_eq!(trial.actions[0].from.refine, 13);
+            assert_eq!(trial.actions[0].special_item_id, Some(ticket.to_string()));
+            assert_eq!(trial.actions[1].failure, Failure::Drop { refine: 13 });
         }
     }
 

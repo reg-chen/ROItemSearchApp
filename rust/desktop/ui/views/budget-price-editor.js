@@ -30,10 +30,10 @@ export function budgetPriceInput({element:el,label,value='',placeholder='—',cu
 // decimal totals. No editor changes trigger native calculations.
 export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editable=false,onExclusionsChange}){
  const prices=budgetPrices(),priorities=budgetItemPriorities();
- const fields=new Map(),recipeFields=new Map(),expanded=new Map(),linkFields=new Map(),priorityFields=new Map();
+ const fields=new Map(),recipeFields=new Map(),expanded=new Map(),materialCards=new Map();
  const excluded=new Set();
  let exclusionCandidates=new Set(),exclusionKey=null;
- let disposed=false,costs={},names={},renderKey=null,plannedMaterials=[],strategyKey=null,strategyGrid=null,priceGrid=null;
+ let disposed=false,costs={},names={},renderKey=null,plannedMaterials=[],priceGrid=null;
  const unpriced=()=>t('q.budgetUnpriced');
  // A missing price is not a zero price. Keep the same neutral, accessible
  // status glyph in every read-only price display; editable inputs keep their
@@ -53,13 +53,11 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  }
  const node=el(editable?'section':'details',{class:editable?'item-price-editor':'enchant-budget-pricing',hidden:true});
  function configureExchange(exchangeCosts,materialNames){
-  costs=exchangeCosts??{};names=materialNames??{};renderKey=null;strategyKey=null;
+  costs=exchangeCosts??{};names=materialNames??{};renderKey=null;
  }
  function refresh(){
   for(const [id,inputs] of fields)for(const field of inputs)field.refresh(prices.get(id)??'');
   if(!editable)renderPriceList();
-  for(const [id,output] of linkFields)renderPrice(output,prices.has(id)?formatBudgetQuantity(prices.get(id),true):null);
-  for(const [id,field] of priorityFields)field.value=priorities.get(id)??'direct';
   for(const [id,output] of recipeFields)renderExchangePrice(output,id);
   onChange();
  }
@@ -107,7 +105,7 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
   const next=[...new Set((ids??[]).map(String))].sort();
   const key=JSON.stringify(next);
   if(key===exclusionKey)return;
-  exclusionKey=key;exclusionCandidates=new Set(next);strategyKey=null;renderKey=null;
+  exclusionKey=key;exclusionCandidates=new Set(next);renderKey=null;
  }
  function exclusionControl(id,name){
   const label=t('refine.excludeMaterial');
@@ -121,47 +119,88 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  function acquisitionRows(id){
   return budgetAcquisitionRows([{itemId:id,name:names[id]??'#'+id,quantity:'1'}],prices,costs,priorities,names);
  }
+ function materialCard(id,name,hasRecipe,eligible){
+  const label=formatDisplayName(name,id),value=el('span',{class:'budget-price-link-value'});
+  // The canonical item, its price and its controls occupy exactly one card.
+  // A recipe's acquisition ingredients expand beneath its own controls.
+  const content=el('span',{class:'budget-material-price-content'},[el('span',{text:label,title:label}),value]);
+  const priceLink=itemReference({element:el,t,id,content,open:openItem,onError,focusPrice:true});
+  const select=hasRecipe?el('select',{'aria-label':label+' '+t('q.budgetPricePriority'),value:priorities.get(id)??'direct',onchange:()=>{
+   if(setBudgetItemPriority(priorities,id,select.value))refresh();
+   else{select.value=priorities.get(id)??'direct';onError?.(Error(t('itemLookup.priceSaveFailed')));}
+  }},['direct','exchange'].map(value=>el('option',{value,text:t('q.budgetPriority.'+value)}))):null;
+  const exclusion=eligible?exclusionControl(id,name):null;
+  const controls=select||exclusion?el('div',{class:'budget-material-controls'},[...(select?[select]:[]),...(exclusion?[exclusion]:[])]):null;
+  const ingredients=hasRecipe?el('div',{class:'budget-material-ingredients',hidden:true}):null;
+  const card=el('div',{class:'budget-material-price','data-material-id':id},[priceLink,...(controls?[controls]:[]),...(ingredients?[ingredients]:[])]);
+  return {node:card,value,select,exclusion,ingredients,ingredientRows:new Map(),ingredientKey:null,signature:JSON.stringify([name,hasRecipe,eligible])};
+ }
+ function reconcileMaterialCards(grid,cards){
+  // Keep unchanged controls connected: a priority change may add/remove
+  // ingredient cards, but must not remount its select or steal focus.
+  if(typeof grid.insertBefore!=='function'||typeof grid.removeChild!=='function'){
+   if(grid.children.length!==cards.length||cards.some((card,i)=>grid.children[i]!==card))grid.replaceChildren(...cards);
+   return;
+  }
+  const keep=new Set(cards);
+  for(const child of Array.from(grid.children))if(!keep.has(child))grid.removeChild(child);
+  cards.forEach((card,i)=>{if(grid.children[i]!==card)grid.insertBefore(card,grid.children[i]??null);});
+ }
+ function renderIngredients(card,id,active,eligibleLeaves){
+  if(!card.ingredients)return;
+  const cost=costs[id];
+  const rows=active?Object.entries(cost.materials??{}):[];
+  card.ingredients.hidden=!active;
+  const key=JSON.stringify([active,cost.zeny,rows.map(([leaf,qty])=>[leaf,qty,names[leaf],eligibleLeaves.has(leaf)])]);
+  if(key!==card.ingredientKey){
+   card.ingredientKey=key;
+   card.ingredientRows.clear();
+   const children=rows.map(([leaf,qty])=>{
+    const name=names[leaf]??'#'+leaf,label=formatDisplayName(name,leaf);
+    const value=el('span',{class:'budget-price-link-value'});
+    const content=el('span',{class:'budget-material-price-content'},[el('span',{text:label+' ×'+formatBudgetQuantity(qty),title:label}),value]);
+    const ref=itemReference({element:el,t,id:leaf,content,open:openItem,onError,focusPrice:true});
+    const exclusion=eligibleLeaves.has(leaf)?exclusionControl(leaf,name):null;
+    card.ingredientRows.set(leaf,{value,exclusion});
+    return el('div',{class:'budget-material-ingredient','data-ingredient-id':leaf},[ref,...(exclusion?[exclusion]:[])]);
+   });
+   if(active&&cost.zeny!=='0')children.push(el('div',{class:'budget-exchange-fee',text:t('q.budgetExchangeFee',{amount:formatBudgetQuantity(cost.zeny,true)})}));
+   card.ingredients.replaceChildren(...children);
+  }
+  for(const [leaf,row] of card.ingredientRows){
+   const amount=prices.get(leaf)??null;
+   renderPrice(row.value,amount===null?null:formatBudgetQuantity(amount,true));
+   if(row.exclusion)row.exclusion.children[0].checked=excluded.has(leaf);
+  }
+ }
  function renderPriceList(){
-  const projected=budgetAcquisitionRows(plannedMaterials.map(m=>({...m,quantity:'1'})),prices,costs,priorities,names)??[];
-  const materials=projected.filter(m=>m.itemId!==null);
-  node.hidden=plannedMaterials.length===0;
-  if(node.hidden){return;}
-  // Keep parent recipe controls mounted even when their price rows expand
-  // into leaf materials. Changing a priority updates the grid atomically,
-  // without stealing focus from the selected material's dropdown.
-  if(!priceGrid){
-   strategyGrid=el('div',{class:'budget-material-strategies'});
-   priceGrid=el('div',{class:'budget-price-grid'});
-   node.replaceChildren(el('summary',{text:t('q.budgetPrices')}),strategyGrid,priceGrid);
-  }
-  const recipes=plannedMaterials.filter(m=>Object.hasOwn(costs,String(m.itemId)));
-  const recipeIds=new Set(recipes.map(m=>String(m.itemId)));
+  const recipeIds=new Set(plannedMaterials.filter(m=>Object.hasOwn(costs,String(m.itemId))).map(m=>String(m.itemId)));
   const eligibleLeaves=new Set([...exclusionCandidates].flatMap(id=>(acquisitionRows(id)??[]).filter(row=>row.itemId!==null&&row.quantity!=='0').map(row=>String(row.itemId))));
-  const nextStrategy=JSON.stringify(recipes.map(m=>[m.itemId,m.name,exclusionCandidates.has(String(m.itemId))]));
-  if(nextStrategy!==strategyKey){
-   strategyKey=nextStrategy;priorityFields.clear();strategyGrid.hidden=!recipes.length;
-   strategyGrid.replaceChildren(...recipes.map(m=>{
-    const id=String(m.itemId),label=formatDisplayName(m.name,id);
-    const select=el('select',{'aria-label':label+' '+t('q.budgetPricePriority'),value:priorities.get(id)??'direct',onchange:()=>{
-     if(setBudgetItemPriority(priorities,id,select.value))refresh();
-     else{select.value=priorities.get(id)??'direct';onError?.(Error(t('itemLookup.priceSaveFailed')));}
-    }},['direct','exchange'].map(value=>el('option',{value,text:t('q.budgetPriority.'+value)})));
-    priorityFields.set(id,select);
-    return el('div',{class:'budget-material-strategy'},[link(id,m.name),select,...(exclusionCandidates.has(id)?[exclusionControl(id,m.name)]:[])]);
-   }));
+  const materials=new Map();
+  // Keep one top-level card per planned material. Shared ingredients appear
+  // only beneath the recipes that consume them, using the same stored price.
+  for(const m of plannedMaterials)if(m.itemId!==null)materials.set(String(m.itemId),m.name);
+  node.hidden=materials.size===0;
+  if(!priceGrid){priceGrid=el('div',{class:'budget-price-grid'});node.replaceChildren(el('summary',{text:t('q.budgetPrices')}),priceGrid);}
+  const rows=[];
+  for(const [id,name] of materials){
+   const hasRecipe=recipeIds.has(id),eligible=eligibleLeaves.has(id)||exclusionCandidates.has(id);
+   const signature=JSON.stringify([name,hasRecipe,eligible]);
+   let card=materialCards.get(id);
+   if(!card||card.signature!==signature){card=materialCard(id,name,hasRecipe,eligible);materialCards.set(id,card);}
+   if(card.select)card.select.value=priorities.get(id)??'direct';
+   const acquisition=hasRecipe?acquisitionRows(id):null;
+   const byExchange=hasRecipe&&acquisition!==null&&!acquisition.some(row=>String(row.itemId)===id);
+   const amount=byExchange?exchangeUnitPrice(costs[id],prices):prices.get(id)??null;
+   renderPrice(card.value,amount===null?null:formatBudgetQuantity(amount,true),byExchange?t('q.budgetExchangeUnitLabel'):'');
+   card.value.title=byExchange?t('q.budgetExchangeUnitLabel')+(amount===null?unpriced():formatBudgetQuantity(amount,true)):amount===null?unpriced():formatBudgetQuantity(amount,true);
+   card.node.setAttribute('data-acquisition',byExchange?'exchange':'direct');
+   if(card.exclusion)card.exclusion.children[0].checked=excluded.has(id);
+   renderIngredients(card,id,byExchange,eligibleLeaves);
+   rows.push(card.node);
   }
-  const eligible=id=>eligibleLeaves.has(String(id))&&!(recipeIds.has(String(id))&&exclusionCandidates.has(String(id)));
-  const key=JSON.stringify(materials.map(m=>[m.itemId,m.name,eligible(m.itemId)]));
-  if(key===renderKey)return;
-  renderKey=key;linkFields.clear();priceGrid.hidden=!materials.length;
-  priceGrid.replaceChildren(...materials.map(({itemId:id,name})=>{
-   const label=formatDisplayName(name,id);
-   const value=el('span',{class:'budget-price-link-value'});
-   renderPrice(value,prices.has(id)?formatBudgetQuantity(prices.get(id),true):null);
-   linkFields.set(id,value);
-   const content=el('span',{class:'budget-material-price-content'},[el('span',{text:label,title:label}),value]);
-   return el('div',{class:'budget-material-price'},[itemReference({element:el,t,id,content,open:openItem,onError,focusPrice:true}),...(eligible(id)?[exclusionControl(id,name)]:[])]);
-  }));
+  for(const id of materialCards.keys())if(!materials.has(id))materialCards.delete(id);
+  reconcileMaterialCards(priceGrid,rows);
  }
  function render(cases){
   const materials=new Map();
@@ -169,7 +208,7 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
   if(!editable){plannedMaterials=[...materials.values()];renderPriceList();return;}
   const key=JSON.stringify([...materials].sort(([a],[b])=>a.localeCompare(b)));
   if(key===renderKey)return;
-  renderKey=key;fields.clear();recipeFields.clear();linkFields.clear();
+  renderKey=key;fields.clear();recipeFields.clear();
   node.hidden=materials.size===0;
   if(node.hidden){node.replaceChildren();return;}
   node.replaceChildren(...[...materials].map(([id,material])=>el('div',{class:'item-price-entry'},[
@@ -249,6 +288,6 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
   refresh();
  }
  globalThis.addEventListener?.('storage',storageChanged);
- function dispose(){disposed=true;globalThis.removeEventListener?.('storage',storageChanged);fields.clear();recipeFields.clear();linkFields.clear();priorityFields.clear();}
+ function dispose(){disposed=true;globalThis.removeEventListener?.('storage',storageChanged);fields.clear();recipeFields.clear();materialCards.clear();}
  return {node,render,report,dispose,configureExchange,setExclusionCandidates,optimizationPrices,isExcluded:id=>excluded.has(String(id)),focusPrice:id=>fields.get(String(id))?.values().next().value?.focus(),priceStatus:(value,prefix='')=>{const output=el('span',{});renderPrice(output,value,prefix);return output;},purchasePrice:id=>prices.get(String(id))??'',effectivePrice:id=>budgetEffectivePrices(prices,costs,priorities).get(String(id))??''};
 }

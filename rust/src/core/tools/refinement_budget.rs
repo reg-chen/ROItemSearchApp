@@ -775,6 +775,13 @@ impl RefineStage {
         .chain(self.alternatives.iter().copied())
     }
 }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MinimumHighRule {
+    minimum_goal: u8,
+    base_refine: u8,
+    break_unavoidable: bool,
+}
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RefineProfile {
@@ -786,6 +793,9 @@ pub struct RefineProfile {
     /// Legacy optional-blessing regime: protected routes cannot destroy or drop below this floor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_protection_floor: Option<u8>,
+    /// Separate acquisition basis for the upper minimum-cost segment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum_high: Option<MinimumHighRule>,
     stages: Vec<RefineStage>,
     #[serde(default)]
     pub early_stages: Vec<RefineStage>,
@@ -1056,6 +1066,16 @@ impl RefinementCatalog {
                     || floor >= profile.max_refine
             }) {
                 return Err("invalid legacy protection floor".into());
+            }
+            if profile.minimum_high.is_some_and(|high| {
+                high.minimum_goal <= profile.min_initial
+                    || high.minimum_goal > profile.max_refine
+                    || high.base_refine < profile.min_initial
+                    || high.base_refine > high.minimum_goal
+                    || (high.break_unavoidable
+                        && (!profile.grade || profile.replacement_from.is_none()))
+            }) {
+                return Err("invalid minimum high basis".into());
             }
             if !profile.early_stages.is_empty()
                 && (profile.grade
@@ -1581,6 +1601,7 @@ mod official_tests {
                     .collect(),
                 incomplete_items: BTreeSet::new(),
                 excluded_items: BTreeSet::new(),
+                forbid_break: false,
                 base_price: None,
                 strategy: None,
             };

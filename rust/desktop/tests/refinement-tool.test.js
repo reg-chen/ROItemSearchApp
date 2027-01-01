@@ -86,7 +86,24 @@ test('independent refinement tool uses only official stage choices and scoped tr
  assert.deepEqual(subtotals().slice(0,3),['140,000','35,000','70,000']);
  assert.deepEqual(find(reportBody(),n=>n['data-item-id']).map(n=>n['data-item-id']),['984','984','1000322','1000322']);
  assert.ok(find(find(root,n=>n.class==='budget-price-grid')[0],n=>n['data-item-id']==='984').length);
- assert.equal(find(find(root,n=>n.class==='budget-price-grid')[0],n=>n['data-item-id']==='1000332').length,0);
+ const grid=()=>find(root,n=>n.class==='budget-price-grid')[0];
+ const materialCard=id=>find(grid(),n=>n['data-material-id']===id)[0];
+ const ids=()=>grid().children.map(n=>n['data-material-id']);
+ const ingredients=id=>find(materialCard(id),n=>n.class==='budget-material-ingredients')[0];
+ assert.equal(find(root,n=>n.class==='budget-material-strategies').length,0);
+ assert.equal(new Set(ids()).size,ids().length);
+ assert.equal(find(grid(),n=>n['data-item-id']==='1000332').length,1);
+ assert.equal(materialCard('1000332')['data-acquisition'],'exchange');
+ assert.ok(find(materialCard('1000332'),n=>n===materialControl).length);
+ assert.match(find(materialCard('1000332'),n=>n.class==='budget-price-link-value')[0].textContent,/35,000$/);
+ assert.equal(ingredients('1000332').hidden,false);
+ assert.deepEqual(find(ingredients('1000332'),n=>n['data-ingredient-id']).map(n=>n['data-ingredient-id']),['984','1000322']);
+ // Direct priority without a purchase price falls back to the actual exchange route.
+ assert.equal(ingredients('1000325').hidden,false);
+ assert.ok(find(ingredients('1000325'),n=>n['data-ingredient-id']==='1000322').length);
+ const childLink=find(ingredients('1000332'),n=>n['data-item-id']==='984')[0];
+ childLink.onclick({stopPropagation(){}});
+ await new Promise(r=>setImmediate(r));assert.deepEqual(opened.at(-1),['984',{focusPrice:true}]);
  assert.equal(calls.length,1);
  changed(priceKey,{'1000332':'884000','984':'20000'});
  assert.deepEqual(subtotals().slice(0,3),['140,000','0','70,000']);
@@ -95,6 +112,11 @@ test('independent refinement tool uses only official stage choices and scoped tr
  changed(priceKey,{'1000332':'884000','984':'20000','1000322':'5000'});
  set(materialPriority,'direct');
  assert.equal(subtotals()[0],'6,188,000');
+ assert.equal(materialCard('1000332')['data-acquisition'],'direct');
+ assert.equal(ingredients('1000332').hidden,true);assert.equal(ingredients('1000332').children.length,0);
+ assert.equal(find(materialCard('1000332'),n=>n.class==='budget-price-link-value')[0].textContent,'884,000');
+ assert.equal(get(materialPriority),materialControl);
+ assert.equal(new Set(ids()).size,ids().length);
  changed(priceKey,{'984':'20000','1000322':'5000'});
  assert.deepEqual(subtotals().slice(0,3),['140,000','35,000','70,000']);
   set('refine.goal',16);assert.equal(get('refine.initial').value,'14');assert.equal(get('refine.initialGrade').value,'2');
@@ -189,6 +211,8 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  const advancedStrategy=[
   {from:{grade:1,refine:0},method:'refine',itemId:1000332},
   {from:{grade:0,refine:9},method:'grade',itemId:1000325},
+  {from:{grade:0,refine:10},method:'grade',itemId:1000325}, // valid receipt states, not reachable from chosen policy
+  {from:{grade:0,refine:11},method:'grade',itemId:1000325},
   {from:{grade:0,refine:8},method:'refineBlessed',itemId:1000334},
   {from:{grade:0,refine:7},method:'refine',itemId:1000332}
  ];
@@ -197,8 +221,10 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
   {from:{grade:0,refine:6},method:'hammer',itemId:23436},
   {from:{grade:0,refine:0},method:'hammer',itemId:23436}
  ];
+ const action=(grade,refine,method,itemId,extra={})=>({from:{grade,refine},method,selectedItemId:String(itemId),attempts:'1.00',successes:'1.00',failures:'0.00',failure:{kind:'stay'},weight:100,range:100,...extra});
+ const actionsFor=profile=>profile==='weapon5'?[action(0,7,'refine',1000332),action(0,8,'refineBlessed',1000334,{attempts:'0.00'}),action(0,9,'grade',1000325),action(1,0,'refine',1000332)]:profile==='shadowArmor'?[action(0,0,'hammer',23436),action(0,7,'refine',6241)]:[action(0,7,'specialRefine',6228,{specialItemId:'6228',successRefine:9})];
  const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{6228:'武器精煉能力+9券',1000332:'乙太神之金屬',984:'神之金屬'},exchangeCosts:{1000332:{materials:{984:'1',1000322:'1'},zeny:'10000'}}};
- const adapter={options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async(request)=>{requests.push(request);if(request.hammer&&request.optimization?.excludedItems.includes(request.hammer.itemId))throw Error('excludedMaterialsNoPath');return {materials:[{itemId:'6228',name:'精煉券',quantity:request.method==='simulation'?'1':'1.00'}],actions:[{from:{grade:0,refine:7},method:'specialRefine',specialItemId:'6228',successRefine:9,attempts:'1',successes:'1',failures:'0',failure:{kind:'stay'},weight:100,range:100}],attempts:'1',baseEquipmentCount:'0',optimization:{strategy:request.profileId==='weapon5'?advancedStrategy:request.profileId==='shadowArmor'?hammerStrategy:strategy,unpricedCandidates:1,unpricedBase:false,expectedCost:{numerator:'3001',denominator:'3',roundedZeny:'1000'}},...(request.profileId==='shadowArmor'?{hammer:{targetRefine:7,outcomes:Array(11).fill('0'),downgrades:'0',otherFailures:'0'}}:{})};}};
+ const adapter={options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async(request)=>{requests.push(request);if(request.hammer&&request.optimization?.excludedItems.includes(request.hammer.itemId))throw Error('excludedMaterialsNoPath');return {materials:[{itemId:'6228',name:'精煉券',quantity:request.method==='simulation'?'1':'1.00'}],actions:actionsFor(request.profileId),attempts:'1',baseEquipmentCount:'0',optimization:{strategy:request.profileId==='weapon5'?advancedStrategy:request.profileId==='shadowArmor'?hammerStrategy:strategy,unpricedCandidates:1,unpricedBase:false,expectedCost:{numerator:'3001',denominator:'3',roundedZeny:'1000'}},...(request.profileId==='shadowArmor'?{hammer:{targetRefine:7,outcomes:Array(11).fill('0'),downgrades:'0',otherFailures:'0'}}:{})};}};
  await openRefinementTool({element:node,t:(key,p)=>key==='q.budgetPriceTotal'||key==='q.budgetPricePartial'?key+':'+p.amount:key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
  const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
  const get=key=>find(root,n=>n['aria-label']===key)[0],btn=key=>find(root,n=>n.tag==='button'&&n.text===key)[0];
@@ -212,11 +238,12 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  assert.equal(totals()[0].textContent,'q.budgetPriceTotal:1,000');
  assert.equal(find(root,n=>n.class==='budget-report-subtotal')[0].textContent,'100');
  const policy=()=>find(root,n=>n.class==='refinement-strategy')[0];
- const rows=()=>find(policy(),n=>n.tag==='tbody')[0].children;
+ const rows=()=>find(policy(),n=>n.class==='refinement-matrix refinement-strategy-matrix')[0].children;
  assert.equal(policy().open,true);assert.equal(policy().hidden,false);
- assert.deepEqual(rows().map(r=>r.children[0].text),['+7 → +9','+8 → +9']);
- assert.deepEqual(rows().map(r=>r.children[2].text),['—','refine.strategyBlessed ×2']);
- assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['6228','7620']);
+ assert.deepEqual(rows().map(r=>r.children[0].text),['+7 → +9']);
+ assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['6228']);
+ assert.ok(find(root,n=>n.class==='refinement-strategy-slot')[0].children.includes(policy()));
+ assert.equal(find(policy(),n=>n.tag==='select').length,0);
  btn('q.budgetSimulation').onclick();await new Promise(r=>setImmediate(r));
  assert.deepEqual(requests[1].optimization.strategy,strategy);
  assert.deepEqual(requests[1].optimization.unitPrices,requests[0].optimization.unitPrices);
@@ -235,13 +262,17 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  assert.equal(requests[2].optimization.unitPrices['1000332'],'10020');
  assert.ok(requests[2].optimization.incompleteItems.includes(1000332));
  assert.deepEqual(rows().map(r=>r.children[0].text),['N +7 → N +8','N +8 → N +9','N +9 → D +0','D +0 → D +1']);
- assert.deepEqual(rows().map(r=>r.children[2].text),['refine.strategyUnblessed','refine.strategyBlessed ×2','—','refine.strategyUnblessed']);
+ const blessed=rows().find(r=>r['data-route-refine']===8);
+ assert.equal(find(blessed,n=>n.type==='checkbox')[0].checked,true);
+ assert.equal(find(blessed,n=>n.type==='checkbox')[0].disabled,true);
+ assert.equal(rows().filter(r=>r['data-route-method']==='grade').length,1);
+ assert.equal(rows().some(r=>r['data-route-refine']===10||r['data-route-refine']===11),false);
  assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['1000332','1000334','1000325','1000332']);
  get('refine.profile').value='shadowArmor';get('refine.profile').onchange();
  const hammer=get('refine.useHammer');hammer.checked=true;hammer.onchange();
  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
- assert.deepEqual(rows().map(r=>r.children[0].text),['+0 → refine.strategyHammerTarget','+6 → refine.strategyHammerTarget','+7 → +8']);
- assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['23436','23436','6241']);
+ assert.deepEqual(rows().map(r=>r.children[0].text),['+0 → refine.strategyHammerTarget','+7 → +8']);
+ assert.deepEqual(find(policy(),n=>n['data-item-id']).map(n=>n['data-item-id']),['23436','6241']);
 
  // Material exclusions are automatic-mode constraints, not price edits.
  const exclusion=id=>find(root,n=>n['data-exclude-material']===id)[0];
@@ -262,6 +293,12 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  // A canonical item and its chosen recipe ingredient can both be excluded independently.
  assert.ok(exclusion('1000332'));
  assert.ok(exclusion('984'));
+ const grid=find(root,n=>n.class==='budget-price-grid')[0];
+ const card=find(grid,n=>n['data-material-id']==='1000332')[0];
+ assert.ok(find(card,n=>n['data-item-id']==='1000332').length===1);
+ assert.ok(find(card,n=>n['data-exclude-material']==='1000332').length===1);
+ assert.ok(find(card,n=>n.tag==='select').length===1);
+ assert.equal(find(root,n=>n.class==='budget-material-strategies').length,0);
  toggle('984',true);
  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
  assert.ok(requests.at(-1).optimization.excludedItems.includes(1000332));
@@ -351,4 +388,83 @@ test('legacy lower base price follows selected refine and no blessing unlocks ac
  set('refine.routeMode','custom');
  const row=find(root,n=>n.class==='refinement-stage-row'&&n.children[0].textContent==='+8 → +9')[0];
  assert.ok(row);assert.equal(row.children[3].children[0].disabled,false);
+});
+
+test('minimum no-break guard is independent of prices and invalidates the strategy receipt',async()=>{
+ const data=JSON.parse(await readFile(new URL('../../data/json/refinement_budget.json',import.meta.url),'utf8'));
+ const node=(tag,props={},children=[])=>{const n={tag,...props,children:[...children],append(...v){this.children.push(...v)},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'')},addEventListener(){},setAttribute(k,v){this[k]=String(v)},remove(){}};if(tag==='select'&&props.value==null)n.value=String(children[0]?.value??'');return n;};
+ globalThis.localStorage={getItem:()=>null,setItem(){}};
+ globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};
+ const root=node('root'),requests=[];
+ const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{}};
+ const strategy=[{from:{grade:0,refine:4},method:'specialRefine',itemId:6456}];
+ const adapter={options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async request=>{
+  requests.push(request);
+  if(request.optimization?.forbidBreak&&request.goalRefine>14&&request.profileId!=='weapon5')throw Error('noBreakPath');
+  return {materials:[],actions:[],attempts:'0',baseEquipmentCount:'0',...(request.optimization?{optimization:{strategy,unpricedCandidates:1,unpricedBase:true}}:{})};
+ }};
+ await openRefinementTool({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ const get=key=>find(root,n=>n['aria-label']===key)[0],btn=key=>find(root,n=>n.tag==='button'&&n.text===key)[0];
+ const set=(key,value)=>{const n=get(key);n.value=String(value);(n.oninput??n.onchange)();};
+ const guard=get('refine.noBreak');
+ assert.equal(find(root,n=>n.class==='check refinement-no-break')[0].hidden,true);
+ assert.equal(guard.checked,false);
+ set('refine.routeMode','minimum');
+ assert.equal(guard.disabled,false);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.at(-1).optimization.forbidBreak,false);
+ assert.equal(requests.at(-1).optimization.basePrice,null);
+ assert.equal(btn('q.budgetSimulation').disabled,false);
+ guard.checked=true;guard.onchange({target:guard});
+ assert.equal(btn('q.budgetSimulation').disabled,true);
+ assert.equal(find(root,n=>n.class==='refinement-strategy').length,0);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.at(-1).optimization.forbidBreak,true);
+ assert.equal(requests.at(-1).optimization.basePrice,null);
+ assert.equal(btn('q.budgetSimulation').disabled,false);
+ btn('q.budgetSimulation').onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.at(-1).optimization.forbidBreak,true);
+ assert.deepEqual(requests.at(-1).optimization.strategy,strategy);
+ set('refine.goal',15);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(find(root,n=>n.role==='status')[0].textContent,'refine.error.noBreakPath');
+ assert.equal(guard.checked,true);assert.equal(btn('q.budgetSimulation').disabled,true);
+ assert.equal(get('refine.initial').value,'14'); // legacy high basis is also +14
+ const warning=find(root,n=>n.class==='muted refinement-high-warning')[0];
+ for(const id of ['weapon1','weapon2','weapon3','weapon4','armor1']){
+  set('refine.profile',id);set('refine.goal',15);
+  assert.equal(warning.hidden,false);
+  assert.equal(warning.textContent,'refine.highMixedRiskWarning');
+  assert.equal(get('refine.initial').value,'14');
+ }
+ for(const id of ['shadowArmor','shadowWeapon']){
+  set('refine.profile',id);set('refine.goal',7);
+  assert.equal(warning.hidden,false);assert.equal(warning.textContent,'refine.shadowBreakWarning');
+  assert.equal(guard.disabled,true);assert.equal(find(root,n=>n.class==='check refinement-no-break')[0].hidden,true);
+  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).optimization.forbidBreak,false);
+  const hammer=get('refine.useHammer');hammer.checked=true;hammer.onchange();
+  assert.equal(guard.disabled,true);assert.equal(find(root,n=>n.class==='check refinement-no-break')[0].hidden,true);
+  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).optimization.forbidBreak,false);
+  assert.equal(requests.at(-1).hammer.targetRefine,7);
+  set('refine.goal',4);assert.equal(warning.hidden,true);
+  assert.equal(guard.disabled,true);
+ }
+ set('refine.profile','armor2');set('refine.goal',15);
+ assert.equal(warning.hidden,false);assert.match(warning.textContent,/refine.highBreakWaiver/);
+ set('refine.profile','weapon5');set('refine.goal',15);
+ assert.equal(get('refine.initial').value,'14');
+ assert.equal(warning.hidden,false);
+ assert.match(warning.textContent,/refine.highBreakWaiver/);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.at(-1).initialRefine,14);
+ assert.equal(requests.at(-1).optimization.forbidBreak,true); // receipt records user choice
+ assert.equal(btn('q.budgetSimulation').disabled,false);
+ set('refine.goal',14);assert.equal(warning.hidden,true);
+ set('refine.routeMode','custom');
+ assert.equal(guard.disabled,true);assert.equal(find(root,n=>n.class==='check refinement-no-break')[0].hidden,true);
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.at(-1).optimization,undefined);
 });

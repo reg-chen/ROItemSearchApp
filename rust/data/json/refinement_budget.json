@@ -376,7 +376,12 @@
         }
       ],
       "replacement_from": null,
-      "legacy_protection_floor": 7
+      "legacy_protection_floor": 7,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": false
+      }
     },
     {
       "id": "weapon2",
@@ -751,7 +756,12 @@
         }
       ],
       "replacement_from": null,
-      "legacy_protection_floor": 7
+      "legacy_protection_floor": 7,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": false
+      }
     },
     {
       "id": "weapon3",
@@ -1126,7 +1136,12 @@
         }
       ],
       "replacement_from": null,
-      "legacy_protection_floor": 7
+      "legacy_protection_floor": 7,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": false
+      }
     },
     {
       "id": "weapon4",
@@ -1501,7 +1516,12 @@
         }
       ],
       "replacement_from": null,
-      "legacy_protection_floor": 7
+      "legacy_protection_floor": 7,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": false
+      }
     },
     {
       "id": "armor1",
@@ -1876,7 +1896,12 @@
         }
       ],
       "replacement_from": null,
-      "legacy_protection_floor": 7
+      "legacy_protection_floor": 7,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": false
+      }
     },
     {
       "id": "armor2",
@@ -2164,7 +2189,12 @@
           ]
         }
       ],
-      "replacement_from": 14
+      "replacement_from": 14,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": true
+      }
     },
     {
       "id": "weapon5",
@@ -2452,7 +2482,12 @@
           ]
         }
       ],
-      "replacement_from": 14
+      "replacement_from": 14,
+      "minimum_high": {
+        "minimum_goal": 15,
+        "base_refine": 14,
+        "break_unavoidable": true
+      }
     },
     {
       "id": "shadowArmor",

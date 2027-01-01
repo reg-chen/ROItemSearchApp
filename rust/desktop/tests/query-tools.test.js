@@ -448,7 +448,7 @@ test('material acquisition preferences persist independently and never override 
 test('price editor links request numeric focus, while ordinary item references do not',async()=>{
  const {budgetPriceEditor}=await import('../ui/views/budget-price-editor.js');
  const {itemReference}=await import('../ui/views/item-reference.js');
- const node=(tag,props={},children=[])=>({tag,...props,children:[...children],append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;}});
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;},setAttribute(key,value){this[key]=String(value);}});
  const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
  const openCalls=[],open=(...args)=>{openCalls.push(args);};
  const editor=budgetPriceEditor({element:node,t:key=>key,onChange:()=>{},openItem:open});

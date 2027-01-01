@@ -39,7 +39,7 @@ impl Signer {
         // Bind the effective inputs, not the UI's ignored manual selections.
         // Prices and incomplete IDs are already ordered maps/sets.
         let body = serde_json::to_vec(&(
-            "refinement-strategy-v2",
+            "refinement-strategy-v3",
             &request.profile_id,
             &request.equipment_id,
             (request.initial_grade, request.initial_refine),
@@ -51,6 +51,7 @@ impl Signer {
             &prices.unit_prices,
             &prices.incomplete_items,
             &prices.excluded_items,
+            prices.forbid_break,
             &prices.base_price,
             choices
                 .iter()
