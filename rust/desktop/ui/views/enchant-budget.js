@@ -3,7 +3,7 @@ import {formatDisplayName} from '../state/display-names.js';
 import {itemReference} from './item-reference.js';
 import {createWaitAnimation} from '../presentation/startup-animation.js';
 import {budgetPriceEditor} from './budget-price-editor.js';
-import {formatBudgetQuantity} from '../state/budget-prices.js';
+import {formatBudgetQuantity,budgetAcquisitionRows} from '../state/budget-prices.js';
 import {budgetSuccessCell} from './budget-result-cells.js';
 
 let lastBudget=null;
@@ -23,7 +23,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  let closed=false,busy=false,revision=0,fields=[],trial=null;
  const methods=['mathematical','simulation'];
  const methodLabels={mathematical:'q.budgetMath',simulation:'q.budgetSimulation'};
- const saved=new Map(),previous=new Map();
+ const saved=new Map(),previous=new Map(),upgradeStates=new WeakMap();
  const priceEditor=budgetPriceEditor({element:el,t,onChange:updatePriceOutputs,openItem:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}}),pricing=priceEditor.node;
  priceEditor.configureExchange(modeOptions.exchangeCosts,modeOptions.materialNames);
  let priceOutputs=[];
@@ -175,7 +175,55 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  function renderPrices(){
   const ids=new Set(fields.flatMap(field=>fieldRoutes(field).filter(route=>route.mode===field.mode.value()).flatMap(route=>route.materials)));
   const planned={materials:[...ids].map(id=>({itemId:id,name:modeOptions.materialNames?.[id]??'#'+id}))};
-  priceEditor.render([planned,...[...saved.values()].flatMap(result=>result.cases)]);
+  const cases=[...saved.values()].flatMap(result=>result.cases);
+  priceEditor.render([planned,...cases,...cases.flatMap(c=>selectedUpgrades(c).map(u=>({materials:u.materials})))]);
+ }
+ function upgradeState(c){
+  let state=upgradeStates.get(c);
+  if(!state){state={targets:new Map(),computed:false};upgradeStates.set(c,state);}
+  return state;
+ }
+ function selectedUpgrades(c){
+  const state=upgradeStates.get(c);
+  if(!state)return [];
+  return (c.upgradeOptions??[]).filter(u=>state.targets.get(u.socket)===u.targetItemId);
+ }
+ const materialCell=m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}})]);
+ function upgradePanel(c){
+  if(!c.upgradeOptions?.length)return null;
+  const state=upgradeState(c),output=el('div',{class:'budget-upgrade-output'});
+  const rows=new Map();for(const option of c.upgradeOptions){if(!rows.has(option.socket))rows.set(option.socket,[]);rows.get(option.socket).push(option);}
+  let reports=[];
+  const action=button(t('q.budgetUpgradeCalculate'),()=>{state.computed=true;paint();},!selectedUpgrades(c).length);
+  function clearReports(){
+   for(const report of reports){const i=priceOutputs.indexOf(report);if(i>=0)priceOutputs.splice(i,1);}
+   reports=[];output.replaceChildren();
+  }
+  function paint(){
+   clearReports();
+   const selected=selectedUpgrades(c);
+   action.disabled=!selected.length;
+   if(!state.computed||!selected.length)return;
+   const materials=budgetAcquisitionRows(selected.flatMap(u=>u.materials),new Map());
+   const combined=budgetAcquisitionRows([...c.materials,...selected.flatMap(u=>u.materials)],new Map());
+   if(!materials||!combined)return;
+   for(const [title,values] of [['q.budgetUpgradeCost',materials],['q.budgetUpgradeCombined',combined]]){
+    const report=priceEditor.report({materials:values,materialCell,quantityCell:m=>el('td',{text:formatBudgetQuantity(m.quantity,m.itemId===null)})});
+    reports.push(report);priceOutputs.push(report);
+    output.append(el('h4',{class:'budget-case-title',text:t(title)}),report.node);
+   }
+  }
+  const controls=[...rows].map(([socket,options])=>{
+   const label=fields.find(f=>f.socket===socket)?.label??String(socket);
+   const sources=(c.acquired??[]).filter(a=>a.socket===socket).map(a=>formatDisplayName(a.label,a.itemId)+(c.method==='mathematical'?' ('+(100*a.probability).toLocaleString('en-US',{maximumFractionDigits:3})+'%)':'')).join(' / ');
+   const select=el('select',{'aria-label':label+' '+t('q.budgetUpgradeTarget'),value:state.targets.get(socket)??'',onchange:()=>{
+    if(select.value)state.targets.set(socket,select.value);else state.targets.delete(socket);
+    state.computed=false;paint();renderPrices();
+   }},[el('option',{value:'',text:t('q.budgetNoUpgrade')}),...options.map(u=>el('option',{value:u.targetItemId,text:formatDisplayName(u.label,u.targetItemId)}))]);
+   return el('label',{class:'field'},[el('span',{text:label+' · '+sources}),select]);
+  });
+  const node=el('details',{class:'budget-upgrade-panel',open:state.computed},[el('summary',{text:t('q.budgetUpgradeCalculate')}),...controls,action,output]);
+  paint();return node;
  }
  function render(){
    results.replaceChildren();priceOutputs=[];
@@ -188,7 +236,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
      const math=c.method==='simulation'?saved.get('mathematical')?.cases.find(x=>x.baseline===base):null;
      const materials=c.materials;
      const report=priceEditor.report({materials,expectedMaterials:math?.materials??null,previousMaterials:prior?.materials??null,
-      materialCell:m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}})]),
+      materialCell,
       quantityCell:(m,expected)=>{
        const luck=math?budgetLuck(m.quantity,expected):null;
        const luckLabel=luck?t('q.budgetLuck.'+luck)+' · '+t('q.budgetMath')+': '+formatBudgetQuantity(expected,m.itemId===null):'';
@@ -202,10 +250,12 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
        (fields.find(f=>f.socket===a.socket)?.label??String(a.socket))+' · '+(a.mode?t('q.budgetMode.'+a.mode):'')+t(a.fromLabel?'q.budgetUpgradeAction':'q.budgetEnchantAction')+' '+(a.fromLabel?a.fromLabel+' → ':'')+(a.toLabel??t('q.budgetAnyGoal'));
       return el('tr',{},[el('td',{text:action}),el('td',{text:formatBudgetQuantity(a.attempts)}),budgetSuccessCell({element:el,t,action:a,simulation:c.method==='simulation'}),el('td',{text:formatBudgetQuantity(a.failures)})]);
      });
+     const upgrade=upgradePanel(c);
      section.append(el('div',{class:'enchant-budget-case'},[
       el('h4',{class:'budget-case-title',text:t(methodLabels[c.method])}),
       ...(c.simulation?[el('p',{class:'muted',text:t('q.budgetTrialStats',c.simulation)})]:[]),
       ...(materials.length||prior?.materials?.length||math?.materials?.length?[report.node]:[el('p',{class:'muted',text:t('q.budgetZero')})]),
+      ...(upgrade?[upgrade]:[]),
       ...(actionRows.length?[el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),el('table',{class:'analysis-table enchant-budget-actions'},[el('thead',{},[el('tr',{},['q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'].map(k=>el('th',{text:t(k)})))]),el('tbody',{},actionRows)])])]:[]),
       ...(c.steps.length?[el('details',{},[el('summary',{text:t('q.budgetSteps')}),el('ul',{},c.steps.map(s=>el('li',{text:fields.find(f=>f.socket===s.socket)?.label+' · '+(s.acceptedItemIds?.length?s.label:s.toItemId==null?t('q.budgetAnyGoal'):formatDisplayName(s.label,s.toItemId))+(s.mode?' · '+t('q.budgetMode.'+s.mode):'')+(s.mode==='random'?' · '+(100*s.weight/s.range).toFixed(3)+'%':'')})))])]:[])
      ]));

@@ -1,3 +1,4 @@
+import {exactItemQuery} from '../state/item-search.js';
 import {openEnchantBudget} from './enchant-budget.js';
 import {formatDisplayName} from '../state/display-names.js';
 import {itemReference,itemReferenceId} from './item-reference.js';
@@ -15,7 +16,8 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   const state=newQueryState(kind),spec=specs[kind];
   const standalone=!!hostContainer;
   const rich=(value,selected=false)=>roRichText(value,document,selected?'selected':standalone?'window':'base');
-  if(context?.initialTargetId)state.targetId=context.initialTargetId;
+  const linkedQuery=exactItemQuery(context?.initialTargetId);
+  if(context?.initialTargetId){state.targetId=context.initialTargetId;state.query=linkedQuery;}
   if(context?.initialRouteId&&kind==='lapine')state.showAll=true;
   const modal=el(standalone?'section':'dialog',{class:standalone?'query-window':'analysis-dialog query-dialog','aria-label':t('q.'+kind)});
   const body=el('div',{class:'analysis-body query-grid'+(spec.log?' query-with-log':'')});
@@ -29,7 +31,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   const enabled=adapter.available===true;
   const notice=key=>el('p',{class:'notice',text:t(key)});
   const label=key=>el('h3',{text:t(key)});
-  const search=el('input',{type:'search',placeholder:t(kind==='lapine'?'q.searchExtended':'q.search'),'aria-label':t('q.search'),oninput:e=>{state.query=e.target.value;refreshTargets();}});
+  const search=el('input',{type:'search',value:state.query,placeholder:t(kind==='lapine'?'q.searchExtended':'q.search'),'aria-label':t('q.search'),oninput:e=>{state.query=e.target.value;refreshTargets();}});
   const targets=el('select',{size:12,'aria-label':t('q.targets'),onchange:e=>{if(selectTarget(state,e.target.value))refreshRoutes();}});
   const all=el('input',{type:'checkbox',checked:state.showAll,onchange:e=>{state.showAll=e.target.checked;refreshTargets();}});
   left.append(...(context?.scoped?[el('p',{class:'muted',text:t('workspace.currentPart',{part:context.slot!=null?t('slot.'+context.slot):'#'+context.initialTargetId,kind:kind==='lapine'?t('workspace.option'):t('catalog.enchant')+(context.socket!=null?' '+(context.socket+1):'')})})]:[]),search,...(kind==='lapine'?[el('label',{class:'check'},[all,document.createTextNode(t('q.showAll'))])]:[]),label('q.targets'),targets);
@@ -119,7 +121,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     state.busy=true;state.detail=null;renderTargets();setDetailBusy(true);
     try{
       let data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
-      if(kind==='lapine'&&context?.scoped&&state.targetId===context.initialTargetId&&!state.query&&!state.showAll&&!data.some(row=>row.id===context.initialTargetId)){
+      if(kind==='lapine'&&context?.scoped&&state.targetId===context.initialTargetId&&state.query===linkedQuery&&!state.showAll&&!data.some(row=>row.id===context.initialTargetId)){
         state.showAll=true;all.checked=true;data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
       }
       if(preferredTarget!==null&&!data.some(row=>row.id===preferredTarget)){

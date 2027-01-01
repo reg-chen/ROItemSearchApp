@@ -154,7 +154,7 @@ test('related item deep link selects exact native target and route, shows unconf
  try{
   await open('9007199254740993','reform:77');
   assert.deepEqual(detail,[{kind:'lapine',targetId:'9007199254740993',routeId:'reform:77'}]);
-  assert.equal(targets[0].showAll,true);assert.equal(routes[0].showAll,true);
+  assert.equal(targets[0].showAll,true);assert.equal(targets[0].query,'"9007199254740993"');assert.equal(routes[0].showAll,true);
   await open('9007199254740993','missing');
   await open('missing','reform:77');
   assert.equal(detail.length,1);
@@ -232,7 +232,7 @@ test('enchant budget uses current baseline inputs, compares only native availabl
  const calls=[];
  const adapter={
    loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'},fromItem:{id:'99',label:'initial'}},{outputItem:{id:'101',label:'alternative'}}]}),
-   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2',weight:80000,range:100000}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null}],unavailable:[]};}
+   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2',weight:80000,range:100000}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null,acquired:[{socket:3,itemId:'100',label:'goal',probability:1}],upgradeOptions:[{socket:3,targetItemId:'102',label:'Upgrade Lv2',materials:[{itemId:'22',name:'Material',quantity:'3'},{itemId:'23',name:'Upgrade token',quantity:'1'}]}]}],unavailable:[]};}
  };
  try{
   await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter,
@@ -251,10 +251,25 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   assert.equal(find(dialog,n=>n.text==='q.budgetResetAction').length,1);
   assert.equal(find(dialog,n=>n.text==='q.budgetActions').length,1);
   assert.equal(find(dialog,n=>n.class?.includes('budget-action-luck')&&n.text==='🌚').length,1);
+  const panel=find(dialog,n=>n.class==='budget-upgrade-panel')[0];
+  const upgrade=find(panel,n=>n.tag==='select')[0],upgradeButton=find(panel,n=>n.tag==='button')[0];
+  assert.equal(upgradeButton.disabled,true);
+  assert.equal(find(panel,n=>n.class?.includes('budget-material-table')).length,0);
+  upgrade.value='102';upgrade.onchange();assert.equal(upgradeButton.disabled,false);
+  assert.equal(find(panel,n=>n.class?.includes('budget-material-table')).length,0);
+  upgradeButton.onclick();
+  assert.equal(calls.length,1);
+  const upgradeTables=find(panel,n=>n.class?.includes('budget-material-table'));
+  assert.equal(upgradeTables.length,2);
+  assert.equal(find(upgradeTables[0],n=>n.tag==='td'&&n.text==='3').length,1);
+  assert.equal(find(upgradeTables[1],n=>n.tag==='td'&&n.text==='10').length,1);
+
   const math=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0];
   math.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical']);
-  assert.equal(find(dialog,n=>n.tag==='h4').length,2);
+  assert.equal(find(dialog,n=>n.class==='enchant-budget-case').length,2);
+  const baseline=find(dialog,n=>n.class==='enchant-budget-baseline')[0];
+  assert.deepEqual(baseline.children.slice(1).map(c=>c.children[0].text),['q.budgetMath','q.budgetSimulation']);
   assert.equal(find(dialog,n=>n.text==='😳').length,1);
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical','simulation']);
@@ -350,14 +365,14 @@ test('exchange price derives exact integer leaves and never replaces saved marke
  const recipes={'1000328':{materials:{1000321:'1',1000322:'75'},zeny:'2000000'}};
  const prices=new Map([['1000328','123'],['1000321','10'],['1000322','1000']]);
  assert.equal(exchangeUnitPrice(recipes['1000328'],prices),'2075010');
- assert.equal(budgetEffectivePrices(prices,recipes,"direct").get('1000328'),'123');
- assert.equal(budgetEffectivePrices(prices,recipes,"exchange").get('1000328'),'2075010');
+ assert.equal(budgetEffectivePrices(prices,recipes,new Map()).get('1000328'),'123');
+ assert.equal(budgetEffectivePrices(prices,recipes,new Map([["1000328","exchange"]])).get('1000328'),'2075010');
  assert.equal(prices.get('1000328'),'123');
  prices.delete('1000321');
- assert.equal(budgetEffectivePrices(prices,recipes,"exchange").has('1000328'),false);
- prices.delete('1000328');assert.equal(budgetEffectivePrices(prices,recipes,"exchange").has('1000328'),false);
+ assert.equal(budgetEffectivePrices(prices,recipes,new Map([["1000328","exchange"]])).has('1000328'),false);
+ prices.delete('1000328');assert.equal(budgetEffectivePrices(prices,recipes,new Map([["1000328","exchange"]])).has('1000328'),false);
  prices.set('1000321','10');prices.set('1000322','9'.repeat(39));
- const effective=budgetEffectivePrices(prices,recipes,"exchange");
+ const effective=budgetEffectivePrices(prices,recipes,new Map([["1000328","exchange"]]));
  const result=budgetPriceTotal([{itemId:'1000328',quantity:'2'}],effective);
  assert.equal(result.amount,(2n*(BigInt('9'.repeat(39))*75n+2000010n)).toLocaleString('en-US'));
 });
@@ -369,14 +384,45 @@ test('acquisition projection selects recipes without collapsing missing ingredie
  const names={'1':'A','2':'B'};
  const materials=[{itemId:'10',name:'Product',quantity:'2.50'},{itemId:'20',name:'Other',quantity:'1.00'},{itemId:'1',name:'A',quantity:'3.00'},{itemId:null,name:'Zeny',quantity:'500.00'}];
  const prices=new Map([['10','99999'],['1','10']]);
- const rows=budgetAcquisitionRows(materials,prices,costs,'exchange',names);
+ const rows=budgetAcquisitionRows(materials,prices,costs,new Map([['10','exchange'],['20','exchange']]),names);
  assert.deepEqual(rows,[{itemId:'1',name:'A',quantity:'12.50'},{itemId:'2',name:'B',quantity:'5.00'},{itemId:null,name:'Zeny',quantity:'30500.00'}]);
  assert.deepEqual(budgetPriceBreakdown(rows,prices),{lines:[
   {quantity:'12.50',unitPrice:'10',total:'125'},
   {quantity:'5.00',unitPrice:'—',total:'0'},
   {quantity:'30,500',unitPrice:'1',total:'30,500'}
  ],amount:'30,625',missing:1});
- const direct=budgetAcquisitionRows(materials,prices,costs,'direct',names);
+ const direct=budgetAcquisitionRows(materials,prices,costs,new Map(),names);
  assert.deepEqual(direct.map(({itemId,quantity})=>[itemId,quantity]),[['10','2.50'],['1','5.00'],[null,'5500.00']]);
- assert.deepEqual(budgetAcquisitionRows([{itemId:'10',quantity:'2'},{itemId:'1',quantity:'3'}],prices,costs,'exchange',names).map(({itemId,quantity})=>[itemId,quantity]),[['1','9'],['2','4'],[null,'20000']]);
+ assert.deepEqual(budgetAcquisitionRows([{itemId:'10',quantity:'2'},{itemId:'1',quantity:'3'}],prices,costs,new Map([['10','exchange'],['20','exchange']]),names).map(({itemId,quantity})=>[itemId,quantity]),[['1','9'],['2','4'],[null,'20000']]);
+});
+
+
+test('enchant budget responsive columns pair methods within each full-width baseline, not separate baselines',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const css=await readFile(new URL('../ui/presentation/style.css',import.meta.url),'utf8');
+ assert.match(css,/\.budget-results,\.enchant-budget-baseline\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(css,/@container budget-workspace \(min-width:1012px\)\{\s*\.refinement-results,\.enchant-budget-baseline:has\(>\.enchant-budget-case:nth-child\(3\)\)\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.enchant-budget-baseline>h3\{grid-column:1\/-1/);
+ assert.doesNotMatch(css,/@container budget-workspace \(min-width:1012px\)\{\s*\.budget-results\{/);
+});
+
+
+test('material acquisition preferences persist independently and never override a different price ID',async()=>{
+ const {budgetAcquisitionRows,budgetItemPriorities,setBudgetItemPriority,BUDGET_ITEM_PRIORITIES_KEY}=await import('../ui/state/budget-prices.js');
+ const old=globalThis.localStorage,stored=new Map();
+ globalThis.localStorage={getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value)};
+ try{
+  const prices=new Map([['10','1000'],['20','2000'],['1','25']]);
+  const costs={'10':{materials:{1:'3'},zeny:'100'},'20':{materials:{1:'2'},zeny:'200'}};
+  const rows=[{itemId:'10',quantity:'2'},{itemId:'20',quantity:'3'}];
+  const first=budgetItemPriorities(),otherWindow=budgetItemPriorities();
+  assert.equal(setBudgetItemPriority(first,'10','exchange'),true);
+  assert.deepEqual(budgetAcquisitionRows(rows,prices,costs,first).map(m=>[m.itemId,m.quantity]),[['1','6'],[null,'200'],['20','3']]);
+  assert.equal(setBudgetItemPriority(otherWindow,'20','exchange'),true);
+  assert.deepEqual(JSON.parse(stored.get(BUDGET_ITEM_PRIORITIES_KEY)),{'10':'exchange','20':'exchange'});
+  assert.deepEqual(budgetAcquisitionRows(rows,prices,costs,budgetItemPriorities()).map(m=>[m.itemId,m.quantity]),[['1','12'],[null,'800']]);
+  assert.equal(setBudgetItemPriority(first,'10','direct'),true);
+  assert.deepEqual(JSON.parse(stored.get(BUDGET_ITEM_PRIORITIES_KEY)),{'20':'exchange'});
+  assert.deepEqual(budgetAcquisitionRows(rows,prices,costs,budgetItemPriorities()).map(m=>[m.itemId,m.quantity]),[['10','2'],['1','6'],[null,'600']]);
+ }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
 });

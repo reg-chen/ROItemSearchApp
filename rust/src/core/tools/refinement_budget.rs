@@ -5,7 +5,11 @@ use super::enchant::Cost;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod hammer;
+mod optimizer;
+mod special;
 pub use hammer::{HammerRequest, HammerRule, HammerSummary};
+pub use optimizer::{OptimizationChoice, OptimizationPrices, OptimizationSummary};
+pub use special::{RefineEquipment, SpecialRule};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,6 +53,12 @@ pub struct RefinementPolicy {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StepCount {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub special_item_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_item_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub success_refine: Option<u8>,
     pub from: EnhancementState,
     pub method: String,
     pub attempts: String,
@@ -67,6 +77,8 @@ pub struct RefinementResult {
     pub base_equipment_count: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hammer: Option<HammerSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub optimization: Option<OptimizationSummary>,
 }
 
 #[derive(Clone, Copy)]
@@ -91,6 +103,71 @@ struct Plan {
     priced_base: bool,
     steps: BTreeMap<EnhancementState, Step>,
 }
+fn hammer_step(h: &hammer::HammerPlan, goal: EnhancementState) -> Step {
+    Step {
+        method: "hammer".into(),
+        materials: vec![(Some(h.item_id), 1)],
+        weight: h.weight,
+        range: hammer::HAMMER_RANGE,
+        failure: Failure::Stay,
+        outcomes: h
+            .weights
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| **w > 0)
+            .map(|(refine, &weight)| Outcome {
+                next: EnhancementState {
+                    grade: 0,
+                    refine: (refine as u8).min(goal.refine),
+                },
+                weight,
+                success: refine as u8 >= h.threshold,
+                destroyed: false,
+                hammer_refine: Some(refine as u8),
+            })
+            .collect(),
+    }
+}
+fn rule_step(
+    rule: &RefinementRule,
+    initial: EnhancementState,
+    priced_base: bool,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> Result<Step, &'static str> {
+    let mut outcomes = vec![Outcome {
+        next: rule.success,
+        weight: rule.weight,
+        success: true,
+        destroyed: false,
+        hammer_refine: None,
+    }];
+    if rule.weight < rule.range {
+        let next = match rule.failure {
+            Failure::Stay => rule.from,
+            Failure::Replace if priced_base => initial,
+            Failure::Replace => return Err("unsafeRefinement"),
+            Failure::Drop { refine } => EnhancementState {
+                grade: rule.from.grade,
+                refine,
+            },
+        };
+        outcomes.push(Outcome {
+            next,
+            weight: rule.range - rule.weight,
+            success: false,
+            destroyed: rule.failure == Failure::Replace,
+            hammer_refine: None,
+        });
+    }
+    Ok(Step {
+        method: rule.method.clone(),
+        materials: material_lines(&rule.cost, resolve)?,
+        weight: rule.weight,
+        range: rule.range,
+        failure: rule.failure,
+        outcomes,
+    })
+}
 fn prepare(
     policy: &RefinementPolicy,
     resolve: &impl Fn(&str) -> Option<u64>,
@@ -107,7 +184,10 @@ fn prepare(
             || rule.weight == 0
             || rule.weight > rule.range
             || !((rule.success.grade == rule.from.grade
-                && rule.success.refine == rule.from.refine + 1)
+                && (rule.success.refine == rule.from.refine + 1
+                    || (rule.method == "specialRefine"
+                        && rule.weight == rule.range
+                        && rule.success.refine > rule.from.refine)))
                 || rule.success.grade == rule.from.grade + 1)
             || matches!(rule.failure,Failure::Drop{refine} if refine>=rule.from.refine)
             || rules.insert(rule.from, rule).is_some()
@@ -123,64 +203,14 @@ fn prepare(
         }
         let step =
             if let Some(h) = hammer.filter(|h| state.grade == 0 && state.refine < h.threshold) {
-                Step {
-                    method: "hammer".into(),
-                    materials: vec![(Some(h.item_id), 1)],
-                    weight: h.weight,
-                    range: hammer::HAMMER_RANGE,
-                    failure: Failure::Stay,
-                    outcomes: h
-                        .weights
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, w)| **w > 0)
-                        .map(|(refine, &weight)| Outcome {
-                            next: EnhancementState {
-                                grade: 0,
-                                refine: (refine as u8).min(policy.goal.refine),
-                            },
-                            weight,
-                            success: refine as u8 >= h.threshold,
-                            destroyed: false,
-                            hammer_refine: Some(refine as u8),
-                        })
-                        .collect(),
-                }
+                hammer_step(h, policy.goal)
             } else {
-                let rule = *rules.get(&state).ok_or("missingRule")?;
-                let mut outcomes = vec![Outcome {
-                    next: rule.success,
-                    weight: rule.weight,
-                    success: true,
-                    destroyed: false,
-                    hammer_refine: None,
-                }];
-                if rule.weight < rule.range {
-                    let next = match rule.failure {
-                        Failure::Stay => state,
-                        Failure::Replace if policy.priced_base => policy.initial,
-                        Failure::Replace => return Err("unsafeRefinement"),
-                        Failure::Drop { refine } => EnhancementState {
-                            grade: state.grade,
-                            refine,
-                        },
-                    };
-                    outcomes.push(Outcome {
-                        next,
-                        weight: rule.range - rule.weight,
-                        success: false,
-                        destroyed: rule.failure == Failure::Replace,
-                        hammer_refine: None,
-                    });
-                }
-                Step {
-                    method: rule.method.clone(),
-                    materials: material_lines(&rule.cost, resolve)?,
-                    weight: rule.weight,
-                    range: rule.range,
-                    failure: rule.failure,
-                    outcomes,
-                }
+                rule_step(
+                    *rules.get(&state).ok_or("missingRule")?,
+                    policy.initial,
+                    policy.priced_base,
+                    resolve,
+                )?
             };
         queue.extend(step.outcomes.iter().map(|o| o.next));
         steps.insert(state, step);
@@ -324,6 +354,13 @@ fn mathematical_with_hammer(
         actions.push(StepCount {
             from: state,
             method: step.method.clone(),
+            selected_item_id: step
+                .materials
+                .iter()
+                .find_map(|(id, _)| id.map(|v| v.to_string())),
+            special_item_id: (step.method == "specialRefine")
+                .then(|| step.materials[0].0.unwrap().to_string()),
+            success_refine: (step.method == "specialRefine").then(|| step.outcomes[0].next.refine),
             attempts: format!("{count:.2}"),
             successes: format!("{success:.2}"),
             failures: format!("{failures:.2}"),
@@ -341,6 +378,9 @@ fn mathematical_with_hammer(
             StepCount {
                 from: plan.initial,
                 method: "hammer".into(),
+                special_item_id: None,
+                selected_item_id: Some(h.item_id.to_string()),
+                success_refine: None,
                 attempts: format!("{hammer_attempts:.2}"),
                 successes: format!("{hammer_success:.2}"),
                 failures: format!("{:.2}", (hammer_attempts - hammer_success).max(0.0)),
@@ -367,6 +407,7 @@ fn mathematical_with_hammer(
         attempts: format!("{attempts:.2}"),
         base_equipment_count: format!("{copies:.2}"),
         hammer,
+        optimization: None,
     })
 }
 pub fn trial(
@@ -457,6 +498,14 @@ fn trial_with_hammer(
             StepCount {
                 from,
                 method: step.method.clone(),
+                selected_item_id: step
+                    .materials
+                    .iter()
+                    .find_map(|(id, _)| id.map(|v| v.to_string())),
+                special_item_id: (step.method == "specialRefine")
+                    .then(|| step.materials[0].0.unwrap().to_string()),
+                success_refine: (step.method == "specialRefine")
+                    .then(|| step.outcomes[0].next.refine),
                 attempts: attempts.to_string(),
                 successes: successes.to_string(),
                 failures: (attempts - successes).to_string(),
@@ -472,6 +521,9 @@ fn trial_with_hammer(
             StepCount {
                 from: plan.initial,
                 method: "hammer".into(),
+                special_item_id: None,
+                selected_item_id: Some(h.item_id.to_string()),
+                success_refine: None,
                 attempts: hammer_attempts.to_string(),
                 successes: hammer_success.to_string(),
                 failures: (hammer_attempts - hammer_success).to_string(),
@@ -497,6 +549,7 @@ fn trial_with_hammer(
         attempts: attempts.to_string(),
         base_equipment_count: copies.to_string(),
         hammer,
+        optimization: None,
     })
 }
 
@@ -643,6 +696,10 @@ pub struct RefinementCatalog {
     grade_steps: Vec<GradeStep>,
     #[serde(default)]
     shadow_hammers: Vec<HammerRule>,
+    #[serde(default)]
+    special_source: String,
+    #[serde(default)]
+    special_rules: Vec<SpecialRule>,
 }
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -660,6 +717,8 @@ pub struct RefineSelection {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RefineRequest {
     pub profile_id: String,
+    #[serde(default)]
+    pub equipment_id: Option<String>,
     pub initial_refine: u8,
     pub initial_grade: u8,
     pub goal_refine: u8,
@@ -671,6 +730,8 @@ pub struct RefineRequest {
     pub method: RefineMethod,
     #[serde(default)]
     pub hammer: Option<HammerRequest>,
+    #[serde(default)]
+    pub optimization: Option<OptimizationPrices>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -690,10 +751,77 @@ pub struct RefineOptions {
     pub shadow_hammers: Vec<HammerRule>,
     pub exchange_costs: BTreeMap<u64, super::exchange::ExchangeUnitCost>,
     pub shadow_equipment: Vec<ShadowRefineEquipment>,
+    pub equipment: Vec<RefineEquipment>,
+    pub special_rules: Vec<SpecialRule>,
     pub blessing_item_id: u64,
 }
 
 impl crate::core::io::runtime_catalog::RuntimeCatalog {
+    fn refinement_equipment(&self, id: u64) -> Option<RefineEquipment> {
+        use crate::core::entities::item_metadata::{ItemField, ItemKind};
+        use crate::{Id, ItemId};
+        let item_id = ItemId(Id::Official(std::num::NonZeroU64::new(id)?));
+        if self.placements.reference_kinds.get(&id)
+            != Some(&crate::official_placement::SourceKind::Equipment)
+        {
+            return None;
+        }
+        let slots = self.placements.reference_slots.get(&id)?;
+        let item = self.items.get(id)?;
+        let limits = self.placements.catalog.refinement_limits(&item_id);
+        let special = self
+            .refinement
+            .special_rules
+            .iter()
+            .any(|r| r.target_ids.contains(&id));
+        if limits.is_some_and(|(max, _)| max == 0) && !special {
+            return None;
+        }
+        let profile = if slots.contains(&31) {
+            "shadowWeapon".into()
+        } else if [30, 32, 33, 34, 35].iter().any(|slot| slots.contains(slot)) {
+            "shadowArmor".into()
+        } else {
+            let metadata = self.programs.item_metadata(id).ok()?;
+            let (kind, level) = match metadata.kind {
+                ItemKind::MeleeWeapon | ItemKind::RangedWeapon => {
+                    ("weapon", metadata.value_or_zero(ItemField::WeaponLevel))
+                }
+                ItemKind::Armor => ("armor", metadata.value_or_zero(ItemField::ArmorLevel)),
+                _ => return None,
+            };
+            if limits.is_none() && !special {
+                return None;
+            }
+            format!("{kind}{level}")
+        };
+        let p = self.refinement.profiles.iter().find(|p| p.id == profile)?;
+        Some(RefineEquipment {
+            id: id.to_string(),
+            name: item.display_name(),
+            profile_id: profile,
+            gradable: p.grade && limits.is_some_and(|(_, max_grade)| max_grade > 0),
+        })
+    }
+    pub fn refinement_equipment_profile(&self, id: u64) -> Option<String> {
+        self.refinement_equipment(id).map(|e| e.profile_id)
+    }
+    pub fn validate_refinement_equipment(
+        &self,
+        request: &RefineRequest,
+    ) -> Result<(), &'static str> {
+        if let Some(id) = request.equipment_id.as_deref() {
+            let equipment = self
+                .refinement_equipment(id.parse().map_err(|_| "invalidRefinementSelection")?)
+                .ok_or("invalidRefinementSelection")?;
+            if equipment.profile_id != request.profile_id
+                || !equipment.gradable && request.goal_grade > 0
+            {
+                return Err("invalidRefinementSelection");
+            }
+        }
+        Ok(())
+    }
     pub fn refinement_options(&self) -> RefineOptions {
         let mut options = self.refinement.options();
         options.exchange_costs = self.exchange.unit_costs().clone();
@@ -709,6 +837,12 @@ impl crate::core::io::runtime_catalog::RuntimeCatalog {
                     .unwrap_or_else(|| format!("#{id}"));
                 (id, name)
             })
+            .collect();
+        options.equipment = self
+            .placements
+            .reference_slots
+            .keys()
+            .filter_map(|&id| self.refinement_equipment(id))
             .collect();
         options.shadow_equipment = self
             .placements
@@ -737,6 +871,12 @@ impl crate::core::io::runtime_catalog::RuntimeCatalog {
     }
 }
 
+fn refine_material(id: u64, quantity: u64) -> crate::enchant_source::RecipeMaterial {
+    crate::enchant_source::RecipeMaterial {
+        code: format!("npc-id:{id}"),
+        quantity,
+    }
+}
 impl RefinementCatalog {
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
         let catalog: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
@@ -828,6 +968,18 @@ impl RefinementCatalog {
                 return Err("invalid shadow hammer rule".into());
             }
         }
+        let mut special_ids = BTreeSet::new();
+        if !catalog.special_rules.is_empty() && catalog.special_source.is_empty()
+            || catalog.special_rules.iter().any(|r| {
+                !r.valid()
+                    || !special_ids.insert(r.item_id)
+                    || r.profile_ids
+                        .iter()
+                        .any(|id| !catalog.profiles.iter().any(|p| &p.id == id))
+            })
+        {
+            return Err("invalid special refinement rule".into());
+        }
         Ok(catalog)
     }
     pub fn options(&self) -> RefineOptions {
@@ -839,6 +991,8 @@ impl RefinementCatalog {
             shadow_hammers: self.shadow_hammers.clone(),
             exchange_costs: BTreeMap::new(),
             shadow_equipment: Vec::new(),
+            equipment: Vec::new(),
+            special_rules: self.special_rules.clone(),
             blessing_item_id: self.blessing_item_id,
         }
     }
@@ -851,6 +1005,11 @@ impl RefinementCatalog {
             .chain(self.grade_steps.iter().map(|step| step.item_id))
             .chain(std::iter::once(self.blessing_item_id))
             .chain(self.shadow_hammers.iter().map(|rule| rule.item_id))
+            .chain(
+                self.special_rules
+                    .iter()
+                    .flat_map(|r| r.materials.iter().map(|m| m.item_id)),
+            )
             .collect()
     }
     /// One entry point for both independent simulation methods; Host does
@@ -886,25 +1045,150 @@ impl RefinementCatalog {
         } else {
             None
         };
-        let policy = self.policy(request)?;
-        match request.method {
+        let (policy, optimization) = if let Some(prices) = request.optimization.as_ref() {
+            let (policy, summary) =
+                optimizer::optimize(self, request, prices, &resolve, hammer.as_ref())?;
+            (policy, Some(summary))
+        } else {
+            (self.policy(request)?, None)
+        };
+        let mut result = match request.method {
             RefineMethod::Mathematical => {
                 mathematical_with_hammer(&policy, resolve, label, hammer.as_ref())
             }
             RefineMethod::Simulation => {
                 trial_with_hammer(&policy, resolve, label, draw, cancelled, hammer.as_ref())
             }
+        }?;
+        result.optimization = optimization;
+        Ok(result)
+    }
+    fn ordinary_rule(
+        &self,
+        grade: u8,
+        stage: &RefineStage,
+        ore: RefineOre,
+        use_blessing: bool,
+        priced_base: bool,
+    ) -> Result<RefinementRule, &'static str> {
+        if stage.require_blessing && !use_blessing || use_blessing && stage.blessing == 0 {
+            return Err("unsafeRefinement");
+        }
+        let failure = if use_blessing || ore.rate == 100 {
+            Failure::Stay
+        } else if priced_base && ore.drop.is_none() {
+            Failure::Replace
+        } else {
+            Failure::Drop {
+                refine: stage
+                    .from
+                    .checked_sub(ore.drop.ok_or("unsafeRefinement")?)
+                    .ok_or("invalidRefinementRange")?,
+            }
+        };
+        let mut materials = vec![refine_material(ore.item_id, 1)];
+        if use_blessing {
+            materials.push(refine_material(self.blessing_item_id, stage.blessing));
+        }
+        Ok(RefinementRule {
+            from: EnhancementState {
+                grade,
+                refine: stage.from,
+            },
+            success: EnhancementState {
+                grade,
+                refine: stage.from + 1,
+            },
+            method: if use_blessing {
+                "refineBlessed"
+            } else {
+                "refine"
+            }
+            .into(),
+            weight: ore.rate,
+            range: 100,
+            failure,
+            cost: Cost { zeny: 0, materials },
+        })
+    }
+    fn special_rule(grade: u8, from: u8, rule: &SpecialRule, next: u8) -> RefinementRule {
+        RefinementRule {
+            from: EnhancementState {
+                grade,
+                refine: from,
+            },
+            success: EnhancementState {
+                grade,
+                refine: next,
+            },
+            method: "specialRefine".into(),
+            weight: 100,
+            range: 100,
+            failure: Failure::Stay,
+            cost: Cost {
+                zeny: 0,
+                materials: rule
+                    .materials
+                    .iter()
+                    .map(|m| refine_material(m.item_id, m.quantity))
+                    .collect(),
+            },
+        }
+    }
+    fn grade_rule(step: &GradeStep) -> RefinementRule {
+        RefinementRule {
+            from: EnhancementState {
+                grade: step.grade,
+                refine: step.refine,
+            },
+            success: EnhancementState {
+                grade: step.grade + 1,
+                refine: 0,
+            },
+            method: "grade".into(),
+            weight: step.rate,
+            range: 100,
+            failure: Failure::Stay,
+            cost: Cost {
+                zeny: step.zeny,
+                materials: vec![refine_material(step.item_id, step.quantity)],
+            },
         }
     }
     pub fn policy(&self, request: &RefineRequest) -> Result<RefinementPolicy, &'static str> {
-        use crate::enchant_source::RecipeMaterial;
         let profile = self
             .profiles
             .iter()
             .find(|p| p.id == request.profile_id)
             .ok_or("unknownProfile")?;
         let using_hammer = request.hammer.is_some();
-        if !using_hammer && request.initial_refine < profile.min_initial
+        let equipment_id = request
+            .equipment_id
+            .as_deref()
+            .map(str::parse::<u64>)
+            .transpose()
+            .map_err(|_| "invalidRefinementSelection")?;
+        let box_only = equipment_id.is_some_and(|id| {
+            self.special_rules
+                .iter()
+                .any(|r| r.box_only && r.target_ids.contains(&id))
+        });
+        let special = |id: u64, from: u8| {
+            self.special_rules.iter().find(|r| {
+                r.item_id == id
+                    && r.applies(&profile.id, equipment_id, box_only)
+                    && r.outcome(from).is_some()
+            })
+        };
+        let special_selected = request
+            .selections
+            .iter()
+            .any(|(&from, selection)| special(selection.item_id, from).is_some());
+        if box_only && request.goal_grade != 0 {
+            return Err("invalidRefinementRange");
+        }
+
+        if !using_hammer && !special_selected && request.initial_refine < profile.min_initial
             || request.initial_refine > profile.max_refine
             || request.goal_refine > profile.max_refine
             || request.initial_grade > request.goal_grade
@@ -912,12 +1196,20 @@ impl RefinementCatalog {
             || !profile.grade
                 && (request.initial_grade != 0
                     || request.goal_grade != 0
-                    || !using_hammer && request.initial_refine != profile.min_initial)
+                    || !using_hammer
+                        && !special_selected
+                        && request.initial_refine != profile.min_initial)
             || profile.grade && !(7..=10).contains(&request.blessing_from)
         {
             return Err("invalidRefinementRange");
         }
         for (&from, selection) in &request.selections {
+            if special(selection.item_id, from).is_some() {
+                if selection.blessing {
+                    return Err("invalidRefinementSelection");
+                }
+                continue;
+            }
             let stage = profile
                 .stages
                 .iter()
@@ -958,10 +1250,6 @@ impl RefinementCatalog {
             return Err("invalidRefinementRange");
         }
         let mut rules = vec![];
-        let material = |id: u64, quantity: u64| RecipeMaterial {
-            code: format!("npc-id:{id}"),
-            quantity,
-        };
         for grade in initial.grade..=goal.grade {
             let terminal = if grade < goal.grade {
                 request.grade_at[usize::from(grade)]
@@ -974,6 +1262,21 @@ impl RefinementCatalog {
             if terminal > profile.max_refine {
                 return Err("invalidGradeThreshold");
             }
+            let mut handled = BTreeSet::new();
+            for (&from, selection) in &request.selections {
+                if from >= terminal || base_refine.is_some_and(|base| from < base) {
+                    continue;
+                }
+                let Some(rule) = special(selection.item_id, from) else {
+                    continue;
+                };
+                let next = rule.outcome(from).unwrap();
+                if next > terminal {
+                    continue;
+                }
+                handled.insert(from);
+                rules.push(Self::special_rule(grade, from, rule, next));
+            }
             for stage in profile
                 .stages
                 .iter()
@@ -983,11 +1286,16 @@ impl RefinementCatalog {
                     [].iter()
                 })
                 .filter(|s| {
-                    s.from < terminal
+                    !box_only
+                        && !handled.contains(&s.from)
+                        && s.from < terminal
                         && (using_hammer || base_refine.is_none_or(|base| s.from >= base))
                 })
             {
-                let selection = request.selections.get(&stage.from);
+                let selection = request
+                    .selections
+                    .get(&stage.from)
+                    .filter(|s| special(s.item_id, stage.from).is_none());
                 let ore = if let Some(selection) = selection {
                     stage
                         .ores()
@@ -1000,46 +1308,7 @@ impl RefinementCatalog {
                     stage.blessing > 0 && (!profile.grade || stage.from >= request.blessing_from),
                     |selected| selected.blessing,
                 );
-                if stage.require_blessing && !use_blessing {
-                    return Err("unsafeRefinement");
-                }
-                let failure = if use_blessing || ore.rate == 100 {
-                    Failure::Stay
-                } else if priced_base && ore.drop.is_none() {
-                    Failure::Replace
-                } else {
-                    let drop = ore.drop.ok_or("unsafeRefinement")?;
-                    Failure::Drop {
-                        refine: stage
-                            .from
-                            .checked_sub(drop)
-                            .ok_or("invalidRefinementRange")?,
-                    }
-                };
-                let mut materials = vec![material(ore.item_id, 1)];
-                if use_blessing {
-                    materials.push(material(self.blessing_item_id, stage.blessing));
-                }
-                rules.push(RefinementRule {
-                    from: EnhancementState {
-                        grade,
-                        refine: stage.from,
-                    },
-                    success: EnhancementState {
-                        grade,
-                        refine: stage.from + 1,
-                    },
-                    method: if use_blessing {
-                        "refineBlessed"
-                    } else {
-                        "refine"
-                    }
-                    .into(),
-                    weight: ore.rate,
-                    range: 100,
-                    failure,
-                    cost: Cost { zeny: 0, materials },
-                });
+                rules.push(self.ordinary_rule(grade, stage, ore, use_blessing, priced_base)?);
             }
             if grade < goal.grade {
                 let step = self
@@ -1047,24 +1316,7 @@ impl RefinementCatalog {
                     .iter()
                     .find(|s| s.grade == grade && s.refine == terminal)
                     .ok_or("invalidGradeThreshold")?;
-                rules.push(RefinementRule {
-                    from: EnhancementState {
-                        grade,
-                        refine: terminal,
-                    },
-                    success: EnhancementState {
-                        grade: grade + 1,
-                        refine: 0,
-                    },
-                    method: "grade".into(),
-                    weight: step.rate,
-                    range: 100,
-                    failure: Failure::Stay,
-                    cost: Cost {
-                        zeny: step.zeny,
-                        materials: vec![material(step.item_id, step.quantity)],
-                    },
-                });
+                rules.push(Self::grade_rule(step));
             }
         }
         Ok(RefinementPolicy {
@@ -1082,6 +1334,7 @@ mod official_tests {
     fn request(profile: &str, initial: u8, target: u8) -> RefineRequest {
         RefineRequest {
             profile_id: profile.into(),
+            equipment_id: None,
             initial_refine: initial,
             goal_refine: target,
             initial_grade: 0,
@@ -1091,7 +1344,83 @@ mod official_tests {
             grade_at: [9, 10, 11, 11],
             method: RefineMethod::Mathematical,
             hammer: None,
+            optimization: None,
         }
+    }
+    #[test]
+    fn legacy_vouchers_are_profile_scoped_single_material_jumps() {
+        let catalog = catalog();
+        for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
+            let weapon = profile.starts_with("weapon");
+            let voucher = if weapon { 6228 } else { 6232 };
+            let envelope = if weapon { 22913 } else { 22928 };
+            for item_id in [voucher, envelope] {
+                let mut r = request(profile, 0, 9);
+                r.selections.insert(
+                    0,
+                    RefineSelection {
+                        item_id,
+                        blessing: false,
+                    },
+                );
+                let m = catalog
+                    .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+                    .unwrap();
+                assert_eq!(m.materials.len(), 1);
+                assert_eq!(
+                    m.materials[0].item_id.as_deref(),
+                    Some(item_id.to_string().as_str())
+                );
+                assert_eq!(m.materials[0].quantity, "1.00");
+                r.method = RefineMethod::Simulation;
+                let m = catalog
+                    .calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false)
+                    .unwrap();
+                assert_eq!(m.materials[0].quantity, "1");
+            }
+        }
+        for profile in ["armor1", "weapon5", "armor2", "shadowArmor", "shadowWeapon"] {
+            let mut r = request(profile, 0, 9);
+            r.selections.insert(
+                0,
+                RefineSelection {
+                    item_id: 6228,
+                    blessing: false,
+                },
+            );
+            assert!(catalog.policy(&r).is_err());
+        }
+        let mut r = request("armor1", 0, 12);
+        r.equipment_id = Some("18971".into());
+        for item_id in [100270, 6585, 22931] {
+            r.selections.insert(
+                0,
+                RefineSelection {
+                    item_id,
+                    blessing: false,
+                },
+            );
+            assert!(catalog.policy(&r).is_ok());
+        }
+        // A voucher must not be exposed for explicitly box-only equipment.
+        let item = catalog
+            .special_rules
+            .iter()
+            .find(|r| r.box_only)
+            .unwrap()
+            .target_ids
+            .iter()
+            .next()
+            .unwrap();
+        r.equipment_id = Some(item.to_string());
+        r.selections.insert(
+            0,
+            RefineSelection {
+                item_id: 6585,
+                blessing: false,
+            },
+        );
+        assert!(catalog.policy(&r).is_err());
     }
     fn catalog() -> RefinementCatalog {
         RefinementCatalog::read(include_bytes!("../../../data/json/refinement_budget.json"))

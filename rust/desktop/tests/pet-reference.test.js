@@ -9,6 +9,10 @@ test('pet lookup searches official and relation names and keeps exact categories
  assert.deepEqual(filterPets(pets,'善行雕塑','evolved').map(p=>p.id),['9134']);
  assert.equal(filterPets(pets,'善行雕塑','normal').length,0);
  assert.equal(filterPets(pets,'','').length,3);
+ assert.deepEqual(filterPets(pets,'"9001"','').map(p=>p.id),['9001']);
+ assert.deepEqual(filterPets(pets,'"波利蛋"','').map(p=>p.id),['9001']);
+ assert.equal(filterPets(pets,'"蘋果汁"','').length,0);
+ assert.deepEqual(filterPets(pets,'白%士_','').map(p=>p.id),['9134']);
 });
 
 test('shared item reference uses exact IDs and never invents links for unresolved material labels',async()=>{

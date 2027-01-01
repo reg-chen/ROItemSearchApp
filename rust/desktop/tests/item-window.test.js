@@ -26,6 +26,7 @@ test('actual item window entry opens exact ID, browses pages, and rejects missin
  const all=element=>[element,...element.children.flatMap(all)],find=fn=>all(root).find(fn);
  const list=find(n=>n.tag==='select'),external=find(n=>n.tag==='button'&&n.textContent.includes('外部')),next=find(n=>n.tag==='button'&&n.textContent==='下一頁');
  assert.equal(list.value,id);
+ assert.equal(calls.find(c=>c.name==='item_reference_search').args.query,'"'+id+'"');
  assert.equal(external.disabled,false);
  const priceKey='ro-budget-zeny-prices-v1';
  const field=find(n=>n.tag==='input'&&n.attrs['aria-label']==='Test item +0／N 階價格（Zeny）');
@@ -62,30 +63,30 @@ test('actual item window entry opens exact ID, browses pages, and rejects missin
  const card=find(n=>n.tag==='button'&&n.textContent==='卡片');card.handlers.click();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(card.attrs['aria-pressed'],'true');
  const cardPart=find(n=>n.tag==='select'&&n.attrs['aria-label']==='部位');cardPart.value='upper_middle_lower';cardPart.handlers.change();await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:id,offset:0,category:'card',slot:'upper_middle_lower'});
+ assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:'"'+id+'"',offset:0,category:'card',slot:'upper_middle_lower'});
  assert.ok(cardPart.children.some(n=>n.value==='upper_middle_lower'&&n.textContent==='頭具'));
  assert.ok(cardPart.children.every(n=>!['10','11','12'].includes(String(n.value))));
  cardPart.value='accessory_all';cardPart.handlers.change();await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:id,offset:0,category:'card',slot:'accessory_all'});
+ assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:'"'+id+'"',offset:0,category:'card',slot:'accessory_all'});
  find(n=>n.tag==='button'&&n.textContent==='裝備').handlers.click();await new Promise(resolve=>setImmediate(resolve));
  find(n=>n.tag==='button'&&n.textContent==='武器').handlers.click();await new Promise(resolve=>setImmediate(resolve));
  const weapon=find(n=>n.tag==='select'&&n.attrs['aria-label']==='武器類型');weapon.value='1';weapon.handlers.change();await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:id,offset:0,category:'weapon',weaponClass:1});
+ assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:'"'+id+'"',offset:0,category:'weapon',weaponClass:1});
  find(n=>n.tag==='button'&&n.textContent==='服飾').handlers.click();await new Promise(resolve=>setImmediate(resolve));
  const costume=find(n=>n.tag==='select'&&n.attrs['aria-label']==='部位');
  assert.deepEqual(costume.children.map(n=>[String(n.value),n.textContent]),[['','全部部位'],['41','頭上'],['42','頭中'],['43','頭下'],['upper_middle','頭上中'],['middle_lower','頭中下'],['upper_lower','頭上下'],['upper_middle_lower','頭上中下'],['44','斗篷']]);
  costume.value='42';costume.handlers.change();await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:id,offset:0,category:'costume',slot:42});
+ assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:'"'+id+'"',offset:0,category:'costume',slot:42});
  for(const group of ['upper_middle','middle_lower','upper_lower','upper_middle_lower']){
   assert.ok(costume.children.some(n=>n.value===group));costume.value=group;costume.handlers.change();await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:id,offset:0,category:'costume',slot:group});
+  assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:'"'+id+'"',offset:0,category:'costume',slot:group});
  }
  find(n=>n.tag==='button'&&n.textContent==='裝備').handlers.click();await new Promise(resolve=>setImmediate(resolve));
  find(n=>n.tag==='button'&&n.textContent==='防具').handlers.click();await new Promise(resolve=>setImmediate(resolve));
  const armor=find(n=>n.tag==='select'&&n.attrs['aria-label']==='部位');
  assert.ok(armor.children.some(n=>n.value==='accessory_all'&&n.textContent==='飾品（不限左右）'));
  armor.value='upper_middle_lower';armor.handlers.change();await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:id,offset:0,category:'armor',slot:'upper_middle_lower'});
+ assert.deepEqual(calls.filter(c=>c.name==='item_reference_search').at(-1).args,{query:'"'+id+'"',offset:0,category:'armor',slot:'upper_middle_lower'});
  requested='123';await events.get('ro-item-reference-context')();
  assert.equal(external.disabled,true);
  assert.ok(all(root).some(n=>n.textContent==='本機資料中沒有此 ID 的物品。'));

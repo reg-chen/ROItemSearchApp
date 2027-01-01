@@ -7,6 +7,29 @@ fn actual_source_search_and_placement() {
     let search = |value: serde_json::Value| {
         c.search(&serde_json::from_value::<SearchRequest>(value).unwrap())
     };
+    let reference = |q: &str| {
+        c.item_reference_search(q.into(), 0, None, None, None)
+            .unwrap()
+    };
+    assert!(reference("501").total > 1);
+    let exact = reference("\"501\"");
+    assert_eq!(exact.total, 1);
+    assert_eq!(exact.rows[0].id, "501");
+    let jupiter = reference("\"朱比特輕甲-LT [1]\"");
+    assert_eq!(jupiter.total, 1);
+    assert_eq!(jupiter.rows[0].id, "450294");
+    assert!(reference("朱比特%LT").rows.iter().any(|r| r.id == "450294"));
+    assert!(reference("朱比特__-LT")
+        .rows
+        .iter()
+        .any(|r| r.id == "450294"));
+    assert_eq!(reference("\"朱比特\"").total, 0);
+    let req: SearchRequest =
+        serde_json::from_value(serde_json::json!({"kind":"equipment","query":"\"450294\""}))
+            .unwrap();
+    let exact_choices = c.search_choices(&req).unwrap();
+    assert_eq!(exact_choices.total, 1);
+    assert_eq!(exact_choices.rows[0].id, "450294");
     let equipment=search(serde_json::json!({"kind":"equipment","query":"491123","player":{"jobId":4255,"baseLevel":260},"slot":7})).unwrap();
     assert_eq!(equipment.rows[0].id, "491123");
     assert_eq!(equipment.rows[0].eligible, Some(true));

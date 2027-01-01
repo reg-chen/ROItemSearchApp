@@ -1,3 +1,4 @@
+import {exactItemQuery} from './state/item-search.js';
 import {formatDisplayName} from './state/display-names.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {translate} from './presentation/strings.js';
@@ -136,7 +137,7 @@ if(typeof tauri?.core?.invoke==='function'){
   }}finally{searching=false;}
  }
  function selectItem(id){
-  clearTimeout(timer);category=null;equipGroup=null;slot=null;weaponClass=null;paintCategory();query.value=id??'';return search(0,id);
+  clearTimeout(timer);category=null;equipGroup=null;slot=null;weaponClass=null;paintCategory();query.value=exactItemQuery(id);return search(0,id);
  }
  async function refresh(){
   const ticket=++contextRequest;request++;queued=null;clearDetail();rows.disabled=true;previous.disabled=true;next.disabled=true;

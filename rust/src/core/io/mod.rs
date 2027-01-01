@@ -95,5 +95,6 @@ pub mod category_preset;
 pub mod enchant_source;
 pub mod item_info;
 pub mod official_placement;
+pub(crate) mod search_query;
 
 pub mod item_sources;

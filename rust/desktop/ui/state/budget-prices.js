@@ -1,6 +1,6 @@
 import {readJsonPreference,writeJsonPreference} from './ui-preferences.js';
 export const BUDGET_PRICE_KEY='ro-budget-zeny-prices-v1';
-export const BUDGET_PRIORITY_KEY='ro-budget-price-priority-v1';
+export const BUDGET_ITEM_PRIORITIES_KEY='ro-budget-item-priorities-v1';
 const validPrice=value=>typeof value==='string'&&/^\d{1,39}$/.test(value)&&BigInt(value)>1n;
 const validId=id=>/^\d{1,20}$/.test(id);
 // Display grouping never changes the exact integer identity or value.
@@ -34,11 +34,20 @@ export function setBudgetPrice(prices,id,value){
  prices.clear();for(const [key,price] of latest)prices.set(key,price);
  return true;
 }
-export function budgetPricePriority(){
- return readJsonPreference(BUDGET_PRIORITY_KEY)==='exchange'?'exchange':'direct';
+const validPriority=value=>value==='direct'||value==='exchange';
+export function budgetItemPriorities(){
+ const stored=readJsonPreference(BUDGET_ITEM_PRIORITIES_KEY);
+ return new Map(Object.entries(stored??{}).filter(([id,value])=>validId(id)&&validPriority(value)));
 }
-export function setBudgetPricePriority(priority){
- return ['direct','exchange'].includes(priority)&&writeJsonPreference(BUDGET_PRIORITY_KEY,priority);
+export function setBudgetItemPriority(priorities,id,priority){
+ id=String(id);
+ if(!validId(id)||!validPriority(priority))return false;
+ // Save only this material's preference, not a global strategy.
+ const latest=budgetItemPriorities();
+ if(priority==='direct')latest.delete(id);else latest.set(id,priority);
+ if(!writeJsonPreference(BUDGET_ITEM_PRIORITIES_KEY,Object.fromEntries(latest)))return false;
+ priorities.clear();for(const [item,value] of latest)priorities.set(item,value);
+ return true;
 }
 export function exchangeUnitPrice(cost,prices){
  if(!cost||typeof cost.zeny!=='string'||!/^\d+$/.test(cost.zeny))return null;
@@ -53,15 +62,15 @@ export function exchangeUnitPrice(cost,prices){
 // Priority selects the acquisition route, not merely the displayed unit price.
 // An incomplete recipe stays selected; its unpriced leaves are counted as
 // zero by the shared breakdown, while known prices and fees are retained.
-function useExchange(id,prices,costs,priority){
+function useExchange(id,prices,costs,priorities){
  const cost=costs[id];
  return !!cost&&typeof cost.zeny==='string'&&/^\d+$/.test(cost.zeny)&&
-  (priority==='exchange'||!prices.has(id));
+  (priorities.get(id)==='exchange'||!prices.has(id));
 }
-export function budgetEffectivePrices(prices,costs,priority='direct'){
+export function budgetEffectivePrices(prices,costs,priorities=new Map()){
  const effective=new Map(prices);
  for(const [id,cost] of Object.entries(costs??{})){
-  if(!useExchange(id,prices,costs,priority))continue;
+  if(!useExchange(id,prices,costs,priorities))continue;
   const value=exchangeUnitPrice(cost,prices);
   if(value===null)effective.delete(id);else effective.set(id,value);
  }
@@ -70,7 +79,7 @@ export function budgetEffectivePrices(prices,costs,priority='direct'){
 // ExchangeCatalog supplies flattened recipes (all ingredients are leaf IDs).
 // Project once for all reports and the price list, merging shared ingredients
 // and native fees. Quantities stay exact hundredths, never floating point.
-export function budgetAcquisitionRows(materials,prices,costs={},priority='direct',names={}){
+export function budgetAcquisitionRows(materials,prices,costs={},priorities=new Map(),names={}){
  const rows=new Map();
  let decimal=false;
  function add(id,name,quantity){
@@ -83,7 +92,7 @@ export function budgetAcquisitionRows(materials,prices,costs={},priority='direct
   if(qty===null)return null;
   decimal ||= material.quantity.includes('.');
   const id=material.itemId===null?null:String(material.itemId);
-  if(id!==null&&useExchange(id,prices,costs,priority)){
+  if(id!==null&&useExchange(id,prices,costs,priorities)){
    const cost=costs[id];
    for(const [leaf,count] of Object.entries(cost.materials??{})){
     if(typeof count!=='string'||!/^\d+$/.test(count))return null;

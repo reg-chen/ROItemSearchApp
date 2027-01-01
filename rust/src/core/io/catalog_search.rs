@@ -1,5 +1,5 @@
 //! Bounded, read-only search of the existing runtime data and placement rules.
-use super::runtime_catalog::RuntimeCatalog;
+use super::{item_info::ItemInfo, runtime_catalog::RuntimeCatalog, search_query::SearchQuery};
 use crate::{
     legality::{Attachment, CandidateEligibility, LegalityError, PlacementMode, Player, Violation},
     official_placement::SourceKind,
@@ -181,14 +181,37 @@ pub struct SearchPage {
 fn item(id: u64) -> Option<ItemId> {
     NonZeroU64::new(id).map(|id| ItemId(Id::Official(id)))
 }
-fn matches(q: &str, id: u64, name: &str, extra: &str) -> bool {
-    q.is_empty() || {
-        let id = id.to_string();
-        let name = name.to_lowercase();
-        let extra = extra.to_lowercase();
-        q.split_whitespace()
-            .all(|word| id.contains(word) || name.contains(word) || extra.contains(word))
+fn matches(q: &SearchQuery, id: u64, name: &str, extra: &str) -> bool {
+    if q.empty() {
+        return true;
     }
+    let id = id.to_string();
+    if q.exact() {
+        return q.exact_identity(&id, name);
+    }
+    let name = name.to_lowercase();
+    let extra = extra.to_lowercase();
+    q.terms(|word| {
+        word.matches_lower(&id) || word.matches_lower(&name) || word.matches_lower(&extra)
+    })
+}
+fn matches_item(q: &SearchQuery, info: &ItemInfo) -> bool {
+    if q.empty() {
+        return true;
+    }
+    let id = info.id.to_string();
+    if q.exact() {
+        return q.exact_identity(&id, &info.base_name)
+            || (info.sockets > 0 && q.exact_identity(&id, &info.display_name()));
+    }
+    let name = info.base_name.to_lowercase();
+    let resource = info.resource.to_lowercase();
+    q.terms(|word| {
+        word.matches_lower(&id)
+            || word.matches_lower(&name)
+            || word.matches_lower(&resource)
+            || info.description.iter().any(|line| word.matches(line))
+    })
 }
 fn bounded(text: &str) -> String {
     text.chars().take(320).collect()
@@ -318,7 +341,7 @@ impl RuntimeCatalog {
         } else {
             request.offset.unwrap_or(0) as usize
         };
-        let q = request.query.trim().to_lowercase();
+        let q = SearchQuery::new(&request.query);
         let player = request.player.as_ref().map(|p| Player {
             job_id: p.job_id,
             base_level: p.base_level,
@@ -640,13 +663,7 @@ impl RuntimeCatalog {
                     ];
                     for info in self.items.iter() {
                         let id = info.id;
-                        if !q.split_whitespace().all(|word| {
-                            matches(word, id, &info.base_name, &info.resource)
-                                || info
-                                    .description
-                                    .iter()
-                                    .any(|line| line.to_lowercase().contains(word))
-                        }) {
+                        if !matches_item(&q, info) {
                             continue;
                         }
                         let candidate = if reference_mode {
@@ -713,13 +730,7 @@ impl RuntimeCatalog {
                         {
                             continue;
                         }
-                        if !q.split_whitespace().all(|word| {
-                            matches(word, *id, &info.base_name, &info.resource)
-                                || info
-                                    .description
-                                    .iter()
-                                    .any(|line| line.to_lowercase().contains(word))
-                        }) {
+                        if !matches_item(&q, info) {
                             continue;
                         }
                         for &(candidate_kind, source) in sources {
@@ -753,11 +764,7 @@ impl RuntimeCatalog {
                 // the same row many times. Normalize ranking keys once.
                 candidates.sort_by_cached_key(|(id, info, candidate_kind)| {
                     (
-                        if id.to_string() == q || info.base_name.to_lowercase() == q {
-                            0
-                        } else {
-                            1
-                        },
+                        q.rank(&id.to_string(), &info.base_name),
                         *id,
                         *candidate_kind,
                     )
@@ -794,16 +801,7 @@ impl RuntimeCatalog {
                 });
             }
         }
-        found.sort_by_cached_key(|(id, row)| {
-            (
-                if id.to_string() == q || row.name.to_lowercase() == q {
-                    0
-                } else {
-                    1
-                },
-                *id,
-            )
-        });
+        found.sort_by_cached_key(|(id, row)| (q.rank(&id.to_string(), &row.name), *id));
         let total = found.len();
         if compact && total > 100_000 {
             return Err("matching catalog exceeds complete selector bound; refine query".into());

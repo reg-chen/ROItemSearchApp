@@ -291,7 +291,7 @@ impl Catalog {
     }
     pub fn targets(&self, kind: QueryKind, query: &str, show_all: bool) -> Vec<Target> {
         let mut rows = Vec::new();
-        let contains = |s: &str| s.to_lowercase().contains(&query.trim().to_lowercase());
+        let query = crate::core::io::search_query::SearchQuery::new(query);
         match kind {
             QueryKind::Rune => {
                 for stone in &self.rune {
@@ -302,10 +302,11 @@ impl Catalog {
                         serde_json::to_string(&detail).unwrap_or_default()
                     );
                     let lower = search.to_lowercase();
-                    if query
-                        .split_whitespace()
-                        .all(|q| lower.contains(&q.to_lowercase()))
-                    {
+                    if if query.exact() {
+                        query.exact_identity(&stone.item_id.to_string(), &stone.name)
+                    } else {
+                        query.terms(|word| word.matches_lower(&lower))
+                    } {
                         rows.push(Target {
                             id: stone.item_id.to_string(),
                             label: format!("{}（{}）", stone.name, stone.item_id),
@@ -338,7 +339,11 @@ impl Catalog {
                         .map(String::as_str)
                         .collect::<Vec<_>>()
                         .join(" ");
-                    if contains(&format!("{name} {id} {codes}")) {
+                    if if query.exact() {
+                        query.exact_identity(id, &name)
+                    } else {
+                        query.phrase(&format!("{name} {id} {codes}"))
+                    } {
                         rows.push(Target {
                             id: id.clone(),
                             label: format!("{name}  [{id}]"),

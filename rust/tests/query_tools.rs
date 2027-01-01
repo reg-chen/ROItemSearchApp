@@ -8,6 +8,13 @@ static DATA: LazyLock<Catalog> = LazyLock::new(|| {
 #[test]
 fn actual_catalog_queries_and_route_ids() {
     let c = &*DATA;
+    let exact = c.targets(QueryKind::Enchant, "\"450294\"", false);
+    assert_eq!(exact.len(), 1);
+    assert_eq!(exact[0].id, "450294");
+    assert!(c
+        .targets(QueryKind::Enchant, "朱比特%LT", false)
+        .iter()
+        .any(|r| r.id == "450294"));
     assert_eq!(c.enchant.len(), 204);
     assert_eq!(
         c.enchant
@@ -859,6 +866,7 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
         };
         let request = RefineRequest {
             profile_id: profile.id.clone(),
+            equipment_id: None,
             initial_refine: profile.min_initial,
             initial_grade: 0,
             goal_refine: target,
@@ -868,6 +876,7 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
             grade_at: [9, 10, 11, 11],
             method: RefineMethod::Mathematical,
             hammer: None,
+            optimization: None,
         };
         let policy = runtime.refinement.policy(&request).unwrap();
         let resolve = |code: &str| {
@@ -889,4 +898,258 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
             assert!(cost.base_equipment_count.parse::<f64>().unwrap() > 1_000_000.0);
         }
     }
+}
+
+#[test]
+fn upgrade_quotes_follow_actual_jupiter_and_energy_armor_acquisition_routes() {
+    use ro_core::core::io::{runtime_catalog::RuntimeCatalog, source_snapshot::SourceSnapshot};
+    use ro_core::core::tools::enchant_budget::{
+        compare, BudgetRequest, BudgetTarget, Method, Mode,
+    };
+    use ro_core::enchant_source::resolve_item_code;
+    let source =
+        SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let id = |code| {
+        resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+            .unwrap()
+            .to_string()
+    };
+    let mut request = BudgetRequest {
+        target_id: id("Jupiter_Armor_TW_LT"),
+        table_id: "10002".into(),
+        grade: 0,
+        method: Method::Mathematical,
+        include_current: false,
+        slots: vec![BudgetTarget {
+            socket: 3,
+            initial_item_id: None,
+            goal_item_id: None,
+            any_goal: false,
+            goal_item_ids: vec![id("Neev_INT_1"), id("Neev_INT_2")],
+            mode: Some(Mode::Random),
+        }],
+    };
+    let math = compare(&runtime, &request, |_| panic!("math cannot draw")).unwrap();
+    let case = &math.cases[0];
+    assert_eq!(case.acquired.len(), 2);
+    let p1 = case
+        .acquired
+        .iter()
+        .find(|a| a.item_id == id("Neev_INT_1"))
+        .unwrap()
+        .probability;
+    assert!((p1 - 1300.0 / 2100.0).abs() < 1e-12);
+    let quote = case
+        .upgrade_options
+        .iter()
+        .find(|u| u.target_item_id == id("Neev_INT_3"))
+        .unwrap();
+    let material = |quote: &ro_core::core::tools::enchant_budget::UpgradeOption, code| {
+        quote
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some(id(code).as_str()))
+            .unwrap()
+            .quantity
+            .clone()
+    };
+    assert_eq!(material(quote, "Pow_Meteorite_Fragment"), "685.71");
+    assert_eq!(material(quote, "Silvervine"), "61.90");
+    assert_eq!(material(quote, "Enchant_Ticket"), "1.00");
+    request.method = Method::Simulation;
+    let mut outcomes = std::collections::BTreeSet::new();
+    for roll in [0, 2099] {
+        let sim = compare(&runtime, &request, |_| Ok(roll)).unwrap();
+        let case = &sim.cases[0];
+        assert_eq!(case.acquired.len(), 1);
+        let got = &case.acquired[0].item_id;
+        outcomes.insert(got.clone());
+        let quote = case
+            .upgrade_options
+            .iter()
+            .find(|u| u.target_item_id == id("Neev_INT_3"))
+            .unwrap();
+        assert_eq!(
+            material(quote, "Pow_Meteorite_Fragment"),
+            if *got == id("Neev_INT_1") {
+                "800"
+            } else {
+                "500"
+            }
+        );
+        assert_eq!(material(quote, "Enchant_Ticket"), "1");
+    }
+    assert_eq!(outcomes.len(), 2);
+    request.target_id = id("Bar_Ab_E_Suits");
+    request.table_id = "10026".into();
+    request.slots[0].goal_item_ids.clear();
+    request.slots[0].goal_item_id = Some(id("Flame_R_1"));
+    request.slots[0].mode = Some(Mode::Direct);
+    let sim = compare(&runtime, &request, |_| {
+        panic!("specified base must not draw")
+    })
+    .unwrap();
+    let case = &sim.cases[0];
+    let quote = case
+        .upgrade_options
+        .iter()
+        .find(|u| u.target_item_id == id("Flame_R_5"))
+        .unwrap();
+    assert_eq!(material(quote, "Bar_D_Fl_Energy"), "150");
+    assert_eq!(material(quote, "Bar_D_Fl_Crystal"), "50");
+    assert_eq!(material(quote, "Enchant_Ticket"), "2");
+    assert!(!case
+        .upgrade_options
+        .iter()
+        .any(|u| u.target_item_id == id("Ice_R_5")));
+}
+
+#[test]
+fn special_refinement_uses_same_item_reform_and_grade_local_transitions() {
+    use ro_core::core::io::{runtime_catalog::RuntimeCatalog, source_snapshot::SourceSnapshot};
+    use ro_core::core::tools::refinement_budget::{RefineMethod, RefineRequest, RefineSelection};
+    use ro_core::core::tools::reform;
+    use ro_core::enchant_source::resolve_item_code;
+    let source =
+        SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let resolve = |code: &str| {
+        resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+    };
+    let options = runtime.refinement_options();
+    let mut routes = 0;
+    for route in reform::parse(source.text("ItemReformSystem.lua").unwrap()).unwrap() {
+        if route.base != route.result || route.change_refine != 1 {
+            continue;
+        }
+        let item = resolve(&route.base).unwrap();
+        let tool = resolve(route.group.as_deref().unwrap()).unwrap();
+        let rule = options
+            .special_rules
+            .iter()
+            .find(|r| r.item_id == tool && r.target_ids.contains(&item))
+            .unwrap();
+        assert_eq!(rule.min_refine as i64, route.min_refine);
+        assert_eq!(rule.max_refine as i64, route.max_refine);
+        for material in route.materials {
+            let id = resolve(&material.code).unwrap();
+            assert!(rule
+                .materials
+                .iter()
+                .any(|m| m.item_id == id && m.quantity == material.quantity));
+        }
+        routes += 1;
+    }
+    assert_eq!(routes, 484);
+    const STAFF: u64 = 550152;
+    const HAMMER: u64 = 103308;
+    assert_eq!(
+        runtime.refinement_equipment_profile(STAFF).as_deref(),
+        Some("weapon5")
+    );
+    let mut request = RefineRequest {
+        profile_id: "weapon5".into(),
+        equipment_id: Some(STAFF.to_string()),
+        initial_refine: 0,
+        initial_grade: 0,
+        goal_refine: 12,
+        goal_grade: 2,
+        blessing_from: 10,
+        selections: (9..=11)
+            .map(|from| {
+                (
+                    from,
+                    RefineSelection {
+                        item_id: HAMMER,
+                        blessing: false,
+                    },
+                )
+            })
+            .collect(),
+        grade_at: [9, 10, 11, 11],
+        method: RefineMethod::Mathematical,
+        hammer: None,
+        optimization: None,
+    };
+    let plan = runtime.refinement.policy(&request).unwrap();
+    let result =
+        ro_core::core::tools::refinement_budget::mathematical(&plan, resolve, |id| id.to_string())
+            .unwrap();
+    let hammer_actions: Vec<_> = result
+        .actions
+        .iter()
+        .filter(|a| a.special_item_id.as_deref() == Some("103308"))
+        .map(|a| (a.from.grade, a.from.refine))
+        .collect();
+    assert_eq!(hammer_actions, vec![(1, 9), (2, 9), (2, 10), (2, 11)]);
+    assert_eq!(
+        result
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some("103308"))
+            .unwrap()
+            .quantity,
+        "4.00"
+    );
+    assert_eq!(
+        result
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some("1001556"))
+            .unwrap()
+            .quantity,
+        "8.00"
+    );
+    request.method = RefineMethod::Simulation;
+    runtime.validate_refinement_equipment(&request).unwrap();
+    let result = runtime
+        .refinement
+        .calculate(&request, resolve, |id| id.to_string(), |_| Ok(0), || false)
+        .unwrap();
+    assert_eq!(
+        result
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some("103308"))
+            .unwrap()
+            .quantity,
+        "4"
+    );
+    assert_eq!(
+        result
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some("1001556"))
+            .unwrap()
+            .quantity,
+        "8"
+    );
+    request.method = RefineMethod::Mathematical;
+    request.equipment_id = Some("501".into());
+    assert!(runtime.refinement.policy(&request).is_err());
+    request.equipment_id = Some("18971".into());
+    assert_eq!(
+        runtime.refinement_equipment_profile(18971).as_deref(),
+        Some("armor1")
+    );
+    request.profile_id = "armor1".into();
+    request.initial_refine = 0;
+    request.goal_refine = 12;
+    request.goal_grade = 0;
+    request.selections = [(
+        0,
+        RefineSelection {
+            item_id: 100270,
+            blessing: false,
+        },
+    )]
+    .into();
+    let result = runtime
+        .refinement
+        .calculate(&request, resolve, |id| id.to_string(), |_| Ok(0), || false)
+        .unwrap();
+    assert_eq!(result.materials.len(), 1);
+    assert_eq!(result.materials[0].item_id.as_deref(), Some("100270"));
+    assert_eq!(result.materials[0].quantity, "1.00");
 }

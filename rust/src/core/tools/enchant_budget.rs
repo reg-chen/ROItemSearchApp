@@ -6,6 +6,8 @@ use crate::core::io::runtime_catalog::RuntimeCatalog;
 use crate::enchant_source::resolve_item_code;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+mod upgrade;
+pub use upgrade::{AcquiredEnchant, UpgradeOption};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -65,6 +67,8 @@ struct Edge {
     // Combined verified outcomes of one random distribution. Empty for single or wildcard.
     accepted: Vec<u64>,
     branches: Vec<(u64, Vec<Edge>)>,
+    // Exact outcome IDs/weights for terminal pooled draws, including wildcard.
+    terminal_outcomes: Vec<(u64, u64)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -91,6 +95,8 @@ pub struct BudgetCase {
     pub steps: Vec<BudgetStep>,
     pub simulation: Option<Simulation>,
     pub actions: Vec<BudgetAction>,
+    pub acquired: Vec<AcquiredEnchant>,
+    pub upgrade_options: Vec<UpgradeOption>,
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +115,7 @@ struct CaseOutcome {
     materials: Vec<BudgetMaterial>,
     simulation: Option<Simulation>,
     actions: Vec<BudgetAction>,
+    distribution: upgrade::SlotDistributions,
 }
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,6 +184,7 @@ fn edges(
             range: 1,
             accepted: vec![],
             branches: vec![],
+            terminal_outcomes: vec![],
         };
         if !result.contains(&edge) {
             result.push(edge);
@@ -255,6 +263,7 @@ fn edges(
                 range,
                 accepted: vec![],
                 branches: vec![],
+                terminal_outcomes: vec![],
             };
             if !result.contains(&edge) {
                 result.push(edge);
@@ -336,14 +345,25 @@ fn route_preview(
         return None;
     }
     let mut ids = BTreeSet::new();
-    for edge in route {
-        ids.extend(
-            material_lines(&edge.cost, resolve)
-                .ok()?
-                .into_iter()
-                .filter_map(|(id, _)| id),
-        );
+    fn collect(
+        route: &[Edge],
+        ids: &mut BTreeSet<u64>,
+        resolve: &impl Fn(&str) -> Option<u64>,
+    ) -> Option<()> {
+        for edge in route {
+            ids.extend(
+                material_lines(&edge.cost, resolve)
+                    .ok()?
+                    .into_iter()
+                    .filter_map(|(id, _)| id),
+            );
+            for (_, rest) in &edge.branches {
+                collect(rest, ids, resolve)?;
+            }
+        }
+        Some(())
     }
+    collect(route, &mut ids, resolve)?;
     if route.iter().any(edge_can_fail) {
         if let Some(reset) = reset {
             ids.extend(
@@ -604,18 +624,21 @@ fn any_edge(rows: &[Edge], mode: Mode) -> Result<Edge, &'static str> {
     {
         return Err("ambiguous");
     }
+    let mut terminal_outcomes = Vec::new();
     let weight = if mode == Mode::Direct {
         1
     } else {
         let mut weights = BTreeMap::new();
         for edge in &candidates {
+            let id = edge.to.ok_or("ambiguous")?;
             if weights
-                .insert(edge.to, edge.weight)
+                .insert(id, edge.weight)
                 .is_some_and(|old| old != edge.weight)
             {
                 return Err("ambiguous");
             }
         }
+        terminal_outcomes.extend(weights.iter().map(|(&id, &weight)| (id, weight)));
         weights.values().try_fold(0u64, |sum, weight| {
             sum.checked_add(*weight).ok_or("overflow")
         })?
@@ -632,6 +655,7 @@ fn any_edge(rows: &[Edge], mode: Mode) -> Result<Edge, &'static str> {
         range: first.range,
         accepted: vec![],
         branches: vec![],
+        terminal_outcomes,
     })
 }
 // Each accepted endpoint contributes only once. Branches share one verified
@@ -667,9 +691,11 @@ fn merge_random_paths(paths: Vec<Vec<Edge>>) -> Result<Vec<Edge>, &'static str> 
     let mut pooled = first;
     pooled.to = None;
     pooled.weight = 0;
+    pooled.terminal_outcomes.clear();
     for (id, (edge, paths)) in grouped {
         pooled.weight = pooled.weight.checked_add(edge.weight).ok_or("overflow")?;
         pooled.accepted.push(id);
+        pooled.terminal_outcomes.push((id, edge.weight));
         pooled
             .branches
             .push((edge.weight, merge_random_paths(paths)?));
@@ -858,6 +884,9 @@ fn expected(
     Ok(cost)
 }
 struct PreparedEdge {
+    socket: u8,
+    to: Option<u64>,
+    terminal_outcomes: Vec<(u64, u64)>,
     mode: Mode,
     weight: u64,
     range: u64,
@@ -871,6 +900,9 @@ fn prepare_edge(
     resolve: &impl Fn(&str) -> Option<u64>,
 ) -> Result<PreparedEdge, &'static str> {
     Ok(PreparedEdge {
+        socket,
+        to: edge.to,
+        terminal_outcomes: edge.terminal_outcomes.clone(),
         mode: edge.mode,
         weight: edge.weight,
         range: edge.range,
@@ -896,6 +928,7 @@ fn roll_prepared(
     stats: &mut Simulation,
     draw: &mut impl FnMut(u64) -> Result<u64, String>,
     cancelled: &impl Fn() -> bool,
+    completed: &mut [Option<u64>; 4],
 ) -> Result<bool, &'static str> {
     for edge in steps {
         if cancelled() {
@@ -917,9 +950,22 @@ fn roll_prepared(
             return Ok(false);
         }
         *totals.entry(Metric::Success(edge.action)).or_default() += 1;
+        let mut pick = roll;
+        completed[usize::from(edge.socket)] = if edge.terminal_outcomes.is_empty() {
+            edge.to
+        } else {
+            edge.terminal_outcomes.iter().find_map(|&(id, weight)| {
+                if pick < weight {
+                    Some(id)
+                } else {
+                    pick -= weight;
+                    None
+                }
+            })
+        };
         for (weight, rest) in &edge.branches {
             if roll < *weight {
-                if !roll_prepared(rest, totals, stats, draw, cancelled)? {
+                if !roll_prepared(rest, totals, stats, draw, cancelled, completed)? {
                     return Ok(false);
                 }
                 break;
@@ -936,7 +982,7 @@ fn simulate(
     resolve: &impl Fn(&str) -> Option<u64>,
     draw: &mut impl FnMut(u64) -> Result<u64, String>,
     cancelled: &impl Fn() -> bool,
-) -> Result<(Exact, Simulation), &'static str> {
+) -> Result<(Exact, Simulation, upgrade::CompletedTrial), &'static str> {
     let reset_materials = if can_fail(initial) {
         Some(material_lines(
             &reset.ok_or("resetUnavailable")?.cost,
@@ -955,9 +1001,25 @@ fn simulate(
     let mut totals = Exact::new();
     let mut stats = Simulation::default();
     let mut current = &initial;
+    let mut from_initial = true;
     loop {
-        if roll_prepared(current, &mut totals, &mut stats, draw, cancelled)? {
-            return Ok((totals, stats));
+        let mut slots = [None; 4];
+        if roll_prepared(
+            current,
+            &mut totals,
+            &mut stats,
+            draw,
+            cancelled,
+            &mut slots,
+        )? {
+            return Ok((
+                totals,
+                stats,
+                upgrade::CompletedTrial {
+                    from_initial,
+                    slots,
+                },
+            ));
         }
         let reset = reset.ok_or("resetUnavailable")?;
         loop {
@@ -986,6 +1048,7 @@ fn simulate(
             }
         }
         current = &blank;
+        from_initial = false;
     }
 }
 fn action_view(
@@ -1252,6 +1315,7 @@ pub fn compare_with_cancel(
                     materials,
                     simulation: None,
                     actions: vec![],
+                    distribution: upgrade::plan_distributions(&graphs, &route, baseline),
                 });
             }
             let retry = if can_fail(&route) {
@@ -1280,9 +1344,13 @@ pub fn compare_with_cancel(
                     materials,
                     simulation: None,
                     actions,
+                    distribution: upgrade::mathematical_distributions(
+                        &graphs, &route, retry, baseline,
+                    ),
                 });
             }
-            let (totals, stats) = simulate(&route, retry, reset, &resolve, &mut draw, &cancelled)?;
+            let (totals, stats, completed) =
+                simulate(&route, retry, reset, &resolve, &mut draw, &cancelled)?;
             let actions = exact_actions(&totals, &label, &alternatives);
             let materials = totals
                 .into_iter()
@@ -1295,12 +1363,16 @@ pub fn compare_with_cancel(
                 materials,
                 simulation: Some(stats),
                 actions,
+                distribution: upgrade::trial_distributions(
+                    &graphs, &route, retry, baseline, &completed,
+                ),
             })
         })();
         let CaseOutcome {
             materials,
             simulation,
             actions,
+            distribution,
         } = match outcome {
             Ok(v) => v,
             Err("simulationCancelled") => return Err("simulationCancelled".into()),
@@ -1348,6 +1420,8 @@ pub fn compare_with_cancel(
         for (socket, edge) in &route {
             emit_steps(*socket, edge, &label, &mut steps);
         }
+        let (acquired, upgrade_options) =
+            upgrade::options(&graphs, &distribution, method, &resolve, &label);
         result.cases.push(BudgetCase {
             baseline,
             method,
@@ -1355,6 +1429,8 @@ pub fn compare_with_cancel(
             steps,
             simulation,
             actions,
+            acquired,
+            upgrade_options,
         });
     }
     Ok(result)
@@ -1471,6 +1547,7 @@ mod tests {
             range: 100000,
             accepted: vec![],
             branches: vec![],
+            terminal_outcomes: vec![],
         };
         let edges = vec![
             edge(None, 1, 20000, 10),
@@ -1493,7 +1570,7 @@ mod tests {
             },
         };
         let mut rolls = [25000, 99999, 0, 0].into_iter();
-        let (cost, stats) = simulate(
+        let (cost, stats, _) = simulate(
             &plan,
             &plan,
             Some(&reset),
@@ -1525,6 +1602,7 @@ mod tests {
             range: 1,
             accepted: vec![],
             branches: vec![],
+            terminal_outcomes: vec![],
         };
         let random = Edge {
             from: None,
@@ -1538,6 +1616,7 @@ mod tests {
             range: 100000,
             accepted: vec![],
             branches: vec![],
+            terminal_outcomes: vec![],
         };
         let graphs = BTreeMap::from([
             (
@@ -1588,7 +1667,7 @@ mod tests {
         // A misses random; two failed resets and one success; direct is
         // paid again and consumes no RNG draw.
         let mut rolls = [99999, 99999, 80000, 0, 0].into_iter();
-        let (cost, stats) = simulate(
+        let (cost, stats, _) = simulate(
             &initial,
             &blank,
             Some(&reset),
@@ -1628,6 +1707,7 @@ mod tests {
             range: 100000,
             accepted: vec![],
             branches: vec![],
+            terminal_outcomes: vec![],
         };
         let blank = vec![(3, edge(1, 50000, 10)), (2, edge(2, 50000, 20))];
         let initial = vec![blank[1].clone()];
@@ -1642,7 +1722,7 @@ mod tests {
         // A fails on the second slot, reset fails twice, then succeeds.
         // Both slots must be paid again; the first one's existing value is gone.
         let mut rolls = [99999, 99999, 80000, 0, 0, 0].into_iter();
-        let (cost, stats) = simulate(
+        let (cost, stats, _) = simulate(
             &initial,
             &blank,
             Some(&reset),

@@ -1,17 +1,18 @@
+import {itemSearch,exactItemQuery} from '../state/item-search.js';
 import {formatDisplayName} from '../state/display-names.js';
 import {itemReference} from './item-reference.js';
 import {catalogId} from '../state/catalog-identity.js';
 import {roRichText} from '../presentation/ro-rich-text.js';
 
 export function filterPets(rows,query,category){
- const terms=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
- return rows.filter(pet=>(!category||pet.category===category)&&terms.every(q=>
-  [pet.id,pet.name,...(pet.description??[]),...['tame','food','accessory','evolveFrom'].map(key=>pet[key]?.name??''),...(pet.exchangeMaterials??[]).map(x=>x.name),...(pet.evolutionMaterials??[]).map(x=>x.name)].some(v=>String(v).toLocaleLowerCase().includes(q))));
+ const match=itemSearch(query);
+ return rows.filter(pet=>(!category||pet.category===category)&&match(pet.id,pet.name,
+  [...(pet.description??[]),...['tame','food','accessory','evolveFrom'].map(key=>pet[key]?.name??''),...(pet.exchangeMaterials??[]).map(x=>x.name),...(pet.evolutionMaterials??[]).map(x=>x.name)]));
 }
 export async function openPetTool({element:el,t,hostContainer,adapter,initialId=null}){
  const root=el('section',{class:'native-tool-surface','aria-label':t('pet.title')});
  const status=el('p',{class:'notice','aria-live':'polite',hidden:''});
- const search=el('input',{type:'search',placeholder:t('itemLookup.search'),'aria-label':t('itemLookup.search')});
+ const search=el('input',{type:'search',value:exactItemQuery(initialId),placeholder:t('itemLookup.search'),'aria-label':t('itemLookup.search')});
  const categories=['','normal','evolved','mvp'];let category='';
  const categoryButtons=categories.map(v=>el('button',{type:'button',text:t(v?'pet.category.'+v:'pet.all'),'aria-pressed':String(v===category),onclick:()=>{category=v;paintCategory();refresh();}}));
  const group=el('div',{class:'lookup-category-buttons','aria-label':t('pet.category')},categoryButtons);
@@ -70,5 +71,5 @@ export async function openPetTool({element:el,t,hostContainer,adapter,initialId=
   }
   refresh();if(data.relationWarning)showError(t('pet.relationsUnavailable')+' · '+data.relationWarning);
  }catch(error){showError(error);}
- return {select(id){selected=id;search.value='';category='';paintCategory();refresh();}};
+ return {select(id){selected=id;search.value=exactItemQuery(id);category='';paintCategory();refresh();}};
 }

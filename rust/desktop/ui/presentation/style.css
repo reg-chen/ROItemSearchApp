@@ -402,14 +402,20 @@ select:not([multiple]):not([size]),select[size="1"] {
 .budget-baseline-toggle{justify-self:start;margin:0}
 .budget-mode-options{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-height:24px}
 .budget-mode-options .check{margin:0;white-space:nowrap;min-width:0}
-.budget-results{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
-.budget-results>*{min-width:0;width:100%;max-width:var(--budget-card-width);justify-self:center}
-@container budget-workspace (min-width:1012px){.budget-results{grid-template-columns:repeat(2,minmax(0,1fr))}.budget-results>*{justify-self:start}}
+.budget-results,.enchant-budget-baseline{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.refinement-results>.enchant-budget-case,.enchant-budget-baseline>.enchant-budget-case{min-width:0;width:100%;max-width:var(--budget-card-width);justify-self:center}
+/* A baseline is a full row; only the two methods within it share columns. */
+.enchant-budget-results>.enchant-budget-baseline{min-width:0;width:100%;max-width:var(--budget-card-width);justify-self:center}
+@container budget-workspace (min-width:1012px){
+ .refinement-results,.enchant-budget-baseline:has(>.enchant-budget-case:nth-child(3)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .enchant-budget-results>.enchant-budget-baseline:has(>.enchant-budget-case:nth-child(3)){max-width:var(--budget-content-width)}
+ .refinement-results>.enchant-budget-case,.enchant-budget-baseline:has(>.enchant-budget-case:nth-child(3))>.enchant-budget-case{justify-self:start}
+}
 .budget-results:empty{display:none}
 /* A shared row highlight for both read-only cost and action reports; no layout changes. */
 .budget-results .analysis-table tbody tr:is(:hover,:focus-within)>td{background:var(--hover-background);color:var(--hover-text,var(--text))}
-.enchant-budget-baseline{min-width:0;display:grid;align-content:start;gap:10px}
-.enchant-budget-baseline>h3{font-size:14px;color:var(--text);margin:0;padding:0 2px}
+.enchant-budget-baseline{min-width:0;align-content:start;gap:10px}
+.enchant-budget-baseline>h3{grid-column:1/-1;font-size:14px;color:var(--text);margin:0;padding:0 2px}
 .enchant-budget-case{display:grid;gap:8px;align-content:start}
 .budget-case-title{margin:0;color:var(--text);font-size:14px;font-weight:650}
 .enchant-budget-case p{margin:0}
@@ -429,12 +435,17 @@ select:not([multiple]):not([size]),select[size="1"] {
 .enchant-budget-luck{display:inline-block;margin-inline-start:5px;font-size:.9em;line-height:1;vertical-align:baseline}
 .enchant-budget-pricing>summary{cursor:pointer;font-weight:650}
 .enchant-budget-pricing[open]>summary{margin-bottom:8px}
+.budget-material-strategies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 14px;margin-bottom:10px}
+.budget-material-strategies[hidden]{display:none}
+.budget-material-strategy{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,132px);gap:8px;align-items:center;min-width:0}
+.budget-material-strategy>.item-reference-button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .budget-price-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px 14px;align-items:start}
 .budget-material-price{min-width:0;width:100%}
 .budget-material-price .item-reference-button{width:100%;min-width:0;text-align:left}
 .budget-material-price-content{display:flex;justify-content:space-between;gap:6px;min-width:0;width:100%}
 .budget-material-price-content>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .budget-price-link-value{font-variant-numeric:tabular-nums;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.budget-unpriced-icon{display:inline-block;width:1.1em;height:1.1em;vertical-align:-.15em;flex:none;background-color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h9l9 9-9 9-9-9V3Z M7.5 7.5h.01 M11 10.5a2 2 0 1 1 3.5 1.3c-1 .9-1.5 1.3-1.5 2.2 M13 17h.01'/%3E%3C/svg%3E") center / contain no-repeat}
 .budget-report-unit .item-reference-button{font-variant-numeric:tabular-nums}
 .budget-exchange-details{min-width:0;border-top:1px solid var(--border);padding-top:4px}
 .budget-exchange-details summary{cursor:pointer;color:var(--muted)}
@@ -444,6 +455,7 @@ select:not([multiple]):not([size]),select[size="1"] {
 .budget-exchange-fee,.budget-exchange-unit{display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .budget-exchange-unit{font-weight:650;color:var(--text)}
 .budget-report-total{display:block;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.refinement-profile-mode{display:grid;gap:6px;min-width:0}
 .refinement-selection{display:grid;grid-template-columns:minmax(140px,240px) minmax(0,760px);gap:12px;align-items:end;justify-content:center}
 .refinement-range{display:grid;gap:5px;min-width:0}
 .refinement-range-header,.refinement-grade-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}

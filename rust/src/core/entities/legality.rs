@@ -397,6 +397,12 @@ impl PlacementCatalog {
         }
     }
 
+    /// The same verified equipment capability used by placement validation.
+    pub(crate) fn refinement_limits(&self, item: &ItemId) -> Option<(u8, u8)> {
+        self.equipment
+            .get(item)
+            .map(|rule| (rule.max_refine, rule.max_grade))
+    }
     pub fn equipment_count(&self) -> usize {
         self.equipment.len()
     }
