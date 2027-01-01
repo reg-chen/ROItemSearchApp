@@ -911,6 +911,68 @@ mod tests {
     }
 
     #[test]
+    fn shadow_hammer_no_break_protects_the_base_even_when_replacement_is_cheap() {
+        let c = test_catalog();
+        for (profile_id, normal_ore, safe_ore) in
+            [("shadowArmor", 985, 6241), ("shadowWeapon", 984, 6240)]
+        {
+            let mut r = request(profile_id, 0, 10);
+            r.hammer = Some(HammerRequest {
+                item_id: 23436,
+                target_refine: 7,
+            });
+            let entries: Vec<_> = c
+                .material_ids()
+                .into_iter()
+                .map(|id| {
+                    (
+                        id,
+                        if id == normal_ore || id == 23436 {
+                            1
+                        } else {
+                            100_000
+                        },
+                    )
+                })
+                .collect();
+            let mut p = prices(&entries);
+            p.base_price = Some("1".into());
+            r.optimization = Some(p);
+            let cheap = math(&c, &r);
+            let normal_id = normal_ore.to_string();
+            assert!(
+                cheap.actions.iter().any(|action| {
+                    action.selected_item_id.as_deref() == Some(normal_id.as_str())
+                        && action.failure == Failure::Replace
+                }),
+                "{profile_id}"
+            );
+
+            let p = r.optimization.as_mut().unwrap();
+            p.forbid_break = true;
+            let protected = math(&c, &r);
+            assert!(!protected.optimization.as_ref().unwrap().forbid_break_waived);
+            assert!(protected.actions.iter().all(|action| {
+                !matches!(action.failure, Failure::Replace | Failure::Mixed { .. })
+            }));
+            let safe_id = safe_ore.to_string();
+            assert!(protected.actions.iter().any(|action| {
+                action.selected_item_id.as_deref() == Some(safe_id.as_str())
+                    && matches!(action.failure, Failure::Drop { refine: 6 })
+            }));
+            r.optimization
+                .as_mut()
+                .unwrap()
+                .excluded_items
+                .insert(safe_ore);
+            assert!(matches!(
+                c.calculate(&r, resolve, |id| id.to_string(), |_| Ok(0), || false),
+                Err("noBreakPath")
+            ));
+        }
+    }
+
+    #[test]
     fn legacy_no_break_requires_voucher_to_cross_unsafe_low_refine() {
         let c = test_catalog();
         for (profile_id, safe_start, voucher) in [

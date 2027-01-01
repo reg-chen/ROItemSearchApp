@@ -449,6 +449,24 @@ test('minimum no-break guard is independent of prices and invalidates the strate
   btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
   assert.equal(requests.at(-1).optimization.forbidBreak,false);
   assert.equal(requests.at(-1).hammer.targetRefine,7);
+  set('refine.goal',10);
+  assert.equal(guard.disabled,false);assert.equal(find(root,n=>n.class==='check refinement-no-break')[0].hidden,false);
+  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).optimization.forbidBreak,true);
+  assert.equal(requests.at(-1).hammer.targetRefine,7);
+  guard.checked=false;guard.onchange({target:guard});
+  assert.equal(btn('q.budgetSimulation').disabled,true);
+  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).optimization.forbidBreak,false);
+  guard.checked=true;guard.onchange({target:guard});
+  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+  btn('q.budgetSimulation').onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).optimization.forbidBreak,true);
+  assert.deepEqual(requests.at(-1).optimization.strategy,strategy);
+  hammer.checked=false;hammer.onchange();
+  assert.equal(guard.disabled,true);
+  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+  assert.equal(requests.at(-1).optimization.forbidBreak,false);
   set('refine.goal',4);assert.equal(warning.hidden,true);
   assert.equal(guard.disabled,true);
  }

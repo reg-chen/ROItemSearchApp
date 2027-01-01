@@ -93,7 +93,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   hammerToggle.disabled=!shadow||Number(goal.value)<shadowHammerTarget;
   if(hammerToggle.disabled)hammerToggle.checked=false;
   const hammer=activeHammer(),high=highBase(),highRule=minimumHigh();
-  const guardAvailable=automatic()&&!shadow;
+  const guardAvailable=automatic()&&(!shadow||!!hammer&&Number(goal.value)>shadowHammerTarget);
   noBreakRow.hidden=!guardAvailable;noBreakToggle.disabled=!guardAvailable;
   const shadowRisk=automatic()&&shadow&&p.replacement_from!==null&&Number(goal.value)>p.replacement_from;
   highRiskWarning.hidden=!highRule&&!shadowRisk;
