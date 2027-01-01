@@ -691,7 +691,7 @@ impl CalculationCatalog<'_> {
                 match skill.id.0 {
                     Id::Official(id) => accuracy.resolve(
                         scenario.enemy_flee,
-                        accuracy::skill_adjustment_with_support(
+                        self.accuracy_rules.skill_adjustment_with_support(
                             id.get(),
                             skill.level,
                             &character.enabled_skills,
@@ -712,7 +712,7 @@ impl CalculationCatalog<'_> {
                         return Err(accuracy::HitUnavailable::NotCritical);
                     }
                     let adjustment = match skill.id.0 {
-                        Id::Official(id) => accuracy::skill_critical_adjustment(id.get()),
+                        Id::Official(id) => self.accuracy_rules.skill_critical_adjustment(id.get()),
                         Id::Custom(_) => None,
                     }
                     .ok_or(accuracy::HitUnavailable::UnknownSkillCriticalCorrection)?;

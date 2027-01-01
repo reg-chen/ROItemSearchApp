@@ -296,7 +296,7 @@ mod override_tests {
         .unwrap();
         let canonical = LoadoutCatalog::read_with_lua(
             official,
-            include_str!("../../../data/lua/custom/equipment_overrides.lua"),
+            include_str!("../../../../data/USER_EquipmentProperties.lua"),
         )
         .unwrap();
         assert_eq!(old.sets, canonical.sets);

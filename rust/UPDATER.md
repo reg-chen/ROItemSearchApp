@@ -1,8 +1,8 @@
 # Rust 版資料更新（Updater）技術說明
 
-本文件供原作者實作新版 updater，列出原版與 Rust 版的資料檔案對照、目前實際載入方式及更新相依性。比對基準為原版凍結 commit `699d06cb35eac5f1b1651f56493b8877d01a3273` 與本重構最終資料配置（整理前的實作樹 `2582dbea8322171f672d2ff4e25062da58d15619`）。
+本文件供原作者實作新版 updater，列出原版與 Rust 版的資料檔案對照、目前實際載入方式及更新相依性。比對基準為原版凍結 commit `699d06cb35eac5f1b1651f56493b8877d01a3273` 與本重構最終資料配置（正式 ruleset schema v1）。
 
-**原版根目錄 `data/` 共 87 個檔案。逐一比較 Git blob，86 個未變更、1 個修改，無刪除或新增。** 唯一修改 `data/monsters.json` 新增名稱索引「被侵蝕的坦」ID 22371；只增加名稱與 ID，不臆造怪物屬性。其餘官方及原有資料維持原始位元組。外部資料表及衍生規則的變更則另列如下。差異是 Rust 版將原本內建於 Python 或以自訂 Lua 表達的規則轉為獨立元件，並只攜帶目前實際使用的原始資料。新版 updater 尚未實作；以下區分現行契約與建議的更新流程。
+**原版根目錄 `data/` 共 87 個檔案，84 個未變更、3 個修改，無刪除或新增。** `data/monsters.json` 只新增名稱索引「被侵蝕的坦」ID 22371；`data/USER_AttackTriggers.lua` 與 `data/USER_SkillTriggers.lua` 保留原作者表結構與效果語法，補入穩定 RuleId／BuffId；其餘官方及原有資料維持原始位元組。原版裝備覆寫直接使用 `data/USER_EquipmentProperties.lua`，不再複製維護。凍結來源仍以原始 commit 為準，不改測試 oracle。新版 updater 尚未實作；以下區分現行契約與建議流程。
 
 ## 1. 實際目錄對照
 
@@ -11,7 +11,8 @@
 | 原始官方及補充資料 | `data/<filename>` | `<EXE 所在目錄>/data/<filename>` |
 | 離線怪物快照 | `data/monster/<ID>.json` | `data/monster/<ID>.json` |
 | Rust 規則 JSON | `rust/data/json/*.json` | `data/ruleset/json/*.json` |
-| 自訂 Lua | `rust/data/lua/custom/*.lua` | `data/ruleset/lua/custom/*.lua` |
+| 作者原有自訂 Lua | `data/USER_EquipmentProperties.lua`、`data/USER_AttackTriggers.lua`、`data/USER_SkillTriggers.lua` | `data/ruleset/lua/custom/USER_*.lua`（打包映射，唯一維護源） |
+| 技能 Buff 資料 | `rust/data/lua/custom/skill_buffs.lua` | `data/ruleset/lua/custom/skill_buffs.lua` |
 | 發行資料雜湊清單 | 打包階段產生 | EXE 同層 `DATA-SHA256.txt` |
 | 選用技能圖示 | 不納入 Git | `data/skill-icons/<SkillID>.png`（使用者自行提供） |
 
@@ -35,15 +36,15 @@
 | `placement_profiles.json` | `data/equipment_slot_rules.json`、`equipment_slot_rules.py`、`data/job_dict.py`、`data/iteminfo_new.lua` 和原版部位／職業邏輯；另有來源核對補充 | 位置 ID、職業家族及別名、武器雙持／雙手限制、可精煉飾品、明確可升階武器、缺表但有正面證據的補充附魔路線和服飾附魔部位。補充路線使用實際物品 ID，官方 EnchantList 同一裝備／附魔 ID 若已具有路線，則以官方格位為優先；不得捏造機率、材料或未確認部位。原始 `equipment_slot_rules.json` 仍直接讀取；profile 和官方來源共同建立合法性檢核，不能只更新其中一份便認定合法性已完整。 |
 | `legacy_confirmed_attachments.json` | 原版匿名存檔、RRF 觀測、`data/iteminfo_new.lua`、`data/EquipmentProperties.lua`、`data/ItemDBNameTbl.lua`；新增人工確認與來源佐證 | 舊版相容層限定於部位、孔位、主裝備與附件 ID 的轉譯／保留證據，含純外觀及既有 V3 歷史附件證據；同名服飾石改用共通資料辨識，已不需待確認清單，無法使用的殘留投射物改由正式職業及物品類型檢核。不等於一般官方附魔合法性；新增資料必須有來源或確認，且重新驗證現行程式。詳見 [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。 |
 | `monster_aliases.json` | `ro_core.py:stage18_parse_monster_payload` 的 element／size／race／class aliases | Divine Pride／離線怪物資料的名稱正規化。Core 及獨立解析器共用內嵌表；目前外部 manifest 資源若與 EXE 內嵌表不同，啟動會拒絕。此檔變動須同步發布新 EXE。 |
-| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、12 個 JSON Catalog、4 份自訂 Lua（schema v2） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
+| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、17 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
 
 另外有以下獨立檔案：
 
 | 新版檔案 | 原版來源 | 目前實作 |
 | --- | --- | --- |
-| `rust/data/lua/custom/equipment_overrides.lua` | `data/USER_EquipmentProperties.lua` | 28 筆自訂裝備資料，原始 Item／Type／Stat／Combiitem／OnStartEquip 語法；官方同 ID 以自訂覆寫，絕不重複套用。 |
-| `rust/data/lua/custom/attack_triggers.lua` | `data/USER_AttackTriggers.lua` | 304 個物品、346 條攻擊觸發；保留原有 RuleId、機率、條件、持續時間及 Effects。 |
-| `rust/data/lua/custom/skill_triggers.lua` | `data/USER_SkillTriggers.lua`、`skillneme.csv` | 140 個 Buff 綁定、83 條技能觸發；原 Skills 代碼載入時精確解析為 Skill ID，保留 RuleId、Refine／Grade／Sum／Partners 等欄位。 |
+| `data/USER_EquipmentProperties.lua` | 同一份原作者檔案 | 28 筆自訂裝備資料，原始 Item／Type／Stat／Combiitem／OnStartEquip 語法；官方同 ID 以自訂覆寫，絕不重複套用。 |
+| `data/USER_AttackTriggers.lua` | 同一份原作者檔案 | 304 個物品、346 條攻擊觸發；維持原始 Item ID 索引、`OnTrigger = function() ... end`、機率、條件、持續時間；新增穩定 RuleId。 |
+| `data/USER_SkillTriggers.lua` | 同一份原作者檔案、`skillneme.csv` | 140 個 Buff 綁定、83 條技能觸發；原 Skills 代碼載入時精確解析為 Skill ID，保留 RuleId、Refine／Grade／Sum／Partners 等欄位。 |
 | `rust/data/lua/custom/skill_buffs.lua` | `data/all_skill_entries.py`、`USER_SkillTriggers.lua` | 144 筆原版技能及 8 筆自訂技能，原始效果語句與所有穩定 ID 保留；被動技能仍由官方 `data/skillbuff.lua` 讀取。 |
 | `rust/data/binary/rrf_cp950.bin`、`rrf_big5.bin` | Python 的 CP950／Big5 codecs，原版 RRF 讀取流程 | [rrf_name_tables.py](rrf_name_tables.py) 生成的固定轉碼表，Rust 於編譯期內嵌；不需隨可攜版單獨散佈。改動需重編 EXE。 |
 | `rust/data/official-inputs.txt` | 原版沒有獨立的正式載入清單 | 26 個原始資料檔的允許清單，打包及 Core SourceSnapshot 共用。此清單編譯期內嵌；新增／移除正式來源時須配合程式及打包更新。 |
@@ -86,13 +87,10 @@ SkillInfoList.lub
 
 ## 4. 原版已保留於 Git，但目前不列入可攜版原始資料清單
 
-下列 16 個檔案與原版完全相同，並非從儲存庫刪除；新版 updater 不需盲目複製整個原版資料夾。
+下列 13 個檔案與原版完全相同，並非從儲存庫刪除；新版 updater 不需盲目複製整個原版資料夾。三份 `USER_*.lua` 改為規則集來源，見第 2 節，並非停用。
 
 | 原版 `data/` 檔案 | 現行替代或用途 |
 | --- | --- |
-| `USER_EquipmentProperties.lua` | 對應 `lua/custom/equipment_overrides.lua`；根目錄原檔為凍結參考。 |
-| `USER_AttackTriggers.lua` | 對應 `lua/custom/attack_triggers.lua`。 |
-| `USER_SkillTriggers.lua` | 對應 `lua/custom/skill_triggers.lua`。 |
 | `all_skill_entries.py` | 技能對應 `lua/custom/skill_buffs.lua`，料理等靜態資料對應 `json/buff_entries.json`。 |
 | `job_dict.py` | 拆為職業、HP/SP/ASPD、舊名稱、ROC 及傷害技能前綴資料；技能樹資料亦依此來源生成。 |
 | `skill_tree.yml`、`skilltreeview.lub` | 技能樹 profile 來源；新版本改動時應重新產生 profile，不是直接放進目前可攜版即可生效。 |
@@ -138,19 +136,43 @@ SkillInfoList.lub
 
 `buff_entries.json` 仍維持原有穩定狀態識別。官方來源補正六項基本素質、魔幻香水、極限藥水及戰神蒂爾之祝福的缺漏，另包含 `selection_presets`（道具 ID、組合狀態 ID、持續時間及未模擬的恢復／移速資料）。更新時保留原有狀態 ID，不可將道具組合另生成重複的效果程式。詳見 [VALIDATION.md](VALIDATION.md) 料理資料修正段。
 
-### 移動速度規則
+### 移動速度、命中、暴擊及技能規則
 
-`rust/data/json/compiled/movement_rules.json` 為本次新增的 TWRO RRF 實測推導與使用者確認資料，版本化並隨 Rust Core 編譯，並非官方客戶端資料，也不由 `prepare_data_profiles.py` 產生。Updater 不應覆寫它；若需更新其推導規則，應重新建置 Core 並保留實測回歸。**移速消耗道具例外**：`rust/data/json/buff_entries.json` 共用 Buff catalog 的 JSON `custom_entries`／Lua `CustomSkillBuffs` 中保留選用移速欄位，供移速消耗道具、定級／習得技能與詠唱狀態共用；職業被動由同檔 `job_movement` 自動套用。維護者修改自訂資料後重新產生並一併部署 `rulesets.json` 即可，不需重新編譯。舊的 NPC 與移速道具獨立 JSON 已合併，不應再另外維護。移速規則不影響原始 `data/`；`combat.movement` 為可選、版本可相容的使用者專案狀態，應保留。
+五份規則已移至 `rust/data/json/` 並納入同一正式 manifest，更新時保留來源證據，重新檢核後重啟即可使用，不需重編 EXE：
 
-## 自訂 Lua 維護規則（schema v2）
+| 檔案 | 用途 |
+| --- | --- |
+| `movement_rules.json` | TWRO RRF 實測與使用者確認的移動延遲、裝備與姿態規則 |
+| `physical_hit_rules.json` | 物理命中率規則及缺漏標記 |
+| `skill_critical_rules.json` | 技能暴擊規則、來源證據與未確認條件 |
+| `skill_rule_corrections.json` | 經驗證的技能規則修正 |
+| `skill_rule_supplements.json` | 原作者缺漏技能的補全與來源限制 |
 
-裝備的 `OnStartEquip = function() ... end` 直接採用官方效果語法，例如 `if GetRefineLevel(4) >= 12 then ... end`。觸發／Buff 的 `Effects` 為依序排列的效果語句，技能觸發的 `Refine`、`Grade`、`Sum` 是規則啟用門檻；若只在特定精煉時追加部分技能效果，可以在 `Effects` 中依序使用 `"if {refine} >= 12 then"`、效果函數及 `"end"`，`{refine}`、`{weapon}`、`{above6}` 仍由共用狀態提供。修改效果或說明時應保留原 RuleId／BuffId；新規則需配置唯一穩定 ID。不得改用中文名稱作計算 key。
+上述資料不是官方 LUB 檔案，也不由 `prepare_data_profiles.py` 重新推導。維護者可調整適用欄位並以 `python rust/prepare_data_profiles.py --source <凍結來源 checkout>` 更新同一份 ruleset manifest；Core 公式與輸入 schema 不變。對於原作者有實測的計算公式，不以外部計算機的數值任意取代。
 
-自訂表只接受資料宣告，不執行任意 Lua；未知欄位、重複 ID、非法技能代碼或不支援效果均由轉譯或既有領域檢核明確回報。舊 v1 規則包仍可載入，但 v2 禁止混裝舊的三份觸發／裝備 JSON。原有 Python、Lua 與 JSON 遷移快照僅供回歸，不列入正式包。
+移速消耗道具、定級／習得技能與詠唱狀態仍共用 `buff_entries.json`／`skill_buffs.lua`，職業被動由 `job_movement` 提供，不再另外維護 NPC／移速道具獨立檔案。
 
-發布時四份 Lua、十二份 JSON 與 `rulesets.json` 應使用同一份版本及雜湊清單，更新後重新啟動。原始 `USER_iteminfo_new.lua` 已使用官方格式，位置不變。
+## 自訂 Lua 維護規則（正式 schema v1）
 
-初始轉譯完整等價稽核（僅在遷移基準執行）：`cargo test --manifest-path rust/Cargo.toml --test data_profiles canonical_lua_catalogs_normalize_to_exact_frozen_values -- --ignored` 與 `cargo test --manifest-path rust/Cargo.toml --lib canonical_equipment_lua_preserves_all_original_programs -- --ignored`。日常更新不需重產凍結對照或將新規則改回舊資料，正式資料仍須通過一般 Catalog、operand、manifest 與回歸驗證。
+- 裝備覆寫直接維護 `data/USER_EquipmentProperties.lua`；沿用 `Item`、`Type`、`Stat`、`Combiitem` 與 `OnStartEquip = function() ... end`，例如 `if GetRefineLevel(4) >= 12 then ... end`。
+- 攻擊觸發直接維護 `data/USER_AttackTriggers.lua`，保留 `UserAttackTriggers[ItemID]`、`OnTrigger` 函數式效果語法，新增唯一穩定 `RuleId`；觸發所需的裝備條件沿用 `Requires`（例如 `"2+3|4"` 表示同時裝備 2 與 3，或裝備 4）。`OnTrigger = function()` 獨立一行，外層 `end` 緊接規則表的閉合大括號；內部 if/end 及原註解保留。IO 解析效果語句後交給同一共用 Core，不執行任意 Lua。
+- 技能觸發直接維護 `data/USER_SkillTriggers.lua`，`Triggers` 保留 `Skills`、`Seconds`、`Effects`、`Refine`、`Grade`、`Sum`、`Partners` 等欄位，只增添穩定 `RuleId`。技能代碼由 IO 解析為正式 Skill ID。
+
+**穩定識別契約：** 新增或修改 Buff 綁定時，優先使用 `skill_buffs.lua` 中正式的 `BuffId`，保持原 Lua 字串 key／技能代碼陣列的語法，例如：
+
+```lua
+Bindings = {
+    ["custom:30e490f107c251859a97a9502c6f79d0"] = {"SM_MAGNUM"}, -- 怒爆
+}
+```
+
+舊的 `["怒爆"] = {"SM_MAGNUM"}` 仍可由 IO 對照唯一有效的歷史顯示名稱，但中文不是 Core 計算 key。若同一 Buff 同時有穩定 ID 和舊中文綁定，以穩定 ID 為準；ID 無效或未知、名稱有歧義皆明確拒絕，不猜測。改名稱、調整效果或說明時保留既有 `RuleId`／`BuffId`，新增規則才配置新的唯一 ID（`custom:<32 位十六進位字元>`，例如去掉連字號的 UUID v4）；不要以名稱 hash 取代已保存的 ID。
+
+`Effects` 的 `{refine}`、`{weapon}`、`{above6}` 等仍由共用狀態提供。新資料必須通過型別、重複 ID、合法技能代碼、效果語法及 manifest 驗證。未發布的過渡規則包不做多版本相容；正式 ruleset 從 schema v1 起算。此版本不是完整專案 JSON 的 schema，原版 Python 存檔、PNG、RRF 相容流程不受影響。
+
+發布時四份 Lua、十七份 JSON 與 `rulesets.json` 使用同一份版本／雜湊清單，更新後重新啟動。原始 `USER_iteminfo_new.lua` 已使用官方格式，位置不變。測試版請解壓至全新程式目錄，不混裝先前開發版資料；保留個人配裝、設定及其他非發行資源。
+
+凍結遷移的精確對照資料只供回歸，日常更新不需要重新產生凍結 oracle，更不能改寫原作者已驗證的基準結果。
 
 ### 寵物與物品關聯（唯讀查詢）
 
@@ -162,7 +184,7 @@ SkillInfoList.lub
 
 ### 命中、暴擊及技能補充資料
 
-`data/SkillInfoList.lub` 已列入正式來源清單；Core 以官方 Skill ID 及等級取得 SP 消耗，缺少資料不阻擋既有傷害。新增 `rust/data/json/compiled/{physical_hit_rules,skill_critical_rules,skill_rule_corrections,skill_rule_supplements}.json` 為以來源證據審查後隨 Core 編譯的規則，不是可直接以官方 LUB 取代的檔案。需變更這些規則時更新相應回歸並重建 Core，不由 Updater 任意覆蓋；原 CSV / LUB 保留語義及穩定 ID。敵方 API 快照如有 AGI、FLEE 或原始 LUK，保留其選填欄位；不從歷史預設 LUK 推定已知暴擊門檻，也不將外部怪物的攻擊暴擊值當成目標所需 CRI。
+`data/SkillInfoList.lub` 已列入正式來源清單；Core 以官方 Skill ID 及等級取得 SP 消耗，缺少資料不阻擋既有傷害。命中、暴擊、技能修正與補全表為已納入外部 manifest 的資料，非由官方 LUB 直接取代。敵方 API 快照如有 AGI、FLEE 或原始 LUK，保留其選填欄位；不從歷史預設 LUK 推定已知暴擊門檻，也不將外部怪物的攻擊暴擊值當成目標所需 CRI。
 
 
 ### 怪物名稱索引及使用者快取

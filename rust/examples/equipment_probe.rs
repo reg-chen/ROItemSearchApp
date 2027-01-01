@@ -195,7 +195,7 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = LoadoutCatalog::read_with_lua(
         include_str!("../../data/EquipmentProperties.lua"),
-        include_str!("../data/lua/custom/equipment_overrides.lua"),
+        include_str!("../../data/USER_EquipmentProperties.lua"),
     )?;
     let input = io::stdin();
     let mut output = io::BufWriter::new(io::stdout().lock());

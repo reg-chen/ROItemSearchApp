@@ -198,54 +198,95 @@ struct HitRuleSpec {
     requires_learned: Option<u32>,
 }
 
-static HIT_RULES: std::sync::LazyLock<HashMap<u32, HitRuleSpec>> = std::sync::LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../data/json/compiled/physical_hit_rules.json"
-    ))
-    .expect("validated embedded physical hit rules")
-});
+pub struct AccuracyRules {
+    hit: HashMap<u32, HitRuleSpec>,
+    critical: HashMap<u32, SkillCriticalAdjustment>,
+}
+impl AccuracyRules {
+    pub fn read(hit: &[u8], critical: &[u8]) -> Result<Self, String> {
+        let hit: HashMap<u32, HitRuleSpec> =
+            serde_json::from_slice(hit).map_err(|e| e.to_string())?;
+        let critical: HashMap<u32, SkillCriticalAdjustment> =
+            serde_json::from_slice(critical).map_err(|e| e.to_string())?;
+        if hit.iter().any(|(&id, rule)| {
+            id == 0
+                || rule.requires_learned == Some(0)
+                || ![rule.flat_per_level, rule.percent, rule.percent_per_level]
+                    .iter()
+                    .chain(&rule.flat_by_level)
+                    .all(|v| v.is_finite())
+        }) || critical
+            .iter()
+            .any(|(&id, rule)| id == 0 || !rule.flat.is_finite())
+        {
+            return Err("invalid accuracy rule".into());
+        }
+        Ok(Self { hit, critical })
+    }
+    pub fn skill_adjustment_with_support(
+        &self,
+        id: u32,
+        level: u16,
+        learned: &HashMap<u32, i128>,
+    ) -> HitAdjustment {
+        let Some(spec) = self.hit.get(&id) else {
+            return HitAdjustment::default();
+        };
+        if level == 0 {
+            return HitAdjustment {
+                unknown: true,
+                ..Default::default()
+            };
+        }
+        if spec
+            .requires_learned
+            .is_some_and(|id| learned.get(&id).copied().unwrap_or(0) <= 0)
+        {
+            return HitAdjustment::default();
+        }
+        let flat = if spec.flat_by_level.is_empty() {
+            spec.flat_per_level * f64::from(level)
+        } else {
+            let Some(&flat) = spec.flat_by_level.get(usize::from(level - 1)) else {
+                return HitAdjustment {
+                    unknown: true,
+                    ..Default::default()
+                };
+            };
+            flat
+        };
+        HitAdjustment {
+            flat,
+            percent: spec.percent + spec.percent_per_level * f64::from(level),
+            ignore_flee: spec.ignore_flee,
+            unknown: spec.unknown,
+        }
+    }
+    pub fn skill_critical_adjustment(&self, id: u32) -> Option<SkillCriticalAdjustment> {
+        self.critical.get(&id).copied()
+    }
+}
+
+fn legacy_rules() -> &'static AccuracyRules {
+    static RULES: std::sync::LazyLock<AccuracyRules> = std::sync::LazyLock::new(|| {
+        AccuracyRules::read(
+            include_bytes!("../../../data/json/physical_hit_rules.json"),
+            include_bytes!("../../../data/json/skill_critical_rules.json"),
+        )
+        .expect("validated legacy accuracy rules")
+    });
+    &RULES
+}
 
 pub fn skill_adjustment(id: u32, level: u16) -> HitAdjustment {
     skill_adjustment_with_support(id, level, &HashMap::new())
 }
-
 pub fn skill_adjustment_with_support(
     id: u32,
     level: u16,
     learned: &HashMap<u32, i128>,
 ) -> HitAdjustment {
-    let Some(spec) = HIT_RULES.get(&id) else {
-        return HitAdjustment::default();
-    };
-    if level == 0 {
-        return HitAdjustment {
-            unknown: true,
-            ..Default::default()
-        };
-    }
-    if spec
-        .requires_learned
-        .is_some_and(|id| learned.get(&id).copied().unwrap_or(0) <= 0)
-    {
-        return HitAdjustment::default();
-    }
-    let flat = if spec.flat_by_level.is_empty() {
-        spec.flat_per_level * f64::from(level)
-    } else {
-        let Some(&flat) = spec.flat_by_level.get(usize::from(level - 1)) else {
-            return HitAdjustment {
-                unknown: true,
-                ..Default::default()
-            };
-        };
-        flat
-    };
-    HitAdjustment {
-        flat,
-        percent: spec.percent + spec.percent_per_level * f64::from(level),
-        ignore_flee: spec.ignore_flee,
-        unknown: spec.unknown,
-    }
+    legacy_rules().skill_adjustment_with_support(id, level, learned)
 }
 
 /// Target's required raw CRI is in percentage-point units AFTER weapon
@@ -315,16 +356,8 @@ pub struct SkillCriticalAdjustment {
     pub flat: f64,
 }
 
-static SKILL_CRITICAL_RULES: std::sync::LazyLock<HashMap<u32, SkillCriticalAdjustment>> =
-    std::sync::LazyLock::new(|| {
-        serde_json::from_str(include_str!(
-            "../../../data/json/compiled/skill_critical_rules.json"
-        ))
-        .expect("validated official-description probability rules")
-    });
-
 pub fn skill_critical_adjustment(id: u32) -> Option<SkillCriticalAdjustment> {
-    SKILL_CRITICAL_RULES.get(&id).copied()
+    legacy_rules().skill_critical_adjustment(id)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]

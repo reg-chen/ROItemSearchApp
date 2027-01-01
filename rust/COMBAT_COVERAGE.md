@@ -10,7 +10,7 @@ The reference is corroborating evidence, not an in-game oracle.
 
 ## Skill coverage
 
-`rust/data/json/compiled/skill_rule_supplements.json` records the review of all 24 requested
+`rust/data/json/skill_rule_supplements.json` records the review of all 24 requested
 IDs, their exact official code, known level and individual limitation. Complete
 source rules cannot be replaced by this supplement. Raw CSV and frozen oracle
 are unchanged. The runtime compiles the supplement into its immutable rules

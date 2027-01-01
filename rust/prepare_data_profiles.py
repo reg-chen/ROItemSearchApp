@@ -18,6 +18,14 @@ ROOT = HERE.parent
 OUT = HERE / "data" / "json"
 FROZEN = HERE / "fixtures" / "migrated_catalogs"
 BASELINE = "699d06cb35eac5f1b1651f56493b8877d01a3273"
+# The three original USER_* Lua files are the maintained source. The pack
+# stores their identical bytes only in ruleset/lua/custom; no duplicate repo copy.
+CUSTOM_ORIGINALS = {
+    "lua/custom/USER_EquipmentProperties.lua": ROOT / "data/USER_EquipmentProperties.lua",
+    "lua/custom/USER_SkillTriggers.lua": ROOT / "data/USER_SkillTriggers.lua",
+    "lua/custom/USER_AttackTriggers.lua": ROOT / "data/USER_AttackTriggers.lua",
+}
+
 STR = r'"(?:\\.|[^"\\])*"'
 NUM = r'(?:nil|\d+(?:\.\d+)?)'
 
@@ -417,8 +425,8 @@ def main():
 
     manifest_path = OUT / "rulesets.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest["schema_version"] != 2:
-        raise ValueError("expected Lua-source ruleset v2")
+    if manifest["schema_version"] != 1:
+        raise ValueError("expected Lua-source ruleset v1")
     # Refresh only registered runtime asset hashes. Never regenerate or
     # overwrite maintainer-authored Lua and static JSON from frozen Python.
     for profile in manifest["profiles"]:
@@ -432,12 +440,13 @@ def main():
         if inventory != {p.name for p in OUT.glob("*.json")} - {"rulesets.json"}:
             raise ValueError("JSON inventory mismatch")
         lua_inventory = {a["path"] for a in profile["custom_lua"]}
-        if lua_inventory != {str(p.relative_to(HERE / "data")).replace(chr(92), "/")
-                             for p in (HERE / "data/lua/custom").glob("*.lua")}:
+        managed_lua = {str(p.relative_to(HERE / "data")).replace(chr(92), "/")
+                       for p in (HERE / "data/lua/custom").glob("*.lua")}
+        if lua_inventory != set(CUSTOM_ORIGINALS) | managed_lua:
             raise ValueError("custom Lua inventory mismatch")
         for prefix, assets in [("json", profile["catalogs"].values()), ("", profile["custom_lua"])]:
             for asset in assets:
-                path = HERE / "data" / prefix / asset["path"]
+                path = CUSTOM_ORIGINALS.get(asset["path"], HERE / "data" / prefix / asset["path"])
                 digest = sha(path)
                 if args.check and digest != asset["sha256"]:
                     raise ValueError(f"stale or mismatched data asset: {asset['path']}")

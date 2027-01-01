@@ -61,6 +61,8 @@ pub struct RuntimeCatalog {
     pub(crate) legacy_attachments:
         crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,
     pub combat_tables: CombatTables,
+    pub accuracy_rules: crate::core::calculation::accuracy::AccuracyRules,
+    pub movement_rules: crate::core::calculation::movement::MovementRules,
     pub skill_timing: Result<SkillTimingCatalog, String>,
     pub skill_costs: Result<crate::io::skill_cost_source::SkillCostCatalog, String>,
     pub monsters: Vec<crate::monster::Preset>,

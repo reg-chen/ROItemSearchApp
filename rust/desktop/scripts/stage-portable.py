@@ -51,8 +51,12 @@ selected = next(p for p in registry['profiles'] if p['id'] == registry['default_
 assets = [('json/' + a['path'], a['sha256']) for a in selected['catalogs'].values()]
 assets += [(a['path'], a['sha256']) for a in selected['custom_lua']]
 assets += [('json/rulesets.json', None)]
+custom_originals = {
+    f'lua/custom/{name}': root / 'data' / name
+    for name in ['USER_EquipmentProperties.lua', 'USER_SkillTriggers.lua', 'USER_AttackTriggers.lua']
+}
 for relative, expected in assets:
-    src = profile / relative
+    src = custom_originals.get(relative, profile / relative)
     if src.is_symlink() or not src.is_file() or src.stat().st_size > 64*1024*1024:
         raise SystemExit(f'invalid ruleset asset: {relative}')
     digest = hashlib.sha256(src.read_bytes()).hexdigest()

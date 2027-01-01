@@ -3,12 +3,14 @@
 use super::query_tables::{read_literal_assignments, Lua};
 use crate::{skills::SkillIndex, Id};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-pub const FILES: [&str; 4] = [
-    "lua/custom/equipment_overrides.lua",
-    "lua/custom/skill_triggers.lua",
-    "lua/custom/attack_triggers.lua",
+/// Current package paths. The first three are staged directly from the author's
+/// original repository data files; no second maintained source is needed.
+pub const CURRENT_FILES: [&str; 4] = [
+    "lua/custom/USER_EquipmentProperties.lua",
+    "lua/custom/USER_SkillTriggers.lua",
+    "lua/custom/USER_AttackTriggers.lua",
     "lua/custom/skill_buffs.lua",
 ];
 
@@ -99,25 +101,8 @@ fn normalize_skills(mut row: Map<String, Value>, index: &SkillIndex) -> Result<V
     Ok(Value::Object(row))
 }
 
-pub fn skill_triggers(source: &str, index: &SkillIndex) -> Result<Value, String> {
-    let root = table(source, &["Bindings", "Triggers"])?;
-    let bindings = array(root.field("Bindings")?)?
-        .into_iter()
-        .map(|v| {
-            normalize_skills(
-                fields(
-                    v,
-                    &[
-                        ("BuffId", "buff_entry_id"),
-                        ("Name", "legacy_label"),
-                        ("Skills", "source_skill_codes"),
-                    ],
-                )?,
-                index,
-            )
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    let rules = array(root.field("Triggers")?)?
+fn skill_rules(root: &Lua, index: &SkillIndex) -> Result<Vec<Value>, String> {
+    array(root.field("Triggers")?)?
         .into_iter()
         .map(|v| {
             normalize_skills(
@@ -146,48 +131,169 @@ pub fn skill_triggers(source: &str, index: &SkillIndex) -> Result<Value, String>
                 index,
             )
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, String>>()
+}
+
+/// Original Bindings table, with stable Buff IDs preferred. Older label keys
+/// are resolved exactly once at IO against the same verified Buff catalog.
+/// IDs always win if both forms select the same buff. Unknown IDs never
+/// fall back to labels, and ambiguous legacy labels fail closed.
+pub fn original_skill_triggers(
+    source: &str,
+    index: &SkillIndex,
+    buffs: &Value,
+) -> Result<Value, String> {
+    let root = table(source, &["Bindings", "Triggers"])?;
+    let entries: BTreeMap<_, _> = ["entries", "custom_entries"]
+        .into_iter()
+        .flat_map(|key| buffs[key].as_array().into_iter().flatten())
+        .filter_map(|row| row["id"].as_str().zip(row["legacy_label"].as_str()))
+        .collect();
+    let rows = root.field("Bindings")?.rows()?;
+    let mut stable = BTreeSet::new();
+    for (key, _) in rows {
+        let key = key.text()?;
+        if key.starts_with("custom:") {
+            if crate::core::entities::build::parse_custom_id(key)
+                .filter(|id| *id != 0)
+                .is_none()
+                || !entries.contains_key(key)
+            {
+                return Err(format!("unknown or invalid stable buff binding {key}"));
+            }
+            stable.insert(key);
+        }
+    }
+    let mut bindings = Vec::new();
+    for (key, value) in rows {
+        let key = key.text()?;
+        let (id, label) = if key.starts_with("custom:") {
+            (key, entries[key])
+        } else {
+            let mut candidates = entries.iter().filter(|(_, label)| **label == key);
+            let (&id, &label) = candidates
+                .next()
+                .ok_or_else(|| format!("unknown legacy buff binding {key}"))?;
+            if candidates.next().is_some() {
+                return Err(format!("ambiguous legacy buff binding {key}"));
+            }
+            if stable.contains(id) {
+                continue;
+            }
+            (id, label)
+        };
+        let mut row = Map::new();
+        row.insert("buff_entry_id".into(), json!(id));
+        row.insert("legacy_label".into(), json!(label));
+        row.insert("source_skill_codes".into(), literal(value)?);
+        bindings.push(normalize_skills(row, index)?);
+    }
+    let rules = skill_rules(&root, index)?;
     Ok(json!({"schema_version":1,"bindings":bindings,"rules":rules}))
 }
 
-pub fn attack_triggers(source: &str) -> Result<Value, String> {
-    let root = table(source, &["UserAttackTriggers"])?;
-    let items = array(root.field("UserAttackTriggers")?)?
-        .into_iter()
-        .map(|item| {
-            let mut row = fields(
-                item,
-                &[
-                    ("Item", "item_id"),
-                    ("Name", "label"),
-                    ("Kind", "kind"),
-                    ("Rules", "rules"),
-                ],
-            )?;
-            let rules = array(item.field("Rules")?)?
-                .into_iter()
-                .map(|v| {
-                    fields(
-                        v,
-                        &[
-                            ("RuleId", "rule_code"),
-                            ("Attack", "attack_label"),
-                            ("Transform", "transform_label"),
-                            ("ChancePct", "chance_pct"),
-                            ("Seconds", "seconds"),
-                            ("Source", "description"),
-                            ("RequirementSource", "requirement_source"),
-                            ("RequiresAnyOf", "requires_any_of"),
-                            ("Effects", "effect_lines"),
-                        ],
-                    )
-                    .map(Value::Object)
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            row.insert("rules".into(), json!(rules));
-            Ok(Value::Object(row))
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+/// Original keyed UserAttackTriggers format. Preserve OnTrigger function
+/// syntax but lower its *text* to the existing effect parser. No Lua VM,
+/// function calls, expression evaluation, or nonliteral table entries here.
+/// Like the original source format, each zero-argument OnTrigger opens on its
+/// own line and ends immediately before the row's closing brace. Nested
+/// controls and comments remain effect text for the existing typed parser.
+pub fn original_attack_triggers(source: &str) -> Result<Value, String> {
+    use std::sync::LazyLock;
+    static PROGRAM: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+        r"(?m)^[ \t]*OnTrigger[ \t]*=[ \t]*function\([ \t]*\)[ \t]*\r?\n(?P<body>[\s\S]*?)^[ \t]*end[ \t]*\}[ \t]*(?P<sep>[,;]?)"
+    ).unwrap()
+    });
+    let source = PROGRAM.replace_all(source, |caps: &regex::Captures<'_>| {
+        let lines: Vec<_> = caps["body"]
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        // json strings use the exact escaping accepted by the literal reader.
+        format!(
+            "OnTrigger = {{{}}}}}{}",
+            lines
+                .iter()
+                .map(|line| json!(line).to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            &caps["sep"]
+        )
+    });
+    let root = table(&source, &["UserAttackTriggers"])?;
+    let items =
+        root.field("UserAttackTriggers")?
+            .rows()?
+            .iter()
+            .map(|(id, item)| {
+                let id = u64::try_from(id.int()?)
+                    .ok()
+                    .filter(|id| *id > 0)
+                    .ok_or("invalid attack item ID")?;
+                let mut row = Map::new();
+                row.insert("item_id".into(), json!(id));
+                let mut rules = Vec::new();
+                for (key, value) in item.rows()? {
+                    match key {
+                        Lua::Text(name) if name == "Name" => {
+                            row.insert("label".into(), literal(value)?);
+                        }
+                        Lua::Text(name) if name == "Kind" => {
+                            row.insert("kind".into(), literal(value)?);
+                        }
+                        Lua::Integer(number) if *number == rules.len() as i64 + 1 => {
+                            let mut rule = fields(
+                                value,
+                                &[
+                                    ("RuleId", "rule_code"),
+                                    ("Attack", "attack_label"),
+                                    ("Transform", "transform_label"),
+                                    ("ChancePct", "chance_pct"),
+                                    ("Seconds", "seconds"),
+                                    ("Source", "description"),
+                                    ("Requires", "requires"),
+                                    ("OnTrigger", "effect_lines"),
+                                ],
+                            )?;
+                            let requirements = rule.remove("requires");
+                            let groups = match requirements.as_ref() {
+                                None => Vec::new(),
+                                Some(value) => {
+                                    let text = value.as_str().ok_or("invalid attack Requires")?;
+                                    if text.is_empty() {
+                                        Vec::new()
+                                    } else {
+                                        text.split('|')
+                                            .map(|group| {
+                                                group.split('+').map(|part| {
+                                    crate::core::entities::build::parse_official_id(part)
+                                        .map(|id| id.get()).ok_or("invalid attack requirement ID")
+                                }).collect::<Result<Vec<_>, _>>()
+                                            })
+                                            .collect::<Result<Vec<_>, _>>()?
+                                    }
+                                }
+                            };
+                            rule.insert("requires_any_of".into(), json!(groups));
+                            rule.insert(
+                                "requirement_source".into(),
+                                json!(if requirements.is_some() {
+                                    "explicit"
+                                } else {
+                                    "none"
+                                }),
+                            );
+                            rules.push(Value::Object(rule));
+                        }
+                        _ => return Err("unexpected original attack trigger field".into()),
+                    }
+                }
+                row.insert("rules".into(), json!(rules));
+                Ok(Value::Object(row))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
     Ok(json!({"schema_version":1,"items":items}))
 }
 
@@ -243,8 +349,16 @@ pub fn compile(
             .map(String::as_str)
             .ok_or_else(|| format!("missing custom Lua {name}"))
     };
-    let skills = skill_triggers(src(FILES[1])?, index)?;
-    let buffs = buff_entries(static_buffs, src(FILES[3])?)?;
+    if sources.len() != CURRENT_FILES.len()
+        || CURRENT_FILES
+            .iter()
+            .any(|name| !sources.contains_key(*name))
+    {
+        return Err("mixed or unsupported custom catalog inventory".into());
+    }
+    let buffs = buff_entries(static_buffs, src(CURRENT_FILES[3])?)?;
+    let skills = original_skill_triggers(src(CURRENT_FILES[1])?, index, &buffs)?;
+    let attacks = original_attack_triggers(src(CURRENT_FILES[2])?)?;
     // A Skill Code binding and the selected Buff must agree on stable
     // numeric IDs. Do not silently change either side on import.
     let entries: BTreeMap<_, _> = ["entries", "custom_entries"]
@@ -265,7 +379,7 @@ pub fn compile(
     }
     [
         ("skill_triggers.json", skills),
-        ("attack_triggers.json", attack_triggers(src(FILES[2])?)?),
+        ("attack_triggers.json", attacks),
         ("buff_entries.json", buffs),
     ]
     .into_iter()

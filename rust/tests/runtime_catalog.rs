@@ -1,3 +1,6 @@
+#[path = "support/ruleset_fixture.rs"]
+mod ruleset_fixture;
+
 use ro_core::core::io::runtime_catalog::{GapState, RuntimeCatalog};
 use std::path::Path;
 #[test]
@@ -95,7 +98,8 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
     }
     // Both ingress paths must assemble the same immutable catalog from the
     // same captured sources and declared default ruleset.
-    let assets = ro_core::io::rulesets::RulesetAssets::load(&root.join("data")).unwrap();
+    let profile = ruleset_fixture::TempRuleset::staged(&root.join("data"), "runtime-catalog");
+    let assets = ro_core::io::rulesets::RulesetAssets::load(&profile.0).unwrap();
     let external = RuntimeCatalog::load_from_snapshot(&source, &assets).unwrap();
     assert_eq!(external.source_fingerprint(), catalog.source_fingerprint());
     assert_eq!(external.item_codes, catalog.item_codes);

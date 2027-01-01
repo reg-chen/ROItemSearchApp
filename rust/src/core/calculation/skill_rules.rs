@@ -889,13 +889,21 @@ impl SkillRuleCatalog {
     /// Reviewed supplemental rules only repair incomplete source records.
     /// Existing complete upstream rules always win; this is not a custom overlay.
     pub fn with_reviewed_supplements(
-        mut self,
+        self,
         skills: &crate::skills::SkillIndex,
     ) -> Result<Self, String> {
-        let rows: BTreeMap<u32, ReviewedSupplement> = serde_json::from_str(include_str!(
-            "../../../data/json/compiled/skill_rule_supplements.json"
-        ))
-        .map_err(|e| e.to_string())?;
+        self.with_reviewed_supplements_from(
+            skills,
+            include_bytes!("../../../data/json/skill_rule_supplements.json"),
+        )
+    }
+    pub fn with_reviewed_supplements_from(
+        mut self,
+        skills: &crate::skills::SkillIndex,
+        data: &[u8],
+    ) -> Result<Self, String> {
+        let rows: BTreeMap<u32, ReviewedSupplement> =
+            serde_json::from_slice(data).map_err(|e| e.to_string())?;
         for (id, row) in rows {
             let key = SkillId(Id::Official(
                 NonZeroU32::new(id).ok_or("invalid supplemental skill ID")?,
@@ -951,13 +959,21 @@ impl SkillRuleCatalog {
     /// Raw CSV remains unchanged for a faithful frozen oracle. If an upstream
     /// rule changes independently, never overwrite the new rule implicitly.
     pub fn with_reviewed_corrections(
-        mut self,
+        self,
         skills: &crate::skills::SkillIndex,
     ) -> Result<Self, String> {
-        let rows: BTreeMap<u32, ReviewedCorrection> = serde_json::from_str(include_str!(
-            "../../../data/json/compiled/skill_rule_corrections.json"
-        ))
-        .map_err(|e| e.to_string())?;
+        self.with_reviewed_corrections_from(
+            skills,
+            include_bytes!("../../../data/json/skill_rule_corrections.json"),
+        )
+    }
+    pub fn with_reviewed_corrections_from(
+        mut self,
+        skills: &crate::skills::SkillIndex,
+        data: &[u8],
+    ) -> Result<Self, String> {
+        let rows: BTreeMap<u32, ReviewedCorrection> =
+            serde_json::from_slice(data).map_err(|e| e.to_string())?;
         for (id, correction) in rows {
             if !skills
                 .labels()

@@ -59,10 +59,48 @@ fn valid_digest(value: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// The formal ruleset inventory must be complete and verified as one snapshot.
+pub const REQUIRED_CATALOGS: [&str; 17] = [
+    "combat_tables",
+    "jobs",
+    "job_status",
+    "buff_entries",
+    "pet_relations",
+    "monster_aliases",
+    "skill_tree_profile",
+    "placement_profiles",
+    "legacy_job_names",
+    "legacy_confirmed_attachments",
+    "roc_job_codes",
+    "damage_job_prefixes",
+    "movement_rules",
+    "physical_hit_rules",
+    "skill_critical_rules",
+    "skill_rule_corrections",
+    "skill_rule_supplements",
+];
+
+pub(crate) fn embedded_reviewed_catalog(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        "movement_rules.json" => include_bytes!("../../../data/json/movement_rules.json"),
+        "physical_hit_rules.json" => include_bytes!("../../../data/json/physical_hit_rules.json"),
+        "skill_critical_rules.json" => {
+            include_bytes!("../../../data/json/skill_critical_rules.json")
+        }
+        "skill_rule_corrections.json" => {
+            include_bytes!("../../../data/json/skill_rule_corrections.json")
+        }
+        "skill_rule_supplements.json" => {
+            include_bytes!("../../../data/json/skill_rule_supplements.json")
+        }
+        _ => return None,
+    })
+}
+
 impl RulesetRegistry {
     pub fn read(text: &str) -> Result<Self, String> {
         let registry: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        if !matches!(registry.schema_version, 1 | 2) || registry.profiles.is_empty() {
+        if registry.schema_version != 1 || registry.profiles.is_empty() {
             return Err("unsupported or empty ruleset registry".into());
         }
         let mut ids = BTreeSet::new();
@@ -74,29 +112,23 @@ impl RulesetRegistry {
             {
                 return Err(format!("invalid or duplicate profile: {}", profile.id));
             }
-            for key in ["combat_tables", "jobs", "job_status", "buff_entries"] {
+            for key in REQUIRED_CATALOGS {
                 if !profile.catalogs.contains_key(key) {
                     return Err(format!("profile {} lacks {key}", profile.id));
                 }
             }
-            let legacy_keys = ["skill_triggers", "attack_triggers", "equipment_overrides"];
+            if profile.catalogs.len() != REQUIRED_CATALOGS.len() {
+                return Err("unknown catalog in ruleset inventory".into());
+            }
             let lua_paths: BTreeSet<&str> = profile
                 .custom_lua
                 .iter()
                 .map(|asset| asset.path.as_str())
                 .collect();
-            let expected_paths: BTreeSet<&str> = if registry.schema_version == 1 {
-                [super::custom_catalogs::FILES[0]].into_iter().collect()
-            } else {
-                super::custom_catalogs::FILES.into_iter().collect()
-            };
-            if lua_paths != expected_paths
-                || lua_paths.len() != profile.custom_lua.len()
-                || legacy_keys.iter().any(|key| {
-                    profile.catalogs.contains_key(*key) != (registry.schema_version == 1)
-                })
-            {
-                return Err("mixed or unsupported custom catalog inventory".into());
+            let expected_paths: BTreeSet<&str> =
+                super::custom_catalogs::CURRENT_FILES.into_iter().collect();
+            if lua_paths != expected_paths || lua_paths.len() != profile.custom_lua.len() {
+                return Err("unsupported custom Lua inventory".into());
             }
             for (key, asset) in &profile.catalogs {
                 if !valid_key(key)
@@ -247,9 +279,6 @@ impl RulesetAssets {
             .get(name)
             .map(Vec::as_slice)
             .ok_or_else(|| format!("missing ruleset catalog {name}"))
-    }
-    pub fn custom_lua(&self) -> &str {
-        &self.custom_lua[super::custom_catalogs::FILES[0]]
     }
     pub fn custom_sources(&self) -> &BTreeMap<String, String> {
         &self.custom_lua
