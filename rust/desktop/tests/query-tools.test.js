@@ -187,3 +187,54 @@ test('enchant, reform and rune views open actual referenced item IDs through one
   }
  }finally{globalThis.document=savedDocument;}
 });
+
+import {openEnchantBudget,budgetLuck} from '../ui/views/enchant-budget.js';
+test('luck is assessed per material with an inclusive two percent deadband',()=>{
+ assert.equal(budgetLuck('103','100.00'),'unlucky');
+ assert.equal(budgetLuck('97','100.00'),'lucky');
+ assert.equal(budgetLuck('102','100.00'),'neutral');
+ assert.equal(budgetLuck('98','100.00'),'neutral');
+ assert.equal(budgetLuck('0','0.00'),'neutral');
+ assert.equal(budgetLuck('1','0.00'),'unlucky');
+ assert.equal(budgetLuck('0','0.01'),'lucky');
+ assert.equal(budgetLuck('900719925474099300','900719925474099300.00'),'neutral');
+ assert.equal(budgetLuck('1','?'),null);
+});
+test('enchant budget uses current baseline inputs, compares only native available cases, and runs on explicit click',async()=>{
+ const previous=globalThis.document;
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],listeners:{},
+  append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;},
+  addEventListener(name,fn){this.listeners[name]=fn;},setAttribute(){},showModal(){},close(){this.listeners.close?.();},remove(){}
+ });
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ globalThis.document={body:node('body')};
+ const calls=[];
+ const adapter={
+   loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'},fromItem:{id:'99',label:'initial'}}]}),
+   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2'}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null}],unavailable:[]};}
+ };
+ try{
+  await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter,
+    targetId:'42',targetLabel:'Equipment',routes:[{id:'1:3',groupId:'1',label:'Fourth socket'}],
+    context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
+  const dialog=globalThis.document.body.children[0];const run=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0];
+  const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');assert.equal(controls[2].value,'100');
+  assert.equal(calls.length,0);
+  controls[1].value='100';controls[1].listeners.change();assert.equal(calls.length,0);
+  run.onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[{targetId:'42',tableId:'1',grade:4,method:'simulation',slots:[{socket:3,initialItemId:'100',goalItemId:'100'}]}]);
+  assert.equal(find(dialog,n=>n.tag==='h4').length,1);
+  assert.equal(find(dialog,n=>n.text==='q.budgetTrialStats').length,1);
+  assert.equal(find(dialog,n=>n.text==='q.budgetResetAction').length,1);
+  assert.equal(find(dialog,n=>n.text==='q.budgetActions').length,1);
+  const math=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0];
+  math.onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical']);
+  assert.equal(find(dialog,n=>n.tag==='h4').length,2);
+  assert.equal(find(dialog,n=>n.text==='😳').length,1);
+  run.onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical','simulation']);
+  assert.equal(find(dialog,n=>n.text==='q.budgetPrevious').length,1);
+  controls[2].listeners.change();assert.equal(calls.length,3);assert.equal(find(dialog,n=>n.tag==='h4').length,0);
+ }finally{globalThis.document=previous;}
+});

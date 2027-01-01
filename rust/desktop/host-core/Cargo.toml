@@ -13,3 +13,9 @@ csv = "1"
 base64 = "0.23.1"
 
 getrandom = "0.4.4"
+sha2 = "0.11.3"
+
+[[test]]
+name = "updater_shutdown_process"
+path = "tests/updater_shutdown_process.rs"
+harness = false

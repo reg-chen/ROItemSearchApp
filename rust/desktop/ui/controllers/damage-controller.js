@@ -155,7 +155,7 @@ export function createDamageController({state,ui,controllers}){
    const edit=ui.button(ui.t('monster.editor'),()=>open('edit'));
    const lookup=ui.button(ui.t('workspace.monsterSearch'),()=>open('lookup'));
    lookup.classList.add('damage-monster-button');if(d.targetId)lookup.dataset.monsterId=String(d.targetId);
-   return ui.element('div',{class:'target-editor-bar'},[ui.element('span',{class:'target-editor-summary',text,title:text}),edit,lookup]);
+   return ui.element('div',{class:'target-editor-bar'},[ui.element('span',{class:'target-editor-summary',text,title:text,...(d.targetId?{'data-target-name':String(d.targetId),'data-target-categories':text.slice(label.length)}:{})}),edit,lookup]);
   }
   function calculationDisplaySelect(kind){
    const select=ui.element('select',{'aria-label':ui.t('calc.displayMode'),onchange:e=>{

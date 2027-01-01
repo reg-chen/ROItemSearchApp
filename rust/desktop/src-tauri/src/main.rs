@@ -5,18 +5,26 @@ mod commands;
 mod item_window;
 mod monster_api;
 mod monster_window;
+mod native_http;
 mod query_windows;
 mod skill_icons;
 mod skill_tree_window;
 mod standalone_windows;
+mod updater;
+pub mod updater_shutdown;
 mod window_geometry;
 mod window_shell;
 use tauri::{Emitter, Manager};
 
 fn main() {
+    if let Some(code) = updater::early_mode() {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::HostState::default())
+        .manage(updater::UpdaterState::default())
+        .manage(ro_host_core::updater_shutdown::ShutdownCoordinator::default())
         .manage(window_geometry::WindowGeometry::default())
         .manage(monster_window::MonsterWindow::default())
         .manage(item_window::ItemReference::default())
@@ -32,11 +40,29 @@ fn main() {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let _ = window.emit("ro-workspace-close", ());
+                    let updater =
+                        window.state::<ro_host_core::updater_shutdown::ShutdownCoordinator>();
+                    let update_id = updater.pending_id();
+                    if window
+                        .emit(
+                            "ro-workspace-close",
+                            serde_json::json!({"updateId": &update_id}),
+                        )
+                        .is_err()
+                    {
+                        if let Some(id) = update_id {
+                            updater.cancel(&id);
+                        }
+                    }
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
+                    // Workspace persistence and native destruction are both
+                    // required before the private helper receives approval.
+                    let _ = window
+                        .state::<ro_host_core::updater_shutdown::ShutdownCoordinator>()
+                        .complete_close();
                     for (label, child) in window.app_handle().webview_windows() {
                         if label.starts_with("query-") || label.starts_with("tool-") {
                             let _ = child.close();
@@ -54,6 +80,10 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            updater::updater_check,
+            updater::updater_toggle,
+            updater::updater_apply,
+            updater::updater_cancel,
             commands::catalog::pet_catalog,
             item_window::item_reference_open,
             item_window::item_reference_context,
@@ -131,6 +161,7 @@ fn main() {
             commands::catalog::catalog_targets,
             commands::catalog::catalog_routes,
             commands::catalog::catalog_detail,
+            commands::catalog::catalog_enchant_budget,
             commands::lapine::lapine_profile,
             commands::lapine::lapine_roll,
             commands::lapine::lapine_profile_save,
@@ -147,6 +178,7 @@ fn main() {
             commands::analysis::rotation_catalog,
             commands::workspace::workspace_restore,
             commands::workspace::workspace_close,
+            commands::workspace::workspace_close_cancel,
             commands::projects::project_new,
             commands::projects::project_import_rrf,
             commands::projects::project_review_rrf,

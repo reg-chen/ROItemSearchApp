@@ -40,7 +40,7 @@ if(typeof tauri?.core?.invoke==='function'){
  function loadIntoEditor(){
    if(!inlineDraft){restoreEditor();showTab('edit');return;}
    const m=loaded?.result?.monster??loaded?.result?.partial??context.scope.currentSnapshot;
-   fillEditor(inlineDraft.values,m?formatDisplayName(m.name,m.monster_id,{includeId:true,idStyle:'hash'})+(inlineDraft.detach?' · '+t('monster.manual'):''):t('monster.manual'),inlineDraft.candidate,inlineDraft.detach);
+   fillEditor(inlineDraft.values,m?formatDisplayName(loaded?.result?.displayName??m.name,m.monster_id,{includeId:true,idStyle:'hash'})+(inlineDraft.detach?' · '+t('monster.manual'):''):t('monster.manual'),inlineDraft.candidate,inlineDraft.detach);
    showTab('edit');
  }
  const clear=button(t('catalog.clearTarget'),()=>submit(null),true);
@@ -123,13 +123,14 @@ if(typeof tauri?.core?.invoke==='function'){
    showValue();return container;
  }
  function showSnapshot(result){
-   const m=result.monster??result.partial;heading.textContent=formatDisplayName(m.name,m.monster_id,{includeId:true,idStyle:'hash'});
+   const m=result.monster??result.partial;heading.textContent=formatDisplayName(result.displayName??m.name,m.monster_id,{includeId:true,idStyle:'hash'});
+   if(String(context.scope.targetId??'')===String(m.monster_id))editorIdentity.textContent=formatDisplayName(result.displayName??m.name,m.monster_id);
    const sourceManual=result.source==='project'?context.scope.manual??manualTarget():null;
    inlineDraft=lookupTargetDraft(result,context.scope.manual?.monster_attack_element??0,sourceManual);
    const labels={monster_id:'monster.apiId',name:'monster.windowName',level:'monster.windowLevel',size_id:'workspace.size',element_id:'workspace.element',element_lv:'monster.windowElementLevel',race_id:'workspace.race',class_id:'workspace.class',def_before:'workspace.defc',def_after:'workspace.def',mdef_before:'workspace.mdefc',mdef_after:'workspace.mdef',res:'workspace.res',mres:'workspace.mres',monster_LUK:'monster.rawLuck',monster_f_atk:'monster.windowFAtk',...(m.monster_base_atk!=null?{monster_base_atk:'monster.windowBaseAtk'}:{}),monster_c_atk:'monster.windowCAtk',monster_f_matk:'monster.windowFMatk',...(m.monster_base_matk!=null?{monster_base_matk:'monster.windowBaseMatk'}:{}),monster_c_matk:'monster.windowCMatk',agility:'AGI',flee:'FLEE'};
    if(result.partial){delete labels.agility;Object.assign(labels,{str:'STR',agi:'AGI',vit:'VIT',int:'INT',dex:'DEX',hit:'HIT',flee:'FLEE'});}
    const editable={size_id:'size',element_id:'element',element_lv:'element_lv',race_id:'race',class_id:'class',def_before:'defc',def_after:'def',mdef_before:'mdefc',mdef_after:'mdef',res:'res',mres:'mres',monster_LUK:'enemy_luck',flee:'enemy_flee'};
-   const rows=Object.entries(labels).map(([key,label])=>({cells:[t(label),editable[key]?inlineValue(editable[key],label):m[key]??'—']}));
+   const rows=Object.entries(labels).map(([key,label])=>({cells:[t(label),editable[key]?inlineValue(editable[key],label):key==='name'?(result.displayName??m.name):m[key]??'—']}));
    snapshot.replaceChildren(el('p',{text:monsterSourceText(result,t)}),table([t('monster.windowField'),t('monster.windowValue')],rows));refreshControls();
  }
  function paintDrops(data){

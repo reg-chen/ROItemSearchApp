@@ -21,6 +21,10 @@ pub fn merge_occurrences(occurrences: Vec<EnchantTable>) -> Vec<EnchantTable> {
                     if slot.require != Cost::default() {
                         prior.require = slot.require;
                     }
+                    if slot.success_rate.is_some() {
+                        prior.success_rate = slot.success_rate;
+                    }
+                    prior.grade_bonus.extend(slot.grade_bonus);
                     prior.random_require.extend(slot.random_require);
                 } else {
                     slots.insert(sid, slot);

@@ -46,6 +46,12 @@ pub struct EnchantRow {
 pub struct Slot {
     pub rows: Vec<EnchantRow>,
     pub require: Cost,
+    #[serde(skip_serializing)]
+    pub require_observed: bool,
+    #[serde(skip_serializing)]
+    pub success_rate: Option<u64>,
+    #[serde(skip_serializing)]
+    pub grade_bonus: BTreeMap<u64, u64>,
     pub random_require: BTreeMap<String, Cost>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -276,6 +282,8 @@ pub fn parse_occurrences(source: &str) -> Result<Vec<EnchantTable>, String> {
                 let sid: u8 = sid.as_str().parse().map_err(|_| "invalid slot id")?;
                 let slot = match method {
                     "SetRequire"
+                    | "SetSuccessRate"
+                    | "SetGradeBonus"
                     | "SetEnchant"
                     | "AddPerfectEnchant"
                     | "AddUpgradeEnchant"
@@ -287,6 +295,16 @@ pub fn parse_occurrences(source: &str) -> Result<Vec<EnchantTable>, String> {
                 let row = match method {
                     "SetRequire" => {
                         slot.require = cost(0)?;
+                        slot.require_observed = true;
+                        continue;
+                    }
+                    "SetSuccessRate" => {
+                        slot.success_rate = Some(num(arg(&a, 0)?)?);
+                        continue;
+                    }
+                    "SetGradeBonus" => {
+                        slot.grade_bonus
+                            .insert(num(arg(&a, 0)?)?, num(arg(&a, 1)?)?);
                         continue;
                     }
                     "SetRandomUpgradeRequire" => {

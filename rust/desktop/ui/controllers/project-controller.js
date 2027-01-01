@@ -1,3 +1,4 @@
+import {readUpdatePreferences} from '../state/update-preferences.js';
 import {projectCoverForSave,settleWorkspaceCovers} from '../presentation/project-cover.js';
 import {workspacePrompt,confirmMessage} from '../presentation/confirmation.js';
 // Native lifecycle and project file operations.
@@ -19,23 +20,34 @@ export function createProjectController({state,ui,controllers}){
   }
   let workspaceRecovered=false;
   let workspaceClosing=false;
+  let closingUpdateId=null;
   let workspacePromptBusy=false;
   async function promptWorkspace(kind,_fallback,options){
    const prompt=state.host.client?.workspacePrompt??workspacePrompt;
    return options?prompt(kind,state.settings.locale,options):prompt(kind,state.settings.locale);
   }
-  async function requestWorkspaceClose(){
-   if(state.host.busy||workspaceClosing||!state.host.client?.closeWorkspace)return;
-   workspaceClosing=true;
+  async function requestWorkspaceClose(event){
+   const updateId=event?.payload?.updateId??null;
+   const cancelUpdate=async()=>{if(updateId!==null)await state.host.client?.cancelWorkspaceClose?.(updateId);};
+   if(workspaceClosing){
+     if(updateId!==null&&updateId!==closingUpdateId)await cancelUpdate();
+     return;
+   }
+   if(state.host.busy||!state.host.client?.closeWorkspace||(updateId!==null&&!workspaceRecovered)){
+     await cancelUpdate();
+     return;
+   }
+   workspaceClosing=true;closingUpdateId=updateId;
    try{
      const dirty=state.workspace.projects.some(p=>!p.nativeCanSave||!snapshotMatches(p));
-     const kind=!workspaceRecovered?'workspace_close_unrecovered':dirty?'workspace_close_dirty':'workspace_close';
-     if(!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery',{anchor:null})){workspaceClosing=false;return;}
+     const kind=updateId!==null?'workspace_update_close':!workspaceRecovered?'workspace_close_unrecovered':dirty?'workspace_close_dirty':'workspace_close';
+     if(!(updateId!==null&&readUpdatePreferences().autoClose)&&!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery',{anchor:null})){workspaceClosing=false;closingUpdateId=null;await cancelUpdate();return;}
      ui.$('workspace').inert=true;ui.$('projects').inert=true;
      if(workspaceRecovered)await settleWorkspaceCovers(state.workspace);
-     await state.host.client.closeWorkspace(workspaceRecovered?workspaceRequest(state.workspace):null);
+     await state.host.client.closeWorkspace(workspaceRecovered?workspaceRequest(state.workspace):null,updateId);
    }catch(error){
-     workspaceClosing=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;
+     await cancelUpdate().catch(()=>{});
+     workspaceClosing=false;closingUpdateId=null;ui.$('workspace').inert=false;ui.$('projects').inert=false;
      state.host.message=ui.t('workspace.closeFailed')+' '+(error.message??String(error));
      controllers.workspace.renderStatus();await confirmMessage(ui.t,state.host.message,{title:ui.t('prompt.closeApp'),inform:true,anchor:null});
    }
@@ -70,6 +82,15 @@ export function createProjectController({state,ui,controllers}){
     catch(error){state.host.message=error.message;state.host.status=null;}
     finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;}
     controllers.workspace.renderAll();
+    // Opt-in checks the application only, without downloading or applying.
+    if(workspaceRecovered&&readUpdatePreferences().autoCheckProgram&&host.updater){
+      void host.updater.check(true).then(view=>{
+        if(view.status==='ready'&&view.selectedCount&&!state.host.busy&&!state.host.message){
+          state.host.message=ui.t('workspace.updateProgramAvailable');
+          controllers.workspace.renderStatus();
+        }
+      }).catch(()=>{});
+    }
   }
   async function nativeOperation(action,{reportSaveFailure=false,tabs=[]}={}){
     if(state.host.busy||!state.host.client)return;

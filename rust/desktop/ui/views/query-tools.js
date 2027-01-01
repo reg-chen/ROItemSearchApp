@@ -1,3 +1,4 @@
+import {openEnchantBudget} from './enchant-budget.js';
 import {formatDisplayName} from '../state/display-names.js';
 import {itemReference,itemReferenceId} from './item-reference.js';
 import {openLapineProbabilityEditor} from './lapine-probability-editor.js';
@@ -63,7 +64,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     // Core tool adapter supplies action capability and verified output.
     const available=enabled&&typeof adapter.performAction==='function'&&!state.busy&&state.detail;
     const action=(id,key,allowed)=>button(t(key),()=>runAction(id),!(available&&allowed));
-    if(kind==='enchant')return [action('random','q.random',state.detail?.canRandom&&context?.scoped&&state.targetId===context.initialTargetId&&(context.socket==null||state.routeId?.endsWith(':'+context.socket))),action('apply','q.apply',canApply(row))];
+    if(kind==='enchant')return [button(t('q.budget'),()=>void openEnchantBudget({element:el,t,button,adapter,targetId:state.targetId,targetLabel:state.targets.find(x=>x.id===state.targetId)?.label,routes:state.routes,context,selectedRow:row,selectedRoute:state.routeId}),!state.detail||state.busy||!adapter.budget),action('random','q.random',state.detail?.canRandom&&context?.scoped&&state.targetId===context.initialTargetId&&(context.socket==null||state.routeId?.endsWith(':'+context.socket))),action('apply','q.apply',canApply(row))];
     if(kind==='lapine')return [action('random','q.randomLapine',state.detail?.canRandom),...(state.showAll?[action('editProbability','q.editProbability',state.detail?.canEditProbability&&!!adapter.lapine),action('reload','q.reload',state.detail?.canReload)]:[])];
     return [];
   }

@@ -203,45 +203,19 @@ pub fn open_entry(provider: Provider, kind: &str, id: &str) -> Result<(), String
 
 #[cfg(windows)]
 mod network {
+    use crate::native_http::{get as https_get, wide};
     use ro_host_core::monster_api::{Provider, RESPONSE_LIMIT};
     use std::{
-        ffi::c_void,
+        io::Read,
         ptr::{null, null_mut},
         time::{SystemTime, UNIX_EPOCH},
     };
     use windows_sys::Win32::{
         Foundation::{FILETIME, SYSTEMTIME},
-        Networking::WinHttp::*,
+        Networking::WinHttp::WinHttpTimeToSystemTime,
         System::Time::SystemTimeToFileTime,
         UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
     };
-    struct Handle(*mut c_void);
-    impl Handle {
-        fn new(p: *mut c_void) -> Result<Self, String> {
-            if p.is_null() {
-                Err("Monster API network connection failed".into())
-            } else {
-                Ok(Self(p))
-            }
-        }
-    }
-    impl Drop for Handle {
-        fn drop(&mut self) {
-            unsafe {
-                WinHttpCloseHandle(self.0);
-            }
-        }
-    }
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-    fn success(n: i32) -> Result<(), String> {
-        if n == 0 {
-            Err("Monster API network request failed".into())
-        } else {
-            Ok(())
-        }
-    }
     fn retry_after(header: &str) -> Option<u64> {
         let trimmed = header.trim();
         if let Ok(value) = trimmed.parse::<u64>() {
@@ -266,104 +240,31 @@ mod network {
         id: u32,
         key: &str,
     ) -> Result<(u32, Option<u64>, Vec<u8>), String> {
-        unsafe {
-            let session = Handle::new(WinHttpOpen(
-                wide("ROItemSearchApp/1.0").as_ptr(),
-                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                null(),
-                null(),
-                0,
-            ))?;
-            success(WinHttpSetTimeouts(
-                session.0, 10_000, 10_000, 10_000, 10_000,
-            ))?;
-            let conn = Handle::new(WinHttpConnect(
-                session.0,
-                wide(provider.host()).as_ptr(),
-                443,
-                0,
-            ))?;
-            let (path, request_headers) = provider.request(id, key);
-            let path = wide(&path);
-            let req = Handle::new(WinHttpOpenRequest(
-                conn.0,
-                wide("GET").as_ptr(),
-                path.as_ptr(),
-                null(),
-                null(),
-                null(),
-                WINHTTP_FLAG_SECURE,
-            ))?;
-            // Never follow a redirect or perform an HTTP downgrade carrying a key.
-            success(WinHttpSetOption(
-                req.0,
-                WINHTTP_OPTION_REDIRECT_POLICY,
-                (&WINHTTP_OPTION_REDIRECT_POLICY_NEVER as *const u32).cast(),
-                4,
-            ))?;
-            let headers = wide(&request_headers);
-            success(WinHttpSendRequest(
-                req.0,
-                headers.as_ptr(),
-                (headers.len() - 1) as u32,
-                null(),
-                0,
-                0,
-                0,
-            ))?;
-            success(WinHttpReceiveResponse(req.0, null_mut()))?;
-            let mut status = 0u32;
-            let mut len = 4u32;
-            success(WinHttpQueryHeaders(
-                req.0,
-                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                null(),
-                (&mut status as *mut u32).cast(),
-                &mut len,
-                null_mut(),
-            ))?;
-            if status == 429 {
-                let mut buf = [0u16; 256];
-                let mut size = (buf.len() * 2) as u32;
-                let retry = if WinHttpQueryHeaders(
-                    req.0,
-                    WINHTTP_QUERY_RETRY_AFTER,
-                    null(),
-                    buf.as_mut_ptr().cast(),
-                    &mut size,
-                    null_mut(),
-                ) != 0
-                {
-                    let length = buf.iter().position(|v| *v == 0).unwrap_or(buf.len());
-                    retry_after(&String::from_utf16_lossy(&buf[..length]))
-                } else {
-                    None
-                };
-                return Ok((status, retry, vec![]));
-            }
-            if status != 200 {
-                return Ok((status, None, vec![]));
-            }
-            let mut body = Vec::new();
-            let mut chunk = [0u8; 8192];
-            loop {
-                let mut got = 0u32;
-                success(WinHttpReadData(
-                    req.0,
-                    chunk.as_mut_ptr().cast(),
-                    chunk.len() as u32,
-                    &mut got,
-                ))?;
-                if got == 0 {
-                    break;
-                }
-                if body.len() + got as usize > RESPONSE_LIMIT {
-                    return Err("Monster API response exceeds size limit".into());
-                }
-                body.extend_from_slice(&chunk[..got as usize]);
-            }
-            Ok((status, None, body))
+        let (path, headers) = provider.request(id, key);
+        let url = format!("https://{}{path}", provider.host());
+        // Never follow a redirect carrying a provider secret.
+        let response =
+            https_get(&url, &headers, false).map_err(|_| "Monster API network request failed")?;
+        if response.status == 429 {
+            return Ok((
+                429,
+                response.retry_after.as_deref().and_then(retry_after),
+                vec![],
+            ));
         }
+        if response.status != 200 {
+            return Ok((response.status, None, vec![]));
+        }
+        let mut body = Vec::new();
+        response
+            .body
+            .take(RESPONSE_LIMIT as u64 + 1)
+            .read_to_end(&mut body)
+            .map_err(|_| "Monster API network request failed")?;
+        if body.len() > RESPONSE_LIMIT {
+            return Err("Monster API response exceeds size limit".into());
+        }
+        Ok((200, None, body))
     }
     pub fn open_public(url: &str) -> Result<(), String> {
         // No shell interpretation, only a fixed numeric DP public URL.

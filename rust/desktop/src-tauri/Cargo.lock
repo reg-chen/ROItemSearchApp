@@ -2296,6 +2296,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "windows-sys 0.101.0",
+ "url",
 ]
 
 [[package]]
@@ -2308,6 +2309,7 @@ dependencies = [
  "ro-core",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

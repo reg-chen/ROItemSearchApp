@@ -12,6 +12,7 @@
     "allow-catalog-targets",
     "allow-catalog-routes",
     "allow-catalog-detail",
+    "allow-catalog-enchant-budget",
     "allow-query-window-context",
     "allow-query-window-ready",
     "allow-query-window-close",

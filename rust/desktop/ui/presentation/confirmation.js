@@ -86,6 +86,7 @@ export function confirmMessage(t,message,{title=t('prompt.title'),inform=false,a
 export function workspacePrompt(kind,locale,options={}){
  const t=(key,params)=>translate(locale,key,params);
  const variants={
+  workspace_update_close:['prompt.updateClose','workspace.confirmUpdateClose'],
   workspace_close_dirty:['prompt.closeApp','workspace.confirmClose'],
   workspace_close:['prompt.closeApp','prompt.closeClean'],
   workspace_close_unrecovered:['prompt.closeApp','workspace.closeWithoutRecovery'],

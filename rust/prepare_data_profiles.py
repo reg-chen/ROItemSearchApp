@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import uuid
 import subprocess
+from data_inventory import CUSTOM_ORIGINALS as PORTABLE_CUSTOM_ORIGINALS, branch_inventory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -20,11 +21,7 @@ FROZEN = HERE / "fixtures" / "migrated_catalogs"
 BASELINE = "699d06cb35eac5f1b1651f56493b8877d01a3273"
 # The three original USER_* Lua files are the maintained source. The pack
 # stores their identical bytes only in ruleset/lua/custom; no duplicate repo copy.
-CUSTOM_ORIGINALS = {
-    "lua/custom/USER_EquipmentProperties.lua": ROOT / "data/USER_EquipmentProperties.lua",
-    "lua/custom/USER_SkillTriggers.lua": ROOT / "data/USER_SkillTriggers.lua",
-    "lua/custom/USER_AttackTriggers.lua": ROOT / "data/USER_AttackTriggers.lua",
-}
+CUSTOM_ORIGINALS = {path: ROOT / source for path, source in PORTABLE_CUSTOM_ORIGINALS.items()}
 
 STR = r'"(?:\\.|[^"\\])*"'
 NUM = r'(?:nil|\d+(?:\.\d+)?)'
@@ -451,6 +448,12 @@ def main():
                 if args.check and digest != asset["sha256"]:
                     raise ValueError(f"stale or mismatched data asset: {asset['path']}")
                 asset["sha256"] = digest
+    updater = manifest.get("updater")
+    if updater and updater.get("branch"):
+        current = branch_inventory(ROOT, manifest)
+        if args.check and updater.get("files") != current:
+            raise ValueError("stale branch updater inventory")
+        updater["files"] = current
     if not args.check:
         manifest_path.write_text(dumps(manifest), encoding="utf-8")
     print(f"skill bindings={len(outputs['skill_triggers.json']['bindings'])}; skill rules={len(outputs['skill_triggers.json']['rules'])}; "

@@ -1,0 +1,123 @@
+import {toolSurface} from './tool-surface.js';
+import {formatDisplayName} from '../state/display-names.js';
+import {itemReference} from './item-reference.js';
+
+let lastBudget=null;
+
+// Compare the same stable material ID, using exact hundredths from the
+// native expectation DTO. Never combine different material units.
+export function budgetLuck(actual,expected){
+ if(!/^\d+$/.test(actual)||!/^\d+(?:\.\d{1,2})?$/.test(expected))return null;
+ const [whole,fraction='']=expected.split('.');
+ const a=BigInt(actual)*100n,e=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+ if(a*100n>e*102n)return 'unlucky';
+ if(a*100n<e*98n)return 'lucky';
+ return 'neutral';
+}
+const luckIcons={unlucky:'🌚',lucky:'👍',neutral:'😳'};
+// The renderer only collects a read-only plan. Native Core resolves exact
+// occurrences, prerequisites, material identities and probability.
+export async function openEnchantBudget({element:el,t,button,adapter,targetId,targetLabel,routes,context,selectedRow,selectedRoute}){
+ const group=routes.find(r=>r.id===selectedRoute)?.groupId;
+ if(!targetId||!group||!adapter.budget)return;
+ const options=routes.filter(r=>r.groupId===group);
+ const surface=toolSurface(el,{label:t('q.budget'),className:'analysis-dialog enchant-budget-dialog'});
+ const status=el('p',{role:'status',class:'muted',text:t('q.loading')});
+ const inputs=el('div',{class:'analysis-body'}),results=el('div',{class:'enchant-budget-results'});
+ let closed=false,busy=false,revision=0,fields=[];
+ const methods=['direct','mathematical','simulation'];
+ const methodLabels={direct:'q.budgetDirect',mathematical:'q.budgetMath',simulation:'q.budgetSimulation'};
+ const saved=new Map(),previous=new Map();
+ const buttons=methods.map(method=>button(t(methodLabels[method]),()=>void calculate(method),true));
+ function syncButtons(){for(const b of buttons)b.disabled=busy||!fields.some(f=>f.goal.value);}
+ const close=button(t('tool.close'),()=>surface.close());
+ const grade=el('select',{'aria-label':t('grade')},['N','D','C','B','A'].map((label,i)=>el('option',{value:i,text:label})));
+ const initial=context?.initialTargetId===targetId?context.budgetInitial:null;
+ grade.value=String(initial?.grade??0);
+ surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.budget')}),close]),inputs,status,results,el('div',{class:'skin-actions'},buttons));
+ surface.node.addEventListener('close',()=>{closed=true;revision++;surface.node.remove();},{once:true});
+ surface.mount();surface.show();
+ function planKey(){return JSON.stringify([context?.token??null,targetId,group,grade.value,fields.map(f=>[f.socket,f.start.value,f.goal.value])]);}
+ function changed(){revision++;saved.clear();previous.clear();results.replaceChildren();status.textContent='';syncButtons();}
+ grade.addEventListener('change',changed);
+ function select(choices,placeholder){
+  const node=el('select',{},[el('option',{value:'',text:placeholder}),...choices.map(x=>el('option',{value:x.id,text:formatDisplayName(x.label,x.id)}))]);
+  node.addEventListener('change',changed);return node;
+ }
+ try{
+  const details=await Promise.all(options.map(route=>adapter.loadDetail({kind:'enchant',targetId,routeId:route.id})));
+  if(closed)return;
+  fields=options.map((route,index)=>{
+   const rows=details[index]?.rows??[],socket=Number(route.id.split(':').at(-1)),choices=new Map(),goals=new Map();
+   for(const row of rows){
+    if(row.fromItem?.id)choices.set(row.fromItem.id,row.fromItem);
+    if(row.outputItem?.id){choices.set(row.outputItem.id,row.outputItem);goals.set(row.outputItem.id,row.outputItem);}
+   }
+   const current=initial?.enchants?.[String(socket)]??(context?.initialTargetId===targetId&&context.socket===socket?context.selectedItemId:null);
+   if(current&&!choices.has(current))choices.set(current,{id:current,label:'#'+current});
+   const start=select([...choices.values()],t('q.budgetBlank'));
+   const goal=select([...goals.values()],t('q.budgetNoGoal'));
+   start.value=current??'';
+   if(selectedRoute===route.id&&selectedRow?.outputItem?.id)goal.value=selectedRow.outputItem.id;
+   start.setAttribute('aria-label',route.label+' '+t('q.budgetCurrent'));
+   goal.setAttribute('aria-label',route.label+' '+t('q.budgetGoal'));
+   return {socket,start,goal,label:route.label};
+  });
+  inputs.append(el('p',{class:'muted',text:formatDisplayName(targetLabel,targetId)}),el('label',{class:'field'},[el('span',{text:t('grade')}),grade]),el('div',{class:'analysis-table-wrap'},[el('table',{class:'analysis-table'},[
+   el('thead',{},[el('tr',{},[t('q.enchantRoute'),t('q.budgetCurrent'),t('q.budgetGoal')].map(x=>el('th',{text:x})))]),
+   el('tbody',{},fields.map(f=>el('tr',{},[el('td',{text:f.label}),el('td',{},[f.start]),el('td',{},[f.goal])])))
+  ])]));
+  changed();
+  if(lastBudget?.key===planKey()){for(const [key,value] of lastBudget.saved)saved.set(key,value);for(const [key,value] of lastBudget.previous)previous.set(key,value);render();}
+ }catch(error){if(!closed)status.textContent=String(error?.message??error);}
+ function render(){
+   results.replaceChildren();
+   for(const base of ['current','blank']){
+    const cases=methods.flatMap(m=>saved.get(m)?.cases??[]).filter(c=>c.baseline===base);
+    if(!cases.length)continue;
+    const section=el('section',{class:'enchant-budget-baseline'},[el('h3',{text:t(base==='current'?'q.budgetCurrent':'q.budgetWhite')})]);
+    for(const c of cases){
+     const prior=previous.get(c.method)?.cases.find(x=>x.baseline===base);
+     const priorAmounts=new Map((prior?.materials??[]).map(m=>[m.itemId,m.quantity]));
+     const math=c.method==='simulation'?saved.get('mathematical')?.cases.find(x=>x.baseline===base):null;
+     const expectedAmounts=new Map((math?.materials??[]).map(m=>[m.itemId,m.quantity]));
+     const currentRows=new Map(c.materials.map(m=>[m.itemId,m]));
+     for(const m of prior?.materials??[])if(!currentRows.has(m.itemId))currentRows.set(m.itemId,{...m,quantity:'0'});
+     for(const m of math?.materials??[])if(!currentRows.has(m.itemId))currentRows.set(m.itemId,{...m,quantity:'0'});
+     const lines=[...currentRows.values()].map(m=>{
+      const expected=expectedAmounts.get(m.itemId)??'0.00';
+      const luck=math?budgetLuck(m.quantity,expected):null;
+      const luckLabel=luck?t('q.budgetLuck.'+luck)+' · '+t('q.budgetMath')+': '+expected:'';
+      return el('tr',{},[el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}})]),el('td',{},[el('span',{text:m.quantity}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:luckLabel,'aria-label':luckLabel,role:'img'})]:[])]),...(prior?[el('td',{text:priorAmounts.get(m.itemId)??'0'})]:[])]);
+     });
+     const actionRows=(c.actions??[]).map(a=>{
+      const action=a.socket==null?t('q.budgetResetAction'):
+       (fields.find(f=>f.socket===a.socket)?.label??String(a.socket))+' · '+t(a.fromLabel?'q.budgetUpgradeAction':'q.budgetEnchantAction')+' '+(a.fromLabel?a.fromLabel+' → ':'')+(a.toLabel??'');
+      return el('tr',{},[el('td',{text:action}),el('td',{text:a.attempts}),el('td',{text:a.successes}),el('td',{text:a.failures})]);
+     });
+     section.append(el('div',{class:'enchant-budget-case'},[
+      el('h4',{text:t(methodLabels[c.method])}),
+      ...(c.simulation?[el('p',{class:'muted',text:t('q.budgetTrialStats',c.simulation)})]:[]),
+      ...(lines.length?[el('table',{class:'analysis-table'},[el('thead',{},[el('tr',{},[el('th',{text:t('q.material')}),el('th',{text:t('q.quantity')}),...(prior?[el('th',{text:t('q.budgetPrevious')})]:[])])]),el('tbody',{},lines)])]:[el('p',{class:'muted',text:t('q.budgetZero')})]),
+      ...(actionRows.length?[el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),el('table',{class:'analysis-table enchant-budget-actions'},[el('thead',{},[el('tr',{},['q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'].map(k=>el('th',{text:t(k)})))]),el('tbody',{},actionRows)])])]:[]),
+      ...(c.steps.length?[el('details',{},[el('summary',{text:t('q.budgetSteps')}),el('ul',{},c.steps.map(s=>el('li',{text:fields.find(f=>f.socket===s.socket)?.label+' · '+formatDisplayName(s.label,s.toItemId)+(c.method!=='direct'?' · '+(100*s.weight/s.range).toFixed(3)+'%':'')})))])]:[])
+     ]));
+    }
+    results.append(section);
+   }
+ }
+ async function calculate(method){
+  if(busy||closed||!fields.some(f=>f.goal.value))return;
+  const ticket=++revision;busy=true;syncButtons();inputs.inert=true;status.textContent=t('q.loading');
+  try{
+   const result=await adapter.budget({targetId,tableId:group,grade:Number(grade.value),method,slots:fields.map(f=>({socket:f.socket,initialItemId:f.start.value||null,goalItemId:f.goal.value||null}))});
+   if(closed||ticket!==revision)return;
+   if(saved.has(method))previous.set(method,saved.get(method));
+   saved.set(method,result);
+   status.textContent=result.unavailable.some(r=>r.reason==='simulationLimit')?t('q.budgetSimulationLimit'):result.cases.length?'':t('q.budgetUnavailable');
+   lastBudget={key:planKey(),saved:new Map(saved),previous:new Map(previous)};
+   render();
+  }catch(error){if(!closed&&ticket===revision)status.textContent=String(error?.message??error);}
+  finally{busy=false;if(!closed){inputs.inert=false;syncButtons();}}
+ }
+}

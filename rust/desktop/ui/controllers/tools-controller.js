@@ -127,7 +127,7 @@ export function createToolsController({state,ui,controllers}){
      try{
        const patch=await state.host.client.monsterWindow.pending(token),project=current(state.workspace);
        if(patch.token!==token||!monsterScopeMatches(project,patch.scope))throw Error(ui.t('q.scopeMismatch'));
-       if(patch.monster)state.catalog.displayNames.remember('monster',patch.monster.monster_id,patch.monster.name);
+       if(patch.monster)state.catalog.displayNames.clear();
        controllers.workspace.commit(d=>applyMonsterWindowPatch(d,patch),true);
        accepted=true;
      }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
@@ -187,7 +187,10 @@ export function createToolsController({state,ui,controllers}){
    }
    if(kind==='enchant')state.catalog.activeEnchant=scope?{...scope,token,project}:menuScopes?{...menuScopes[0],menuScopes,token,project}:null;
    if(kind==='lapine')state.catalog.activeLapine=lapineScope?{...lapineScope,token,project}:null;
-   state.host.client.queryWindow.open(kind,token,scope,lapineScope,menuScopes).catch(error=>{if(state.catalog.activeEnchant?.token===token)state.catalog.activeEnchant=null;if(state.catalog.activeLapine?.token===token)state.catalog.activeLapine=null;state.host.message=error.message;controllers.workspace.renderStatus();});
+   const budgetSlot=scope?.slot??menuScopes?.[0]?.slot;
+   const budgetPiece=budgetSlot!=null?project.draft.equipment[budgetSlot]:null;
+   const budgetInitial=kind==='enchant'&&budgetPiece?.itemId?{grade:budgetPiece.grade,enchants:Object.fromEntries([0,1,2,3].map(socket=>[socket,budgetPiece.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===budgetSlot&&r.socket===socket)?.itemId]).filter(([,id])=>id!=null))}:null;
+   state.host.client.queryWindow.open(kind,token,scope,lapineScope,menuScopes,budgetInitial).catch(error=>{if(state.catalog.activeEnchant?.token===token)state.catalog.activeEnchant=null;if(state.catalog.activeLapine?.token===token)state.catalog.activeLapine=null;state.host.message=error.message;controllers.workspace.renderStatus();});
   }
   function openSlotEnchant(id,socket){
    const project=current(state.workspace),piece=project.draft.equipment[id];if(!project.nativeId||!piece?.itemId||!state.catalog.enchantSlots.get(piece.itemId)?.includes(socket))return;

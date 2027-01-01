@@ -6,6 +6,7 @@ import {openContextMenu} from '../presentation/context-menu.js';
 // Top-level workspace layout, menus, rendering, input dispatch and lifecycle.
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
 import {openPreferences} from '../views/preferences.js';
+import {openUpdater} from '../views/updater.js';
 import {snapshotMatches,projectTabName} from '../state/native-project.js';
 import {locales} from '../presentation/strings.js';
 import {writeLocale} from '../presentation/locale-preference.js';
@@ -69,7 +70,7 @@ export function createWorkspaceController({state,ui,controllers}){
       [ui.t('workspace.exportRoc'),()=>controllers.project.nativeOperation(async()=>{const project=current(state.workspace),result=await state.host.client.exportRoc(project.nativeId??null,structuredClone(project.draft));if(result!==null){state.host.message=ui.t(result.hasUnexportableFormula?'workspace.rocFormulaWarning':result.issues?.some(i=>i.code==='roc_native_unrepresented')?'workspace.rocPartialWarning':'workspace.rocExported');state.host.issues=result.issues??[];state.host.issueProject=project.id;}}),!state.host.status?.catalogReady||!state.host.client?.exportRoc||state.host.busy],
       [ui.t('native.diagnose'),controllers.project.diagnoseNativeProject,!state.host.status?.legacyCatalogReady||state.host.busy]
     ]),toolsMenu(),menu(ui.t('workspace.settings'),[[ui.t('workspace.preferences'),()=>state.host.client?.toolWindow?controllers.tools.openStandalone('preferences'):openPreferences({el:ui.element,t:ui.t,button:ui.button,adapter:state.host.client.database}),!state.host.client?.database?.preferences],[ui.t('editSkin'),()=>appearanceControls(ui.element,ui.t,ui.button,renderToolbar)[2].click()],[ui.t('language'),openLanguage],[ui.t('native.catalog'),controllers.project.selectCatalog,!state.host.client||state.host.busy],[ui.t('resetLayout'),()=>{state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}]]),
-    menu(ui.t('workspace.update'),[[ui.t('workspace.notImplemented'),()=>{},true]]),ui.button(ui.t('workspace.about'),controllers.project.openAbout,!state.host.client?.about),
+    menu(ui.t('workspace.update'),[[ui.t('workspace.updateCheck'),()=>openUpdater({element:ui.element,t:ui.t,button:ui.button,adapter:state.host.client.updater}),!state.host.client?.updater||state.host.busy]]),ui.button(ui.t('workspace.about'),controllers.project.openAbout,!state.host.client?.about),
     addWorkspaceIcon(ui.element('button',{id:'calculation-trace-button',type:'button',text:ui.t('workspace.damageHistory'),onclick:controllers.tools.openTraceWindow,disabled:!controllers.projection.activeProjection(p)?.data?.calculation?.damage}),'total'),menu(ui.t('workspace.debug'),[[ui.t('native.diagnose'),controllers.project.diagnoseNativeProject,!state.host.status?.legacyCatalogReady||state.host.busy]]),
     ui.element('div',{class:'toolbar-end'},[
       ...appearanceControls(ui.element,ui.t,ui.button,renderToolbar).slice(0,2),
@@ -85,7 +86,7 @@ export function createWorkspaceController({state,ui,controllers}){
     box.addEventListener('close',()=>box.remove(),{once:true});document.body.append(box);box.showModal();
   }
   function languageControl(){
-    const select=ui.element('select',{'aria-label':ui.t('language'),onchange:e=>{state.settings.locale=writeLocale(e.target.value);controllers.project.syncNativeTitle();renderAll();}},Object.entries(locales).map(([id,spec])=>ui.element('option',{value:id,text:spec.name})));
+    const select=ui.element('select',{'aria-label':ui.t('language'),onchange:e=>{state.settings.locale=writeLocale(e.target.value);state.catalog.displayNames.clear();controllers.project.syncNativeTitle();renderAll();}},Object.entries(locales).map(([id,spec])=>ui.element('option',{value:id,text:spec.name})));
     select.value=state.settings.locale;return select;
   }
   function resetTabLayout(){state.settings.layout=defaultLayout();persistLayout();resize();renderPanels();}

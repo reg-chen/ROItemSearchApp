@@ -51,7 +51,7 @@ if(typeof tauri?.core?.invoke==='function'){
   const result=event.payload;
   if(!pending||result.token!==pending.token)return;
   const callback=pending;pending=null;
-  if(result.success){context=result.context;callback.resolve({log:[result.message||t('q.applied')]});}
+  if(result.success){Object.assign(context,result.context);callback.resolve({log:[result.message||t('q.applied')]});}
   else callback.reject(Error(result.message||t('q.scopeMismatch')));
  });
  await refresh();

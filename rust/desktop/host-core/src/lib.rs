@@ -38,3 +38,9 @@ pub mod skill_allocation_view;
 pub mod io_paths;
 
 pub mod local_assets;
+
+pub mod updater_shutdown;
+
+pub mod updater_selection;
+
+pub mod updater;

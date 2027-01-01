@@ -60,7 +60,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool","item-reference-tool","pet-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
-  const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window|item_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
+  const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window|item_window|updater)::([a-z_]+),/g)].map(x=>x[1]).sort();
   const manifest=[...build.matchAll(/"([a-z_]+)"/g)].map(x=>x[1]).sort();
   assert.deepEqual(commands,registrations);
   // Every feature handler is registered from its defining module, not via a
@@ -78,7 +78,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   assert.deepEqual(commands,manifest);
   const all=new Set([...acl.permissions,...child.permissions,...lapine.permissions,...toolCaps.flatMap(cap=>cap.permissions)].filter(p=>p.startsWith('allow-')));
   assert.deepEqual([...all].sort(),commands.map(name=>'allow-'+name.replaceAll('_','-')).sort());
-  assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit','allow-item-reference-open'].sort());
+  assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-catalog-enchant-budget','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit','allow-item-reference-open'].sort());
   assert.deepEqual(child.windows,['query-enchant','query-lapine','query-reform','query-rune']);assert.equal(child.remote,undefined);assert.deepEqual(lapine.windows,['query-lapine']);assert.ok(lapine.permissions.every(p=>p.startsWith('allow-lapine-')));
   assert.ok(!acl.permissions.includes('allow-query-window-submit'));
   assert.deepEqual(acl.windows,['main']);assert.equal(acl.remote,undefined);
@@ -288,4 +288,27 @@ test('shared external database API retains exact IDs and scoped native operation
  ]);
  assert.throws(()=>host.database.open({kind:'monster',id:'22383',scope:'itemReference'}),TypeError);
  assert.throws(()=>host.database.open({kind:'monster',id:'22383',scope:'monsterWindow'}),TypeError);
+});
+
+test('updater close correlation remains scoped to the existing workspace lifecycle',async()=>{
+  const calls=[];
+  const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
+  const request={active:0,projects:[]};
+  await host.closeWorkspace(request);
+  await host.closeWorkspace(request,'42');
+  await host.cancelWorkspaceClose('42');
+  assert.deepEqual(calls,[
+    {name:'workspace_close',args:{request,updateId:null}},
+    {name:'workspace_close',args:{request,updateId:'42'}},
+    {name:'workspace_close_cancel',args:{updateId:'42'}}
+  ]);
+  assert.equal(host.startUpdater,undefined);
+});
+
+test('enchant budget is a read-only explicit native request, not an automatic calculation',async()=>{
+ const calls=[];const host=createNativeHost(async(name,args)=>{calls.push({name,args});return {cases:[]};});
+ assert.equal(calls.length,0);
+ const request={targetId:'9007199254740993',tableId:'1',grade:2,method:'simulation',slots:[{socket:3,initialItemId:'123',goalItemId:'456'},{socket:2,initialItemId:null,goalItemId:null}]};
+ assert.deepEqual(await host.query.budget(request),{cases:[]});
+ assert.deepEqual(calls,[{name:'catalog_enchant_budget',args:{request}}]);
 });

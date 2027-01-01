@@ -4,7 +4,7 @@
 
 ## 使用與建置
 
-Windows 測試包見本分支的 [GitHub Actions](https://github.com/reg-chen/ROItemSearchApp/actions/workflows/rust-baseline.yml)。下載完整 Windows x64 artifact，解壓至新資料夾，保留 EXE、WebView2Loader.dll 與 data/ 相對位置。需要 Windows WebView2 Runtime；不需 Python。原生 updater 尚未啟用，資料來源為隨附可驗證的本機快照。
+Windows 測試包見本分支的 [GitHub Actions](https://github.com/reg-chen/ROItemSearchApp/actions/workflows/rust-baseline.yml)。下載完整 Windows x64 artifact，解壓至新資料夾，保留 EXE、WebView2Loader.dll 與 data/ 相對位置。需要 Windows WebView2 Runtime；不需 Python。預設使用隨附可驗證的本機快照；原生 updater 僅在手動開啟或啟用主程式自動檢查偏好後連線，測試資料暫指向 rust-baseline，正式 release 尚未指定。
 
 - 工作區保留三欄、整體版面可移動、拖曳分頁、多專案、復原／重做；JSON、PNG、RRF 匯入及 ROC 匯出以穩定 ID 與嚴格／強制模式區分。
 - 自訂主題分介面與 PNG，各語意色票共用，原始 RO 色碼及 OS 外觀不是寫死的主題；技能表的延遲提示預設關閉、記憶勾選；偏好設定可全選或逐組關閉各視窗提示。

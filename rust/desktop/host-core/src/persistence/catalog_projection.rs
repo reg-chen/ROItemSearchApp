@@ -1,7 +1,9 @@
 //! Read-only identity and trigger catalog queries.
 use super::*;
 use crate::monster_api::{CachedMonsterName, MonsterLookup, Provider};
-use ro_core::core::io::monster_navigation::{search_catalog, Hit};
+use ro_core::core::io::monster_navigation::{search_catalog_with_aliases, Hit};
+
+type MonsterNameSources<'a> = BTreeMap<u32, Vec<(&'a str, u8)>>;
 
 #[derive(Default)]
 pub(super) struct MonsterNameCache {
@@ -78,19 +80,18 @@ impl Persistence {
         entries.insert(id, CachedMonsterName::from_lookup(lookup));
     }
 
-    // Shared precedence and availability for exact IDs, dropdown and search.
-    // Tuple rank orders real snapshots before navigation-only candidates.
-    fn monster_name_catalog(&self) -> Result<BTreeMap<u32, (&str, u8)>, String> {
+    // All verified names share the stable identity; source precedence remains
+    // the tie-breaker within the requested display language.
+    fn monster_name_sources(&self) -> Result<MonsterNameSources<'_>, String> {
         let runtime = self
             .runtime()
             .ok_or("monster display names require runtime catalog")?;
-        let mut names = BTreeMap::new();
+        let mut names = BTreeMap::<u32, Vec<(&str, u8)>>::new();
         for preset in &runtime.monsters {
-            names
-                .entry(preset.id.get())
-                .or_insert((preset.name.as_str(), 3));
+            let rows = names.entry(preset.id.get()).or_default();
+            rows.push((preset.name.as_str(), 3));
             if let Ok(snapshot) = runtime.monster_snapshot(preset.id.get()) {
-                names.insert(preset.id.get(), (snapshot.name.as_str(), 2));
+                rows.push((snapshot.name.as_str(), 2));
             }
         }
         let now = std::time::SystemTime::now()
@@ -99,47 +100,119 @@ impl Persistence {
             .map(|d| d.as_secs());
         let cache = &self.monster_name_cache;
         let sources = if cache.provider == Provider::DivinePride {
-            [&cache.remote, &cache.local] // saved local first in DP lookup
+            [&cache.remote, &cache.local]
         } else {
             [&cache.local, &cache.remote]
         };
         for source in sources {
-            for (&id, name) in source {
-                if let Some(name) = name.current_name(now) {
-                    names.insert(id, (name, 1));
+            for (&id, cached) in source {
+                if let Some(name) = cached.current_name(now) {
+                    names.entry(id).or_default().push((name, 1));
                 }
             }
         }
         for (&id, monster) in &self.verified_monsters {
-            names.insert(id, (monster.name.as_str(), 0));
+            names
+                .entry(id)
+                .or_default()
+                .push((monster.name.as_str(), 0));
         }
         Ok(names)
     }
 
+    fn preferred_monster_name<'a>(
+        rows: &[(&'a str, u8)],
+        locale: Option<&str>,
+    ) -> Option<(&'a str, u8)> {
+        fn preference(name: &str, locale: Option<&str>) -> u8 {
+            let han=name.chars().any(|c|matches!(c as u32,0x3400..=0x4dbf|0x4e00..=0x9fff|0xf900..=0xfaff|0x20000..=0x323af));
+            let latin = name.chars().any(|c| c.is_ascii_alphabetic());
+            match locale {
+                Some("zh-TW") => {
+                    if han {
+                        0
+                    } else if latin {
+                        1
+                    } else {
+                        2
+                    }
+                }
+                Some("en-US") => {
+                    if !han && latin {
+                        0
+                    } else if han {
+                        1
+                    } else {
+                        2
+                    }
+                }
+                _ => 0,
+            }
+        }
+        // Later source wins equal-rank cache ties; preset source order stays stable.
+        rows.iter()
+            .enumerate()
+            .min_by_key(|(index, (name, rank))| {
+                (
+                    preference(name, locale),
+                    *rank,
+                    if *rank == 3 {
+                        *index
+                    } else {
+                        usize::MAX - *index
+                    },
+                )
+            })
+            .map(|(_, row)| *row)
+    }
+
     pub fn monster_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, String> {
+        self.monster_names_localized(ids, None)
+    }
+
+    pub fn monster_names_localized(
+        &self,
+        ids: &[String],
+        locale: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, String> {
         if ids.len() > 512 {
             return Err("too many monster lookup IDs".into());
         }
-        let names = self.monster_name_catalog()?;
+        let sources = self.monster_name_sources()?;
         let mut result = BTreeMap::new();
         for id in ids {
             let StoredId::Official(n) = parse_id(id)? else {
                 continue;
             };
-            if let Some((name, _)) = u32::try_from(n).ok().and_then(|n| names.get(&n)) {
-                result.insert(id.clone(), (*name).to_owned());
+            if let Some((name, _)) = u32::try_from(n)
+                .ok()
+                .and_then(|n| sources.get(&n))
+                .and_then(|rows| Self::preferred_monster_name(rows, locale))
+            {
+                result.insert(id.clone(), name.to_owned());
             }
         }
         Ok(result)
     }
 
     pub fn monster_presets(&self) -> Result<Vec<Hit>, String> {
-        let mut rows: Vec<_> = self.monster_name_catalog()?.into_iter().collect();
-        rows.sort_by_key(|(id, (_, rank))| (*rank, *id));
+        self.monster_presets_localized(None)
+    }
+    pub fn monster_presets_localized(&self, locale: Option<&str>) -> Result<Vec<Hit>, String> {
+        let sources = self.monster_name_sources()?;
+        let mut rows = sources
+            .iter()
+            .filter_map(|(&id, names)| {
+                let (name, _) = Self::preferred_monster_name(names, locale)?;
+                let rank = names.iter().map(|(_, rank)| *rank).min()?;
+                Some((id, name, rank))
+            })
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|(id, _, rank)| (*rank, *id));
         Ok(rows
             .into_iter()
             .take(512)
-            .map(|(id, (name, _))| Hit {
+            .map(|(id, name, _)| Hit {
                 kind: "monster",
                 id: id.to_string(),
                 name: name.to_owned(),
@@ -148,13 +221,26 @@ impl Persistence {
     }
 
     pub fn monster_search(&self, query: &str) -> Result<Vec<Hit>, String> {
+        self.monster_search_localized(query, None)
+    }
+    pub fn monster_search_localized(
+        &self,
+        query: &str,
+        locale: Option<&str>,
+    ) -> Result<Vec<Hit>, String> {
         let runtime = self.runtime().ok_or("Select runtime catalog first")?;
-        Ok(search_catalog(
+        let sources = self.monster_name_sources()?;
+        let primary = sources.iter().filter_map(|(&id, rows)| {
+            Self::preferred_monster_name(rows, locale).map(|(name, _)| (id, name))
+        });
+        let aliases = sources
+            .iter()
+            .flat_map(|(&id, rows)| rows.iter().map(move |(name, _)| (id, *name)));
+        Ok(search_catalog_with_aliases(
             query,
             runtime.monster_navigation.as_ref().ok(),
-            self.monster_name_catalog()?
-                .into_iter()
-                .map(|(id, (name, _))| (id, name)),
+            primary,
+            aliases,
         ))
     }
     pub fn rune_choices(&self) -> Result<Vec<serde_json::Value>, String> {

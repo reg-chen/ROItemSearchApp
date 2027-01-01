@@ -25,7 +25,7 @@ export function createEquipmentController({state,ui,controllers}){
     for(const row of d.slotEnchants??[])if(row.itemId)ids.add(String(row.itemId));
     for(const p of [d.rune,d.pet])if(p?.itemId)ids.add(String(p.itemId));
     const names=state.catalog.displayNames,epoch=names.epoch;
-    if(d.targetId&&!names.has('monster',d.targetId)){const id=String(d.targetId);names.lookup('monster',id).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('.damage-monster-button'))if(node.dataset.monsterId===id)node.textContent=ui.t('workspace.monsterSearch')+' ('+names.label('monster',id)+')';}).catch(()=>{});}
+    if(d.targetId&&!names.has('monster',d.targetId)){const id=String(d.targetId);names.lookup('monster',id).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('[data-target-name]'))if(node.dataset.targetName===id){node.textContent=names.label('monster',id)+(node.dataset.targetCategories??'');node.title=node.textContent;}}).catch(()=>{});}
     const missing=[...ids].filter(id=>!names.has('item',id));if(!missing.length)return;
     names.lookupMany('item',missing).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('[data-item-name]')){const id=node.dataset.itemName;if(names.has('item',id)){node.textContent=names.label('item',id);node.title=names.label('item',id,{includeId:true});}}}).catch(()=>{});
   }

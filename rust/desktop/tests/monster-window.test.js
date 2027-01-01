@@ -29,7 +29,7 @@ test('damage/defense entrypoint opens native monster window and cannot redirect 
  await host.monsterWindow.lookup(1,'1234',false);
  await host.monsterWindow.submit(1,'1234');
  await host.monsterWindow.drops(1,'1234');
- assert.deepEqual(calls,[{name:'monster_window_lookup',args:{token:1,id:'1234',fresh:false}},{name:'monster_window_submit',args:{token:1,id:'1234'}},{name:'monster_window_drops',args:{token:1,id:'1234',fresh:false}}]);
+ assert.deepEqual(calls,[{name:'monster_window_lookup',args:{token:1,id:'1234',fresh:false,locale:'zh-TW'}},{name:'monster_window_submit',args:{token:1,id:'1234'}},{name:'monster_window_drops',args:{token:1,id:'1234',fresh:false}}]);
 });
 
 test('RagnaPlace unknown attack bounds persist without fabricating zero or rejecting usable target',()=>{
@@ -130,4 +130,24 @@ test('optional enemy evidence and profession Buff conditions have independent sc
  applyMonsterWindowPatch(p.draft,{monster:null});
  assert.equal(p.draft.combatSettings.enemy_flee,undefined);
  assert.deepEqual(p.draft.combatSettings.target_conditions,['frost','crimson_marker']);
+});
+
+test('monster name, search, preset and location requests follow the current display locale',async()=>{
+ const calls=[];
+ const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ let locale='en-US';
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>locale}});
+ try{
+  for(const language of ['zh-TW','en-US']){
+   locale=language;
+   await host.monsterNames(['21981']);
+   await host.monsterWindow.search(1,'拉斯甘德');
+   await host.monsterWindow.presets(1);
+   await host.monsterWindow.locations(1,'monster','21981');
+   await host.monsterWindow.lookup(1,'21981',false);
+   assert.ok(calls.slice(-5).every(call=>call.args.locale===language));
+   assert.equal(calls.at(-4).args.query,'拉斯甘德');
+  }
+ }finally{if(previous)Object.defineProperty(globalThis,'localStorage',previous);else delete globalThis.localStorage;}
 });

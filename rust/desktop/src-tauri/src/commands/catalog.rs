@@ -138,6 +138,29 @@ pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<De
     .await
 }
 #[tauri::command]
+pub async fn catalog_enchant_budget(
+    window: WebviewWindow,
+    request: ro_core::core::tools::enchant_budget::BudgetRequest,
+) -> Result<ro_core::core::tools::enchant_budget::BudgetResult, String> {
+    if !matches!(window.label(), "main" | "query-enchant") {
+        return Err("enchant budget window required".into());
+    }
+    let app = window.app_handle().clone();
+    worker(move || {
+        let state = app.state::<HostState>();
+        let runtime = lock(&state.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        ro_core::core::tools::enchant_budget::compare(
+            &runtime,
+            &request,
+            ro_host_core::catalog::os_bounded,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn catalog_names(
     app: AppHandle,
     ids: Vec<String>,
@@ -153,11 +176,12 @@ pub async fn catalog_names(
 pub async fn monster_names(
     app: AppHandle,
     ids: Vec<String>,
+    locale: Option<String>,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     worker(move || {
         let state = app.state::<HostState>();
         let p = lock(&state.persistence)?;
-        let result = p.monster_names(&ids)?;
+        let result = p.monster_names_localized(&ids, Some(locale.as_deref().unwrap_or("zh-TW")))?;
         let runtime = p.runtime_snapshot();
         drop(p);
         let missing: std::collections::BTreeSet<_> = ids
@@ -187,7 +211,7 @@ pub async fn monster_names(
         for row in resolved {
             p.remember_offline_monster_name(provider, row);
         }
-        let result = p.monster_names(&ids)?;
+        let result = p.monster_names_localized(&ids, Some(locale.as_deref().unwrap_or("zh-TW")))?;
         Ok(result)
     })
     .await

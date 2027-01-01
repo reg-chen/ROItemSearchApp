@@ -37,6 +37,9 @@ pub struct RulesetRegistry {
     pub schema_version: u32,
     pub default_ruleset_id: String,
     pub profiles: Vec<RulesetProfile>,
+    // Distribution metadata is checked by the updater, never by calculation.
+    #[serde(default)]
+    pub updater: Option<serde_json::Value>,
 }
 
 fn valid_key(key: &str) -> bool {

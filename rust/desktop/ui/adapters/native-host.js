@@ -1,3 +1,4 @@
+import {readLocale} from '../presentation/locale-preference.js';
 import {officialId,officialMonsterId} from '../state/catalog-identity.js';
 import {workspacePrompt,choosePngReportStyle} from '../presentation/confirmation.js';
 import {renderProjectImage} from '../presentation/project-image.js';
@@ -36,13 +37,14 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
   }
   const compareBaseline=(source,synchronized)=>call('damage_baseline_sync',{source,synchronized});
   return Object.freeze({
+    updater:Object.freeze({check:programOnly=>call('updater_check',{programOnly}),toggle:(id,checked)=>call('updater_toggle',{id,checked}),apply:()=>call('updater_apply'),cancel:()=>call('updater_cancel')}),
     analysis:Object.freeze({available:true,compare:request=>call('project_compare',{request}),rotation:request=>call('project_rotation',{request}),rotationCatalog:jobId=>call('rotation_catalog',{jobId})}),
     damageBaseline:Object.freeze({restore:()=>call('damage_baseline_restore'),save:source=>call('damage_baseline_save',{source}),sync:source=>compareBaseline(source,true),compare:source=>compareBaseline(source,false)}),
     defenseBaseline:Object.freeze({restore:()=>call('defense_baseline_restore'),save:source=>call('defense_baseline_save',{source}),compare:source=>call('defense_baseline_compare',{source})}),
     toolWindow:Object.freeze({open:(kind,workspace=null,player=null,refreshOnly=false,coverPreview=null)=>call('tool_window_open',{kind,workspace,player,refreshOnly,...(coverPreview?{coverPreview}:{})}),logUpdate:log=>call('tool_window_log_update',{log}),traceUpdate:trace=>call('tool_window_trace_update',{trace}),context:()=>call('tool_window_context'),requestRefresh:()=>call('tool_window_request_refresh'),ready:(background,locale)=>call('tool_window_ready',{background,locale}),close:()=>call('tool_window_close')}),
     petCatalog:()=>call('pet_catalog'),
     itemReference:Object.freeze({open:(id=null)=>call('item_reference_open',{id}),context:()=>call('item_reference_context'),search:(query,offset=0,category=null,slot=null,weaponClass=null)=>call('item_reference_search',{query,offset,category,...(slot==null?{}:{slot}),...(weaponClass==null?{}:{weaponClass})}),detail:id=>call('item_reference_detail',{id}),related:(id,offset=0)=>call('item_reference_related',{id,offset}),relatedOpen:(id,kind,targetId,routeId)=>call('item_reference_related_open',{id,kind,targetId,routeId}),ready:(background,locale)=>call('item_reference_ready',{background,locale})}),
-    monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),mode:(token,mode)=>call('monster_window_mode',{token,mode}),search:(token,query)=>call('monster_window_search',{token,query}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id}),presets:token=>call('monster_window_presets',{token}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh}),drops:(token,id,fresh=false)=>call('monster_window_drops',{token,id,fresh}),save:(token,saveToken,accepted)=>call('monster_window_save',{token,saveToken,accepted}),submit:(token,id,manual=null,detach=false)=>call('monster_window_submit',manual===null?{token,id}:{token,id,manual,...(detach?{detach:true}:{})}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
+    monsterWindow:Object.freeze({open:scope=>call('monster_window_open',{scope}),context:()=>call('monster_window_context'),mode:(token,mode)=>call('monster_window_mode',{token,mode}),search:(token,query)=>call('monster_window_search',{token,query,locale:readLocale()}),locations:(token,kind,id)=>call('monster_window_locations',{token,kind,id,locale:readLocale()}),presets:token=>call('monster_window_presets',{token,locale:readLocale()}),lookup:(token,id,fresh)=>call('monster_window_lookup',{token,id,fresh,locale:readLocale()}),drops:(token,id,fresh=false)=>call('monster_window_drops',{token,id,fresh}),save:(token,saveToken,accepted)=>call('monster_window_save',{token,saveToken,accepted}),submit:(token,id,manual=null,detach=false)=>call('monster_window_submit',manual===null?{token,id}:{token,id,manual,...(detach?{detach:true}:{})}),pending:token=>call('monster_window_pending',{token}),finish:(token,accepted)=>call('monster_window_finish',{token,accepted}),ready:(background,locale)=>call('monster_window_ready',{background,locale}),close:()=>call('monster_window_close')}),
     skillTreeWindow:Object.freeze({open:scope=>call('skill_tree_window_open',{scope}),context:()=>call('skill_tree_window_context'),icons:(token,ids)=>call('skill_tree_window_icons',{token,ids}),edit:(token,id,delta)=>call('skill_tree_window_edit',{token,id,delta}),exportAllocation:token=>call('skill_tree_window_export',{token}),finishExport:(token,pngToken,image)=>call('skill_tree_window_finish_export',{token,pngToken,image}),importAllocation:token=>call('skill_tree_window_import',{token}),applyImport:(token,accepted)=>call('skill_tree_window_apply_import',{token,accepted}),pending:token=>call('skill_tree_window_pending',{token}),finish:(token,accepted)=>call('skill_tree_window_finish',{token,accepted}),ready:(background,locale)=>call('skill_tree_window_ready',{background,locale}),close:()=>call('skill_tree_window_close')}),
     workspacePrompt,
     status:()=>call('host_status'),
@@ -53,7 +55,8 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     selectCatalog:()=>call('catalog_select'),
     openProject:()=>call('project_open'),
     restoreWorkspace:()=>call('workspace_restore'),
-    closeWorkspace:request=>call('workspace_close',{request}),
+    closeWorkspace:(request,updateId=null)=>call('workspace_close',{request,updateId}),
+    cancelWorkspaceClose:updateId=>call('workspace_close_cancel',{updateId}),
     newProject:()=>call('project_new'),
     importRrf:()=>call('project_import_rrf'),
     reviewRrf:(id,draft)=>call('project_review_rrf',{id,draft}),
@@ -61,7 +64,7 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     saveCurrent:async(id,draft,locale,cover=null)=>finishSave(await call('project_save_current',{id,draft,...(cover?{customCover:true}:{})}),locale,cover),
     exportRoc:(id,draft)=>call('project_export_roc',{id,draft}),
     names:ids=>call('catalog_names',{ids}),
-    monsterNames:ids=>call('monster_names',{ids}),
+    monsterNames:ids=>call('monster_names',{ids,locale:readLocale()}),
     runeChoices:()=>call('rune_choices'),
     buffs:()=>call('buff_choices'),
     triggers:draft=>call('available_attack_triggers',{draft}),
@@ -99,7 +102,7 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     betelgeuseReduction:(stars,souls)=>call('betelgeuse_reduction',{stars,souls}),
     enchantSlots:ids=>call('enchant_slots',{ids}),
     queryWindow:Object.freeze({
-      open:(kind,token,scope=null,lapineScope=null,menuScopes=null)=>call('query_window_open',{kind,token,scope,lapineScope,menuScopes}),
+      open:(kind,token,scope=null,lapineScope=null,menuScopes=null,budgetInitial=null)=>call('query_window_open',{request:{kind,token,scope,lapineScope,menuScopes,budgetInitial}}),
       context:()=>call('query_window_context'),ready:(background,locale)=>call('query_window_ready',{background,locale}),close:()=>call('query_window_close'),
       submit:(token,selection)=>call('query_window_submit',{token,selection}),
       apply:(token,draft)=>call('query_window_apply',{token,draft}),
@@ -124,7 +127,8 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     query:Object.freeze({
       targets:request=>call('catalog_targets',{request}),
       routes:request=>call('catalog_routes',{request}),
-      detail:request=>call('catalog_detail',{request})
+      detail:request=>call('catalog_detail',{request}),
+      budget:request=>call('catalog_enchant_budget',{request})
     }),
     replay:Object.freeze({
       open:()=>call('replay_open'),

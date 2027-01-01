@@ -196,6 +196,18 @@ pub fn search_catalog<'a>(
     navigation: Option<&Navigation>,
     names: impl IntoIterator<Item = (u32, &'a str)>,
 ) -> Vec<Hit> {
+    search_catalog_with_aliases(query, navigation, names, std::iter::empty())
+}
+
+/// Primary display names retain the shared resolver's precedence; all other
+/// verified names for the same stable ID remain searchable, even when an
+/// English snapshot overrides a localized preset.
+pub fn search_catalog_with_aliases<'a>(
+    query: &str,
+    navigation: Option<&Navigation>,
+    names: impl IntoIterator<Item = (u32, &'a str)>,
+    extra_aliases: impl IntoIterator<Item = (u32, &'a str)>,
+) -> Vec<Hit> {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return vec![];
@@ -218,12 +230,21 @@ pub fn search_catalog<'a>(
             .min()
     };
     let mut found = Vec::new();
+    let mut additional = BTreeMap::<u32, Vec<&str>>::new();
+    for (id, name) in extra_aliases {
+        additional.entry(id).or_default().push(name);
+    }
     for (id, name) in names {
         let aliases = navigation.and_then(|nav| nav.monsters.get(&id));
+        let extra = additional.get(&id);
         let id = id.to_string();
         let alias_name = aliases.map_or("", |entry| entry.0.as_str());
         let internal = aliases.map_or("", |entry| entry.1.as_str());
-        if let Some(rank) = score(&[&id, name, alias_name, internal]) {
+        let rank = score(&[&id, name, alias_name, internal])
+            .into_iter()
+            .chain(extra.and_then(|names| score(names)))
+            .min();
+        if let Some(rank) = rank {
             found.push((
                 rank,
                 Hit {

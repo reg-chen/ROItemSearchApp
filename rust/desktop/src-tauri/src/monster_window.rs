@@ -217,6 +217,7 @@ pub async fn monster_window_search(
     window: WebviewWindow,
     token: u32,
     query: String,
+    locale: Option<String>,
 ) -> Result<Results, String> {
     check(&window, token)?;
     if query.len() > 256 {
@@ -228,7 +229,7 @@ pub async fn monster_window_search(
         let p = lock(&state.persistence)?;
         let runtime = p.runtime().ok_or("Select runtime catalog first")?;
         Ok(Results {
-            rows: p.monster_search(&query)?,
+            rows: p.monster_search_localized(&query, Some(locale.as_deref().unwrap_or("zh-TW")))?,
             navigation: runtime.monster_navigation.is_ok(),
         })
     })
@@ -242,6 +243,7 @@ pub async fn monster_window_locations(
     token: u32,
     kind: String,
     id: String,
+    locale: Option<String>,
 ) -> Result<Vec<Spawn>, String> {
     check(&window, token)?;
     if id.len() > 128 {
@@ -260,11 +262,12 @@ pub async fn monster_window_locations(
             "map" => nav.map_monsters(&id),
             _ => return Err("invalid navigation kind".into()),
         };
-        let names = p.monster_names(
+        let names = p.monster_names_localized(
             &rows
                 .iter()
                 .map(|row| row.monster_id.to_string())
                 .collect::<Vec<_>>(),
+            Some(locale.as_deref().unwrap_or("zh-TW")),
         )?;
         for row in &mut rows {
             if let Some(name) = names.get(&row.monster_id.to_string()) {
@@ -278,7 +281,11 @@ pub async fn monster_window_locations(
     Ok(result)
 }
 #[tauri::command]
-pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result<Vec<Hit>, String> {
+pub async fn monster_window_presets(
+    window: WebviewWindow,
+    token: u32,
+    locale: Option<String>,
+) -> Result<Vec<Hit>, String> {
     check(&window, token)?;
     let app = window.app_handle().clone();
     let result = worker(move || {
@@ -305,7 +312,7 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
             return Err("runtime catalog changed".into());
         }
         p.refresh_monster_names(local, provider, remote);
-        p.monster_presets()
+        p.monster_presets_localized(Some(locale.as_deref().unwrap_or("zh-TW")))
     })
     .await?;
     check(&window, token)?;
@@ -316,6 +323,7 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
 pub struct LookupView {
     #[serde(flatten)]
     result: ro_host_core::monster_api::MonsterLookupOutcome,
+    display_name: Option<String>,
     save_status: Option<&'static str>,
     save_token: Option<String>,
     save_error: Option<String>,
@@ -326,6 +334,7 @@ pub async fn monster_window_lookup(
     token: u32,
     id: String,
     fresh: bool,
+    locale: Option<String>,
 ) -> Result<LookupView, String> {
     check(&window, token)?;
     let data_root = lock(&window.app_handle().state::<HostState>().data_root)?.clone();
@@ -346,7 +355,16 @@ pub async fn monster_window_lookup(
         s.revision
     };
     let result =
-        crate::commands::divine_pride_monster(window.app_handle().clone(), id, fresh).await?;
+        crate::commands::divine_pride_monster(window.app_handle().clone(), id.clone(), fresh)
+            .await?;
+    let display_name = crate::commands::catalog::monster_names(
+        window.app_handle().clone(),
+        vec![id.clone()],
+        locale,
+    )
+    .await
+    .ok()
+    .and_then(|names| names.get(&id).cloned());
     let state = window.app_handle().state::<MonsterWindow>();
     let mut guard = lock(&state.inner)?;
     let s = guard
@@ -356,6 +374,7 @@ pub async fn monster_window_lookup(
         .ok_or("stale monster lookup result")?;
     let mut view = LookupView {
         result,
+        display_name,
         save_status: None,
         save_token: None,
         save_error: None,

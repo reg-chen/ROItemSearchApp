@@ -80,7 +80,15 @@ fn with_initialized<T>(
         *attempted = true;
         let result = std::env::current_exe()
             .map_err(|e| e.to_string())
-            .and_then(|exe| portable_data_dir(&exe))
+            .and_then(|exe| {
+                let root = exe
+                    .parent()
+                    .ok_or("application directory unavailable")?
+                    .canonicalize()
+                    .map_err(|e| e.to_string())?;
+                ro_host_core::updater::transaction::recover(&root)?;
+                portable_data_dir(&exe)
+            })
             .and_then(|path| match path {
                 Some(path) => load_data(app, state, &path, true),
                 None => Ok(()),

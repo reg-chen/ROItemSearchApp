@@ -11,6 +11,7 @@ export function createQueryAdapter(transport){
   };
   if(typeof transport.openItem==='function')adapter.openItem=transport.openItem;
   if(typeof transport.action==='function')adapter.performAction=request=>transport.action(request);
+  if(typeof transport.budget==='function')adapter.budget=request=>transport.budget(request);
   if(transport.lapine)adapter.lapine=transport.lapine;
   return Object.freeze(adapter);
 }

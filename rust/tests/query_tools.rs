@@ -253,3 +253,166 @@ fn reverse_item_references_are_derived_and_reopen_exact_routes() {
     );
     assert!(c.related_items(0).unwrap().is_empty());
 }
+
+#[test]
+fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
+    use ro_core::core::io::{runtime_catalog::RuntimeCatalog, source_snapshot::SourceSnapshot};
+    use ro_core::core::tools::enchant_budget::{
+        compare, Baseline, BudgetRequest, BudgetTarget, Method,
+    };
+    use ro_core::enchant_source::resolve_item_code;
+    let source =
+        SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let id = |code| {
+        resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+            .unwrap()
+            .to_string()
+    };
+    let goal = id("Wolf_Orb_Str_1");
+    let material = id("Ep18_Amethyst_Fragment");
+    let mut request = BudgetRequest {
+        target_id: id("Gray_W_Suits"),
+        table_id: "1".into(),
+        grade: 0,
+        method: Method::Direct,
+        slots: vec![BudgetTarget {
+            socket: 3,
+            initial_item_id: Some(goal.clone()),
+            goal_item_id: Some(goal),
+        }],
+    };
+    let direct = compare(&runtime, &request, |_| panic!("direct must not draw")).unwrap();
+    assert!(direct
+        .cases
+        .iter()
+        .find(|r| r.baseline == Baseline::Current)
+        .unwrap()
+        .materials
+        .is_empty());
+    assert!(!direct.cases.iter().any(|r| r.baseline == Baseline::Blank));
+    request.method = Method::Mathematical;
+    let math = compare(&runtime, &request, |_| panic!("math must not draw")).unwrap();
+    let blank = math
+        .cases
+        .iter()
+        .find(|r| r.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        (blank.steps[0].weight, blank.steps[0].range),
+        (9900, 100000)
+    );
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some(&material))
+            .unwrap()
+            .quantity,
+        "379.04"
+    );
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.is_none())
+            .unwrap()
+            .quantity,
+        "1920202.02"
+    );
+    let reset_action = blank.actions.iter().find(|a| a.socket.is_none()).unwrap();
+    assert_eq!(
+        (
+            &*reset_action.attempts,
+            &*reset_action.successes,
+            &*reset_action.failures
+        ),
+        ("9.10", "9.10", "0.00")
+    );
+    let enchant = blank.actions.iter().find(|a| a.socket == Some(3)).unwrap();
+    assert_eq!(
+        (&*enchant.attempts, &*enchant.successes, &*enchant.failures),
+        ("10.10", "1.00", "9.10")
+    );
+    request.method = Method::Simulation;
+    let mut draws = [99999, 0, 0].into_iter();
+    let rolled = compare(&runtime, &request, |_| Ok(draws.next().unwrap())).unwrap();
+    let blank = rolled
+        .cases
+        .iter()
+        .find(|r| r.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.as_deref() == Some(&material))
+            .unwrap()
+            .quantity,
+        "55"
+    );
+    assert_eq!(
+        blank
+            .materials
+            .iter()
+            .find(|m| m.item_id.is_none())
+            .unwrap()
+            .quantity,
+        "300000"
+    );
+    assert_eq!(blank.simulation.as_ref().unwrap().reset_attempts, 1);
+    let reset_action = blank.actions.iter().find(|a| a.socket.is_none()).unwrap();
+    assert_eq!(
+        (
+            &*reset_action.attempts,
+            &*reset_action.successes,
+            &*reset_action.failures
+        ),
+        ("1", "1", "0")
+    );
+    let enchant = blank.actions.iter().find(|a| a.socket == Some(3)).unwrap();
+    assert_eq!(
+        (&*enchant.attempts, &*enchant.successes, &*enchant.failures),
+        ("2", "1", "1")
+    );
+    let mut dual = BudgetRequest {
+        target_id: id("Solid_Claymore"),
+        table_id: "24".into(),
+        grade: 0,
+        method: Method::Direct,
+        slots: vec![BudgetTarget {
+            socket: 3,
+            initial_item_id: None,
+            goal_item_id: Some(id("Gear_ATK")),
+        }],
+    };
+    let d = compare(&runtime, &dual, |_| panic!("direct must not draw")).unwrap();
+    assert_eq!(
+        d.cases[0]
+            .materials
+            .iter()
+            .find(|m| m.item_id.is_none())
+            .unwrap()
+            .quantity,
+        "5000000"
+    );
+    dual.method = Method::Mathematical;
+    let m = compare(&runtime, &dual, |_| panic!("math must not draw")).unwrap();
+    assert_eq!(m.cases[0].steps[0].weight, 7693);
+    dual.method = Method::Direct;
+    dual.slots = vec![
+        BudgetTarget {
+            socket: 3,
+            initial_item_id: None,
+            goal_item_id: None,
+        },
+        BudgetTarget {
+            socket: 2,
+            initial_item_id: None,
+            goal_item_id: Some(id("Gear_ATK")),
+        },
+    ];
+    let later = compare(&runtime, &dual, |_| panic!("invalid route must not draw")).unwrap();
+    assert!(later.cases.is_empty());
+    assert!(later.unavailable.iter().all(|r| r.reason == "priorSlot"));
+}

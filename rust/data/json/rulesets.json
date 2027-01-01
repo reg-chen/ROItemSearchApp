@@ -268,5 +268,475 @@
         }
       ]
     }
-  ]
+  ],
+  "updater": {
+    "repository": "reg-chen/ROItemSearchApp",
+    "branch": "refactor/rust-baseline",
+    "release": "rust-baseline",
+    "platform": "windows-x64",
+    "sources": [
+      {
+        "base": "https://raw.githubusercontent.com/reg-chen/ROItemSearchApp/{tag}/",
+        "layout": "repository"
+      }
+    ],
+    "files": [
+      {
+        "path": "data/AddRandomOptionNameTable.lua",
+        "size": 19839,
+        "sha256": "4fecdd5d27bf91fdd38dde2a3585e86edde1202a6ac2ea9ddf5dd46121534309"
+      },
+      {
+        "path": "data/EnchantList.lua",
+        "size": 2321941,
+        "sha256": "bc5f430d8327649146d32213c7a984f79871847e0b41ecf24e08978a8800cb4b"
+      },
+      {
+        "path": "data/EnchantName.lua",
+        "size": 17706,
+        "sha256": "da9aa82a1cbedc012ae1e4767a3079f875179aa80dc88eef452338068fa2aec8"
+      },
+      {
+        "path": "data/EquipmentProperties.lua",
+        "size": 5576142,
+        "sha256": "c98d6b04e5dc58e46fb53d78b46960f2a79227fbb61f092582e5e20071b53752"
+      },
+      {
+        "path": "data/ItemDBNameTbl.lua",
+        "size": 163531,
+        "sha256": "413a4fcefcb0e706b00886a2fb3e3b6df46f8ff5048449c68dbf5f071892d8e5"
+      },
+      {
+        "path": "data/ItemReformSystem.lua",
+        "size": 775421,
+        "sha256": "46338962767c95a4430fc601a3d6d775efe2cec253c483eb4b89c822964ae076"
+      },
+      {
+        "path": "data/SkillDescript.lub",
+        "size": 979168,
+        "sha256": "0b5d1ed842e34ea13ced3a5d55c6c764a9749904eb2b5d608bbc269dcb947a6c"
+      },
+      {
+        "path": "data/SkillInfoList.lub",
+        "size": 394028,
+        "sha256": "0bc334754db7db2aa4d8afca3f83e81ef77b6350b20744f35616b146a6d3c6a1"
+      },
+      {
+        "path": "data/USER_iteminfo_new.lua",
+        "size": 300,
+        "sha256": "1786645228752ea022ff51f97167c0c401f4f60c487527d7050f605cf0482d0e"
+      },
+      {
+        "path": "data/default.txt",
+        "size": 2129,
+        "sha256": "0d0d061cb299c7f63578aec8850f9ccf7633ddcd2018745bea3e16faa5187a50"
+      },
+      {
+        "path": "data/enumvar.lua",
+        "size": 10134,
+        "sha256": "49f034342690a4142e7b3dcc23e26f7a79d50475c1fa0c285cafb5f05e6b8261"
+      },
+      {
+        "path": "data/equipment_slot_rules.json",
+        "size": 9211,
+        "sha256": "a51b7f4ec790351aa41413d3cf1253c2b50796f96b29f1059694e9d07ced3870"
+      },
+      {
+        "path": "data/iteminfo_new.lua",
+        "size": 16538192,
+        "sha256": "4b6bd46c1058df453e3613c56a6295f538f01f63932fbaf2d989462fcd4b38fb"
+      },
+      {
+        "path": "data/lapine_random_options.json",
+        "size": 1033516,
+        "sha256": "db8ad21e3ffd493e0b5d8ed1b2c6c6bfffc1fc3f95137a9ef18e58582afb09c2"
+      },
+      {
+        "path": "data/lapineupgradebox.lub",
+        "size": 262159,
+        "sha256": "3b3a80c5cf42d762bbb0ed193186a8d54088485d725bd3036ae3660c917dea0d"
+      },
+      {
+        "path": "data/monster/1002.json",
+        "size": 54021,
+        "sha256": "8161ff04e74376a1a3fab30c9731ad11ee33aea2156a123c63be41d97d99a962"
+      },
+      {
+        "path": "data/monster/20381.json",
+        "size": 58791,
+        "sha256": "e27a09d423c8717574b1bb10ab47312c1c923230a56326a4065026daa53fbb09"
+      },
+      {
+        "path": "data/monster/20994.json",
+        "size": 24001,
+        "sha256": "dbdfbba09aa2cf74db671680707404c3dce0e64bf6776f51235b90581a241166"
+      },
+      {
+        "path": "data/monster/21064.json",
+        "size": 11703,
+        "sha256": "95f83f685f2780f5d4b538406be8a56af167d107f752eb263793cf6935f36775"
+      },
+      {
+        "path": "data/monster/21065.json",
+        "size": 11707,
+        "sha256": "af518f0737d9bacdb1095fdea93c0c175c5177805b701f7678e9fcbbdef9f993"
+      },
+      {
+        "path": "data/monster/21066.json",
+        "size": 11703,
+        "sha256": "f9d3df4d262839906222a02c8232e8044ccd2eebc52063918f7fc2117c41fb80"
+      },
+      {
+        "path": "data/monster/21379.json",
+        "size": 9614,
+        "sha256": "0da72f1070963627c0850f71c6a02415005dfebf8f3167c2ee0f79d41fa07828"
+      },
+      {
+        "path": "data/monster/21531.json",
+        "size": 19622,
+        "sha256": "b475e9d9c4e8b3885cb8a28e35c34a8471b33c3cee9d5a7a3b164d4f85974234"
+      },
+      {
+        "path": "data/monster/21533.json",
+        "size": 19746,
+        "sha256": "f298a74e78d89ef52702a52baf9173c726d60293f7ff96f8fba059f34a6769db"
+      },
+      {
+        "path": "data/monster/21950.json",
+        "size": 21524,
+        "sha256": "d954f1b9246f03fe222640419354f3091760fd8ce74d0db0665f760a23dd059e"
+      },
+      {
+        "path": "data/monster/21955.json",
+        "size": 21551,
+        "sha256": "62edff27299de52f4cec5dfab3e8327373e2a30c186d8312b1d69225ac5aca1c"
+      },
+      {
+        "path": "data/monster/21980.json",
+        "size": 20587,
+        "sha256": "adf022e08ab822ad63c1d40a8f269d97cd141deb453a10a71d81b4774e1b92a2"
+      },
+      {
+        "path": "data/monster/21981.json",
+        "size": 30265,
+        "sha256": "cf788cfc6362868ed525c3d2e9ad443281746daf63d170106f6969ade5b7f08b"
+      },
+      {
+        "path": "data/monster/22142.json",
+        "size": 15900,
+        "sha256": "65fb816af011f24028c36bfc752d2ff70a7aae5e52fe6e0f475c42ecd06f10b3"
+      },
+      {
+        "path": "data/monster/22143.json",
+        "size": 15897,
+        "sha256": "b0d0591a2e78334977b12273971f0bd9e1cee27b0429d069d7778a52cb69bd56"
+      },
+      {
+        "path": "data/monster/22144.json",
+        "size": 15909,
+        "sha256": "79ddaba3be5e511fad00c06f4887e907e497ed2ceff224e4d810bcb8612d0201"
+      },
+      {
+        "path": "data/monster/22145.json",
+        "size": 15892,
+        "sha256": "c5007ea45b1227a17a5ef6af37161f95335321e04027ab03fd9480823861524f"
+      },
+      {
+        "path": "data/monster/22146.json",
+        "size": 15905,
+        "sha256": "7789ef33f5276182d4b82f43f25a9d4eb631951dd48583fefc4c6d97dd249052"
+      },
+      {
+        "path": "data/monster/22147.json",
+        "size": 15898,
+        "sha256": "537a0186a05bc4f944479389b164cdde116ba70f8823027fd0052c52646df891"
+      },
+      {
+        "path": "data/monster/22148.json",
+        "size": 15904,
+        "sha256": "05cf57d73c7288e6d2dbec05fd3cbd415e632c6dc6f93d14b79758090a7819f3"
+      },
+      {
+        "path": "data/monster/22149.json",
+        "size": 15902,
+        "sha256": "49ff6c05271f3cbb04037d3b6e77003ac57345d0b49cf77d453e1ab59ee35aa1"
+      },
+      {
+        "path": "data/monster/22154.json",
+        "size": 15903,
+        "sha256": "8625497f50abb93737ebb1fbb484f7fa301e86506d2605296dee486c4b83ef34"
+      },
+      {
+        "path": "data/monster/22155.json",
+        "size": 15905,
+        "sha256": "e2a88136ef5486168ae087c39a89db9dc770d91caa30a56d965e2a19915676ae"
+      },
+      {
+        "path": "data/monster/22174.json",
+        "size": 4868,
+        "sha256": "4df6fecdc0d0052ef5a482cb86944b86f789c3205d97e2b97d033dcf6947889d"
+      },
+      {
+        "path": "data/monster/22177.json",
+        "size": 18039,
+        "sha256": "68ecaf2480da05de8265796ab8fa48edf659d5cd7e74326bdf27c69ae050e51d"
+      },
+      {
+        "path": "data/monster/22178.json",
+        "size": 18003,
+        "sha256": "b2fb1e818ed3551c9bdf902e022d2330b07aedf17d0f347e8d03656e27ad43cf"
+      },
+      {
+        "path": "data/monster/22179.json",
+        "size": 18019,
+        "sha256": "a901d649c97d8e4aef1431de75f2785543e88478bc419ab803a4da23ffd7e5a8"
+      },
+      {
+        "path": "data/monster/22180.json",
+        "size": 18026,
+        "sha256": "86eddd355b7eab3b2d84b1cf0eb6325748c09222ec0c41ac4a573de9bc84b306"
+      },
+      {
+        "path": "data/monster/22252.json",
+        "size": 15948,
+        "sha256": "612cc0c5d0d043e4b7d756157fca7f64aede37d2606c12e9117f648e5ed0e225"
+      },
+      {
+        "path": "data/monster/22258.json",
+        "size": 15900,
+        "sha256": "ec1dd8f3eee68626f874edfb49b51d9c3b0d17f08e467dc15448ecba0c0ad2d3"
+      },
+      {
+        "path": "data/monster/22260.json",
+        "size": 15965,
+        "sha256": "e844115224448246d88c83f70a664ced475e8620dfd7d8668f8ade98ae2fb367"
+      },
+      {
+        "path": "data/monster/22261.json",
+        "size": 15938,
+        "sha256": "d9cf368c1e11979688c3382b09999420d4fbda805a781a8178a09d07dc26c921"
+      },
+      {
+        "path": "data/monster/22444.json",
+        "size": 7459,
+        "sha256": "e89be61228f418b08adf47dc10341d96e6bc912177d11ea359b7e017053ac8c4"
+      },
+      {
+        "path": "data/monster/22497.json",
+        "size": 2511,
+        "sha256": "dcae9dd181f15e417ba3b55faa01f8b02a2b9b38ae7e04dc899e023fb2315a6c"
+      },
+      {
+        "path": "data/monster/22507.json",
+        "size": 7350,
+        "sha256": "fbc0641f33da84476b507dec75e72edb23c3c31283809d29b918e674d2bac5e1"
+      },
+      {
+        "path": "data/monster/22508.json",
+        "size": 8325,
+        "sha256": "82f7bcbb283c11b6af110857affc7e949d0d62963e70692fa7451e52eeecb80f"
+      },
+      {
+        "path": "data/monster/22509.json",
+        "size": 9297,
+        "sha256": "2bd0a072a628c49a9b2a2e812b26085a92e49d96892d6ccb31d4133732cbbb81"
+      },
+      {
+        "path": "data/monster/22512.json",
+        "size": 7306,
+        "sha256": "20af88227e4a1361f22eae26afaf6e3c6c22014f54acb9c40888f250a85845e9"
+      },
+      {
+        "path": "data/monster/22519.json",
+        "size": 10261,
+        "sha256": "f54aa34d3491de30449971816924d79c83e2bcdbeb56cddbb901ef0a4cb3e4e4"
+      },
+      {
+        "path": "data/monster/22525.json",
+        "size": 5369,
+        "sha256": "60ead129f003938500d6d2c90abcc7478804766b97852a87102b69614b8b200b"
+      },
+      {
+        "path": "data/monster/22527.json",
+        "size": 5360,
+        "sha256": "2d9db2aae57307ceb5cc5332f3614841942b007c89c45d0df31a42a195688dc6"
+      },
+      {
+        "path": "data/monster/22530.json",
+        "size": 5369,
+        "sha256": "adfebe6031f6a07f2daac38ed49edac47400c3a29c0636ea7bf3e1f546b4c682"
+      },
+      {
+        "path": "data/monster/22545.json",
+        "size": 5356,
+        "sha256": "d52384dce1979880176356c724f478b60014580b8b41d17152059b97d9b44ec1"
+      },
+      {
+        "path": "data/monster/22669.json",
+        "size": 5325,
+        "sha256": "44dda9d3a51f88e74d60945f354399af41319e2c1f74b875b15d5884ab95834b"
+      },
+      {
+        "path": "data/monster/2413.json",
+        "size": 7014,
+        "sha256": "4aedb0a9d3d9652760bed16375787a5c14e7c6aa3d85c3b50b4c35232709e258"
+      },
+      {
+        "path": "data/monsters.json",
+        "size": 890,
+        "sha256": "e8c7d27bcb16d46d0943bb26ca621e7ecff841fd11a8ec4be4856bfbb6651a81"
+      },
+      {
+        "path": "data/navi_map_tw.lub",
+        "size": 47521,
+        "sha256": "f268cfdcbf0097df0273230145c7d845a5d0028bb32a4dbec82419a9c78fa15f"
+      },
+      {
+        "path": "data/navi_mob_tw.lub",
+        "size": 266501,
+        "sha256": "7d484227ed68a83ca662e293bccbb573c03554eecf41ae0e1c8e4bb1c7a5682e"
+      },
+      {
+        "path": "data/ruleset/json/buff_entries.json",
+        "size": 35145
+      },
+      {
+        "path": "data/ruleset/json/combat_tables.json",
+        "size": 4908
+      },
+      {
+        "path": "data/ruleset/json/damage_job_prefixes.json",
+        "size": 1215
+      },
+      {
+        "path": "data/ruleset/json/job_status.json",
+        "size": 18006
+      },
+      {
+        "path": "data/ruleset/json/jobs.json",
+        "size": 1906
+      },
+      {
+        "path": "data/ruleset/json/lapine_refine_tools.json",
+        "size": 657
+      },
+      {
+        "path": "data/ruleset/json/legacy_confirmed_attachments.json",
+        "size": 12983
+      },
+      {
+        "path": "data/ruleset/json/legacy_job_names.json",
+        "size": 801
+      },
+      {
+        "path": "data/ruleset/json/monster_aliases.json",
+        "size": 2208
+      },
+      {
+        "path": "data/ruleset/json/movement_rules.json",
+        "size": 1770
+      },
+      {
+        "path": "data/ruleset/json/npc_enchants.json",
+        "size": 11553
+      },
+      {
+        "path": "data/ruleset/json/pet_relations.json",
+        "size": 42163
+      },
+      {
+        "path": "data/ruleset/json/physical_hit_rules.json",
+        "size": 420
+      },
+      {
+        "path": "data/ruleset/json/placement_profiles.json",
+        "size": 7385
+      },
+      {
+        "path": "data/ruleset/json/replay_noncombat_statuses.json",
+        "size": 3377
+      },
+      {
+        "path": "data/ruleset/json/roc_job_codes.json",
+        "size": 1011
+      },
+      {
+        "path": "data/ruleset/json/skill_critical_rules.json",
+        "size": 1349
+      },
+      {
+        "path": "data/ruleset/json/skill_rule_corrections.json",
+        "size": 476
+      },
+      {
+        "path": "data/ruleset/json/skill_rule_supplements.json",
+        "size": 7869
+      },
+      {
+        "path": "data/ruleset/json/skill_tree_profile.json",
+        "size": 191877
+      },
+      {
+        "path": "data/ruleset/lua/custom/USER_AttackTriggers.lua",
+        "size": 151406
+      },
+      {
+        "path": "data/ruleset/lua/custom/USER_EquipmentProperties.lua",
+        "size": 1967
+      },
+      {
+        "path": "data/ruleset/lua/custom/USER_SkillTriggers.lua",
+        "size": 43659
+      },
+      {
+        "path": "data/ruleset/lua/custom/skill_buffs.lua",
+        "size": 54800
+      },
+      {
+        "path": "data/runeSystem_table.lua",
+        "size": 25540,
+        "sha256": "6b502be5e3ee3596301f798e7332674542235f38f4b46f54e1c56d314802ac34"
+      },
+      {
+        "path": "data/rune_desc.lua",
+        "size": 7248,
+        "sha256": "62ce6fe9b8601fa89e229087639779a79ba3df3ba4d128706f5df4b43ac598a7"
+      },
+      {
+        "path": "data/rune_info.lua",
+        "size": 8953,
+        "sha256": "f77cf60afb3896b963563620cce07e4ad4da5d86553fd7a5048c235620b3e613"
+      },
+      {
+        "path": "data/runeset_desc.lua",
+        "size": 12946,
+        "sha256": "9e82133c2a6f0ee7984b126ea1785510044725ebfb1fddf8934b2152136f9e99"
+      },
+      {
+        "path": "data/runeset_info.lua",
+        "size": 20500,
+        "sha256": "447b90d22bda455801c0d8a59adbd9b8a18cd3678ee568fec3646456256b17dc"
+      },
+      {
+        "path": "data/runesystemid.lua",
+        "size": 3810,
+        "sha256": "3bfcbfa795ff0013b035a05fda5115c7a568aa32d2c0be23fb197406f04fbc03"
+      },
+      {
+        "path": "data/skillbuff.lua",
+        "size": 5743,
+        "sha256": "225fdddfb137a7a6d0cd006e1cf2b98c13e2270ef3de5c3646f75de19a52d88f"
+      },
+      {
+        "path": "data/skilldelaylist.lua",
+        "size": 227639,
+        "sha256": "221ac8b7ee5b607660205403827272ced1b469e2c642725060af17f2ba61370d"
+      },
+      {
+        "path": "data/skillneme.csv",
+        "size": 116155,
+        "sha256": "add7e627a875f0285051de91c6fe7b179c655d43f03c816c88fcb4ca4664b358"
+      }
+    ]
+  }
 }

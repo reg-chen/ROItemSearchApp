@@ -2,7 +2,7 @@
 
 本文件供原作者實作新版 updater，列出原版與 Rust 版的資料檔案對照、目前實際載入方式及更新相依性。比對基準為原版凍結 commit `699d06cb35eac5f1b1651f56493b8877d01a3273` 與本重構最終資料配置（正式 ruleset schema v1）。
 
-**原版根目錄 `data/` 共 87 個檔案，84 個未變更、3 個修改，無刪除或新增。** `data/monsters.json` 只新增名稱索引「被侵蝕的坦」ID 22371；`data/USER_AttackTriggers.lua` 與 `data/USER_SkillTriggers.lua` 保留原作者表結構與效果語法，補入穩定 RuleId／BuffId；其餘官方及原有資料維持原始位元組。原版裝備覆寫直接使用 `data/USER_EquipmentProperties.lua`，不再複製維護。凍結來源仍以原始 commit 為準，不改測試 oracle。新版 updater 尚未實作；以下區分現行契約與建議流程。
+**原版根目錄 `data/` 共 87 個檔案，84 個未變更、3 個修改，無刪除或新增。** `data/monsters.json` 只新增名稱索引「被侵蝕的坦」ID 22371；`data/USER_AttackTriggers.lua` 與 `data/USER_SkillTriggers.lua` 保留原作者表結構與效果語法，補入穩定 RuleId／BuffId；其餘官方及原有資料維持原始位元組。原版裝備覆寫直接使用 `data/USER_EquipmentProperties.lua`，不再複製維護。凍結來源仍以原始 commit 為準，不改測試 oracle。原生 updater 已實作；測試階段使用 rust-baseline 資料來源，正式 release 由維護者另行設定。
 
 ## 1. 實際目錄對照
 
@@ -80,14 +80,14 @@
 - `RulesetAssets::load` 讀取 `json/rulesets.json`，以 default_ruleset_id 選定一份 profile，檢核相符 JSON 與 custom Lua 的 SHA-256、檔名、regular file、路徑及大小。部分更新或錯誤雜湊應明確失敗，而非放寬檢核。
 - `SourceSnapshot::capture` 使用固定原始資料清單，將檔案擷取為不可變 bytes 並生成指紋，讀取期間有變動則拒絕。但現行 loader **不以 rulesets.json 中 original_client_sources 的 SHA-256 逐檔強制比對原始資料**；那些欄位目前屬來源證據，`DATA-SHA256.txt` 亦為打包階段產物。
 - 一般外部規則表更新後關閉並重新啟動程式，即可載入新快照。但 `damage_job_prefixes.json` 在 Host 內嵌；`monster_aliases.json` 明確要求與內嵌表相符；RRF 二進位轉碼表與正式資料清單也為編譯期資產。這四類不能視為可獨立熱更新，修改時須發布相容 EXE，或先將對應程式改為共享外部快照。
-- 原始程式更新中的 `update.py`、`git_data_updates.py` 仍在 repo 供參照，目前 Rust 原生 updater 尚未接線。
+- 原始程式更新中的 `update.py`、`git_data_updates.py` 仍在 repo 供參照，已接線的 Rust 原生 updater 不依賴這兩個 Python 腳本，僅保留原版參照。
 
-### 建議作者的更新流程（待實作）
+### 現行更新設計及發布契約
 
 1. 分別辨識 EXE 版本與資料／規則集版本，透過可信上游發行資料取得相容版本、完整檔案清單及雜湊；不可將 manifest 內部 SHA-256 當成發行來源認證。
 2. 以下資料應視為同一相容更新集合：官方原始資料、衍生 JSON、自訂 Lua、規則集 manifest 與發行雜湊。可只下載有變動的元件，但必須組成完整且版本一致的候選資料快照。
 3. 更新先下載至暫存，驗證發行包完整性、路徑、安全性及雜湊，再以相同 Core 建立候選 Catalog；未知 schema、缺來源、無法執行、部分修改均應報錯。若僅資料更新，不需重新下載相同 EXE。
-4. 關閉正式計算程序後整批替換，保留原版本供回復；不可在既有資料快照擷取期間逐筆覆寫。新資料可啟動並驗證成功後，才標記更新完成；失敗回復原版。
+4. 關閉正式計算程序後整批替換，保留原版本供回復；不可在既有資料快照擷取期間逐筆覆寫。以候選程式及完整資料離線驗證後才進入替換；替換、校驗及程序啟動失敗回復原版。Windows 實際 UI 啟動及更新復原仍需實機驗收。
 5. 保留使用者專案、單裝備預設、偏好設定、歷史、自訂公式／自訂附魔設定、以及選用技能圖示等，不隨官方資料版本替換。避免刪除任何不在 updater 管理清單內的檔案。
 6. 原版 Python 基準與固定測試 oracle 不變。資料更新與 Rust 版規則的生成應使用獨立正式版本流程，而不是對凍結來源直接覆寫；有新伺服器／更新資料時可建立獨立規則集版本。未實作的來源不得直接假定為零。
 
@@ -181,3 +181,21 @@ Bindings = {
 - `data/monsters.json` 唯一新版追加項為 ID 22371「被侵蝕的坦」。不需改原版欄位格式。其官方數值仍須來源快照或 API 回應。
 - 完整的 Divine Pride 查詢可儲存選定資料根目錄下 `monster/<ID>.json`，存在時詢問覆蓋並驗證原檔。RagnaPlace 則使用獨立 24 小時快取，不將部分資料當成完整來源。保留原始 LUK、AGI、FLEE 等已知選填欄位。
 - 掉落資料優先從已有本機 JSON 或依供應商分離的 AppData 快取取得；只有缺漏時的使用者明確查詢或確認更新才呼叫 API。無全站抓取、無需要大量 API 的反向索引。快取不是正式規則資料，不需要 updater 更新或散佈，不含 API 金鑰。
+
+### 原生 updater（暫用 rust-baseline 資料來源）
+
+- 程式預設不連線；僅開啟更新工具或使用者勾選「啟動時自動檢查主程式更新」才檢查。啟動檢查只報告主程式有更新，不自動下載、關閉或安裝。
+- 發行時以同一份 `data/ruleset/json/rulesets.json` 的選填 `updater` 區段設定 GitHub repository、release tag、platform、依序排列的 HTTPS sources 及受管檔案尺寸與雜湊。未設定即停用；測試期間 `repository: reg-chen/ROItemSearchApp`、`branch: refactor/rust-baseline`，使用該分支的對應資料路徑；正式 release 尚未指定。
+- 已安裝 manifest 的 repository 為信任起點。暫用分支模式先由 GitHub API 解析 branch 為固定 commit，再讀取該 commit 的 rulesets.json，依其 SHA256 清單同步資料；所有 raw 來源固定同一 commit。分支來源不允許 EXE。正式主程式的 GitHub latest stable release metadata 提供獨立 `rulesets.json` asset 的 SHA256，取得並驗證後才接受其有序 mirrors（portable、repository）及檔案資料。既有規則集雜湊優先，禁止衝突；線上失敗維持本機資料，不混合未驗證資料。
+- 經同一個 native HTTPS stream 切塊下載（1 MiB Range，支援伺服器不提供 Range 的完整回應），逐檔驗證範圍、尺寸與最終 SHA256；失敗時清除該檔暫存並按 manifest 順序試下一個來源。候選位於安裝資料夾同磁碟 `.ro-update/stage-…`，以正式 Core loader 驗證完整資料。如果同時更新主程式，由已驗證的新程式離線載入候選資料再確認。
+
+- 原生 launcher 將現行主程式複製成同磁碟的獨立暫存 helper，核對內容後以早期命令模式執行（不經 renderer 傳入路徑、指令或 PID），使用父程序建立的私有 stdin/stdout pipes；沒有常駐 listener、TCP 埠或對外 HTTP。
+- helper 在已驗證候選、取得原主程式確切的 OS process handle 後才寫入 `RO_UPDATE_READY_V1\n`。主程式等待最多 30 秒；格式錯誤、中斷、逾時停止 owned helper，不強制終止主程式。
+- Tauri `request_verified_shutdown` 走既有主視窗正常關閉事件，透過更新 ID 將該次確認與既有工作空間原子保存流程關聯。取消、busy、未完成 recovery、保存失敗、過期或視窗關閉失敗皆不授權替換。偏好設定可勾選「更新時自動暫存並關閉」，預設關閉；只略過已確認的 native updater 關閉詢問，普通關閉仍按原流程。
+- 只有成功保存且收到原生主視窗 Destroyed 事件後，主程式才透過私有 pipe 發出 `RO_UPDATE_ACCEPTED_V1\n`；其他情況為 `RO_UPDATE_DECLINED_V1\n` 或 EOF。helper 必須等待同一個 OS process handle 確實終止，並且具有明確期限，才可以替換 EXE。單憑 PID、EOF、renderer callback 或逾時都不足以授權更新。完成關閉後，helper 以 journal 記錄逐檔替換與備份、重新檢查已安裝 SHA256，再啟動主程式。任何替換失敗回復原檔；下次啟動離線處理未完成 journal，清理已完成、取消的暫存及超過 48 小時的未完成暫存。受管舊檔僅在 manifest 已移除且本機雜湊仍等於舊值時移除；使用者專案、一般偏好、技能圖示不在受管清單。
+
+更新清單的原生 `UpdateSelection` 接受已驗證規則集／發行來源衍生的階層計畫，不另外維護檔名或雜湊。變更、缺少的檔案預勾，未變更唯讀；一般群組為三態 checkbox，必須同版本生效的群組整組選／取消。UI `updateSelectionView` 只顯示原生 tree 並傳回選取 ID，正式套用前仍重新驗證選取與完整候選。偏好另保存「啟動時自動檢查主程式更新」（預設不勾），與自動暫存關閉互相獨立；不因選項而自行啟用網路來源。
+
+發布流程（來源經作者確認後才執行）：先用現有 portable staging 流程取得完整目錄與 exe，再使用 `python rust/desktop/scripts/prepare-update-release.py <portable> <asset-dir>/rulesets.json --repo <owner/repo> --tag <tag> --source 'portable=https://<host>/{tag}/' --source 'repository=https://raw.githubusercontent.com/<owner/repo>/{tag}/'`。依需要額外加入 NAS 等 HTTPS mirror；順序即 fallback 順序。工具產生與 portable 內完全相同的獨立 manifest asset，更新既有 DATA-SHA256，並不發布或寫回來源 checkout。將 manifest asset、主程式個別 asset 及完整 portable 包發布至同一 release，資料型 mirrors 必須供應該版本內容；不得用可變 main 取代固定 tag。
+
+暫用 branch 設定位於 `rust/data/json/rulesets.json` 的 `updater.repository`、`updater.branch`、`updater.sources`；來源使用 `repository` layout，`{tag}` 由已解析的固定 commit 取代。修改資料後沿用 `prepare_data_profiles.py` 更新現行 profile 及 branch inventory，不須修改 Rust 或重新編譯。正式發布時上述 release packaging 指令將 staging manifest 的 branch 區段轉成 release 區段（不修改 source checkout）。未提供 updater 區段即完全停用，偏好未勾選也不會在主程式啟動產生 updater 網路請求。

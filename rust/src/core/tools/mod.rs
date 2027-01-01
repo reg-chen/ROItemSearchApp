@@ -1,6 +1,7 @@
 //! Read-only auxiliary queries and replay. No character formulas or V3 mutation.
 pub mod buff_order;
 pub mod enchant;
+pub mod enchant_budget;
 pub mod lapine;
 pub mod monster_drops;
 pub mod pet;

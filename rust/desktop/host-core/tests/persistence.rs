@@ -2502,6 +2502,37 @@ fn native_monster_name_search_and_presets_share_high_id_verified_cache() {
     let rows = host.monster_search("22371").unwrap();
     assert_eq!(rows[0].name, "verified high ID");
     assert_eq!(host.monster_search("GHOUL").unwrap()[0].id, "1036");
+    // The official Chinese preset is still searchable when the verified
+    // snapshot for the same ID has an English name.
+    let primary = host.monster_names(&["21981".into()]).unwrap();
+    for query in ["拉斯甘德", "終極拉斯甘德", "Lasgand", "21981"] {
+        let hits = host.monster_search(query).unwrap();
+        let matching = hits
+            .iter()
+            .filter(|h| h.id == "21981" && h.kind == "monster")
+            .collect::<Vec<_>>();
+        assert_eq!(matching.len(), 1, "{query}");
+        assert_eq!(matching[0].name, primary["21981"]);
+    }
+
+    for locale in ["zh-TW", "en-US"] {
+        let names = host
+            .monster_names_localized(&["21981".into()], Some(locale))
+            .unwrap();
+        assert_eq!(
+            names["21981"],
+            if locale == "zh-TW" {
+                "終極拉斯甘德"
+            } else {
+                "Lasgand"
+            }
+        );
+        for query in ["拉斯甘德", "Lasgand", "21981"] {
+            let hits = host.monster_search_localized(query, Some(locale)).unwrap();
+            let found = hits.iter().find(|h| h.id == "21981").unwrap();
+            assert_eq!(found.name, names["21981"]);
+        }
+    }
     host.refresh_provider_monster_names(Provider::RagnaPlace, Default::default());
     assert_ne!(
         host.monster_names(&["22371".into()])

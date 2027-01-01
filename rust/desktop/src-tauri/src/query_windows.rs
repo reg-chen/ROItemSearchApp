@@ -19,6 +19,7 @@ struct ToolContext {
     token: String,
     kind: QueryKind,
     related: Option<(String, String)>,
+    budget_initial: Option<BudgetInitial>,
     scope: Option<EnchantApplyContext>,
     menu_scopes: Vec<EnchantApplyContext>,
     lapine_scope: Option<LapineApplyContext>,
@@ -66,6 +67,12 @@ pub struct QueryApplyResult {
     lapine_patch: Option<LapinePatch>,
     outcome: Option<serde_json::Value>,
 }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetInitial {
+    grade: u8,
+    enchants: BTreeMap<u8, String>,
+}
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicContext {
@@ -76,6 +83,7 @@ pub struct PublicContext {
     socket: Option<u8>,
     slot: Option<u16>,
     selected_item_id: Option<String>,
+    budget_initial: Option<BudgetInitial>,
     scoped: bool,
 }
 impl ToolContext {
@@ -99,6 +107,7 @@ impl ToolContext {
                 .map(|s| s.slot)
                 .or_else(|| self.lapine_scope.as_ref().map(|s| s.slot)),
             selected_item_id: self.scope.as_ref().and_then(|s| s.expected_item_id.clone()),
+            budget_initial: self.budget_initial.clone(),
             scoped: self.scope.is_some()
                 || self.lapine_scope.is_some()
                 || !self.menu_scopes.is_empty(),
@@ -148,16 +157,30 @@ fn require_child(window: &WebviewWindow) -> Result<(), String> {
     }
     Ok(())
 }
-#[tauri::command]
-pub async fn query_window_open(
-    app: AppHandle,
-    window: WebviewWindow,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QueryOpenRequest {
     kind: QueryKind,
     token: String,
     scope: Option<EnchantApplyContext>,
     lapine_scope: Option<LapineApplyContext>,
     menu_scopes: Option<Vec<EnchantApplyContext>>,
+    budget_initial: Option<BudgetInitial>,
+}
+#[tauri::command]
+pub async fn query_window_open(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: QueryOpenRequest,
 ) -> Result<(), String> {
+    let QueryOpenRequest {
+        kind,
+        token,
+        scope,
+        lapine_scope,
+        menu_scopes,
+        budget_initial,
+    } = request;
     require_main(&window)?;
     if token.is_empty()
         || token.len() > 80
@@ -171,6 +194,16 @@ pub async fn query_window_open(
         .is_some_and(|s| s.socket >= 4 || s.host_id.is_none())
     {
         return Err("invalid enchant slot context".into());
+    }
+    if budget_initial.as_ref().is_some_and(|b| {
+        kind != QueryKind::Enchant
+            || b.grade > 4
+            || b.enchants.len() > 4
+            || b.enchants.iter().any(|(socket, id)| {
+                *socket >= 4 || ro_core::core::entities::build::parse_official_id(id).is_none()
+            })
+    }) {
+        return Err("invalid enchant budget baseline".into());
     }
     let menu_scopes = menu_scopes.unwrap_or_default();
     if !menu_scopes.is_empty() {
@@ -201,6 +234,7 @@ pub async fn query_window_open(
             token,
             kind,
             related: None,
+            budget_initial,
             scope,
             menu_scopes,
             lapine_scope,
@@ -230,6 +264,7 @@ pub(crate) fn open_related_query(
             ),
             kind,
             related: Some((target, route)),
+            budget_initial: None,
             scope: None,
             menu_scopes: vec![],
             lapine_scope: None,
@@ -528,6 +563,9 @@ pub fn query_window_finish(
                         .ok_or("menu scope missing")?
                 };
                 scope.expected_item_id = Some(patch.item_id.clone());
+                if let Some(initial) = ctx.budget_initial.as_mut() {
+                    initial.enchants.insert(patch.socket, patch.item_id.clone());
+                }
             }
             if let Some(patch) = ctx.lapine_patch.as_ref() {
                 let scope = ctx.lapine_scope.as_mut().ok_or("Lapine scope missing")?;
