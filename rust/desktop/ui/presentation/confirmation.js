@@ -1,4 +1,5 @@
 import {translate} from './strings.js';
+import {readPngExportPreferences,rememberPngExportChoice} from '../state/png-export-preferences.js';
 
 // One short-lived modal per renderer, including independent tool windows.
 // The browser's modal top layer makes the underlying controls inert and traps
@@ -30,7 +31,7 @@ export function showConfirmation({title,message,confirmLabel,cancelLabel,inform=
   for(const field of selectFields){
    const label=make('label','confirmation-field'),caption=make('span','',field.label),select=make('select','');
    for(const [value,text] of field.options){const option=make('option','',text);option.value=value;select.append(option);}
-   select.value=field.options[0][0];selected[field.key]=select;
+   select.value=field.options.some(([value])=>value===field.initialValue)?field.initialValue:field.options[0][0];selected[field.key]=select;
    label.append(caption,select);fields.append(label);
   }
   const update=()=>{for(const field of selectFields)selected[field.key].disabled=!!field.disabledWhen?.(selected);};
@@ -108,22 +109,18 @@ export function workspacePrompt(kind,locale,options={}){
 // third choice. No new native window or file path is created on cancellation.
 export async function choosePngReportStyle(locale,hasCover=false){
  const t=key=>translate(locale,key);
+ const saved=readPngExportPreferences();
  const styles=[['classic',t('workspace.pngClassic')],['compact',t('workspace.pngCompact')],['wide',t('workspace.pngWide')]];
- if(hasCover){
-  const answer=await showConfirmation({
-   title:t('workspace.pngStyle'),message:t('workspace.pngStyleExplain'),
-   confirmLabel:t('prompt.ok'),cancelLabel:t('prompt.cancel'),anchor:null,
-   selectFields:[
-    {key:'mode',label:t('workspace.pngContent'),options:[['report',t('workspace.pngReportOnly')],['combined',t('workspace.pngReportCover')],['custom',t('workspace.pngCoverOnly')]]},
-    {key:'style',label:t('workspace.pngStyle'),options:styles,disabledWhen:fields=>fields.mode.value==='custom'}
-   ]
-  });
-  return answer||null;
- }
+ const selectFields=[
+  ...(hasCover?[{key:'mode',label:t('workspace.pngContent'),initialValue:saved.mode,options:[['report',t('workspace.pngReportOnly')],['combined',t('workspace.pngReportCover')],['custom',t('workspace.pngCoverOnly')]]}]:[]),
+  {key:'style',label:t('workspace.pngStyle'),initialValue:saved.style,options:styles,disabledWhen:fields=>fields.mode?.value==='custom'}
+ ];
  const answer=await showConfirmation({
   title:t('workspace.pngStyle'),message:t('workspace.pngStyleExplain'),
-  confirmLabel:t('workspace.pngClassic'),alternateLabel:t('workspace.pngCompact'),
-  cancelLabel:t('prompt.cancel'),anchor:null
+  confirmLabel:t('prompt.ok'),cancelLabel:t('prompt.cancel'),anchor:null,selectFields
  });
- return answer?.style??null;
+ if(!answer)return null;
+ const choice={style:answer.style,mode:hasCover?answer.mode:'report'};
+ rememberPngExportChoice(choice,hasCover);
+ return choice;
 }

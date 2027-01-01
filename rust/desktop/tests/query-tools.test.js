@@ -354,10 +354,29 @@ test('exchange price derives exact integer leaves and never replaces saved marke
  assert.equal(budgetEffectivePrices(prices,recipes,"exchange").get('1000328'),'2075010');
  assert.equal(prices.get('1000328'),'123');
  prices.delete('1000321');
- assert.equal(budgetEffectivePrices(prices,recipes,"exchange").get('1000328'),'123');
+ assert.equal(budgetEffectivePrices(prices,recipes,"exchange").has('1000328'),false);
  prices.delete('1000328');assert.equal(budgetEffectivePrices(prices,recipes,"exchange").has('1000328'),false);
  prices.set('1000321','10');prices.set('1000322','9'.repeat(39));
  const effective=budgetEffectivePrices(prices,recipes,"exchange");
  const result=budgetPriceTotal([{itemId:'1000328',quantity:'2'}],effective);
  assert.equal(result.amount,(2n*(BigInt('9'.repeat(39))*75n+2000010n)).toLocaleString('en-US'));
+});
+
+
+test('acquisition projection selects recipes without collapsing missing ingredient prices, merges leaves and fees exactly',async()=>{
+ const {budgetAcquisitionRows,budgetPriceBreakdown}=await import('../ui/state/budget-prices.js');
+ const costs={'10':{materials:{1:'3',2:'2'},zeny:'10000'},'20':{materials:{1:'2'},zeny:'5000'}};
+ const names={'1':'A','2':'B'};
+ const materials=[{itemId:'10',name:'Product',quantity:'2.50'},{itemId:'20',name:'Other',quantity:'1.00'},{itemId:'1',name:'A',quantity:'3.00'},{itemId:null,name:'Zeny',quantity:'500.00'}];
+ const prices=new Map([['10','99999'],['1','10']]);
+ const rows=budgetAcquisitionRows(materials,prices,costs,'exchange',names);
+ assert.deepEqual(rows,[{itemId:'1',name:'A',quantity:'12.50'},{itemId:'2',name:'B',quantity:'5.00'},{itemId:null,name:'Zeny',quantity:'30500.00'}]);
+ assert.deepEqual(budgetPriceBreakdown(rows,prices),{lines:[
+  {quantity:'12.50',unitPrice:'10',total:'125'},
+  {quantity:'5.00',unitPrice:'—',total:'0'},
+  {quantity:'30,500',unitPrice:'1',total:'30,500'}
+ ],amount:'30,625',missing:1});
+ const direct=budgetAcquisitionRows(materials,prices,costs,'direct',names);
+ assert.deepEqual(direct.map(({itemId,quantity})=>[itemId,quantity]),[['10','2.50'],['1','5.00'],[null,'5500.00']]);
+ assert.deepEqual(budgetAcquisitionRows([{itemId:'10',quantity:'2'},{itemId:'1',quantity:'3'}],prices,costs,'exchange',names).map(({itemId,quantity})=>[itemId,quantity]),[['1','9'],['2','4'],[null,'20000']]);
 });

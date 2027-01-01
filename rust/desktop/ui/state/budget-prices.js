@@ -50,13 +50,51 @@ export function exchangeUnitPrice(cost,prices){
  }
  return total.toString();
 }
+// Priority selects the acquisition route, not merely the displayed unit price.
+// An incomplete recipe stays selected; its unpriced leaves are counted as
+// zero by the shared breakdown, while known prices and fees are retained.
+function useExchange(id,prices,costs,priority){
+ const cost=costs[id];
+ return !!cost&&typeof cost.zeny==='string'&&/^\d+$/.test(cost.zeny)&&
+  (priority==='exchange'||!prices.has(id));
+}
 export function budgetEffectivePrices(prices,costs,priority='direct'){
  const effective=new Map(prices);
  for(const [id,cost] of Object.entries(costs??{})){
+  if(!useExchange(id,prices,costs,priority))continue;
   const value=exchangeUnitPrice(cost,prices);
-  if(value!==null&&(priority==='exchange'||!effective.has(id)))effective.set(id,value);
+  if(value===null)effective.delete(id);else effective.set(id,value);
  }
  return effective;
+}
+// ExchangeCatalog supplies flattened recipes (all ingredients are leaf IDs).
+// Project once for all reports and the price list, merging shared ingredients
+// and native fees. Quantities stay exact hundredths, never floating point.
+export function budgetAcquisitionRows(materials,prices,costs={},priority='direct',names={}){
+ const rows=new Map();
+ let decimal=false;
+ function add(id,name,quantity){
+  const old=rows.get(id);
+  if(old)old.quantity+=quantity;
+  else rows.set(id,{itemId:id,name,quantity});
+ }
+ for(const material of materials){
+  const qty=quantityHundredths(material.quantity);
+  if(qty===null)return null;
+  decimal ||= material.quantity.includes('.');
+  const id=material.itemId===null?null:String(material.itemId);
+  if(id!==null&&useExchange(id,prices,costs,priority)){
+   const cost=costs[id];
+   for(const [leaf,count] of Object.entries(cost.materials??{})){
+    if(typeof count!=='string'||!/^\d+$/.test(count))return null;
+    add(leaf,names[leaf]??'#'+leaf,qty*BigInt(count));
+   }
+   if(cost.zeny!=='0')add(null,'Zeny',qty*BigInt(cost.zeny));
+  }else add(id,material.name??(id===null?'Zeny':'#'+id),qty);
+ }
+ return [...rows.values()].map(({itemId,name,quantity})=>({
+  itemId,name,quantity:(quantity/100n).toString()+(decimal?'.'+(quantity%100n).toString().padStart(2,'0'):'')
+ }));
 }
 // Native quantities are decimal strings with at most two fractional digits.
 // Preserve exact hundredths until converting each Zeny line to an integer.

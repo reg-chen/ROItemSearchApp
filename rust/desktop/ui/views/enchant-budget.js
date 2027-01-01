@@ -185,22 +185,16 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
     const section=el('section',{class:'enchant-budget-baseline'},[el('h3',{text:base==='current'?baselineLabel:t('q.budgetWhite')})]);
     for(const c of cases){
      const prior=previous.get(c.method)?.cases.find(x=>x.baseline===base);
-     const priorAmounts=new Map((prior?.materials??[]).map(m=>[m.itemId,m.quantity]));
      const math=c.method==='simulation'?saved.get('mathematical')?.cases.find(x=>x.baseline===base):null;
-     const expectedAmounts=new Map((math?.materials??[]).map(m=>[m.itemId,m.quantity]));
-     const currentRows=new Map(c.materials.map(m=>[m.itemId,m]));
-     for(const m of prior?.materials??[])if(!currentRows.has(m.itemId))currentRows.set(m.itemId,{...m,quantity:'0'});
-     for(const m of math?.materials??[])if(!currentRows.has(m.itemId))currentRows.set(m.itemId,{...m,quantity:'0'});
-     const materials=[...currentRows.values()];
-     const report=priceEditor.report({materials,
+     const materials=c.materials;
+     const report=priceEditor.report({materials,expectedMaterials:math?.materials??null,previousMaterials:prior?.materials??null,
       materialCell:m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}})]),
-      quantityCell:m=>{
-       const expected=expectedAmounts.get(m.itemId)??'0.00';
+      quantityCell:(m,expected)=>{
        const luck=math?budgetLuck(m.quantity,expected):null;
        const luckLabel=luck?t('q.budgetLuck.'+luck)+' · '+t('q.budgetMath')+': '+formatBudgetQuantity(expected,m.itemId===null):'';
        return el('td',{},[el('span',{text:formatBudgetQuantity(m.quantity,m.itemId===null)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:luckLabel,'aria-label':luckLabel,role:'img'})]:[])]);
       },
-      previousCell:prior?m=>el('td',{text:formatBudgetQuantity(priorAmounts.get(m.itemId)??'0',m.itemId===null)}):null
+      previousCell:prior?(m,quantity)=>el('td',{text:formatBudgetQuantity(quantity,m.itemId===null)}):null
      });
      priceOutputs.push(report);
      const actionRows=(c.actions??[]).map(a=>{
@@ -211,7 +205,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
      section.append(el('div',{class:'enchant-budget-case'},[
       el('h4',{class:'budget-case-title',text:t(methodLabels[c.method])}),
       ...(c.simulation?[el('p',{class:'muted',text:t('q.budgetTrialStats',c.simulation)})]:[]),
-      ...(materials.length?[report.node]:[el('p',{class:'muted',text:t('q.budgetZero')})]),
+      ...(materials.length||prior?.materials?.length||math?.materials?.length?[report.node]:[el('p',{class:'muted',text:t('q.budgetZero')})]),
       ...(actionRows.length?[el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),el('table',{class:'analysis-table enchant-budget-actions'},[el('thead',{},[el('tr',{},['q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'].map(k=>el('th',{text:t(k)})))]),el('tbody',{},actionRows)])])]:[]),
       ...(c.steps.length?[el('details',{},[el('summary',{text:t('q.budgetSteps')}),el('ul',{},c.steps.map(s=>el('li',{text:fields.find(f=>f.socket===s.socket)?.label+' · '+(s.acceptedItemIds?.length?s.label:s.toItemId==null?t('q.budgetAnyGoal'):formatDisplayName(s.label,s.toItemId))+(s.mode?' · '+t('q.budgetMode.'+s.mode):'')+(s.mode==='random'?' · '+(100*s.weight/s.range).toFixed(3)+'%':'')})))])]:[])
      ]));

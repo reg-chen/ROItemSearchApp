@@ -145,7 +145,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     current.itemId=Number(ore.value);resetResults();linkCell.replaceChildren(oreLink());renderPrices(true);
    });ore.value=String(current.itemId);ore.disabled=ores.length===1;
    const bless=el('input',{type:'checkbox',checked:current.blessing,disabled:!s.blessing||s.require_blessing,'aria-label':t('refine.blessing'),onchange:e=>{current.blessing=e.target.checked;resetResults();renderPrices(true);}});
-   const oreLink=()=>itemReference({element:el,t,id:String(current.itemId),content:el('span',{text:'↗'}),open:adapter.openItem,onError:openError});
+   const oreLink=()=>itemReference({element:el,t,id:String(current.itemId),content:el('span',{text:'↗'}),iconOnly:true,open:adapter.openItem,onError:openError});
    linkCell=el('span',{class:'refinement-ore-link'},[oreLink()]);
    return el('div',{class:'refinement-stage-row'},[el('span',{text:'+'+s.from+' → +'+(s.from+1)}),ore,linkCell,...(s.blessing?[el('label',{class:'refinement-blessing'},[bless,el('span',{text:t('refine.blessing')+' ×'+s.blessing})])]:showBlessing?[el('span',{})]:[])]);
   }));
@@ -209,9 +209,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     label:(selectedShadow()?selectedShadow().name+' · ':'')+t('refine.baseCopies',{refine:activeHammer()?0:profileValue().replacement_from}),quantity:data.baseEquipmentCount,price:currentBasePrice,
     quantityCell:()=>qtyCell(data.baseEquipmentCount,mathResult?.baseEquipmentCount)
    }:null;
-   const report=priceEditor.report({materials:data.materials,base,
+   const report=priceEditor.report({materials:data.materials,expectedMaterials:mathResult?.materials??null,base,
     materialCell:m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:openError})]),
-    quantityCell:m=>qtyCell(m.quantity,mathResult?.materials.find(x=>x.itemId===m.itemId)?.quantity,m.itemId===null)
+    quantityCell:(m,expected)=>qtyCell(m.quantity,expected,m.itemId===null)
    });
    outputs.push(report);
    const outcomeColumns=data.hammer?['stay','drop','replace','other']:['stay','drop','replace'];

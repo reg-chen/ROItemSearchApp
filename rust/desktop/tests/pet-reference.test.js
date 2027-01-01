@@ -19,6 +19,9 @@ test('shared item reference uses exact IDs and never invents links for unresolve
  const options={element,t:key=>key,content,open:id=>calls.push(id)};
  assert.equal(itemReference({...options,id:null}),content);
  const link=itemReference({...options,id:909});let stopped=false;
+ assert.equal(link.props.title,undefined);assert.equal(link.props['aria-label'],undefined);
+ const icon=itemReference({...options,id:909,iconOnly:true});
+ assert.equal(icon.props.title,undefined);assert.equal(icon.props['aria-label'],'item.referenceHint');
  link.props.onclick({stopPropagation(){stopped=true;}});
  await Promise.resolve();await Promise.resolve();
  assert.ok(stopped);assert.deepEqual(calls,['909']);

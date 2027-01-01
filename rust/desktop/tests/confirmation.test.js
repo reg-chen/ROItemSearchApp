@@ -41,3 +41,49 @@ test('shared confirmation uses themed rounded surface and backdrop blur',async()
  assert.match(css,/\.confirmation-card[^}]*border-radius:12px/);
  assert.match(css,/\.confirmation-card[^}]*background:var\(--surface\)/);
 });
+
+test('PNG choices remember confirmed content and layout, without overwriting cover mode on coverless projects',async()=>{
+ const {choosePngReportStyle}=await import('../ui/presentation/confirmation.js');
+ const {PNG_EXPORT_PREFERENCES_KEY,readPngExportPreferences}=await import('../ui/state/png-export-preferences.js');
+ class Node extends EventTarget{
+  constructor(tag){super();this.tag=tag;this.children=[];this.style={};this.open=false;this.isConnected=true;}
+  append(...nodes){this.children.push(...nodes);}
+  setAttribute(){}
+  closest(){return null;}
+  getBoundingClientRect(){return {width:320,height:140};}
+  showModal(){this.open=true;}
+  close(){this.open=false;this.dispatchEvent(new Event('close'));}
+  remove(){this.isConnected=false;}
+  focus(){document.activeElement=this;}
+ }
+ const body=new Node('body'),stored=new Map();
+ const storage={getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value)};
+ const old={document:globalThis.document,localStorage:globalThis.localStorage,innerWidth:globalThis.innerWidth,innerHeight:globalThis.innerHeight,addEventListener:globalThis.addEventListener,removeEventListener:globalThis.removeEventListener};
+ Object.assign(globalThis,{document:{activeElement:null,body,createElement:tag=>new Node(tag)},localStorage:storage,innerWidth:800,innerHeight:600,addEventListener:()=>{},removeEventListener:()=>{}});
+ const open=hasCover=>{
+  const result=choosePngReportStyle('zh-TW',hasCover);
+  const card=body.children.at(-1).children[0];
+  return {result,selects:card.children[2].children.map(label=>label.children[1]),cancel:()=>card.children[3].children[0].dispatchEvent(new Event('click')),confirm:()=>card.children[3].children[1].dispatchEvent(new Event('click'))};
+ };
+ try{
+  let dialog=open(true);
+  assert.deepEqual(dialog.selects.map(n=>n.value),['report','classic']);
+  dialog.selects[0].value='combined';dialog.selects[1].value='wide';dialog.confirm();
+  assert.deepEqual(await dialog.result,{mode:'combined',style:'wide'});
+  assert.deepEqual(readPngExportPreferences(),{mode:'combined',style:'wide'});
+  dialog=open(false);
+  assert.equal(dialog.selects.length,1);assert.equal(dialog.selects[0].value,'wide');
+  dialog.selects[0].value='compact';dialog.confirm();
+  assert.deepEqual(await dialog.result,{mode:'report',style:'compact'});
+  dialog=open(true);
+  assert.deepEqual(dialog.selects.map(n=>n.value),['combined','compact']);
+  dialog.selects[0].value='custom';dialog.selects[0].dispatchEvent(new Event('change'));assert.equal(dialog.selects[1].disabled,true);
+  dialog.cancel();assert.equal(await dialog.result,null);
+  assert.deepEqual(readPngExportPreferences(),{mode:'combined',style:'compact'});
+  dialog=open(true);dialog.selects[0].value='custom';dialog.selects[0].dispatchEvent(new Event('change'));dialog.confirm();
+  assert.deepEqual(await dialog.result,{mode:'custom',style:'compact'});
+  assert.deepEqual(readPngExportPreferences(),{mode:'custom',style:'compact'});
+  stored.set(PNG_EXPORT_PREFERENCES_KEY,JSON.stringify({mode:'broken',style:'bad'}));
+  assert.deepEqual(readPngExportPreferences(),{mode:'report',style:'classic'});
+ }finally{for(const [key,value] of Object.entries(old)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
