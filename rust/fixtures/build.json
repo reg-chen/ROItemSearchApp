@@ -1,0 +1,10 @@
+{
+  "_roitemsearch_build": {"schema": "ROItemSearchApp.CharacterBuild", "version": 2},
+  "_roitemsearch_combat": {},
+  "skill_name": "龍捲風暴",
+  "size": 0,
+  "element": 0,
+  "race": 0,
+  "class": 0,
+  "mdef": "0"
+}

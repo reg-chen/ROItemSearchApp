@@ -1,0 +1,370 @@
+name: Rust baseline
+on:
+  push:
+    branches: [refactor/rust-baseline]
+  workflow_dispatch:
+    inputs:
+      fresh_fuzz:
+        description: 'Additionally generate a new legal loadout seed (not cached)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy
+      - name: Detect Rust toolchain
+        id: rust-toolchain
+        shell: pwsh
+        run: |
+          $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
+          $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
+          "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
+      - name: Restore Cargo cache
+        id: rust-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
+          restore-keys: |
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        if: always()
+      - run: cargo build --locked --release
+      - name: Save Cargo cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-core
+          path: |
+            rust/target/release/libro_core.rlib
+            rust/data/combat_tables.json
+            rust/data/jobs.json
+            rust/data/job_status.json
+          if-no-files-found: error
+      - run: cargo fmt --check
+        if: always()
+
+  reference:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 699d06cb35eac5f1b1651f56493b8877d01a3273
+          path: frozen
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: frozen/requirements.txt
+      - name: Detect Rust toolchain
+        id: rust-toolchain
+        shell: pwsh
+        run: |
+          $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
+          $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
+          "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
+      - name: Restore Cargo cache
+        id: rust-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
+          restore-keys: |
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+      - run: python -m pip install -r frozen/requirements.txt
+      - run: python rust/verify.py frozen
+      - run: python rust/equipment_reference.py frozen
+      - run: python rust/timing_reference.py frozen
+      - run: python -m unittest discover -s rust -p test_real_build_reference.py
+      - run: python rust/real_build_reference.py frozen
+      - run: python rust/stat_reference.py frozen
+      - run: python rust/status_reference.py frozen
+      - run: python rust/attack_reference.py frozen
+      - run: python rust/damage_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test damage -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test attack -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test status -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test stats -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test equipment -- --ignored --nocapture
+      - run: python rust/monster_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test monster -- --ignored --nocapture
+      - run: python rust/skill_reference.py frozen
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test skill_reference -- --ignored --nocapture
+      - name: Save Cargo cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - run: python -m unittest discover -s tests -p test_skill_buffs.py
+        working-directory: frozen
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: python-reference
+          path: |
+            rust/fixtures/
+            rust/target/reference/
+
+  evaluation:
+    runs-on: windows-latest
+    env:
+      PYTHONHASHSEED: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 699d06cb35eac5f1b1651f56493b8877d01a3273
+          path: frozen
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12.10'
+      - name: Detect Rust toolchain
+        id: rust-toolchain
+        shell: pwsh
+        run: |
+          $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
+          $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
+          "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
+      - name: Restore Cargo cache
+        id: rust-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
+          restore-keys: |
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+      - name: Verify oracle cache utilities
+        shell: pwsh
+        run: |
+          python -m unittest discover -s rust -p test_evaluation_domains.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s rust -p test_evaluation_cache.py
+      - name: Compute fixed oracle identity
+        id: oracle-key
+        run: python rust/evaluation_cache.py identity --frozen frozen
+      - name: Restore exact Python oracle
+        id: oracle-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-evaluation
+          key: ${{ steps.oracle-key.outputs.key }}
+      - name: Validate restored oracle
+        id: oracle-verify
+        run: python rust/evaluation_cache.py restore --cache-hit=${{ steps.oracle-restore.outputs.cache-hit }}
+      - name: Resolve pip cache path
+        if: steps.oracle-verify.outputs.valid != 'true'
+        id: oracle-pip
+        shell: pwsh
+        run: |
+          "path=$(python -m pip cache dir)" >> $env:GITHUB_OUTPUT
+      - name: Cache pinned Python wheels
+        if: steps.oracle-verify.outputs.valid != 'true'
+        uses: actions/cache@v5
+        continue-on-error: true
+        with:
+          path: ${{ steps.oracle-pip.outputs.path }}
+          key: pip-oracle-${{ runner.os }}-${{ runner.arch }}-${{ steps.oracle-key.outputs.python }}-${{ hashFiles('rust/evaluation-oracle-requirements.lock') }}
+      - name: Install exact oracle environment
+        if: steps.oracle-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/evaluation-oracle"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/evaluation-oracle/Scripts/python.exe"
+          & $python -m pip install --no-deps -r rust/evaluation-oracle-requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python rust/evaluation_cache.py verify-deps
+      - name: Generate frozen Python oracle
+        if: steps.oracle-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/evaluation-oracle/Scripts/python.exe" rust/evaluation_reference.py frozen'
+      - name: Seal and validate generated oracle
+        if: steps.oracle-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/evaluation-oracle/Scripts/python.exe" rust/evaluation_cache.py seal'
+      - name: Save verified exact Python oracle
+        if: steps.oracle-verify.outputs.valid != 'true' && steps.oracle-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-evaluation
+          key: ${{ steps.oracle-key.outputs.key }}
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --test evaluation_reference -- --ignored --nocapture
+      - name: Save Cargo cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: execution-reference
+          path: rust/target/reference/evaluation*
+
+  loadout-fuzz:
+    runs-on: windows-latest
+    env:
+      PYTHONHASHSEED: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 699d06cb35eac5f1b1651f56493b8877d01a3273
+          path: frozen
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12.10'
+          cache: pip
+          cache-dependency-path: rust/evaluation-oracle-requirements.lock
+      - name: Detect Rust toolchain
+        id: rust-toolchain
+        shell: pwsh
+        run: |
+          $version = (rustc -Vv | Select-String '^release:').ToString().Split(':', 2)[1].Trim()
+          $hostTriple = (rustc -Vv | Select-String '^host:').ToString().Split(':', 2)[1].Trim()
+          "version=$version-$hostTriple" >> $env:GITHUB_OUTPUT
+      - name: Restore Cargo cache
+        id: rust-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-${{ hashFiles('rust/src/**', 'rust/tests/**', 'rust/examples/**', 'rust/fixtures/**', 'rust/data/**') }}
+          restore-keys: |
+            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.version }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}-
+      - name: Verify loadout corpus utilities
+        shell: pwsh
+        run: |
+          python -m unittest discover -s rust -p test_equipment_fuzz.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s rust -p test_loadout_cache.py
+      - name: Compute fixed loadout corpus identity
+        id: corpus-key
+        run: python rust/loadout_cache.py identity --frozen frozen
+      - name: Restore exact loadout corpus
+        id: corpus-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-loadouts
+          key: ${{ steps.corpus-key.outputs.key }}
+      - name: Validate restored loadout snapshots
+        id: corpus-verify
+        run: python rust/loadout_cache.py restore --cache-hit=${{ steps.corpus-restore.outputs.cache-hit }}
+      # The live legacy ingress comparison and failure minimizer still use the
+      # frozen parser, so this small environment remains needed on cache hits.
+      - name: Install exact loadout oracle environment
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/loadout-oracle"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe"
+          & $python -m pip install --no-deps -r rust/evaluation-oracle-requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python rust/loadout_cache.py verify-deps
+      - name: Generate fixed legal loadout snapshots
+        if: steps.corpus-verify.outputs.valid != 'true'
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe" rust/loadout_cache.py generate --frozen frozen'
+      - name: Save verified exact loadout corpus
+        if: steps.corpus-verify.outputs.valid != 'true' && steps.corpus-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: rust/target/oracle-loadouts
+          key: ${{ steps.corpus-key.outputs.key }}
+      - run: cargo build --locked --manifest-path rust/Cargo.toml --release --example equipment_probe
+      - name: Save Cargo cache
+        if: steps.rust-cache.outputs.cache-primary-key != '' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target/debug
+            rust/target/release
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - name: Compare fixed loadouts and live regressions with current Rust
+        id: fixed-corpus
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe" rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --cases 0 --corpus rust/target/oracle-loadouts --shrink-budget 128 --out rust/target/fuzz/fixed-corpus'
+      - name: Run new uncached fuzz seed on explicit request
+        if: ${{ !cancelled() && inputs.fresh_fuzz == true && (steps.fixed-corpus.outcome == 'success' || steps.fixed-corpus.outcome == 'failure') }}
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/loadout-oracle/Scripts/python.exe" rust/equipment_fuzz.py frozen --probe rust/target/release/examples/equipment_probe.exe --seed ${{ github.run_id }} --cases 128 --shrink-budget 128 --out rust/target/fuzz/current-seed'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: loadout-fuzz
+          path: rust/target/fuzz/

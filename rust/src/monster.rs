@@ -1,0 +1,195 @@
+//! Stage 18 monster inputs. Legacy stats can be imported but never reused as current cache.
+use crate::{Id, MonsterId};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::num::NonZeroU32;
+use std::sync::LazyLock;
+
+type Aliases = HashMap<String, HashMap<String, i64>>;
+
+static ALIASES: LazyLock<Aliases> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../fixtures/monster_aliases.json")).unwrap()
+});
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Preset {
+    pub source_index: usize,
+    pub name: String,
+    pub id: NonZeroU32,
+}
+
+pub fn presets(bytes: &[u8]) -> Vec<Preset> {
+    let data = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
+    let Ok(rows) = serde_json::from_slice::<Vec<Value>>(data) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .enumerate()
+        .filter_map(|(source_index, row)| {
+            let name = row["name"].as_str()?.trim();
+            let id = NonZeroU32::new(u32::try_from(integer(&row["id"])).ok()?)?;
+            if name.is_empty() {
+                return None;
+            }
+            Some(Preset {
+                source_index,
+                name: name.to_owned(),
+                id,
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Monster {
+    pub monster_id: i64,
+    pub name: String,
+    pub level: i64,
+    pub element_id: i64,
+    pub element_lv: i64,
+    pub size_id: i64,
+    pub race_id: i64,
+    pub class_id: i64,
+    pub def_before: i64,
+    pub mdef_before: i64,
+    pub def_after: i64,
+    pub mdef_after: i64,
+    pub res: i64,
+    pub mres: i64,
+    pub monster_f_atk: i64,
+    pub monster_c_atk: i64,
+    pub monster_f_matk: i64,
+    pub monster_c_matk: i64,
+    #[serde(rename = "monster_LUK")]
+    pub luck: i64,
+}
+
+fn number(text: &str) -> i64 {
+    let text = text.trim();
+    let digits = text.trim_start_matches(['+', '-']);
+    let mut groups = digits.split(['.', ',']);
+    let first = groups.next().unwrap_or_default();
+    if (1..=3).contains(&first.len())
+        && first.bytes().all(|b| b.is_ascii_digit())
+        && groups.all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return text.replace(['.', ','], "").parse().unwrap_or(0);
+    }
+    text.parse().unwrap_or(0)
+}
+
+fn integer(value: &Value) -> i64 {
+    match value {
+        Value::String(text) => number(text),
+        Value::Bool(flag) => i64::from(*flag),
+        _ => value.as_f64().unwrap_or_default() as i64,
+    }
+}
+
+fn maximum(value: &Value) -> i64 {
+    match value {
+        Value::Object(_) => integer(&value["maximum"]),
+        Value::String(s) => number(s.rsplit(['-', '~', '～', '—']).next().unwrap_or_default()),
+        _ => integer(value),
+    }
+}
+
+fn mapped(group: &str, value: &Value) -> i64 {
+    if let Some(text) = value.as_str() {
+        let key = text.trim().to_lowercase();
+        return ALIASES[group].get(&key).copied().unwrap_or_default();
+    }
+    integer(value)
+}
+
+fn element(stats: &Value, legacy: bool) -> (i64, i64) {
+    if legacy {
+        let code = integer(&stats["element"]);
+        let level = code.div_euclid(20);
+        if (1..=4).contains(&level) {
+            return (code.rem_euclid(20), level);
+        }
+        return (0, level.max(1));
+    }
+    let text = stats["element"].as_str().unwrap_or_default().trim();
+    let mut level = integer(&stats["elementLevel"]);
+    let mut name = text;
+    if let Some((prefix, suffix)) = text.rsplit_once(char::is_whitespace) {
+        if let Ok(parsed) = suffix.parse::<u32>() {
+            name = prefix.trim();
+            if stats["elementLevel"].is_null() || stats["elementLevel"] == 0 {
+                level = i64::from(parsed);
+            }
+        }
+    }
+    (mapped("element", &Value::from(name)), level.max(1))
+}
+
+pub fn is_current(data: &Value) -> bool {
+    !data["stats"].is_object()
+        && ["id", "monsterId", "monster_id"]
+            .iter()
+            .any(|key| data.get(key).is_some())
+        && ["level", "element", "size", "race"]
+            .iter()
+            .all(|key| data.get(key).is_some())
+}
+
+impl Monster {
+    pub fn id(&self) -> Option<MonsterId> {
+        let id = NonZeroU32::new(u32::try_from(self.monster_id).ok()?)?;
+        Some(MonsterId(Id::Official(id)))
+    }
+
+    pub fn parse(data: &Value) -> Result<Self, &'static str> {
+        if !data.is_object() {
+            return Err("expected monster object");
+        }
+        let legacy = data["stats"].is_object();
+        let stats = if legacy { &data["stats"] } else { data };
+        let field = |old: &str, new: &str| &stats[if legacy { old } else { new }];
+        let category = |group: &str, old: &str, new: &str| {
+            if legacy {
+                integer(&stats[old])
+            } else {
+                mapped(group, &stats[new])
+            }
+        };
+        let monster_id = ["id", "monsterId", "monster_id"]
+            .iter()
+            .map(|key| integer(&data[key]))
+            .find(|id| *id != 0)
+            .unwrap_or_default();
+        let name = data["name"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or_else(|| data["dbname"].as_str())
+            .unwrap_or_default();
+        let (element_id, element_lv) = element(stats, legacy);
+        let level = integer(&stats["level"]);
+        let vit = integer(&stats["vit"]);
+        let int = integer(&stats["int"]);
+        Ok(Self {
+            monster_id,
+            name: name.to_owned(),
+            level,
+            element_id,
+            element_lv,
+            size_id: category("size", "scale", "size"),
+            race_id: category("race", "race", "race"),
+            class_id: category("class", "class", "type"),
+            def_before: (level + vit) / 2,
+            mdef_before: level / 4 + vit / 10 + int / 5,
+            def_after: integer(field("defense", "def")),
+            mdef_after: integer(field("magicDefense", "mDef")),
+            res: integer(&stats["res"]),
+            mres: integer(field("mres", "mRes")),
+            monster_f_atk: level + integer(&stats["str"]),
+            monster_c_atk: maximum(field("attack", "attackRange")),
+            monster_f_matk: level + int,
+            monster_c_matk: maximum(field("magicAttack", "magicAttackRange")),
+            luck: integer(&stats["luk"]) * 10,
+        })
+    }
+}

@@ -1,0 +1,176 @@
+//! Resolve official set bonuses without evaluating their effect scripts.
+use crate::{Equipment, Id, ItemId};
+use regex::Regex;
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+static REFERENCES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"Combiitem\s*=\s*\{([^}]*)}").unwrap());
+static MEMBERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Item\s*=\s*\{([^}]*)}").unwrap());
+
+fn fields<'a>(pattern: &Regex, block: &'a str) -> impl Iterator<Item = &'a str> {
+    pattern
+        .captures(block)
+        .and_then(|caps| caps.get(1))
+        .into_iter()
+        .flat_map(|body| body.as_str().split(','))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+pub fn references(block: &str) -> Result<Vec<u64>, String> {
+    fields(&REFERENCES, block)
+        .map(|raw| raw.parse().map_err(|_| format!("invalid Combiitem: {raw}")))
+        .collect()
+}
+
+pub fn members(block: &str) -> HashSet<u64> {
+    fields(&MEMBERS, block)
+        .filter(|raw| raw.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|raw| raw.parse().ok())
+        .collect()
+}
+
+#[derive(Default)]
+pub struct Sets {
+    references: HashMap<u64, Vec<u64>>,
+    requirements: HashMap<u64, HashSet<u64>>,
+}
+
+pub struct Activation<'a> {
+    pub combo: u64,
+    pub source: u64,
+    pub owner: &'a Equipment,
+}
+
+impl Sets {
+    pub fn read(blocks: &HashMap<u64, String>) -> Result<Self, String> {
+        let mut sets = Self::default();
+        for (&id, block) in blocks {
+            let ids = references(block).map_err(|err| format!("item {id}: {err}"))?;
+            for combo in &ids {
+                if let Some(rule) = blocks.get(combo).filter(|text| !text.is_empty()) {
+                    sets.requirements
+                        .entry(*combo)
+                        .or_insert_with(|| members(rule));
+                }
+            }
+            if !ids.is_empty() {
+                sets.references.insert(id, ids);
+            }
+        }
+        Ok(sets)
+    }
+
+    pub fn active<'a>(&self, gear: &'a [Equipment]) -> Vec<Activation<'a>> {
+        let mut owners = HashMap::new();
+        let mut slots: Vec<_> = gear.iter().collect();
+        slots.sort_by_key(|piece| (piece.slot != 4, piece.slot));
+        for piece in slots {
+            let sockets = piece.cards.iter().chain(&piece.enchants).flatten();
+            for item in std::iter::once(&piece.item).chain(sockets) {
+                if let ItemId(Id::Official(id)) = item {
+                    owners.entry(id.get()).or_insert(piece);
+                }
+            }
+        }
+        let mut sources: Vec<_> = owners.into_iter().collect();
+        sources.sort_by_key(|(id, piece)| (piece.slot != 4, *id));
+        let equipped: HashSet<_> = sources.iter().map(|(id, _)| *id).collect();
+        let mut claimed = HashSet::new();
+        let mut active = Vec::new();
+        for (source, owner) in sources {
+            for &combo in self.references.get(&source).into_iter().flatten() {
+                let Some(required) = self.requirements.get(&combo) else {
+                    continue;
+                };
+                if required.is_subset(&equipped) && claimed.insert(combo) {
+                    active.push(Activation {
+                        combo,
+                        source,
+                        owner,
+                    });
+                }
+            }
+        }
+        active
+    }
+}
+
+static BLOCKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d+)\]\s*=\s*\{").unwrap());
+
+/// Mirror the frozen Python block boundaries, including its trailing braces.
+pub fn parse_blocks(source: &str) -> Result<HashMap<u64, String>, String> {
+    let source = source.replace("\r\n", "\n").replace('\r', "\n");
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    let mut blocks = HashMap::new();
+    let mut matches = BLOCKS.captures_iter(source).peekable();
+    while let Some(current) = matches.next() {
+        let id = current[1]
+            .parse::<u64>()
+            .map_err(|_| format!("invalid equipment id: {}", &current[1]))?;
+        let start = current.get(0).unwrap().end();
+        let end = matches
+            .peek()
+            .map_or(source.len(), |next| next.get(0).unwrap().start());
+        let body = source[start..end].trim().trim_end_matches(',');
+        blocks.insert(id, format!("{{{body}}}"));
+    }
+    Ok(blocks)
+}
+
+/// The two raw TWRO tables; derived attack-trigger items are added separately.
+pub fn twro_blocks(base: &str, overrides: &str) -> Result<HashMap<u64, String>, String> {
+    let mut blocks = parse_blocks(base)?;
+    blocks.extend(parse_blocks(overrides)?);
+    Ok(blocks)
+}
+
+static EQUIP_HOOK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^OnStartEquip\s*=\s*function\s*\(\s*\)\s*$").unwrap());
+
+/// Read the ordinary OnStartEquip body without treating pretend-equip as active.
+/// Line numbers are relative to the preserved equipment block.
+pub fn equip_script(block: &str) -> Result<Vec<crate::script::ScriptLine>, String> {
+    use crate::script::{parse_lines, Statement};
+    let mut started = false;
+    let mut depth = 0usize;
+    let mut statements = Vec::new();
+    for (index, raw) in block.lines().enumerate() {
+        let line = raw.split("--").next().unwrap_or("").trim();
+        if !started {
+            if EQUIP_HOOK.is_match(line) {
+                started = true;
+            } else if line.contains("OnStartEquip") {
+                return Err(format!(
+                    "unsupported OnStartEquip header at line {}",
+                    index + 1
+                ));
+            }
+            continue;
+        }
+        if line.trim_end_matches(',').trim() == "end" && depth == 0 {
+            return Ok(statements);
+        }
+        for parsed in parse_lines(raw, index + 1) {
+            match &parsed.statement {
+                Statement::If(_) => depth += 1,
+                Statement::Unsupported(_)
+                    if line
+                        .strip_prefix("if")
+                        .is_some_and(|s| s.starts_with(char::is_whitespace)) =>
+                {
+                    depth += 1;
+                }
+                Statement::End => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            statements.push(parsed);
+        }
+    }
+    if started {
+        Err("unclosed OnStartEquip hook".into())
+    } else {
+        Ok(statements)
+    }
+}

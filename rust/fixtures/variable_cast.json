@@ -1,0 +1,243 @@
+[
+  {
+    "name": "identity",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 0,
+    "total_int": 0,
+    "terms": [],
+    "base_stat": 0.0,
+    "stat_reduction_percent_rounded": 0.0,
+    "equipment_percent_delta": 0.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 3000.0
+  },
+  {
+    "name": "independent_half_stat_and_half_equipment",
+    "skill": 5227,
+    "base_ms": 4000,
+    "total_dex": 50,
+    "total_int": 32.5,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": -30
+      },
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": -10
+      },
+      {
+        "skill": 5227,
+        "unit": "Percent",
+        "signed": -10
+      },
+      {
+        "skill": 999,
+        "unit": "Percent",
+        "signed": -100
+      }
+    ],
+    "base_stat": 66.25,
+    "stat_reduction_percent_rounded": 50.0,
+    "equipment_percent_delta": -50.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 1000.0
+  },
+  {
+    "name": "just_below_stat_threshold",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 264,
+    "total_int": 1,
+    "terms": [],
+    "base_stat": 264.5,
+    "stat_reduction_percent_rounded": 99.905616,
+    "equipment_percent_delta": 0.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 2.8315249348213456
+  },
+  {
+    "name": "stat_threshold",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 200,
+    "total_int": 130,
+    "terms": [],
+    "base_stat": 265.0,
+    "stat_reduction_percent_rounded": 100.0,
+    "equipment_percent_delta": 0.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 0.0
+  },
+  {
+    "name": "above_stat_threshold",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 200,
+    "total_int": 132,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": 50
+      }
+    ],
+    "base_stat": 266.0,
+    "stat_reduction_percent_rounded": 100.188502,
+    "equipment_percent_delta": 50.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 0.0
+  },
+  {
+    "name": "equipment_threshold",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 10,
+    "total_int": 20,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": -40
+      },
+      {
+        "skill": 5227,
+        "unit": "Percent",
+        "signed": -60
+      }
+    ],
+    "base_stat": 20.0,
+    "stat_reduction_percent_rounded": 27.472113,
+    "equipment_percent_delta": -100.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 0.0
+  },
+  {
+    "name": "equipment_over_reduction",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 10,
+    "total_int": 20,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": -110
+      }
+    ],
+    "base_stat": 20.0,
+    "stat_reduction_percent_rounded": 27.472113,
+    "equipment_percent_delta": -110.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 0.0
+  },
+  {
+    "name": "selected_skill_flat_and_percent",
+    "skill": 5227,
+    "base_ms": 3000,
+    "total_dex": 40,
+    "total_int": 60,
+    "terms": [
+      {
+        "skill": 5227,
+        "unit": "Milliseconds",
+        "signed": -100
+      },
+      {
+        "skill": 5227,
+        "unit": "Milliseconds",
+        "signed": -500
+      },
+      {
+        "skill": 5227,
+        "unit": "Percent",
+        "signed": -30
+      },
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": -10
+      },
+      {
+        "skill": 999,
+        "unit": "Milliseconds",
+        "signed": -2000
+      },
+      {
+        "skill": 999,
+        "unit": "Percent",
+        "signed": -90
+      }
+    ],
+    "base_stat": 70.0,
+    "stat_reduction_percent_rounded": 51.395617,
+    "equipment_percent_delta": -40.0,
+    "skill_flat_delta_ms": -600.0,
+    "final_ms": 699.9031169999326
+  },
+  {
+    "name": "positive_equipment_effect",
+    "skill": 5227,
+    "base_ms": 1000,
+    "total_dex": 10,
+    "total_int": 0,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": 25
+      },
+      {
+        "skill": 5227,
+        "unit": "Percent",
+        "signed": 5
+      }
+    ],
+    "base_stat": 10.0,
+    "stat_reduction_percent_rounded": 19.425717,
+    "equipment_percent_delta": 30.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 1047.4656757871112
+  },
+  {
+    "name": "negative_stats_clamped",
+    "skill": 5227,
+    "base_ms": 1000,
+    "total_dex": -10,
+    "total_int": 5,
+    "terms": [
+      {
+        "skill": null,
+        "unit": "Percent",
+        "signed": -20
+      }
+    ],
+    "base_stat": 0.0,
+    "stat_reduction_percent_rounded": 0.0,
+    "equipment_percent_delta": -20.0,
+    "skill_flat_delta_ms": 0.0,
+    "final_ms": 800.0
+  },
+  {
+    "name": "flat_overshoot",
+    "skill": 5227,
+    "base_ms": 100,
+    "total_dex": 0,
+    "total_int": 0,
+    "terms": [
+      {
+        "skill": 5227,
+        "unit": "Milliseconds",
+        "signed": -150
+      }
+    ],
+    "base_stat": 0.0,
+    "stat_reduction_percent_rounded": 0.0,
+    "equipment_percent_delta": 0.0,
+    "skill_flat_delta_ms": -150.0,
+    "final_ms": 0.0
+  }
+]

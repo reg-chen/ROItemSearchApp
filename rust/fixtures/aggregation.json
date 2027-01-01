@@ -1,0 +1,451 @@
+[
+  {
+    "name": "positive_fixed_cast_minimum",
+    "scripts": [
+      "AddSFCTEquipPermill(75, 0)\nAddSFCTEquipPermill(140, 0)",
+      "AddSFCTEquipPermill(80, 0)"
+    ],
+    "totals": [
+      {
+        "metric": "FixedCast",
+        "target": "Global",
+        "direction": "Neutral",
+        "unit": "Percent",
+        "legacy_key": "固定詠唱時間",
+        "legacy_unit": "%",
+        "numerator": 75,
+        "divisor": 10,
+        "terms": [
+          7.5,
+          14,
+          8
+        ],
+        "programs": [
+          0,
+          0,
+          1
+        ]
+      }
+    ],
+    "grants": {}
+  },
+  {
+    "name": "signed_fixed_cast_and_script_cooldown",
+    "scripts": [
+      "AddSFCTEquipPermill(75, 0)\nSubSFCTEquipAmount(0, 25, 0)\nSubSkillDelay(5227, 15)\nSubSkillDelay(5227, 10)",
+      "SubSFCTEquipPermill(300, 0)\nAddSFCTEquipAmount(0, 4, 0)\nSubSkillDelay(5227, 15)",
+      "SubSFCTEquipPermill(250, 0)\nAddSkillDelay(5227, 5)"
+    ],
+    "totals": [
+      {
+        "metric": "FixedCast",
+        "target": "Global",
+        "direction": "Neutral",
+        "unit": "Percent",
+        "legacy_key": "固定詠唱時間",
+        "legacy_unit": "%",
+        "numerator": -30,
+        "divisor": 1,
+        "terms": [
+          7.5,
+          -30,
+          -25
+        ],
+        "programs": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "metric": "FixedCast",
+        "target": "Global",
+        "direction": "Neutral",
+        "unit": "Milliseconds",
+        "legacy_key": "固定詠唱時間",
+        "legacy_unit": "秒",
+        "numerator": -21,
+        "divisor": 1,
+        "terms": [
+          -0.025,
+          0.004
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      },
+      {
+        "metric": "SkillCooldown",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Neutral",
+        "unit": "Milliseconds",
+        "legacy_key": "技能【龍捲風暴】冷卻時間",
+        "legacy_unit": "秒",
+        "numerator": -35,
+        "divisor": 1,
+        "terms": [
+          -0.03,
+          -0.01,
+          0.01
+        ],
+        "programs": [
+          0,
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "grants": {}
+  },
+  {
+    "name": "cooldown_zero_and_rounding_per_execution",
+    "scripts": [
+      "SubSkillDelay(5227, 5)\nAddSkillDelay(5227, 5)",
+      "SubSkillDelay(5227, 5)",
+      "SubSkillDelay(5227, 5)"
+    ],
+    "totals": [
+      {
+        "metric": "SkillCooldown",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Neutral",
+        "unit": "Milliseconds",
+        "legacy_key": "技能【龍捲風暴】冷卻時間",
+        "legacy_unit": "秒",
+        "numerator": -10,
+        "divisor": 1,
+        "terms": [
+          0,
+          -0.01,
+          -0.01
+        ],
+        "programs": [
+          0,
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "grants": {}
+  },
+  {
+    "name": "stat_units_and_granted_skill",
+    "scripts": [
+      "AddExtParam(1, 41, 12)\nAddExtParam(0, 52, 19)\nAddExtParam(1, 140, 12)\nEnableSkill(5227, 3)",
+      "SubExtParam(1, 41, 5)\nAddExtParam(0, 52, 19)\nEnableSkill(5227, 6)",
+      "EnableSkill(5227, 2)"
+    ],
+    "totals": [
+      {
+        "metric": "Parameter(41)",
+        "target": "Global",
+        "direction": "Neutral",
+        "unit": "Flat",
+        "legacy_key": "ATK",
+        "legacy_unit": "",
+        "numerator": 7,
+        "divisor": 1,
+        "terms": [
+          12,
+          -5
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      },
+      {
+        "metric": "Parameter(52)",
+        "target": "Global",
+        "direction": "Neutral",
+        "unit": "Flat",
+        "legacy_key": "CRI",
+        "legacy_unit": "",
+        "numerator": 2,
+        "divisor": 1,
+        "terms": [
+          1,
+          1
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      },
+      {
+        "metric": "Parameter(140)",
+        "target": "Global",
+        "direction": "Neutral",
+        "unit": "Percent",
+        "legacy_key": "MATK%",
+        "legacy_unit": "%",
+        "numerator": 12,
+        "divisor": 1,
+        "terms": [
+          12
+        ],
+        "programs": [
+          0
+        ]
+      }
+    ],
+    "grants": {
+      "5227": 6
+    }
+  },
+  {
+    "name": "distinct_multipliers_and_selectors",
+    "scripts": [
+      "AddDamage_SKID(1, 5227, 20)\nAddDamage_passive_SKID(1, 5227, 20)\nAddDamage_SKID(0, 5227, 20)\nAddSkillMDamage(4, 20)\nAddMDamage_Property(1, 4, 20)\nAddMDamage_Size(0, 1, 15)\nAddRangeAttackDamage(0, 10)",
+      "AddDamage_SKID(1, 5227, 5)\naddspconsumption(20, 5227)\nAddSkillSP(5227, 20)\nClassSubDamage(1, 0, 20)"
+    ],
+    "totals": [
+      {
+        "metric": "Damage(SkillEquipment)",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Outgoing",
+        "unit": "Percent",
+        "legacy_key": "技能【龍捲風暴】傷害(裝備段)",
+        "legacy_unit": "%",
+        "numerator": 25,
+        "divisor": 1,
+        "terms": [
+          20,
+          5
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      },
+      {
+        "metric": "Damage(SkillPassive)",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Outgoing",
+        "unit": "Percent",
+        "legacy_key": "技能【龍捲風暴】傷害(技能段)",
+        "legacy_unit": "%",
+        "numerator": 20,
+        "divisor": 1,
+        "terms": [
+          20
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "Damage(SkillReceived)",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Incoming",
+        "unit": "Percent",
+        "legacy_key": "受到技能【龍捲風暴】傷害",
+        "legacy_unit": "%",
+        "numerator": 20,
+        "divisor": 1,
+        "terms": [
+          20
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "Damage(MagicAttackElement)",
+        "target": "Selected(Element, 4)",
+        "direction": "Outgoing",
+        "unit": "Percent",
+        "legacy_key": "風屬性 的魔法傷害",
+        "legacy_unit": "%",
+        "numerator": 20,
+        "divisor": 1,
+        "terms": [
+          20
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "Damage(Magical)",
+        "target": "Selected(Element, 4)",
+        "direction": "Outgoing",
+        "unit": "Percent",
+        "legacy_key": "對 風屬性 對象的魔法傷害",
+        "legacy_unit": "%",
+        "numerator": 20,
+        "divisor": 1,
+        "terms": [
+          20
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "Damage(Magical)",
+        "target": "Selected(Size, 1)",
+        "direction": "Incoming",
+        "unit": "Percent",
+        "legacy_key": "受到 中型 敵人的魔法傷害",
+        "legacy_unit": "%",
+        "numerator": 15,
+        "divisor": 1,
+        "terms": [
+          15
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "Damage(Ranged)",
+        "target": "Global",
+        "direction": "Incoming",
+        "unit": "Percent",
+        "legacy_key": "受到遠距離物理傷害",
+        "legacy_unit": "%",
+        "numerator": 10,
+        "divisor": 1,
+        "terms": [
+          10
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "SpConsumption",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Neutral",
+        "unit": "Percent",
+        "legacy_key": "技能【龍捲風暴】SP消耗",
+        "legacy_unit": "%",
+        "numerator": 20,
+        "divisor": 1,
+        "terms": [
+          20
+        ],
+        "programs": [
+          1
+        ]
+      },
+      {
+        "metric": "SpConsumption",
+        "target": "Selected(Skill, 5227)",
+        "direction": "Neutral",
+        "unit": "Flat",
+        "legacy_key": "技能【龍捲風暴】SP消耗",
+        "legacy_unit": "",
+        "numerator": 20,
+        "divisor": 1,
+        "terms": [
+          20
+        ],
+        "programs": [
+          1
+        ]
+      },
+      {
+        "metric": "Damage(Physical)",
+        "target": "Selected(Class, 1)",
+        "direction": "Incoming",
+        "unit": "Percent",
+        "legacy_key": "受到 首領 階級的物理傷害",
+        "legacy_unit": "%",
+        "numerator": -20,
+        "divisor": 1,
+        "terms": [
+          -20
+        ],
+        "programs": [
+          1
+        ]
+      }
+    ],
+    "grants": {}
+  },
+  {
+    "name": "additive_ignore_and_fractional_race_critical",
+    "scripts": [
+      "SetIgnoreDefClass_Percent(1, 25)\nSetIgnoreDEFRace(7)\nRaceAddDamageSelf(7, 20)\nAddCRIPercent_Race(7, 19)",
+      "SetIgnoreDefClass_Percent(1, 35)\nAddRaceTolerace(7, 10)\nSubCRIPercent_Race(7, 3)"
+    ],
+    "totals": [
+      {
+        "metric": "Ignore(PhysicalDefense)",
+        "target": "Selected(Class, 1)",
+        "direction": "Outgoing",
+        "unit": "Percent",
+        "legacy_key": "無視 首領 階級的物理防禦",
+        "legacy_unit": "%",
+        "numerator": 60,
+        "divisor": 1,
+        "terms": [
+          25,
+          35
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      },
+      {
+        "metric": "Ignore(PhysicalDefense)",
+        "target": "Selected(Race, 7)",
+        "direction": "Outgoing",
+        "unit": "Percent",
+        "legacy_key": "無視 人形 型怪的物理防禦",
+        "legacy_unit": "%",
+        "numerator": 100,
+        "divisor": 1,
+        "terms": [
+          100
+        ],
+        "programs": [
+          0
+        ]
+      },
+      {
+        "metric": "Damage(Any)",
+        "target": "Selected(Race, 7)",
+        "direction": "Incoming",
+        "unit": "Percent",
+        "legacy_key": "受到 人形 型怪的傷害",
+        "legacy_unit": "%",
+        "numerator": 10,
+        "divisor": 1,
+        "terms": [
+          20,
+          -10
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      },
+      {
+        "metric": "RaceCritical",
+        "target": "Selected(Race, 7)",
+        "direction": "Outgoing",
+        "unit": "Flat",
+        "legacy_key": "對 人形 型怪的CRI",
+        "legacy_unit": "",
+        "numerator": 16,
+        "divisor": 10,
+        "terms": [
+          1.9,
+          -0.3
+        ],
+        "programs": [
+          0,
+          1
+        ]
+      }
+    ],
+    "grants": {}
+  }
+]
