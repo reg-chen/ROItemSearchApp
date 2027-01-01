@@ -207,6 +207,47 @@ pub fn project_resolved(
         crate::skill_allocation_view::apply(runtime, draft.job_id, draft.skills.clone(), None)
             .ok()
             .map(|allocation| crate::skill_allocation_view::point_summary(&allocation.report));
+    let mut initial_issues = Vec::new();
+    // A missing/invalid selected skill must not suppress a valid independent
+    // character/defense result. Only run the status-only facade on rejection.
+    let evaluation =
+        native.map(
+            |native| match runtime.calculate_project(&native, None, rules, false) {
+                Ok(result) => {
+                    let error = result.calculation.skills.is_empty().then(|| {
+                        // A valid status-only result is not a rejected calculation.
+                        initial_issues.push(Issue::new(
+                            "no_skill_selected",
+                            Severity::Info,
+                            Impact::Unavailable,
+                            "selected_skills",
+                        ));
+                        "no_skill_selected".into()
+                    });
+                    (Ok(result), error)
+                }
+                Err(
+                    e @ ProjectCalculationError::Combat(ro_core::combat::CombatError::Skill {
+                        ..
+                    }),
+                ) => {
+                    initial_issues.extend(e.issues());
+                    (
+                        runtime.calculate_project_with_skills(&native, None, rules, &[], false),
+                        Some(e.to_string()),
+                    )
+                }
+                Err(e) => (Err(e), None),
+            },
+        );
+    // Resolve the outcome once. The auxiliary evidence is present only after
+    // the Core succeeds (including the status-only fallback); rejected drafts
+    // retain the unresolved equipment view.
+    let auxiliary = evaluation
+        .as_ref()
+        .ok()
+        .and_then(|(result, _)| result.as_ref().ok())
+        .map(|result| &result.calculation.character.effects.auxiliary);
     let mut view = CharacterProjection {
         rows: rows(base, None, None, None),
         allocation_points,
@@ -214,7 +255,7 @@ pub fn project_resolved(
         stage: "unavailable",
         complete: false,
         warnings: Vec::new(),
-        issues: Vec::new(),
+        issues: initial_issues,
         skills: skill_rows(runtime, draft),
         damage_skills: crate::damage_choices::choices_with_rules(runtime, draft, rules),
         effects: None,
@@ -223,13 +264,13 @@ pub fn project_resolved(
             draft.job_id,
             learned.iter().copied(),
             &draft.dynamic_skills,
-            None,
+            auxiliary,
         ),
         scope: "active_draft",
         cast_info: crate::cast_projection::CastProjection::unavailable(),
         calculation: Default::default(),
     };
-    let native = match native {
+    let (result, damage_error) = match evaluation {
         Ok(v) => v,
         Err(e) => {
             view.calculation.damage_error = Some(e.clone());
@@ -239,35 +280,6 @@ pub fn project_resolved(
             view.warnings.push(e);
             return Ok(view);
         }
-    };
-    // A missing/invalid selected skill must not suppress a valid independent
-    // character/defense result. Only run the status-only facade on rejection.
-    let (result, damage_error) = match runtime.calculate_project(&native, None, rules, false) {
-        Ok(result) => {
-            let error = result.calculation.skills.is_empty().then(|| {
-                // A valid status-only result is not a rejected calculation.
-                view.issues.push(Issue::new(
-                    "no_skill_selected",
-                    Severity::Info,
-                    Impact::Unavailable,
-                    "selected_skills",
-                ));
-                "no_skill_selected".into()
-            });
-            (Ok(result), error)
-        }
-        Err(
-            e @ ro_core::core::io::adapters::project_calculation::ProjectCalculationError::Combat(
-                ro_core::combat::CombatError::Skill { .. },
-            ),
-        ) => {
-            view.issues.extend(e.issues());
-            (
-                runtime.calculate_project_with_skills(&native, None, rules, &[], false),
-                Some(e.to_string()),
-            )
-        }
-        Err(e) => (Err(e), None),
     };
     let result = match result {
         Ok(result) => result,
@@ -311,13 +323,6 @@ pub fn project_resolved(
             .iter()
             .filter(|issue| issue.code != "no_skill_selected")
             .map(issue_summary),
-    );
-    view.buff_order = crate::buff_order::project(
-        runtime,
-        draft.job_id,
-        learned.iter().copied(),
-        &draft.dynamic_skills,
-        Some(&effects.auxiliary),
     );
     match crate::effect_projection::full(runtime, effects) {
         Ok(v) => view.effects = Some(v),

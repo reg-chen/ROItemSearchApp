@@ -35,7 +35,7 @@ impl RuntimeCatalog {
     fn load_lua_catalogs(
         source: &SourceSnapshot,
         sources: &BTreeMap<String, String>,
-        json: impl Fn(&str) -> Result<Vec<u8>, String>,
+        json: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
     ) -> Result<Self, String> {
         let index = SkillIndex::read(source.bytes("skillneme.csv")?)?;
         let compiled = custom_catalogs::compile(sources, &json("buff_entries.json")?, &index)?;

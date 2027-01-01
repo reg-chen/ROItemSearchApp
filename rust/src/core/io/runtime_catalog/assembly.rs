@@ -48,10 +48,24 @@ pub fn read_skill_descriptions(source: &str) -> Result<BTreeMap<String, Vec<Stri
     }
     Ok(descriptions)
 }
+// A failed OS thread spawn falls back to the same parser synchronously;
+// a parser panic must not masquerade as an empty or successful catalog.
+fn finish_parse<T>(
+    worker: Option<std::thread::ScopedJoinHandle<'_, Result<T, String>>>,
+    parse: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    match worker {
+        Some(worker) => worker
+            .join()
+            .map_err(|_| "Catalog parser worker failed".to_owned())?,
+        None => parse(),
+    }
+}
+
 impl RuntimeCatalog {
     pub(super) fn assemble(
         source: &SourceSnapshot,
-        json: impl Fn(&str) -> Result<Vec<u8>, String>,
+        json: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
         custom_lua: &str,
         lua_equipment: bool,
         preloaded_skills: Option<SkillIndex>,
@@ -62,19 +76,48 @@ impl RuntimeCatalog {
                 crate::io::rrf::random_options::RandomOptionTemplates::read(enums, names)
             })
         });
-        let items = ItemInfoCatalog::read(raw("iteminfo_new.lua")?, raw("USER_iteminfo_new.lua")?)?;
+        // These parsers consume only the same immutable source snapshot.
+        // Wait at most for two helper threads; keep the existing order of
+        // Result propagation and compose placement only after dependencies exist.
+        let read_items =
+            || ItemInfoCatalog::read(raw("iteminfo_new.lua")?, raw("USER_iteminfo_new.lua")?);
+        let read_programs = || {
+            let equipment = raw("EquipmentProperties.lua")?;
+            if lua_equipment {
+                LoadoutCatalog::read_with_lua(equipment, custom_lua)
+            } else {
+                LoadoutCatalog::read_with_overrides(
+                    equipment,
+                    &json("equipment_overrides.json")?,
+                    custom_lua,
+                )
+            }
+        };
+        let read_enchants = || parse_occurrences(raw("EnchantList.lua")?);
+        let budget = std::thread::available_parallelism().map_or(1, |n| n.get().min(3));
+        let (items, programs, tables) = std::thread::scope(|scope| {
+            let programs = (budget >= 2)
+                .then(|| {
+                    std::thread::Builder::new()
+                        .spawn_scoped(scope, read_programs)
+                        .ok()
+                })
+                .flatten();
+            let tables = (budget >= 3)
+                .then(|| {
+                    std::thread::Builder::new()
+                        .spawn_scoped(scope, read_enchants)
+                        .ok()
+                })
+                .flatten();
+            let items = read_items();
+            let programs = finish_parse(programs, read_programs);
+            let tables = finish_parse(tables, read_enchants);
+            (items, programs, tables)
+        });
+        let items = items?;
         let attacks = AttackTriggerCatalog::read(&json("attack_triggers.json")?)?;
-        let equipment = raw("EquipmentProperties.lua")?;
-        let programs = if lua_equipment {
-            LoadoutCatalog::read_with_lua(equipment, custom_lua)?
-        } else {
-            LoadoutCatalog::read_with_overrides(
-                equipment,
-                &json("equipment_overrides.json")?,
-                custom_lua,
-            )?
-        }
-        .with_trigger_attachments(&attacks, |id| items.get(id).is_some());
+        let programs = programs?.with_trigger_attachments(&attacks, |id| items.get(id).is_some());
         let jobs =
             JobCatalog::read(&String::from_utf8(json("jobs.json")?).map_err(|e| e.to_string())?)?;
         let job_status = JobStatusCatalog::read(
@@ -87,7 +130,7 @@ impl RuntimeCatalog {
             &jobs,
         )?;
         let codes = item_db(raw("ItemDBNameTbl.lua")?)?;
-        let tables = parse_occurrences(raw("EnchantList.lua")?)?;
+        let tables = tables?;
         let rune_ids = raw("runesystemid.lua")?;
         let rune_info = source.optional_text("runeset_info.lua")?;
         let rune_desc = source.optional_text("runeset_desc.lua")?;

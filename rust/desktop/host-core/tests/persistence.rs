@@ -1,10 +1,13 @@
-use ro_core::core::io::adapters::plan::Scope;
+use ro_core::core::io::{adapters::plan::Scope, runtime_catalog::RuntimeCatalog};
 use ro_host_core::persistence::{Draft, Persistence, PersistenceCatalogs};
 use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, OnceLock,
+    },
 };
 
 struct Temp(PathBuf);
@@ -34,6 +37,17 @@ impl Drop for Temp {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+// Tests share only the immutable official calculation snapshot. Each test
+// still owns persistence sessions, mutable aliases and temporary files.
+fn test_runtime() -> Arc<RuntimeCatalog> {
+    static RUNTIME: OnceLock<Arc<RuntimeCatalog>> = OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+            Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap())
+        })
+        .clone()
 }
 fn catalog() -> PersistenceCatalogs {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -286,11 +300,7 @@ fn native_selected_path_guards_and_size_bounds() {
 
 #[test]
 fn legacy_empty_rows_and_slot_only_stones_preserve_without_fake_host() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     let mut service = Persistence::new(Some(catalog()));
     service.replace_runtime(Some(runtime));
     let temp = Temp::new();
@@ -345,11 +355,8 @@ fn legacy_empty_rows_and_slot_only_stones_preserve_without_fake_host() {
 
 #[test]
 fn real_legacy_builds_use_normal_numeric_attachment_routes() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime));
     for case in 1..=55 {
@@ -384,11 +391,7 @@ fn real_legacy_builds_use_normal_numeric_attachment_routes() {
 
 #[test]
 fn same_name_costume_materials_resolve_to_executable_attachment_without_legacy_evidence() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime.clone()));
     let dir = Temp::new();
@@ -461,11 +464,7 @@ fn same_name_costume_materials_resolve_to_executable_attachment_without_legacy_e
 
 #[test]
 fn confirmed_legacy_tuple_and_blank_draft_roundtrip() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     let mut service = Persistence::new(Some(catalog()));
     service.replace_runtime(Some(runtime));
     let temp = Temp::new();
@@ -528,13 +527,10 @@ fn confirmed_legacy_tuple_and_blank_draft_roundtrip() {
 
 #[test]
 fn requested_enhancements_roundtrip_and_effective_values_follow_selected_item() {
-    use ro_core::{core::io::runtime_catalog::RuntimeCatalog, legality::Player};
-    use std::sync::Arc;
+    use ro_core::legality::Player;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut service = Persistence::new(Some(catalog()));
-    service.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    service.replace_runtime(Some(test_runtime()));
     let temp = Temp::new();
     let out = temp.path("enhancement-preferences.json");
     for (case, grade, refine) in [(11, true, true), (30, false, true), (44, true, false)] {
@@ -648,13 +644,10 @@ fn requested_enhancements_roundtrip_and_effective_values_follow_selected_item() 
 
 #[test]
 fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
-    use ro_core::{
-        core::io::runtime_catalog::RuntimeCatalog, legality::Player, Equipment, Id, ItemId,
-    };
-    use std::{num::NonZeroU64, sync::Arc};
+    use ro_core::{legality::Player, Equipment, Id, ItemId};
+    use std::num::NonZeroU64;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime.clone()));
     let path = root.join("rust/fixtures/real_builds/case-040.json");
@@ -849,11 +842,7 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
 
 #[test]
 fn selected_monster_target_persists_verified_id_without_invented_stats() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     assert!(runtime.monsters.iter().any(|m| m.id.get() == 21064));
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime));
@@ -891,14 +880,9 @@ fn selected_monster_target_persists_verified_id_without_invented_stats() {
 
 #[test]
 fn editable_independent_slot_enchant_survives_host_selection_without_double_effect() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
     use ro_host_core::persistence::{EquipmentDraft, SlotEnchantView};
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut host = Persistence::new(Some(catalog()));
-    host.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    host.replace_runtime(Some(test_runtime()));
     let temp = Temp::new();
     let path = temp.path("slot-only.json");
     let stone = SlotEnchantView {
@@ -972,13 +956,9 @@ fn editable_independent_slot_enchant_survives_host_selection_without_double_effe
 
 #[test]
 fn real_wrong_shadow_glove_rows_reduce_to_one_physical_item() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut host = Persistence::new(Some(catalog()));
-    host.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    host.replace_runtime(Some(test_runtime()));
     let temp = Temp::new();
     let out = temp.path("glove-corrected.json");
     for case in [11, 30, 38] {
@@ -1069,12 +1049,9 @@ fn native_blank_editor_and_actual_combat_controls_roundtrip() {
 
 #[test]
 fn real_catalog_auxiliary_editor_fields_and_png_roundtrip() {
-    use ro_core::core::io::{official_placement::SourceKind, runtime_catalog::RuntimeCatalog};
+    use ro_core::core::io::official_placement::SourceKind;
     use ro_host_core::persistence::{PetDraft, RuneDraft};
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let runtime = test_runtime();
     let pet = runtime
         .placements
         .search_kinds
@@ -1188,13 +1165,9 @@ fn real_catalog_auxiliary_editor_fields_and_png_roundtrip() {
 
 #[test]
 fn original_monster_lookup_id_is_projected_without_guessing_stats() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut host = Persistence::new(Some(catalog()));
-    host.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    host.replace_runtime(Some(test_runtime()));
     let temp = Temp::new();
     for (case, id) in [(28, "3503"), (33, "21981"), (51, "20994")] {
         let original = root.join(format!("rust/fixtures/real_builds/case-{case:03}.json"));
@@ -1223,13 +1196,9 @@ fn filename_suggestion_never_selects_a_path() {
 
 #[test]
 fn existing_actual_attack_trigger_selection_roundtrips_and_rejects_duplicate() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut host = Persistence::new(Some(catalog()));
-    host.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    host.replace_runtime(Some(test_runtime()));
     let original = root.join("rust/fixtures/real_builds/case-054.json");
     let opened = host.open_project(&original, None).unwrap();
     let rows = host.available_attack_triggers(&opened.draft).unwrap();
@@ -1259,15 +1228,14 @@ fn existing_actual_attack_trigger_selection_roundtrips_and_rejects_duplicate() {
 
 #[test]
 fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin() {
-    use ro_core::core::{io::runtime_catalog::RuntimeCatalog, tools::QueryKind};
+    use ro_core::core::tools::QueryKind;
     use ro_host_core::{
         catalog::CatalogService,
         persistence::{EnchantApplyContext, EnchantSelection, EnchantStorage, EquipmentDraft},
     };
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let data = root.join("data");
-    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let runtime = test_runtime();
     let catalog_service = CatalogService::load_with_runtime(&data, &runtime).unwrap();
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime));
@@ -1392,15 +1360,14 @@ fn scoped_enchant_tool_applies_actual_route_and_persists_or_rejects_stale_origin
 
 #[test]
 fn direct_advanced_shadow_enchant_destination_follows_frozen_simulator() {
-    use ro_core::core::{io::runtime_catalog::RuntimeCatalog, tools::QueryKind};
+    use ro_core::core::tools::QueryKind;
     use ro_host_core::{
         catalog::CatalogService,
         persistence::{EnchantApplyContext, EnchantSelection, EquipmentDraft},
     };
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let data = root.join("data");
-    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let runtime = test_runtime();
     let service = CatalogService::load_with_runtime(&data, &runtime).unwrap();
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime));
@@ -1465,15 +1432,9 @@ fn direct_advanced_shadow_enchant_destination_follows_frozen_simulator() {
 
 #[test]
 fn standalone_category_presets_legacy_to_numeric_roundtrip_and_validation() {
-    use ro_core::core::io::{
-        category_preset::PresetKind, official_placement::SourceKind,
-        runtime_catalog::RuntimeCatalog,
-    };
+    use ro_core::core::io::{category_preset::PresetKind, official_placement::SourceKind};
     use ro_host_core::persistence::{CategoryPresetDraft, LearnedSkillDraft, PetDraft, RuneDraft};
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let data = root.join("data");
-    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let runtime = test_runtime();
     let pet_id = *runtime
         .placements
         .search_kinds
@@ -1562,15 +1523,13 @@ fn standalone_category_presets_legacy_to_numeric_roundtrip_and_validation() {
 
 #[test]
 fn actual_random_enchant_upgrade_and_lapine_probability_store() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
     use ro_host_core::{
         catalog::CatalogService,
         persistence::{EnchantApplyContext, EquipmentDraft, LapineApplyContext},
     };
-    use std::sync::Arc;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let data = root.join("data");
-    let runtime = Arc::new(RuntimeCatalog::load_with_embedded_profiles(&data).unwrap());
+    let runtime = test_runtime();
     let mut service = CatalogService::load_with_runtime(&data, &runtime).unwrap();
     let mut host = Persistence::new(Some(catalog()));
     host.replace_runtime(Some(runtime.clone()));
@@ -1766,8 +1725,6 @@ fn actual_random_enchant_upgrade_and_lapine_probability_store() {
 
 #[test]
 fn legacy_json_save_current_migrates_only_at_explicit_save_and_save_as_is_independent() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
     let temp = Temp::new();
     let source = temp.path("legacy.json");
     let as_path = temp.path("copy.json");
@@ -1775,9 +1732,7 @@ fn legacy_json_save_current_migrates_only_at_explicit_save_and_save_as_is_indepe
     fs::write(&source, original).unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut host = Persistence::new(Some(catalog()));
-    host.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    host.replace_runtime(Some(test_runtime()));
     let opened = host.open_project(&source, None).unwrap();
     assert!(opened.can_save);
     assert_eq!(fs::read(&source).unwrap(), original);
@@ -1899,14 +1854,9 @@ fn legacy_project_lossy_fields_never_allow_source_replacement() {
 
 #[test]
 fn batch_legacy_project_preview_is_read_only_and_convert_checks_exact_source() {
-    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
-    use std::sync::Arc;
     let temp = Temp::new();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut host = Persistence::new(Some(catalog()));
-    host.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    host.replace_runtime(Some(test_runtime()));
     let a = temp.path("a.json");
     let b = temp.path("b.json");
     let a0 = include_bytes!("../../../fixtures/real_builds/case-040.json").as_slice();
@@ -1974,13 +1924,8 @@ fn batch_legacy_project_preview_is_read_only_and_convert_checks_exact_source() {
 
 #[test]
 fn verified_api_monster_survives_v3_and_core_target_resolution() {
-    use ro_core::core::io::{
-        adapters::project_calculation::ProjectTargetSource, runtime_catalog::RuntimeCatalog,
-    };
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let runtime =
-        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    use ro_core::core::io::adapters::project_calculation::ProjectTargetSource;
+    let runtime = test_runtime();
     assert!(
         runtime.monsters.len() > 100,
         "Navi_Mob names must be available"
@@ -2064,16 +2009,9 @@ fn project_save_name_uses_title_without_path_components() {
 
 #[test]
 fn rrf_import_creates_separate_unsaved_native_project() {
-    use ro_core::core::io::{
-        rrf::{crypt_rrf, Date},
-        runtime_catalog::RuntimeCatalog,
-    };
-    use std::sync::Arc;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    use ro_core::core::io::rrf::{crypt_rrf, Date};
     let mut service = Persistence::new(Some(catalog()));
-    service.replace_runtime(Some(Arc::new(
-        RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap(),
-    )));
+    service.replace_runtime(Some(test_runtime()));
     let temp = Temp::new();
     let input = temp.path("capture.rrf");
     let date = Date {

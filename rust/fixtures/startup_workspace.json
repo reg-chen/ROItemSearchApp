@@ -1,0 +1,769 @@
+{
+  "version": 1,
+  "active": 0,
+  "projects": [
+    {
+      "name": "Startup benchmark",
+      "original": null,
+      "source": null,
+      "draft": {
+        "attackLevel": 10,
+        "attackSelections": [],
+        "attackSkill": "14",
+        "baseLevel": 254,
+        "combatSettings": {
+          "attack_element": 1,
+          "betelgeuse_def": 0,
+          "betelgeuse_reduction_percent": 0,
+          "betelgeuse_soul": 0,
+          "class": 1,
+          "damage_multiplier_percent": 100.0,
+          "def": "0",
+          "defc": "50",
+          "element": 0,
+          "element_lv": "1",
+          "mdef": "0",
+          "mdefc": "25",
+          "mres": "0",
+          "race": 0,
+          "res": "0",
+          "size": 2,
+          "special": {
+            "attribute_seal": false,
+            "dark_crow": false,
+            "lex_aeterna": false,
+            "magic_poison": false,
+            "oleum_attack": false,
+            "poison_weak": false,
+            "rush_attack": false,
+            "sneak_attack": false,
+            "spore_attack": false,
+            "total_srl": 0,
+            "wanzih": false
+          },
+          "use_logout_hpsp": false
+        },
+        "dynamicSkills": [],
+        "equipment": {
+          "10": {
+            "cards": [
+              "300712",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              "312699",
+              "4740"
+            ],
+            "grade": 4,
+            "itemId": "400536",
+            "note": "",
+            "refine": 12
+          },
+          "11": {
+            "cards": [
+              "4403",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "410256",
+            "note": "",
+            "refine": 0
+          },
+          "12": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "420301",
+            "note": "",
+            "refine": 0
+          },
+          "2": {
+            "cards": [
+              "4456",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              "315299",
+              "310743",
+              "29003"
+            ],
+            "grade": 4,
+            "itemId": "450357",
+            "note": "AddExtParam(1, 108, 6)\nAddExtParam(1, 200, 84)\nAddSkillMDamage(10, 10)",
+            "refine": 13
+          },
+          "3": {
+            "cards": [
+              "4250",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              "312442",
+              "4994"
+            ],
+            "grade": 4,
+            "itemId": "460078",
+            "note": "",
+            "refine": 13
+          },
+          "30": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "24675",
+            "note": "AddExtParam(1, 167, 5)",
+            "refine": 10
+          },
+          "31": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "24753",
+            "note": "AddExtParam(1, 200, 11)",
+            "refine": 9
+          },
+          "32": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "24754",
+            "note": "AddExtParam(1, 49, 5)",
+            "refine": 9
+          },
+          "33": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "24676",
+            "note": "AddHealModifyPercent(4)\nAddExtParam(1, 254, 9)",
+            "refine": 10
+          },
+          "34": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "1270127",
+            "note": "",
+            "refine": 0
+          },
+          "35": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "1270128",
+            "note": "",
+            "refine": 0
+          },
+          "41": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              "311356",
+              null,
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "19824",
+            "note": "",
+            "refine": 0
+          },
+          "43": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              "311358",
+              null
+            ],
+            "grade": 0,
+            "itemId": "420211",
+            "note": "",
+            "refine": 0
+          },
+          "44": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              "29516",
+              "311014",
+              null,
+              null
+            ],
+            "grade": 0,
+            "itemId": "480642",
+            "note": "",
+            "refine": 0
+          },
+          "5": {
+            "cards": [
+              "300501",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              "312618",
+              "312558",
+              "312489"
+            ],
+            "grade": 4,
+            "itemId": "480312",
+            "note": "SubSpellDelay(14)",
+            "refine": 14
+          },
+          "6": {
+            "cards": [
+              "300458",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              "312438"
+            ],
+            "grade": 4,
+            "itemId": "470341",
+            "note": "",
+            "refine": 14
+          },
+          "7": {
+            "cards": [
+              "300294",
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "grade": 4,
+            "itemId": "490906",
+            "note": "",
+            "refine": 12
+          },
+          "8": {
+            "cards": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "enchants": [
+              null,
+              "313109",
+              "313107",
+              "313103"
+            ],
+            "grade": 0,
+            "itemId": "490509",
+            "note": "",
+            "refine": 0
+          }
+        },
+        "force": false,
+        "formulaOverride": "100*Sklv",
+        "hpPercent": 100,
+        "includeJobBonus": true,
+        "jobId": 4261,
+        "jobLevel": 57,
+        "mhp": null,
+        "msp": null,
+        "pet": null,
+        "region": "TWRO",
+        "rune": null,
+        "selectedBuffs": [],
+        "skills": [
+          {
+            "id": "1",
+            "level": 9
+          },
+          {
+            "id": "9",
+            "level": 1
+          },
+          {
+            "id": "10",
+            "level": 1
+          },
+          {
+            "id": "11",
+            "level": 0
+          },
+          {
+            "id": "12",
+            "level": 0
+          },
+          {
+            "id": "13",
+            "level": 0
+          },
+          {
+            "id": "14",
+            "level": 10
+          },
+          {
+            "id": "15",
+            "level": 1
+          },
+          {
+            "id": "16",
+            "level": 1
+          },
+          {
+            "id": "17",
+            "level": 5
+          },
+          {
+            "id": "18",
+            "level": 10
+          },
+          {
+            "id": "19",
+            "level": 10
+          },
+          {
+            "id": "20",
+            "level": 10
+          },
+          {
+            "id": "21",
+            "level": 0
+          },
+          {
+            "id": "90",
+            "level": 5
+          },
+          {
+            "id": "91",
+            "level": 0
+          },
+          {
+            "id": "93",
+            "level": 1
+          },
+          {
+            "id": "142",
+            "level": 1
+          },
+          {
+            "id": "157",
+            "level": 1
+          },
+          {
+            "id": "274",
+            "level": 10
+          },
+          {
+            "id": "275",
+            "level": 1
+          },
+          {
+            "id": "276",
+            "level": 3
+          },
+          {
+            "id": "277",
+            "level": 3
+          },
+          {
+            "id": "278",
+            "level": 5
+          },
+          {
+            "id": "279",
+            "level": 10
+          },
+          {
+            "id": "280",
+            "level": 2
+          },
+          {
+            "id": "281",
+            "level": 2
+          },
+          {
+            "id": "282",
+            "level": 2
+          },
+          {
+            "id": "283",
+            "level": 1
+          },
+          {
+            "id": "284",
+            "level": 5
+          },
+          {
+            "id": "285",
+            "level": 5
+          },
+          {
+            "id": "286",
+            "level": 5
+          },
+          {
+            "id": "287",
+            "level": 5
+          },
+          {
+            "id": "288",
+            "level": 5
+          },
+          {
+            "id": "289",
+            "level": 5
+          },
+          {
+            "id": "290",
+            "level": 0
+          },
+          {
+            "id": "373",
+            "level": 5
+          },
+          {
+            "id": "374",
+            "level": 1
+          },
+          {
+            "id": "375",
+            "level": 0
+          },
+          {
+            "id": "402",
+            "level": 0
+          },
+          {
+            "id": "403",
+            "level": 1
+          },
+          {
+            "id": "404",
+            "level": 0
+          },
+          {
+            "id": "405",
+            "level": 0
+          },
+          {
+            "id": "482",
+            "level": 5
+          },
+          {
+            "id": "2443",
+            "level": 0
+          },
+          {
+            "id": "2444",
+            "level": 0
+          },
+          {
+            "id": "2445",
+            "level": 10
+          },
+          {
+            "id": "2446",
+            "level": 3
+          },
+          {
+            "id": "2447",
+            "level": 5
+          },
+          {
+            "id": "2448",
+            "level": 0
+          },
+          {
+            "id": "2449",
+            "level": 5
+          },
+          {
+            "id": "2450",
+            "level": 0
+          },
+          {
+            "id": "2451",
+            "level": 0
+          },
+          {
+            "id": "2452",
+            "level": 3
+          },
+          {
+            "id": "2453",
+            "level": 0
+          },
+          {
+            "id": "2454",
+            "level": 3
+          },
+          {
+            "id": "2455",
+            "level": 0
+          },
+          {
+            "id": "2456",
+            "level": 3
+          },
+          {
+            "id": "2457",
+            "level": 3
+          },
+          {
+            "id": "2458",
+            "level": 3
+          },
+          {
+            "id": "2459",
+            "level": 3
+          },
+          {
+            "id": "2460",
+            "level": 3
+          },
+          {
+            "id": "2461",
+            "level": 0
+          },
+          {
+            "id": "2462",
+            "level": 1
+          },
+          {
+            "id": "2463",
+            "level": 1
+          },
+          {
+            "id": "2464",
+            "level": 1
+          },
+          {
+            "id": "2465",
+            "level": 3
+          },
+          {
+            "id": "2466",
+            "level": 3
+          },
+          {
+            "id": "2467",
+            "level": 3
+          },
+          {
+            "id": "2468",
+            "level": 3
+          },
+          {
+            "id": "5008",
+            "level": 0
+          },
+          {
+            "id": "5014",
+            "level": 0
+          },
+          {
+            "id": "5365",
+            "level": 5
+          },
+          {
+            "id": "5366",
+            "level": 5
+          },
+          {
+            "id": "5367",
+            "level": 5
+          },
+          {
+            "id": "5368",
+            "level": 5
+          },
+          {
+            "id": "5369",
+            "level": 5
+          },
+          {
+            "id": "5370",
+            "level": 5
+          },
+          {
+            "id": "5371",
+            "level": 5
+          },
+          {
+            "id": "5372",
+            "level": 5
+          },
+          {
+            "id": "5373",
+            "level": 0
+          },
+          {
+            "id": "5374",
+            "level": 1
+          },
+          {
+            "id": "5375",
+            "level": 1
+          },
+          {
+            "id": "5376",
+            "level": 1
+          },
+          {
+            "id": "5377",
+            "level": 1
+          },
+          {
+            "id": "5378",
+            "level": 0
+          },
+          {
+            "id": "5379",
+            "level": 0
+          },
+          {
+            "id": "5380",
+            "level": 0
+          },
+          {
+            "id": "5381",
+            "level": 0
+          },
+          {
+            "id": "6517",
+            "level": 0
+          }
+        ],
+        "slotEnchants": [],
+        "spPercent": 100,
+        "stats": {
+          "AGI": 108,
+          "CON": 99,
+          "CRT": 0,
+          "DEX": 115,
+          "INT": 108,
+          "LUK": 85,
+          "POW": 0,
+          "SPL": 110,
+          "STA": 0,
+          "STR": 76,
+          "VIT": 108,
+          "WIS": 0
+        },
+        "targetId": null
+      },
+      "past": [],
+      "future": []
+    }
+  ]
+}
