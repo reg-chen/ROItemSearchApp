@@ -20,6 +20,9 @@ pub struct ObservedBuild {
     /// Active status IDs at the first observed outgoing hit (or the end
     /// of the available stream when there is no such hit).
     pub active_efst: Vec<u32>,
+    /// Observed levels only for status parameters whose meaning is verified.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub efst_levels: BTreeMap<u32, u16>,
     pub status_sample_time_ms: Option<i32>,
     /// Observed panel values only. They are never injected as bonuses.
     pub sampled_patk: Option<u32>,
@@ -218,6 +221,7 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
             aid: actor,
             id,
             state,
+            parameter,
             ..
         }) = status_frame(p)
         {
@@ -227,8 +231,19 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
                 if before_hit {
                     if state == 0 {
                         buffs.remove(&id);
+                        out.efst_levels.remove(&id);
                     } else if state == 1 {
                         buffs.insert(id);
+                        // GN_CARTBOOST parameter=3 verified in three TWRO
+                        // RRFs; other status parameters remain uninterpreted.
+                        if id == 461 {
+                            if let Some(level) = parameter
+                                .and_then(|p| u16::try_from(p).ok())
+                                .filter(|p| (1..=5).contains(p))
+                            {
+                                out.efst_levels.insert(id, level);
+                            }
+                        }
                     }
                 }
             }
@@ -407,6 +422,10 @@ mod tests {
         hit[..2].copy_from_slice(&0x01deu16.to_le_bytes());
         hit[4..8].copy_from_slice(&aid.to_le_bytes());
         hit[24..28].copy_from_slice(&100i32.to_le_bytes());
+        let mut cart = status(1, 0x0983, aid, 461, 1);
+        cart.data[17..21].copy_from_slice(&3i32.to_le_bytes());
+        let mut later_cart = status(10, 0x0983, aid, 461, 1);
+        later_cart.data[17..21].copy_from_slice(&5i32.to_le_bytes());
         let snapshot = ReplaySnapshot {
             file_size: 0,
             header: ReplayHeader {
@@ -426,6 +445,7 @@ mod tests {
             containers: vec![],
             packets: vec![
                 status(0, 0x0984, aid, 717, 1),
+                cart,
                 status(1, 0x0983, aid, 46, 1),
                 status(2, 0x0196, aid, 46, 0),
                 status(3, 0x0983, 8, 355, 1),
@@ -435,6 +455,7 @@ mod tests {
                 status(7, 0x0983, aid, 1152, 1),
                 status(8, 0x0196, aid, 717, 0),
                 panel(9, 226, 999),
+                later_cart,
             ],
             chunks: vec![ReplayChunk {
                 container_type: 3,
@@ -447,9 +468,10 @@ mod tests {
             partial_chunk: false,
         };
         let observed = observe(&snapshot);
-        assert_eq!(observed.active_efst, vec![717]);
-        assert_eq!(observed.efst, vec![717]);
-        assert_eq!(observed.raw_efst, vec![46, 717, 1152]);
+        assert_eq!(observed.active_efst, vec![461, 717]);
+        assert_eq!(observed.efst, vec![461, 717]);
+        assert_eq!(observed.raw_efst, vec![46, 461, 717, 1152]);
+        assert_eq!(observed.efst_levels, [(461, 3)].into());
         assert_eq!(observed.status_sample_time_ms, Some(600));
         assert_eq!(observed.sampled_patk, Some(58));
         assert_eq!(observed.sampled_smatk, Some(223));

@@ -53,7 +53,17 @@ fn migrated_skill_triggers_preserve_every_field_and_effect_ast() {
             label
         );
     }
-    assert_eq!(bindings, old.bindings);
+    // New source-backed status identities are runtime additions, not part
+    // of the frozen migration fixture. Check them explicitly before proving
+    // every original binding unchanged.
+    let mut original_bindings = old.bindings;
+    for (id, code) in [
+        ("custom:fcaaf51ed11257cdbc417e75d2a50695", "WS_CARTBOOST"),
+        ("custom:3055d07ebba8513eadad57eb34a42b63", "MG_ENERGYCOAT"),
+    ] {
+        assert_eq!(original_bindings.remove(id), Some(vec![code.to_owned()]));
+    }
+    assert_eq!(bindings, original_bindings);
     let mut unique = HashSet::new();
     let rows = new["rules"].as_array().unwrap();
     assert_eq!(old.rules.len(), rows.len());

@@ -134,10 +134,34 @@ pub fn from_observations(
         .into_iter()
         .map(|(id, level)| (StoredId::Official(u64::from(id)), level))
         .collect();
-    original.details.selected_buffs = runtime.buffs.restore_legacy_ids(&observed.efst);
+    original.details.selected_buffs = runtime.buffs.restore_status_ids(&observed.efst);
     runtime
         .buffs
         .validate_selection(&original.details.selected_buffs)?;
+    for row in runtime
+        .buffs
+        .displays()
+        .filter(|r| original.details.selected_buffs.contains(&r.id))
+    {
+        if let Some(policy) = row.level_policy {
+            if let Some(level) = row
+                .buff_ids
+                .iter()
+                .find_map(|id| observed.efst_levels.get(id))
+                .filter(|level| (1..=policy.max_level).contains(level))
+            {
+                original.details.selected_buff_levels.insert(row.id, *level);
+            }
+        }
+    }
+    if observed.efst.contains(&461) && !observed.efst_levels.contains_key(&461) {
+        warnings.push("GN_CARTBOOST level unobserved; use a verified grant/learned level or review the preset".into());
+    }
+    if observed.efst.contains(&31) {
+        warnings.push(
+            "Energy Coat SP percentage was not observed; review the scenario SP percentage".into(),
+        );
+    }
     let known_buffs: BTreeSet<_> = runtime
         .buffs
         .displays()

@@ -129,6 +129,7 @@ pub enum Flag {
     SplashAttack,
     PerfectSizeModifier,
     Investigate,
+    EnergyCoat,
 }
 
 impl Flag {
@@ -644,6 +645,10 @@ impl Lower<'_> {
                             amount: number(100),
                         }),
                     ]);
+                }
+                "EnergyCoat" => {
+                    self.arity(&[0])?;
+                    Action::Flag(Flag::EnergyCoat)
                 }
                 "NoDispell" => Action::Flag(Flag::UninterruptibleCast),
                 "Magicimmune" => Action::Flag(Flag::MagicImmune),

@@ -55,6 +55,7 @@ pub struct SharedCostumeSlot {
 
 #[derive(Clone, Debug, Default)]
 pub struct CharacterExtras {
+    pub selected_buff_levels: std::collections::BTreeMap<crate::buffs::BuffId, u16>,
     pub placement_mode: PlacementMode,
     pub pet: Option<PetSelection>,
     pub slot_enchants: Vec<SlotEnchantSelection>,

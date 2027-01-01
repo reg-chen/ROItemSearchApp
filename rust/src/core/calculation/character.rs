@@ -279,6 +279,7 @@ impl CalculationCatalog<'_> {
                 (202, Value::Int(request.sp.manual)),
             ]),
             learned_skills,
+            selected_buff_levels: extras.selected_buff_levels.clone(),
             // The frozen effect stage sees the manual HP/SP, while the
             // computed pools are returned by the subsequent status stage.
             seed_variables: HashMap::from([(
