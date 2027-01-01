@@ -10,7 +10,7 @@ import {attachEffectTooltip,attackTooltipLines,buffTooltipLines,statBonusTooltip
 import {paintCalculation} from '../views/calculation.js';
 import {castStatusView,paintCastStatus} from '../views/cast-status.js';
 import {movementStatusView,paintMovementStatus} from '../views/movement-status.js';
-import {movementLinkedSelection,isMovementLinkedRow,applyLinkedBuffSelection,movementBuffRows,movementBuffSelected,applyMovementBuff} from '../state/movement-selection.js';
+import {movementLinkedSelection,isMovementLinkedRow,applyLinkedBuffSelection,movementCancelsBuff,movementBuffRows,movementBuffSelected,applyMovementBuff} from '../state/movement-selection.js';
 import {applyCatalogSelection,searchSession} from '../state/catalog-search.js';
 import {catalog} from '../presentation/catalog.js';
 import {STAT_CODES,current} from '../state/workspace.js';
@@ -159,7 +159,7 @@ export function createProjectionController({state,ui,controllers}){
      if(entry.kind==='target-condition')return {checked:selectedTargetConditions(project.draft).includes(entry.condition),partial:false};
      if(entry.kind==='preset')return buffSelectionState(project.draft.selectedBuffs??[],entry.members);
      if(entry.kind==='movement')return {checked:movementBuffSelected(project.draft,entry.row,allRows),partial:false};
-     return {checked:selected(entry.row)||movementLinkedSelection(project.draft,entry.row),partial:false};
+     return {checked:!movementCancelsBuff(project.draft,entry.row)&&(selected(entry.row)||movementLinkedSelection(project.draft,entry.row)),partial:false};
    }
    function change(entry,on){
      controllers.workspace.commit(draft=>{
@@ -169,6 +169,7 @@ export function createProjectionController({state,ui,controllers}){
        }
        const row=entry.row;
        if(entry.kind==='movement'){applyMovementBuff(draft,row,on,allRows,byId);return;}
+       if(on&&movementCancelsBuff(draft,row))on=false;
        if(isMovementLinkedRow(row)){applyLinkedBuffSelection(draft,row,on,byId,allRows);return;}
        if(row.dynamic){
          const id=Number(row.id);draft.dynamicSkills=(draft.dynamicSkills??[]).filter(v=>v!==id);
@@ -259,13 +260,7 @@ export function createProjectionController({state,ui,controllers}){
      separator.hidden=!priority.length;
      for(const tab of tabs.querySelectorAll('[data-buff-category]')){const pressed=String(tab.dataset.buffCategory===regularBuffCategory);if(tab.getAttribute('aria-pressed')!==pressed)tab.setAttribute('aria-pressed',pressed);}
      const regular=[];
-     if(regularBuffCategory==='all'||regularBuffCategory==='skill'){
-       for(const row of conditions){
-         const label=ui.t('workspace.buffCondition.'+row.key),skills=row.skills.map(skill=>skill.name).join('、');
-         if(![label,skills,categoryName('skill')].join(' ').toLocaleLowerCase().includes(query))continue;
-         regular.push(describe({key:'target-condition:'+row.key,kind:'target-condition',condition:row.key,label,category:'skill',details:[{kind:'muted',text:skills?ui.t('workspace.buffCondition.skills',{skills}):ui.t('workspace.buffCondition.applies')}]}));
-       }
-     }
+     // Concentrated meal presets are useful shortcuts before the ordinary list.
      if(regularBuffCategory==='all'||regularBuffCategory==='food'){
        for(const preset of order.presets??[]){
          const members=preset.memberIds??[],rows=members.map(id=>byId.get(id)).filter(Boolean);
@@ -281,14 +276,23 @@ export function createProjectionController({state,ui,controllers}){
          regular.push(describe({key:'preset:'+preset.itemId,kind:'preset',itemId:preset.itemId,members,label,category:'food',details}));
        }
      }
+     regular.push(...describeRows(regularBuffCategory==='all'?order.regular:order.regular.filter(row=>row.category===regularBuffCategory)));
+     // Other supplementary controls follow the original Buff catalog.
      for(const row of movementBuffRows(allRows)){
        if(regularBuffCategory!=='all'&&row.category!==regularBuffCategory)continue;
        const label=ui.t(row.label),category=categoryName(row.category);
        if(![label,category,ui.t('movement.label')].join(' ').toLocaleLowerCase().includes(query))continue;
-       const details=[{kind:'muted',text:ui.t(row.key==='posture'?'movement.postureSelection':'movement.manualState')}];
+       const details=[{kind:'muted',text:ui.t(row.key==='debuff'&&row.value==='quagmire'?'movement.quagmireCancels':row.key==='posture'?'movement.postureSelection':'movement.manualState')}];
        regular.push(describe({key:'movement:'+row.key+':'+row.value,kind:'movement',row,label,category:row.category,details}));
      }
-     regular.push(...describeRows(regularBuffCategory==='all'?order.regular:order.regular.filter(row=>row.category===regularBuffCategory)));
+     // Keep uncommon target-state toggles after familiar regular Buffs.
+     if(regularBuffCategory==='all'||regularBuffCategory==='skill'){
+       for(const row of conditions){
+         const label=ui.t('workspace.buffCondition.'+row.key),skills=row.skills.map(skill=>skill.name).join('、');
+         if(![label,skills,categoryName('skill')].join(' ').toLocaleLowerCase().includes(query))continue;
+         regular.push(describe({key:'target-condition:'+row.key,kind:'target-condition',condition:row.key,label,category:'skill',details:[{kind:'muted',text:skills?ui.t('workspace.buffCondition.skills',{skills}):ui.t('workspace.buffCondition.applies')}]}));
+       }
+     }
      regularControls=reconcileKeyedRows(regularBody,regular,regularControls,create,update);
    }
    filter.addEventListener('input',fill);body.addEventListener('buff-order-changed',fill);

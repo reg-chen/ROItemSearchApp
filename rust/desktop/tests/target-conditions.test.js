@@ -36,5 +36,9 @@ test('real Buff list owns the control while monster editor no longer renders it'
  const monster=await readFile(new URL('../ui/monster-window.js',import.meta.url),'utf8');
  assert.match(projection,/targetConditionBuffRows\(state.catalog.customSkillRows\)/);
  assert.match(projection,/setTargetCondition\(draft,entry.condition,on\)/);
+ const regularStart=projection.indexOf('regular.push(...describeRows(regularBuffCategory');
+ assert.ok(projection.indexOf('for(const preset of order.presets')<regularStart,'concentrated presets remain at the front');
+ for(const marker of ['for(const row of movementBuffRows','for(const row of conditions)'])
+  assert.ok(regularStart>=0&&regularStart<projection.indexOf(marker),'supplementary controls follow the regular catalog');
  assert.doesNotMatch(monster,/conditionInputs|monster.targetConditions/);
 });

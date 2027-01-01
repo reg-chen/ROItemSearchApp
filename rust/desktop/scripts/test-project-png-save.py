@@ -127,10 +127,10 @@ with tempfile.TemporaryDirectory(prefix="ro-png-save-") as work:
                 status("已開啟")
                 session = next(r["ok"] for c, a, r in reversed(calls) if c == "project_open")
                 file_action("匯出 PNG")
-                choose_png()
+                choose_png(style="wide")
                 status("已匯出 PNG")
                 png = output.read_bytes()
-                embedded = project_from_png(png)
+                embedded = project_from_png(png, 1960)
                 assert source.read_bytes() == original
                 saved = next(r["ok"] for c, a, r in reversed(calls) if c == "project_finish_png")
                 assert saved["canSave"] and not saved["replacedSource"]
@@ -174,6 +174,10 @@ with tempfile.TemporaryDirectory(prefix="ro-png-save-") as work:
                 choose_png("combined", "compact")
                 status("已儲存")
                 assert project_from_png(output.read_bytes(), 2160, "combined") == embedded
+                file_action("Ctrl+S", exclude="Shift")
+                choose_png("combined", "wide")
+                status("已儲存")
+                assert project_from_png(output.read_bytes(), 1960, "combined") == embedded
                 latest = next(r["ok"] for c, a, r in reversed(calls) if c == "project_finish_png" and "ok" in r)
                 recovered = invoke("project_custom_cover", {"id":latest["id"]})
                 assert recovered

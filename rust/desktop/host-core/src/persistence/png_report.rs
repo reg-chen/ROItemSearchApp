@@ -439,7 +439,9 @@ fn validate_rendered_png(image: &[u8], custom: bool) -> Result<(), String> {
         if custom {
             (1..=4096).contains(&w) && (1..=4096).contains(&h)
         } else {
-            matches!(w, 1320 | 2160 | 2560 | 3200) && (200..=12000).contains(&h)
+            // Layout widths are presentation choices, not a security identity.
+            // Keep the original bounded envelope independently of the painter.
+            (1320..=3200).contains(&w) && (200..=12000).contains(&h)
         }
     })
 }
@@ -515,13 +517,16 @@ mod rendered_dimensions_tests {
     }
 
     #[test]
-    fn accepts_only_bounded_classic_or_compact_render_dimensions() {
+    fn accepts_bounded_report_dimensions_independent_of_layout() {
         assert!(validate_rendered_png(&header_fixture(1320, 200), false).is_ok());
+        assert!(validate_rendered_png(&header_fixture(1960, 2000), false).is_ok());
         assert!(validate_rendered_png(&header_fixture(2160, 12000), false).is_ok());
         assert!(validate_rendered_png(&header_fixture(2560, 1600), false).is_ok());
         assert!(validate_rendered_png(&header_fixture(3200, 1600), false).is_ok());
         assert!(validate_rendered_png(&header_fixture(3201, 1600), false).is_err());
-        assert!(validate_rendered_png(&header_fixture(2161, 200), false).is_err());
+        assert!(validate_rendered_png(&header_fixture(1320, 199), false).is_err());
+        assert!(validate_rendered_png(&header_fixture(1319, 200), false).is_err());
+        assert!(validate_rendered_png(&header_fixture(2161, 200), false).is_ok());
         assert!(validate_rendered_png(&header_fixture(2160, 12001), false).is_err());
         assert!(validate_rendered_png(&header_fixture(2160, 7194), true).is_err());
     }

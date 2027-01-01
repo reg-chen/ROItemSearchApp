@@ -10,12 +10,12 @@ const row=(label,value)=>({label,value:num(value)});
 const nonzero=v=>!/^[-+]?0(?:\.0+)?%?$/.test(String(v).trim());
 const EL=['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'];
 
-export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,gradient,round}){
+export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,valueLines,gradient,round}){
  const en=locale==='en-US',L=(z,e)=>en?e:z,t=k=>translate(locale,k);
  const ctx=canvas.getContext('2d',{alpha:false}),width=1080,scale=2,m=20,g=14,W=width-2*m;
  const placements=[];const text=(v,x,y,w,size=16,bold=false,color=C.text,right=false)=>{
   v=String(v??'—');ctx.font=font(size,bold);while(size>10&&ctx.measureText(v).width>w)ctx.font=font(--size,bold);
-  ctx.textAlign=right?'right':'left';ctx.fillStyle=color;ctx.fillText(v,right?x+w:x,y+size);ctx.textAlign='left';
+  ctx.textAlign=right?'right':'left';ctx.fillStyle=color;ctx.fillText(v,right?x+w:x,y+size,w);ctx.textAlign='left';
  };
  const line=(x,y,w)=>{ctx.fillStyle=C.line;ctx.fillRect(x,y,w,1);};
  const card=(x,y,w,h,title)=>{
@@ -29,15 +29,15 @@ export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,
   const inner=w-28,split=inner*.53;ctx.font=font(15);
   const measured=rows.map(r=>{
    if(r.heading)return{...r,height:26};
-   const left=words(ctx,r.label,split-5),right=words(ctx,r.value,inner-split-5);
+   const left=words(ctx,r.label,split-5),right=valueLines(ctx,r.value,inner-split-5);
    return{...r,left,right,height:Math.max(left.length,right.length)*19+5};
   });
   return{h:48+measured.reduce((s,r)=>s+r.height,0),draw(x,y,h){
    card(x,y,w,h,title);let yy=y+45;
    for(const r of measured){
     if(r.heading){line(x+14,yy,w-28);text(r.heading,x+15,yy+3,w-30,15,true,C.gold);yy+=r.height;continue;}
-    r.left.forEach((v,i)=>text(v,x+14,yy+i*19,split-4,15,false,r.active?C.green:C.muted));
-    r.right.forEach((v,i)=>text(v,x+14+split,yy+i*19,inner-split-3,15,true,r.active?C.green:C.text,true));
+    r.left.forEach((v,i)=>text(v,x+14,yy+i*19,split-4,15,false,C.muted));
+    r.right.forEach((v,i)=>text(v,x+14+split,yy+i*19,inner-split-3,15,true,C.text,true));
     yy+=r.height;
    }
   }};
@@ -135,7 +135,7 @@ export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,
   for(const gr of groups){
    const data=gr.rows.slice(1).filter(r=>r.active||r.cells.some(nonzero));
    if(!data.length)continue;panelRows.push({heading:gr.title});
-   for(const r of data)panelRows.push({label:r.label,value:r.cells.join(' / '),active:r.active});
+   for(const r of data)panelRows.push({label:r.label,value:r.cells.join(' / ')});
   }
   const castRows=[
    row(L('裝備變詠','Equipment VCT'),percent(timing?.variableEquipmentPercentDelta)),

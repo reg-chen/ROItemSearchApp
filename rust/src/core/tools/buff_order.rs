@@ -179,7 +179,17 @@ pub fn project(
                 && row.job_ids.contains(&job_id);
             OrderedBuff {
                 id: id.clone(),
-                group: group(row.skill_ids, !hints.is_empty(), special),
+                group: if row.supplemental {
+                    // New entries follow the original list unless actually
+                    // enabled by equipment. Learning alone does not pin them.
+                    if !hints.is_empty() || row.skill_ids.iter().any(|id| enabled.contains(id)) {
+                        1
+                    } else {
+                        4
+                    }
+                } else {
+                    group(row.skill_ids, !hints.is_empty(), special)
+                },
                 dynamic: false,
                 stale: false,
                 label: row.label.to_owned(),
