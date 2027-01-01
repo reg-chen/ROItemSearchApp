@@ -10,6 +10,43 @@ fn actual_shared_catalog_loads_and_selects_skill_tree() {
         ro_core::io::source_snapshot::SourceSnapshot::capture(&root.join("../data")).unwrap();
     let catalog = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
     let query = ro_core::core::tools::Catalog::load_with_snapshot(&source, &catalog).unwrap();
+    // Compare compact hints with all query targets and regular catalog items, including negatives.
+    let mut ids = std::collections::BTreeSet::new();
+    for kind in [
+        ro_core::core::tools::QueryKind::Enchant,
+        ro_core::core::tools::QueryKind::Lapine,
+    ] {
+        ids.extend(
+            query
+                .targets(kind, "", true)
+                .iter()
+                .filter_map(|t| t.id.parse::<u64>().ok()),
+        );
+    }
+    ids.extend(catalog.items.iter().map(|item| item.id));
+    for id in ids {
+        let key = id.to_string();
+        let expected_slots: std::collections::BTreeSet<_> = query
+            .routes(ro_core::core::tools::QueryKind::Enchant, &key, false)
+            .iter()
+            .filter_map(|row| row.id.rsplit_once(':')?.1.parse::<u8>().ok())
+            .filter(|s| *s < 4)
+            .collect();
+        assert_eq!(
+            catalog.enchant_slot_hints(id),
+            expected_slots.into_iter().collect::<Vec<_>>(),
+            "host {id}"
+        );
+        let expected_lapine = query
+            .routes(ro_core::core::tools::QueryKind::Lapine, &key, true)
+            .iter()
+            .any(|route| route.id.starts_with("lapine:"));
+        assert_eq!(
+            catalog.lapine_target_hint(id).unwrap(),
+            expected_lapine,
+            "host {id}"
+        );
+    }
     // Different semantics for incomplete legacy source rows are preserved but
     // names/resources/slot counts come from one source parse during startup.
     let legacy = ro_core::io::adapters::names::NameIndex::from_iteminfo(

@@ -370,6 +370,12 @@ impl RuntimeCatalog {
             ),
         }
         gaps.extend(allocation_gaps);
+        let lapine_refine_only =
+            crate::core::tools::lapine::refine_only_ids(&json("lapine_refine_tools.json")?)?;
+        let lapine_target_hints = raw("lapineupgradebox.lub")
+            .and_then(|src| crate::core::tools::lapine::affix_target_ids(src, &lapine_refine_only));
+        let enchant_slot_hints =
+            crate::core::tools::enchant::slot_hints(&tables, &codes, items.legacy_name_index());
         Ok(Self {
             pet_relations: json("pet_relations.json")
                 .and_then(|bytes| crate::core::tools::pet::PetRelations::read(&bytes)),
@@ -406,10 +412,13 @@ impl RuntimeCatalog {
             skill_allocations,
             gaps,
             item_codes: codes,
-            lapine_refine_only: crate::core::tools::lapine::refine_only_ids(&json(
-                "lapine_refine_tools.json",
-            )?)?,
+            lapine_refine_only,
+            lapine_target_hints,
+            enchant_slot_hints,
             enchant_occurrences: tables,
+            exchange: crate::core::tools::exchange::ExchangeCatalog::read(&json(
+                "exchange_recipes.json",
+            )?)?,
             refinement: crate::core::tools::refinement_budget::RefinementCatalog::read(&json(
                 "refinement_budget.json",
             )?)?,

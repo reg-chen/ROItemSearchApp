@@ -87,6 +87,10 @@
           "path": "lapine_refine_tools.json",
           "sha256": "d3668d3047368ee854193d449409ef25c760b8b6bfd5c9d0e0c8df00e54d65a3"
         },
+        "exchange_recipes": {
+          "path": "exchange_recipes.json",
+          "sha256": "fe11038efd6c30af991e390936fe8f492d569591107e0919d9d0d5bd412ec5fb"
+        },
         "refinement_budget": {
           "path": "refinement_budget.json",
           "sha256": "65484b3d1e7ee084abf5d8e027b758c5cf5ff5816095cf094818e831ace1c8a9"
@@ -611,6 +615,10 @@
       {
         "path": "data/ruleset/json/damage_job_prefixes.json",
         "size": 1215
+      },
+      {
+        "path": "data/ruleset/json/exchange_recipes.json",
+        "size": 3919
       },
       {
         "path": "data/ruleset/json/job_status.json",

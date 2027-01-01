@@ -57,7 +57,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool","item-reference-tool","pet-tool","refinement-tool","enchant-budget-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool","item-reference-tool","pet-tool","refinement-tool","enchant-budget-tool","updater-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const enchantQuery=JSON.parse(await read('src-tauri/capabilities/enchant-query-window.json'));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
@@ -83,10 +83,11 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   assert.deepEqual(child.windows,['query-enchant','query-lapine','query-reform','query-rune']);assert.equal(child.remote,undefined);assert.deepEqual(lapine.windows,['query-lapine']);assert.ok(lapine.permissions.every(p=>p.startsWith('allow-lapine-')));
   assert.deepEqual(enchantQuery.windows,['query-enchant']);assert.deepEqual(enchantQuery.permissions,['allow-enchant-budget-open']);
   assert.ok(!acl.permissions.includes('allow-catalog-enchant-budget'));
+  for(const command of ['toggle','apply','cancel'])assert.ok(!acl.permissions.includes('allow-updater-'+command));
   assert.ok(!acl.permissions.includes('allow-budget-trial-begin'));
   assert.ok(!acl.permissions.includes('allow-query-window-submit'));
   assert.deepEqual(acl.windows,['main']);assert.equal(acl.remote,undefined);
-  assert.deepEqual(config.app.security.capabilities,['main-window','query-windows','lapine-window',...toolCaps.map(cap=>cap.identifier),enchantQuery.identifier]);
+  assert.deepEqual(config.app.security.capabilities,['main-window','query-windows','lapine-window',...toolCaps.filter(cap=>cap.identifier!=="updater-tool").map(cap=>cap.identifier),enchantQuery.identifier,"updater-tool"]);
   assert.match(config.app.security.csp,/connect-src ipc: http:\/\/ipc\.localhost;/);
   assert.equal(config.app.withGlobalTauri,true);
   assert.equal(config.app.windows.find(w=>w.label==='main').visible,false);
@@ -106,6 +107,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'project-image-tool':[],
     'preferences-tool':['divine-pride-preferences','divine-pride-config'],
     'pet-tool':['pet-catalog','item-reference-open'],'refinement-tool':['refinement-options','refinement-budget','budget-trial-begin','budget-trial-cancel','item-reference-open'],
+    'updater-tool':['updater-check','updater-toggle','updater-apply','updater-cancel'],
     'enchant-budget-tool':['catalog-detail','catalog-enchant-budget','budget-trial-begin','budget-trial-cancel','item-reference-open']
   };
   for(const cap of toolCaps){

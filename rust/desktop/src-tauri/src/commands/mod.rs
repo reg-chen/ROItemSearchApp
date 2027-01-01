@@ -2,7 +2,7 @@
 //! and feature-specific IPC handlers. OS paths are never supplied by IPC.
 use ro_core::core::io::adapters::plan::Scope;
 use ro_host_core::{
-    catalog::CatalogService,
+    catalog_scope::CatalogOwner,
     persistence::{Eligibility, Persistence},
     skill_store::SkillStore,
 };
@@ -42,7 +42,7 @@ type CalculationInput<T> = (
 pub struct HostState {
     startup_attempted: Mutex<bool>,
     startup_error: Mutex<Option<String>>,
-    pub(crate) catalog: Mutex<Option<CatalogService>>,
+    pub(crate) catalog: Mutex<CatalogOwner>,
     pub(crate) data_root: Mutex<Option<PathBuf>>,
     skills: Mutex<Option<Arc<SkillStore>>>,
     baseline: Mutex<()>,
@@ -58,7 +58,7 @@ impl Default for HostState {
         Self {
             startup_attempted: Mutex::new(false),
             startup_error: Mutex::new(None),
-            catalog: Mutex::new(None),
+            catalog: Mutex::new(CatalogOwner::default()),
             data_root: Mutex::new(None),
             skills: Mutex::new(None),
             baseline: Mutex::new(()),

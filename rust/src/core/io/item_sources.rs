@@ -20,6 +20,17 @@ pub struct ItemSource {
     pub static_values: Option<Vec<Option<String>>>,
     pub truncated: bool,
 }
+/// Item lookup includes the already-validated unit exchange projection.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemPriceReference {
+    #[serde(flatten)]
+    pub item: ItemSource,
+    pub equipment: bool,
+    pub exchange_cost: Option<crate::core::tools::exchange::ExchangeUnitCost>,
+    pub exchange_material_names: BTreeMap<u64, String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetMember {
@@ -74,6 +85,33 @@ fn lines<'a>(values: impl Iterator<Item = &'a str>) -> (Vec<String>, bool) {
     (rows, truncated)
 }
 impl RuntimeCatalog {
+    pub fn item_price_reference(&self, id: &str) -> Result<ItemPriceReference, String> {
+        let item_id = crate::core::entities::build::parse_official_id(id)
+            .map(std::num::NonZeroU64::get)
+            .ok_or("invalid item identity")?;
+        let item = self
+            .item_sources(&[id.to_owned()])?
+            .items
+            .into_iter()
+            .next()
+            .filter(|item| item.name.is_some())
+            .ok_or("Item not present in the selected catalog")?;
+        let exchange_cost = self.exchange.unit_costs().get(&item_id).cloned();
+        let exchange_material_names = exchange_cost
+            .iter()
+            .flat_map(|cost| cost.materials.keys())
+            .filter_map(|id| self.items.get(*id).map(|item| (*id, item.display_name())))
+            .collect();
+        let equipment = self.placements.reference_kinds.get(&item_id)
+            == Some(&crate::official_placement::SourceKind::Equipment);
+        Ok(ItemPriceReference {
+            item,
+            equipment,
+            exchange_cost,
+            exchange_material_names,
+        })
+    }
+
     /// No name-based weapon inference: delegate to the canonical placement rule.
     pub fn equipment_occupies_offhand(
         &self,

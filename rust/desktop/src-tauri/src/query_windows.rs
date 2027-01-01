@@ -296,6 +296,7 @@ fn open_context(app: &AppHandle, context: ToolContext) -> Result<(), String> {
     }
     // Creating from an async command avoids Windows sync-command deadlocks.
     // Show after the child finishes its first render, not during DOM resizing.
+    crate::commands::catalog::open_scope(app, id)?;
     let result = crate::window_shell::create_hidden(
         app,
         id,
@@ -305,6 +306,7 @@ fn open_context(app: &AppHandle, context: ToolContext) -> Result<(), String> {
         (760., 480.),
     );
     if let Err(error) = result {
+        crate::commands::catalog::close_scope(app, id);
         lock(&state.contexts)?.remove(id);
         return Err(error.to_string());
     }
@@ -464,8 +466,10 @@ pub async fn query_window_apply(
         let selection = ctx.pending.as_ref().ok_or("selection absent")?;
         let host = app.state::<HostState>();
         let persistence = lock(&host.persistence)?;
-        let catalog = lock(&host.catalog)?;
-        let catalog = catalog.as_ref().ok_or("catalog unavailable")?;
+        let generation = lock(&host.catalog)?.generation()?;
+        let shared_catalog = generation.acquire()?;
+        let catalog_guard = lock(&shared_catalog)?;
+        let catalog = &*catalog_guard;
         let result = match selection {
             QuerySelection::Direct(selection) => QueryApplyResult {
                 patch: Some(persistence.apply_enchant(

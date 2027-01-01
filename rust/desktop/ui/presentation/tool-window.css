@@ -43,3 +43,15 @@ body {display:block}
 .pet-material-list{display:flex;flex-wrap:wrap;gap:4px 12px}
 .pet-tool-detail .query-description{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.pet-tool-grid{grid-template-columns:1fr;grid-template-rows:minmax(130px,40%) minmax(0,1fr)}}
+
+/* The updater owns a compact standalone surface and a scrolling choice list. */
+.updater-dialog{min-width:0;padding:12px;gap:8px}
+.updater-body{min-width:0;overflow:auto;overflow-wrap:anywhere}
+.updater-body progress{max-width:100%;width:100%}
+.updater-reason{overflow-wrap:anywhere}
+.updater-reason[hidden]{display:none}
+.updater-dialog .skin-actions{flex:none}
+.updater-dialog .update-choice-list{padding-inline-start:16px;min-width:0}
+.updater-dialog .update-choice-root{padding-inline-start:0}
+.updater-dialog .update-choice-list label{min-width:0;align-items:flex-start}
+.updater-dialog .update-choice-label{min-width:0;overflow-wrap:anywhere;white-space:normal}

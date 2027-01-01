@@ -1,8 +1,51 @@
 //! Official enchant display and random selection over the shared occurrence parser.
+use crate::core::io::adapters::names::NameIndex;
 pub use crate::enchant_source::{
     parse_occurrences, Cost, EnchantKind, EnchantRow, EnchantTable, RecipeMaterial, Reset, Slot,
 };
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Compact projection of the merged table's positive socket evidence.
+/// Duplicate tables use the final metadata and accumulated nonempty slots,
+/// exactly as merge_occurrences does, without retaining another full catalog.
+pub(crate) fn slot_hints(
+    occurrences: &[EnchantTable],
+    db: &BTreeMap<String, BTreeSet<u64>>,
+    names: &NameIndex,
+) -> BTreeMap<u64, Vec<u8>> {
+    let mut grouped = BTreeMap::new();
+    for table in occurrences {
+        let entry = grouped.entry(table.id).or_insert((table, BTreeSet::new()));
+        entry.0 = table;
+        entry.1.extend(
+            table
+                .slots
+                .iter()
+                .filter(|(_, slot)| !slot.rows.is_empty())
+                .map(|(&id, _)| id),
+        );
+    }
+    let mut result: BTreeMap<u64, BTreeSet<u8>> = BTreeMap::new();
+    for (table, slots) in grouped.into_values() {
+        for code in &table.targets {
+            if let Some(id) = crate::enchant_source::resolve_item_code(db, names, code) {
+                result.entry(id).or_default().extend(
+                    table
+                        .slot_order
+                        .iter()
+                        .filter(|s| slots.contains(s))
+                        .copied()
+                        .filter(|s| *s < 4),
+                );
+            }
+        }
+    }
+    result
+        .into_iter()
+        .map(|(id, slots)| (id, slots.into_iter().collect()))
+        .collect()
+}
 
 /// Frozen parser uses the final metadata for duplicate table IDs, while accumulating
 /// all slot calls globally. The unmerged occurrences remain available for the

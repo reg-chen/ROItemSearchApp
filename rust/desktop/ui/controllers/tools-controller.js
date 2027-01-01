@@ -203,14 +203,14 @@ export function createToolsController({state,ui,controllers}){
    showQueryWindow('lapine',null,slot);
   }
   function updateLapineTargets(){
-   if(!state.host.status?.catalogReady||!state.host.client?.query?.routes)return;
+   if(!state.host.status?.catalogReady||!state.host.client?.lapineTargets)return;
    const cache=state.catalog.lapineTargets,project=current(state.workspace),ids=cache.missing(Object.values(project.draft.equipment??{}).map(p=>p.itemId).filter(Boolean));
    if(!ids.length)return;
    const generation=cache.generation;
    cache.readMany(ids,async batch=>{
-     const results=await Promise.allSettled(batch.map(async id=>(await state.host.client.query.routes({kind:'lapine',targetId:id,showAll:true})).some(route=>route.id.startsWith('lapine:'))));
-     return new Map(results.flatMap((row,i)=>row.status==='fulfilled'?[[batch[i],row.value]]:[]));
-   }).then(rows=>{if(rows&&rows.size&&generation===cache.generation)controllers.workspace.renderTabs(['equipment']);}).catch(()=>{});
+     const rows=await state.host.client.lapineTargets(batch);
+     return new Map(batch.map(id=>[id,rows[id]===true]));
+   },{batchSize:64}).then(rows=>{if(rows&&rows.size&&generation===cache.generation)controllers.workspace.renderTabs(['equipment']);}).catch(()=>{});
   }
   function skillTreeDialog(){
    const project=current(state.workspace),job=project.draft.jobId;

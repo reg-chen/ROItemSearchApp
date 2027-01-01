@@ -21,7 +21,7 @@ try:
           const draft=newDraft();draft.equipment[30]={...emptyEquipment(),itemId:'24728',note:'ManualNote()'};draft.equipment[31]={...emptyEquipment(),itemId:'99999'};
           window.__calls=[];window.__events={};globalThis.__TAURI__={event:{listen:async(k,cb)=>{window.__events[k]=cb;return()=>{};}}};
           await setNativeHost({status:async()=>({catalogReady:true}),newProject:async()=>({id:'fixture',name:'fixture',draft}),
-            query:{targets:async()=>[],detail:async()=>({}),routes:async req=>req.targetId==='24728'?[{id:'lapine:MajorAutoSpell_Up',label:'fixture'}]:[{id:'reform:1',label:'not a Lapine target'}]},
+            query:{targets:async()=>[],detail:async()=>({})},lapineTargets:async ids=>Object.fromEntries(ids.map(id=>[id,id==='24728'])),
             queryWindow:{open:async(kind,token,scope,lapineScope)=>window.__calls.push({kind,token,scope,lapineScope}),
             apply:async(token,d)=>{const scope=window.__calls.at(-1).lapineScope;const next=structuredClone(d);next.equipment[30].note='ManualNote()\\nSyntheticEffect()';
               return {lapinePatch:{...scope,generatedLines:['SyntheticEffect()'],draft:next},outcome:{attempts:[]}}},

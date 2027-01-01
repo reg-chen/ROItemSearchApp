@@ -391,6 +391,7 @@ select:not([multiple]):not([size]),select[size="1"] {
 .budget-tool select:disabled{opacity:.52;cursor:default}
 .enchant-budget-inputs{max-width:1120px}
 .budget-target-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,150px);gap:12px;align-items:center}
+.budget-target-head:has(>h3:only-child){grid-template-columns:minmax(0,1fr)}
 .budget-target-head h3{margin:0;color:var(--text);font-size:14px;overflow-wrap:anywhere}
 .enchant-budget-targets th:first-child{width:16%}
 .enchant-budget-targets th:nth-child(2){width:26%}
@@ -428,10 +429,20 @@ select:not([multiple]):not([size]),select[size="1"] {
 .enchant-budget-luck{display:inline-block;margin-inline-start:5px;font-size:.9em;line-height:1;vertical-align:baseline}
 .enchant-budget-pricing>summary{cursor:pointer;font-weight:650}
 .enchant-budget-pricing[open]>summary{margin-bottom:8px}
-.budget-price-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px 14px;align-items:end}
-.budget-price-field{min-width:0;max-width:320px;width:100%}
-.budget-price-field>span,.budget-price-field>.item-reference-button,.budget-price-field>.item-reference-button>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.budget-price-field input[type=text]{width:100%;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
+.budget-price-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px 14px;align-items:start}
+.budget-material-price{min-width:0;width:100%}
+.budget-material-price .item-reference-button{width:100%;min-width:0;text-align:left}
+.budget-material-price-content{display:flex;justify-content:space-between;gap:6px;min-width:0;width:100%}
+.budget-material-price-content>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.budget-price-link-value{font-variant-numeric:tabular-nums;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.budget-report-unit .item-reference-button{font-variant-numeric:tabular-nums}
+.budget-exchange-details{min-width:0;border-top:1px solid var(--border);padding-top:4px}
+.budget-exchange-details summary{cursor:pointer;color:var(--muted)}
+.budget-exchange-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,1fr);gap:6px;align-items:center;margin:4px 0}
+.budget-exchange-line > span{display:flex;align-items:center;min-width:0;gap:3px}
+.budget-exchange-line .item-reference-button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.budget-exchange-fee,.budget-exchange-unit{display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.budget-exchange-unit{font-weight:650;color:var(--text)}
 .budget-report-total{display:block;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .refinement-selection{display:grid;grid-template-columns:minmax(140px,240px) minmax(0,760px);gap:12px;align-items:end;justify-content:center}
 .refinement-range{display:grid;gap:5px;min-width:0}
@@ -488,3 +499,8 @@ select:not([multiple]):not([size]),select[size="1"] {
 .budget-goal-list .check{margin:0;min-width:0;white-space:normal}
 .budget-goal-list .check span{min-width:0;overflow-wrap:anywhere}
 .budget-goal-list>.native-inline{position:sticky;top:0;background:var(--surface);display:flex;flex-wrap:wrap;gap:4px}
+
+.refinement-shadow-row,.refinement-shadow-picker{display:grid;gap:.4rem;min-width:0;}
+.refinement-shadow-picker input[type=search],.refinement-shadow-picker select{min-width:0;width:100%;}
+.refinement-shadow-info{min-width:0;}
+.refinement-shadow-row[hidden],.refinement-shadow-info[hidden]{display:none;}

@@ -65,6 +65,7 @@ fn main() {
             "character_stats",
             "betelgeuse_reduction",
             "enchant_slots",
+            "lapine_targets",
             "query_window_open",
             "query_window_context",
             "query_window_ready",

@@ -1,4 +1,7 @@
 export const itemWindowZhTW={
+ 'itemLookup.price':'價格（Zeny）',
+ 'itemLookup.equipmentPrice':'+0／N 階價格（Zeny）',
+ 'itemLookup.priceSaveFailed':'價格儲存失敗，請重試。',
  'itemLookup.related':'相關事項',
  'itemLookup.noRelated':'本機資料未收錄此物品的相關事項。',
  'itemLookup.relatedFailed':'無法讀取相關事項：{message}',
@@ -89,6 +92,9 @@ export const itemWindowZhTW={
  'itemLookup.failed':'查詢失敗：{message}'
 };
 export const itemWindowEnUS={
+ 'itemLookup.price':'Price (Zeny)',
+ 'itemLookup.equipmentPrice':'+0 / N grade price (Zeny)',
+ 'itemLookup.priceSaveFailed':'Could not save the price. Please try again.',
  'itemLookup.related':'Related items and tools',
  'itemLookup.noRelated':'No relationships recorded in the local catalog.',
  'itemLookup.relatedFailed':'Unable to load related references: {message}',

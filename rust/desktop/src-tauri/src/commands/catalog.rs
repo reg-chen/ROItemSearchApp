@@ -67,17 +67,57 @@ pub struct DetailRequest {
     target_id: String,
     route_id: String,
 }
+pub(crate) fn open_scope(app: &AppHandle, label: &str) -> Result<(), String> {
+    lock(&app.state::<HostState>().catalog)?.open(label);
+    Ok(())
+}
+pub(crate) fn close_scope(app: &AppHandle, label: &str) {
+    if let Ok(mut owner) = lock(&app.state::<HostState>().catalog) {
+        owner.close(label);
+    }
+}
 pub(crate) fn with_catalog<T>(
     app: &AppHandle,
     query: impl FnOnce(&CatalogService) -> Result<T, String>,
 ) -> Result<T, String> {
+    with_catalog_runtime(app, |catalog, _| query(catalog))
+}
+pub(crate) fn with_catalog_runtime<T>(
+    app: &AppHandle,
+    query: impl FnOnce(
+        &CatalogService,
+        &ro_core::core::io::runtime_catalog::RuntimeCatalog,
+    ) -> Result<T, String>,
+) -> Result<T, String> {
     let state = app.state::<HostState>();
-    let catalog = lock(&state.catalog)?;
-    query(
-        catalog
-            .as_ref()
-            .ok_or("Select a game data directory first")?,
-    )
+    let generation = lock(&state.catalog)?.generation()?;
+    let catalog = generation.acquire()?;
+    if !lock(&state.catalog)?.is_current(&generation) {
+        return Err("catalog selection changed".into());
+    }
+    let result = {
+        let guard = lock(&catalog)?;
+        query(&guard, generation.runtime())
+    };
+    if !lock(&state.catalog)?.is_current(&generation) {
+        return Err("catalog selection changed".into());
+    }
+    result
+}
+pub(crate) fn with_catalog_mut<T>(
+    app: &AppHandle,
+    query: impl FnOnce(&mut CatalogService) -> Result<T, String>,
+) -> Result<T, String> {
+    let state = app.state::<HostState>();
+    let generation = lock(&state.catalog)?.generation()?;
+    let catalog = generation.acquire()?;
+    // Profile persistence cannot race replacement of the selected data source.
+    let owner = lock(&state.catalog)?;
+    if !owner.is_current(&generation) {
+        return Err("catalog selection changed".into());
+    }
+    let mut guard = lock(&catalog)?;
+    query(&mut guard)
 }
 #[tauri::command]
 pub async fn enchant_slots(
@@ -88,22 +128,40 @@ pub async fn enchant_slots(
         return Err("too many item IDs".into());
     }
     worker(move || {
-        with_catalog(&app, |c| {
-            let mut out = std::collections::BTreeMap::new();
-            for id in ids {
-                if parse_official_id(&id).is_none() {
-                    return Err("invalid item identity".into());
-                }
-                let slots = c
-                    .routes(QueryKind::Enchant, &id, false)?
-                    .iter()
-                    .filter_map(|row| row.id.rsplit_once(':')?.1.parse::<u8>().ok())
-                    .filter(|s| *s < 4)
-                    .collect::<std::collections::BTreeSet<_>>();
-                out.insert(id, slots.into_iter().collect());
-            }
-            Ok(out)
-        })
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        ids.into_iter()
+            .map(|id| {
+                let parsed = parse_official_id(&id).ok_or("invalid item identity")?;
+                Ok((id, runtime.enchant_slot_hints(parsed.get()).to_vec()))
+            })
+            .collect()
+    })
+    .await
+}
+#[tauri::command]
+pub async fn lapine_targets(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, bool>, String> {
+    if ids.len() > 64 {
+        return Err("too many item IDs".into());
+    }
+    worker(move || {
+        let state = app.state::<HostState>();
+        let persistence = lock(&state.persistence)?;
+        let runtime = persistence
+            .runtime()
+            .ok_or("Select runtime catalog first")?;
+        ids.into_iter()
+            .map(|id| {
+                let parsed = parse_official_id(&id).ok_or("invalid item identity")?;
+                Ok((id, runtime.lapine_target_hint(parsed.get())?))
+            })
+            .collect()
     })
     .await
 }
@@ -235,21 +293,7 @@ pub async fn refinement_options(
         let runtime = lock(&state.persistence)?
             .runtime_snapshot()
             .ok_or("Select runtime catalog first")?;
-        let mut options = runtime.refinement.options();
-        options.material_names = runtime
-            .refinement
-            .material_ids()
-            .into_iter()
-            .map(|id| {
-                let name = runtime
-                    .items
-                    .get(id)
-                    .map(|item| item.display_name())
-                    .unwrap_or_else(|| format!("#{id}"));
-                (id, name)
-            })
-            .collect();
-        Ok(options)
+        Ok(runtime.refinement_options())
     })
     .await
 }

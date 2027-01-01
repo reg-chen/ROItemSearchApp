@@ -408,6 +408,52 @@ mod tests {
         }
     }
     #[test]
+    fn branch_data_remains_checkable_without_a_stable_program_release() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+        struct Branch;
+        impl Transport for Branch {
+            fn get(&mut self, url: &str, _: Option<(u64, u64)>) -> Result<Response, String> {
+                let bytes = if url.ends_with("/git/ref/heads/refactor%2Frust-baseline") {
+                    serde_json::to_vec(&serde_json::json!({
+                        "ref": "refs/heads/refactor/rust-baseline",
+                        "object": {"type": "commit", "sha": SHA}
+                    }))
+                    .unwrap()
+                } else if url.ends_with(&format!("rulesets.json?ref={SHA}")) {
+                    let data = include_bytes!("../../../../data/json/rulesets.json");
+                    serde_json::to_vec(&serde_json::json!({
+                        "path": "rust/data/json/rulesets.json", "encoding": "base64",
+                        "size": data.len(), "content": STANDARD.encode(data)
+                    }))
+                    .unwrap()
+                } else {
+                    return Err("HTTP 404: no stable release".into());
+                };
+                Ok(Response {
+                    status: 200,
+                    content_range: None,
+                    body: Box::new(Cursor::new(bytes)),
+                })
+            }
+        }
+        let root = crate::files::test_dir("updater-branch-no-release")
+            .canonicalize()
+            .unwrap();
+        write(
+            &root,
+            MANIFEST_PATH,
+            include_bytes!("../../../../data/json/rulesets.json"),
+        );
+        let cancel = AtomicBool::new(false);
+        let CheckResult::Ready(session) = check(&root, &mut Branch, false, &cancel).unwrap() else {
+            panic!("branch data unavailable");
+        };
+        assert_eq!(session.view().status, "ready");
+        assert!(session.view().selected_count > 0);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn updater_checks_disabled_offline_and_validates_real_portable_candidate() {
         let root = crate::files::test_dir("updater-service")
             .canonicalize()

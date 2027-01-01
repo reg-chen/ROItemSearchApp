@@ -463,16 +463,22 @@ impl CatalogService {
         self.roll_lapine_with(target_id, route_id, expected_key, os_unit)
     }
     /// App owns this fixed overlay path; no renderer-supplied file paths.
-    pub fn load_probability_overlay(&mut self, path: &Path) -> Result<(), String> {
+    pub fn read_probability_overlay(
+        path: &Path,
+    ) -> Result<Option<ro_core::core::tools::lapine::ProbabilityStore>, String> {
         match fs::symlink_metadata(path) {
             Ok(_) => {
                 let bytes = read_regular_bounded(path, PROBABILITY_LIMIT as u64)?;
                 let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-                self.catalog.probabilities =
-                    ro_core::core::tools::lapine::ProbabilityStore::read(text)?;
+                ro_core::core::tools::lapine::ProbabilityStore::read(text).map(Some)
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+    pub fn load_probability_overlay(&mut self, path: &Path) -> Result<(), String> {
+        if let Some(store) = Self::read_probability_overlay(path)? {
+            self.catalog.probabilities = store;
         }
         Ok(())
     }

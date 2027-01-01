@@ -63,7 +63,7 @@ fn valid_digest(value: &str) -> bool {
 }
 
 /// The formal ruleset inventory must be complete and verified as one snapshot.
-pub const REQUIRED_CATALOGS: [&str; 21] = [
+pub const REQUIRED_CATALOGS: [&str; 22] = [
     "combat_tables",
     "jobs",
     "job_status",
@@ -85,10 +85,12 @@ pub const REQUIRED_CATALOGS: [&str; 21] = [
     "skill_rule_supplements",
     "replay_noncombat_statuses",
     "refinement_budget",
+    "exchange_recipes",
 ];
 
 pub(crate) fn embedded_reviewed_catalog(name: &str) -> Option<&'static [u8]> {
     Some(match name {
+        "exchange_recipes.json" => include_bytes!("../../../data/json/exchange_recipes.json"),
         "refinement_budget.json" => include_bytes!("../../../data/json/refinement_budget.json"),
         "npc_enchants.json" => include_bytes!("../../../data/json/npc_enchants.json"),
         "lapine_refine_tools.json" => include_bytes!("../../../data/json/lapine_refine_tools.json"),

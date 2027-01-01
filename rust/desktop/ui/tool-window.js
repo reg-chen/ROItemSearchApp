@@ -1,6 +1,7 @@
 import {coverDataUrl} from './presentation/project-cover.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {renderProjectImage} from './presentation/project-image.js';
+import {openUpdater} from './views/updater.js';
 import {openRefinementTool} from './views/refinement-tool.js';
 import {openEnchantBudget} from './views/enchant-budget.js';
 import {createQueryAdapter} from './adapters/query-tools.js';
@@ -61,6 +62,7 @@ if(typeof tauri?.core?.invoke==='function'){
     controller=openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
     break;
    }
+   case 'updater':openUpdater({...common,adapter:host.updater,event:tauri.event});break;
    case 'refinement':await openRefinementTool({...common,adapter:{...host.refinement,openItem:host.itemReference.open}});break;
    case 'enchant_budget':{
     let revision=0;

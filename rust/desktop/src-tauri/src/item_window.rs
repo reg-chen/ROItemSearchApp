@@ -2,7 +2,7 @@
 use crate::commands::{lock, worker, HostState};
 use ro_core::core::io::{
     catalog_search::{ReferenceCategory, ReferencePart, SearchPage},
-    item_sources::ItemSource,
+    item_sources::ItemPriceReference,
     runtime_catalog::RuntimeCatalog,
 };
 use ro_core::core::tools::related::{RelatedKind, RelatedReference};
@@ -69,15 +69,19 @@ pub async fn item_reference_open(
         crate::window_shell::focus_visible(&child)?;
         return Ok(());
     }
-    crate::window_shell::create_hidden(
+    crate::commands::catalog::open_scope(&app, LABEL)?;
+    let result = crate::window_shell::create_hidden(
         &app,
         LABEL,
         "item-window.html",
         "物品查詢工具",
         (940., 680.),
         (560., 380.),
-    )
-    .map_err(|e| e.to_string())?;
+    );
+    if let Err(error) = result {
+        crate::commands::catalog::close_scope(&app, LABEL);
+        return Err(error.to_string());
+    }
     Ok(())
 }
 #[tauri::command]
@@ -109,19 +113,10 @@ pub async fn item_reference_detail(
     app: AppHandle,
     window: WebviewWindow,
     id: String,
-) -> Result<ItemSource, String> {
+) -> Result<ItemPriceReference, String> {
     require_child(&window)?;
     valid_id(&id)?;
-    worker(move || {
-        runtime(&app)?
-            .item_sources(&[id])?
-            .items
-            .into_iter()
-            .next()
-            .filter(|item| item.name.is_some())
-            .ok_or("Item not present in the selected catalog".into())
-    })
-    .await
+    worker(move || runtime(&app)?.item_price_reference(&id)).await
 }
 #[tauri::command]
 pub async fn item_reference_link(
@@ -160,13 +155,11 @@ pub async fn item_reference_related(
         return Err("related offset outside bounds".into());
     }
     worker(move || {
-        let runtime = runtime(&app)?;
-        let state = app.state::<HostState>();
-        let mut rows = lock(&state.catalog)?
-            .as_ref()
-            .ok_or("Select runtime catalog first")?
-            .related_items(id)?;
-        rows.extend(runtime.pet_related_items(id));
+        let rows = crate::commands::catalog::with_catalog_runtime(&app, |catalog, runtime| {
+            let mut rows = catalog.related_items(id)?;
+            rows.extend(runtime.pet_related_items(id));
+            Ok(rows)
+        })?;
         let total = rows.len();
         Ok(RelatedPage {
             rows: rows.into_iter().skip(offset as usize).take(100).collect(),
@@ -203,12 +196,9 @@ pub async fn item_reference_related_open(
                     edge.kind == kind && edge.target_id == target_key && edge.route_id == route
                 }));
         }
-        let state = handle.state::<HostState>();
-        let valid = lock(&state.catalog)?
-            .as_ref()
-            .ok_or("Select runtime catalog first")?
-            .has_related_item(source, kind, target, &route);
-        Ok(valid)
+        crate::commands::catalog::with_catalog(&handle, |catalog| {
+            Ok(catalog.has_related_item(source, kind, target, &route))
+        })
     })
     .await?;
     if !verified {

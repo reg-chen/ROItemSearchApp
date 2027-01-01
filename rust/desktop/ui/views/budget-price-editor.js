@@ -1,11 +1,11 @@
 import {itemReference} from './item-reference.js';
 import {formatDisplayName} from '../state/display-names.js';
-import {budgetPrices,setBudgetPrice,budgetPriceBreakdown,formatBudgetQuantity,BUDGET_PRICE_KEY,normalizeBudgetPrice,formatBudgetPrice} from '../state/budget-prices.js';
+import {budgetPrices,setBudgetPrice,budgetPriceBreakdown,formatBudgetQuantity,BUDGET_PRICE_KEY,normalizeBudgetPrice,formatBudgetPrice,budgetPricePriority,setBudgetPricePriority,exchangeUnitPrice,budgetEffectivePrices,BUDGET_PRIORITY_KEY} from '../state/budget-prices.js';
 
 // The material and equipment-base input share a single grouped-price control.
 // On each edit, move the caret by digit count rather than string length.
-export function budgetPriceInput({element:el,label,value='',current,onChange}){
- return el('input',{type:'text',inputmode:'numeric',pattern:'[0-9,]+',maxlength:51,value:formatBudgetPrice(value),placeholder:'—','aria-label':label,oninput:e=>{
+export function budgetPriceInput({element:el,label,value='',placeholder='—',current,onChange}){
+ return el('input',{type:'text',inputmode:'numeric',pattern:'[0-9,]+',maxlength:51,value:formatBudgetPrice(value),placeholder,'aria-label':label,oninput:e=>{
   const field=e.target,text=field.value,caret=field.selectionStart;
   const raw=normalizeBudgetPrice(text);
   const display=formatBudgetPrice(raw===null?current():raw);
@@ -25,35 +25,106 @@ export function budgetPriceInput({element:el,label,value='',current,onChange}){
 
 // One shared, user-priced material catalog for both cost tools, with exact
 // decimal totals. No editor changes trigger native calculations.
-export function budgetPriceEditor({element:el,t,onChange,openItem,onError}){
- const prices=budgetPrices();
- const fields=new Map();
- let disposed=false;
- const node=el('details',{class:'enchant-budget-pricing',hidden:true});
+export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editable=false,refinement=false}){
+ const prices=budgetPrices();let priority=refinement?budgetPricePriority():'direct';let priorityField=null;
+ const fields=new Map(),recipeFields=new Map(),expanded=new Map(),linkFields=new Map();
+ let disposed=false,costs={},names={},renderKey=null;
+ const unpriced=()=>t('q.budgetUnpriced');
+ const node=el(editable?'section':'details',{class:editable?'item-price-editor':'enchant-budget-pricing',hidden:true});
+ function configureExchange(exchangeCosts,materialNames){
+  costs=exchangeCosts??{};names=materialNames??{};renderKey=null;
+ }
+ function refresh(){
+  for(const [id,inputs] of fields)for(const field of inputs)field.refresh(prices.get(id)??'');
+  const effective=budgetEffectivePrices(prices,costs,priority);
+  for(const [id,output] of linkFields)output.textContent=effective.has(id)?formatBudgetQuantity(effective.get(id),true):unpriced();
+  if(priorityField)priorityField.value=priority;
+  for(const [id,output] of recipeFields){
+   const amount=exchangeUnitPrice(costs[id],prices);
+   output.textContent=t('q.budgetExchangeUnit',{amount:amount===null?unpriced():formatBudgetQuantity(amount,true)});
+  }
+  onChange();
+ }
+ function priceField(id,label,unitLabel=t('q.budgetUnitPrice')){
+  let draft=prices.get(id)??'',dirty=false;
+  const saved=()=>prices.get(id)??'';
+  const normalized=value=>value==='0'?'':value;
+  const save=el('button',{type:'button',text:t('save'),'aria-label':t('save')+' '+label,disabled:true,onclick:()=>{
+   if(!dirty)return;
+   if(!setBudgetPrice(prices,id,draft)){onError?.(Error(t('itemLookup.priceSaveFailed')));return;}
+   dirty=false;refresh();
+  }});
+  const field=budgetPriceInput({element:el,label:label+' '+unitLabel,value:draft,placeholder:unpriced(),current:()=>draft,onChange:value=>{
+   draft=value;dirty=normalized(draft)!==saved();save.disabled=!dirty||draft==='1';
+  }});
+  if(!fields.has(id))fields.set(id,new Set());
+  fields.get(id).add({refresh:value=>{
+   if(!dirty){draft=value;field.value=formatBudgetPrice(value);}
+   dirty=normalized(draft)!==value;save.disabled=!dirty||draft==='1';
+  }});
+  return el('div',{class:'budget-price-save'},[field,save]);
+ }
+ function link(id,name){
+  const label=formatDisplayName(name,id);
+  return itemReference({element:el,t,id,content:el('span',{text:label,title:label}),open:openItem,onError});
+ }
+ function recipeEditor(id,cost){
+  const output=el('output',{class:'budget-exchange-unit','aria-live':'polite'});
+  const amount=exchangeUnitPrice(cost,prices);
+  output.textContent=t('q.budgetExchangeUnit',{amount:amount===null?unpriced():formatBudgetQuantity(amount,true)});
+  recipeFields.set(id,output);
+  const rows=Object.entries(cost.materials).map(([material,qty])=>{
+   const name=names[material]??'#'+material;
+   return el('div',{class:'budget-exchange-line'},[
+    el('span',{},[link(material,name),el('span',{text:' ×'+formatBudgetQuantity(qty)})]),
+    priceField(material,formatDisplayName(name,material))
+   ]);
+  });
+  return el('details',{class:'budget-exchange-details',open:expanded.get(id)??false,ontoggle:e=>expanded.set(id,e.target.open)},[
+   el('summary',{text:t('q.budgetExchangeRecipe')}),
+   ...rows,el('div',{class:'budget-exchange-fee',text:t('q.budgetExchangeFee',{amount:formatBudgetQuantity(cost.zeny,true)})}),output
+  ]);
+ }
  function render(cases){
-  const materials=new Map();fields.clear();
-  for(const c of cases)for(const m of c.materials)if(m.itemId!==null)materials.set(m.itemId,m.name);
+  const materials=new Map();
+  for(const c of cases)for(const m of c.materials)if(m.itemId!==null)materials.set(String(m.itemId),m);
+  const key=JSON.stringify([...materials].sort(([a],[b])=>a.localeCompare(b)));
+  if(key===renderKey)return;
+  renderKey=key;fields.clear();recipeFields.clear();linkFields.clear();
   node.hidden=materials.size===0;
   if(node.hidden){node.replaceChildren();return;}
-  node.replaceChildren(el('summary',{text:t('q.budgetPrices')}),el('div',{class:'budget-price-grid'},[...materials].map(([id,name])=>{
-    const field=budgetPriceInput({element:el,label:formatDisplayName(name,id)+' '+t('q.budgetUnitPrice'),value:prices.get(id)??'',current:()=>prices.get(id)??'',onChange:value=>{
-     if(setBudgetPrice(prices,id,value))onChange();
-    }});
-    fields.set(id,field);
-    const label=formatDisplayName(name,id);
-    return el('div',{class:'field budget-price-field'},[itemReference({element:el,t,id,content:el('span',{text:label,title:label}),open:openItem,onError}),field]);
+  if(editable){
+   node.replaceChildren(...[...materials].map(([id,material])=>el('div',{class:'item-price-entry'},[
+    el('div',{class:'item-price-direct'},[
+     el('span',{text:t(material.equipment?'itemLookup.equipmentPrice':'itemLookup.price')}),
+     priceField(id,formatDisplayName(material.name,id),t(material.equipment?'itemLookup.equipmentPrice':'itemLookup.price'))
+    ]),
+    ...(costs[id]?[recipeEditor(id,costs[id])]:[])
+   ])));
+  }else{
+   const effective=budgetEffectivePrices(prices,costs,priority);
+   priorityField=refinement?el('select',{'aria-label':t('q.budgetPricePriority'),value:priority,onchange:()=>{if(setBudgetPricePriority(priorityField.value)){priority=priorityField.value;refresh();}else{priorityField.value=priority;onError?.(Error(t('itemLookup.priceSaveFailed')));}}},['direct','exchange'].map(id=>el('option',{value:id,text:t('q.budgetPriority.'+id)}))):null;
+   node.replaceChildren(el('summary',{text:t('q.budgetPrices')}),...(priorityField?[el('label',{class:'field budget-price-priority'},[el('span',{text:t('q.budgetPricePriority')}),priorityField])]:[]),el('div',{class:'budget-price-grid'},[...materials].map(([id,material])=>{
+    const label=formatDisplayName(material.name,id);
+    const value=el('span',{class:'budget-price-link-value',text:effective.has(id)?formatBudgetQuantity(effective.get(id),true):unpriced()});
+    linkFields.set(id,value);
+    const content=el('span',{class:'budget-material-price-content'},[el('span',{text:label,title:label}),value]);
+    return el('div',{class:'budget-material-price'},[itemReference({element:el,t,id,content,open:openItem,onError})]);
    })));
+  }
  }
  // Both tools render one line per material, then a right-aligned total.
  // Price updates mutate only the affected text nodes without replacing rows.
  function report({materials,materialCell,quantityCell,previousCell=null,base=null}){
   const cells=[];
   function row(material,baseRow=false){
-   const unit=el('td',{class:'budget-report-unit'}),subtotal=el('td',{class:'budget-report-subtotal'});
+   const unit=el('span',{text:unpriced()}),subtotal=el('td',{class:'budget-report-subtotal'});
+   const priceLink=baseRow||material.itemId===null?unit:itemReference({element:el,t,id:material.itemId,content:unit,open:openItem,onError});
+   const unitCell=el('td',{class:'budget-report-unit'},[priceLink]);
    cells.push({unit,subtotal});
    return el('tr',{},[
     baseRow?el('td',{text:base.label}):materialCell(material),
-    unit,
+    unitCell,
     baseRow?(base.quantityCell?.()??el('td',{text:formatBudgetQuantity(base.quantity)})):quantityCell(material),
     ...(previousCell?[baseRow?el('td',{text:'—'}):previousCell(material)]:[]),
     subtotal
@@ -69,22 +140,24 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError}){
    el('tfoot',{},[el('tr',{},[el('td',{colspan:headers.length},[total])])])
   ]);
   function update(){
-   const result=budgetPriceBreakdown(materials,prices,base?{quantity:base.quantity,price:base.price()}:null);
+   const result=budgetPriceBreakdown(materials,budgetEffectivePrices(prices,costs,priority),base?{quantity:base.quantity,price:base.price()}:null);
    for(const [i,cell] of cells.entries()){
-    cell.unit.textContent=result?.lines[i]?.unitPrice??'—';
-    cell.subtotal.textContent=result?.lines[i]?.total??'—';
+    const line=result?.lines[i];
+    cell.unit.textContent=line?(line.unitPrice==='—'?unpriced():line.unitPrice):'—';
+    cell.subtotal.textContent=line?(line.total==='—'?unpriced():line.total):'—';
    }
    total.textContent=result?t(result.missing?'q.budgetPricePartial':'q.budgetPriceTotal',{amount:result.amount,missing:result.missing}):t('q.budgetUnavailable');
   }
   update();return {node:table,update};
  }
  function storageChanged(event){
-  if(disposed||event.key!==BUDGET_PRICE_KEY)return;
-  prices.clear();for(const [id,price] of budgetPrices())prices.set(id,price);
-  for(const [id,field] of fields){if(globalThis.document?.activeElement!==field)field.value=formatBudgetPrice(prices.get(id)??'');}
-  onChange();
+  if(disposed)return;
+  if(event.key===BUDGET_PRICE_KEY){prices.clear();for(const [id,price] of budgetPrices())prices.set(id,price);}
+  else if(event.key===BUDGET_PRIORITY_KEY&&refinement){priority=budgetPricePriority();}
+  else return;
+  refresh();
  }
  globalThis.addEventListener?.('storage',storageChanged);
- function dispose(){disposed=true;globalThis.removeEventListener?.('storage',storageChanged);fields.clear();}
- return {node,render,report,dispose};
+ function dispose(){disposed=true;globalThis.removeEventListener?.('storage',storageChanged);fields.clear();recipeFields.clear();linkFields.clear();}
+ return {node,render,report,dispose,configureExchange,purchasePrice:id=>prices.get(String(id))??'',effectivePrice:id=>budgetEffectivePrices(prices,costs,priority).get(String(id))??''};
 }

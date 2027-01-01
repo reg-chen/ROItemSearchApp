@@ -3,6 +3,7 @@ mod budget_cost;
 pub mod buff_order;
 pub mod enchant;
 pub mod enchant_budget;
+pub mod exchange;
 pub mod lapine;
 pub mod monster_drops;
 pub mod pet;
@@ -283,7 +284,7 @@ impl Catalog {
         }
     }
     fn lapine_affix_eligible(&self, b: &BoxItem) -> bool {
-        !self.lapine_refine_only.contains(&b.item_id)
+        lapine::affix_eligible(b, &self.lapine_refine_only)
     }
     fn reform_eligible(&self, r: &Reform) -> bool {
         self.item_id(&r.base).is_some() && self.item_id(&r.result).is_some()

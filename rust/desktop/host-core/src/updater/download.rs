@@ -182,6 +182,14 @@ pub fn branch_manifest(
     #[derive(Deserialize)]
     struct Commit {
         sha: String,
+        #[serde(rename = "type")]
+        kind: String,
+    }
+    #[derive(Deserialize)]
+    struct BranchRef {
+        #[serde(rename = "ref")]
+        reference: String,
+        object: Commit,
     }
     #[derive(Deserialize)]
     struct Content {
@@ -197,14 +205,19 @@ pub fn branch_manifest(
     let branch = branch.replace('/', "%2F");
     let bytes = read_limited(
         http.get(
-            &format!("https://api.github.com/repos/{repo}/commits/{branch}"),
+            &format!("https://api.github.com/repos/{repo}/git/ref/heads/{branch}"),
             None,
         )?,
         MAX_MANIFEST,
         cancel,
     )?;
-    let commit: Commit = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    if !valid_commit(&commit.sha) {
+    let resolved: BranchRef = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let expected = branch.replace("%2F", "/");
+    let commit = resolved.object;
+    if resolved.reference != format!("refs/heads/{expected}")
+        || commit.kind != "commit"
+        || !valid_commit(&commit.sha)
+    {
         return Err("invalid branch commit".into());
     }
     let path = "rust/data/json/rulesets.json";
@@ -238,7 +251,6 @@ pub fn branch_manifest(
     }
     let mut manifest =
         ReleaseManifest::parse(bytes)?.ok_or("branch updater configuration absent")?;
-    let expected = branch.replace("%2F", "/");
     if manifest.repository != repo || manifest.branch.as_deref() != Some(expected.as_str()) {
         return Err("branch ruleset identity mismatch".into());
     }
@@ -422,8 +434,8 @@ mod branch_tests {
     impl Transport for BranchTransport {
         fn get(&mut self, url: &str, _: Option<(u64, u64)>) -> Result<Response, String> {
             self.calls.push(url.into());
-            let bytes = if url.ends_with("/commits/refactor%2Frust-baseline") {
-                serde_json::to_vec(&serde_json::json!({"sha":SHA})).unwrap()
+            let bytes = if url.ends_with("/git/ref/heads/refactor%2Frust-baseline") {
+                serde_json::to_vec(&serde_json::json!({"ref":"refs/heads/refactor/rust-baseline","object":{"sha":SHA,"type":"commit"}})).unwrap()
             } else if url.ends_with(&format!("rulesets.json?ref={SHA}")) {
                 serde_json::to_vec(&serde_json::json!({"path":"rust/data/json/rulesets.json","encoding":"base64","size":self.manifest.len(),"content":STANDARD.encode(&self.manifest)})).unwrap()
             } else {

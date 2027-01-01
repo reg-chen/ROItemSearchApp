@@ -2,7 +2,7 @@
 //! never identities, including after stripping a verified explicit ID suffix.
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 static ENTRY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^\s*\[(\d+)\]\s*=\s*\{").unwrap());
@@ -24,6 +24,11 @@ pub enum NameResult {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct NameIndex {
+    data: Arc<NameIndexData>,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+struct NameIndexData {
     by_id: BTreeMap<u64, BTreeSet<String>>,
     by_name: BTreeMap<String, BTreeSet<u64>>,
     socket_counts: BTreeMap<u64, u32>,
@@ -77,23 +82,34 @@ impl NameIndex {
         let mut index = Self::default();
         for (id, (name, count, resource)) in items {
             if !resource.is_empty() {
-                index.resources.entry(resource).or_default().insert(id);
+                Arc::make_mut(&mut index.data)
+                    .resources
+                    .entry(resource)
+                    .or_default()
+                    .insert(id);
             }
             index.add_alias(id, &name)?;
-            index.socket_counts.insert(id, count);
+            Arc::make_mut(&mut index.data)
+                .socket_counts
+                .insert(id, count);
         }
         Ok(index)
     }
 
     pub fn resource_ids(&self, resource: &str) -> impl Iterator<Item = u64> + '_ {
-        self.resources.get(resource).into_iter().flatten().copied()
+        self.data
+            .resources
+            .get(resource)
+            .into_iter()
+            .flatten()
+            .copied()
     }
     pub fn display_name(&self, id: u64) -> Option<&str> {
-        self.by_id.get(&id)?.iter().next().map(String::as_str)
+        self.data.by_id.get(&id)?.iter().next().map(String::as_str)
     }
 
     pub fn socket_count(&self, id: u64) -> Option<u32> {
-        self.socket_counts.get(&id).copied()
+        self.data.socket_counts.get(&id).copied()
     }
 
     /// Allow Core's region/catalog reader to supply other official names (runes,
@@ -103,8 +119,9 @@ impl NameIndex {
         if id == 0 || value.is_empty() {
             return Err("legacy name index requires a positive ID and nonempty name".into());
         }
-        self.by_id.entry(id).or_default().insert(value.into());
-        self.by_name.entry(value.into()).or_default().insert(id);
+        let data = Arc::make_mut(&mut self.data);
+        data.by_id.entry(id).or_default().insert(value.into());
+        data.by_name.entry(value.into()).or_default().insert(id);
         Ok(())
     }
 
@@ -117,6 +134,7 @@ impl NameIndex {
         if let Some(captures) = ID_SUFFIX.captures(name) {
             if let Ok(id) = captures[2].parse::<u64>() {
                 let valid = self
+                    .data
                     .by_id
                     .get(&id)
                     .is_some_and(|names| names.contains(captures[1].trim()));
@@ -129,6 +147,7 @@ impl NameIndex {
             return NameResult::Missing;
         }
         let candidates: Vec<_> = self
+            .data
             .by_name
             .get(name)
             .into_iter()
@@ -198,4 +217,17 @@ mod tests {
             NameResult::Unique(20)
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn cloned_name_index_shares_storage_until_mutated() {
+    let mut original = NameIndex::default();
+    original.add_alias(1, "a").unwrap();
+    let mut cloned = original.clone();
+    assert!(Arc::ptr_eq(&original.data, &cloned.data));
+    cloned.add_alias(2, "b").unwrap();
+    assert!(!Arc::ptr_eq(&original.data, &cloned.data));
+    assert_eq!(original.resolve("b", |_| true), NameResult::Missing);
+    assert_eq!(cloned.resolve("b", |_| true), NameResult::Unique(2));
 }

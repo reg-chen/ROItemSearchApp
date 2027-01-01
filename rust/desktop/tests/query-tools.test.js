@@ -237,11 +237,11 @@ test('enchant budget uses current baseline inputs, compares only native availabl
  try{
   await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter,
     targetId:'42',targetLabel:'Equipment',routes:[{id:'1:3',groupId:'1',label:'Fourth socket'}],
-    modeOptions:{4:{3:['random','direct']}},context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
+    modeOptions:{gradeSensitive:true,grades:{4:{3:{'':{'100':[{mode:'random',materials:['22']},{mode:'direct',materials:['23']}],'101':[{mode:'random',materials:['22']}]}}}},materialNames:{22:'Material',23:'Direct material'}},context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
   const dialog=globalThis.document.body.children[0];const run=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0];
   assert.equal(find(dialog,n=>n.tag==='table'&&n.class?.split(' ').includes('enchant-budget-targets')).length,1);
   const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');const picker=find(dialog,n=>n.class==='budget-goal-picker')[0];const radios=find(dialog,n=>n.type==='radio');assert.equal(radios.length,2);assert.equal(radios[0].checked,true);assert.equal(radios[1].checked,false);const checks=find(picker,n=>n.type==='checkbox');assert.equal(checks[0].checked,true);assert.equal(checks[1].checked,false);
-  assert.equal(calls.length,0);
+  assert.equal(calls.length,0);assert.equal(find(dialog,n=>n.class==='budget-price-grid').length,1);
   controls[1].value='100';controls[1].listeners.change();assert.equal(calls.length,0);
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,[{targetId:'42',tableId:'1',grade:4,method:'simulation',includeCurrent:true,slots:[{socket:3,initialItemId:'100',mode:'random',goalItemId:'100'}]}]);
@@ -266,6 +266,9 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   math.onclick();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.at(-1).slots[0].mode,'direct');
   run.onclick();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.at(-1).slots[0].mode,'direct');
   assert.equal(find(dialog,n=>n.text==='q.budgetDirect').length,0);
+  checks[0].onchange({target:{checked:false}});assert.equal(find(dialog,n=>n.type==='radio').length,0);
+  assert.equal(find(dialog,n=>n.text==='q.budgetMode.random').length,1);
+  math.onclick();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.at(-1).slots[0].mode,'random');
  }finally{globalThis.document=previous;}
 });
 
@@ -308,7 +311,7 @@ test('budget wildcard accepts any result and an unenchanting stop disables later
   await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),
    adapter:{loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'}}]}),budget:async request=>{calls.push(request);return {cases:[],unavailable:[]};}},
    targetId:'42',targetLabel:'Equipment',routes:[1,2,3].map(i=>({id:'1:'+i,groupId:'1',label:'Socket '+i})),
-   modeOptions:{0:{3:['random'],2:['direct'],1:['random','direct']}},context:{},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:1'});
+   modeOptions:{gradeSensitive:false,grades:{0:{3:{'':{'*':[{mode:'random',materials:['22']}],'100':[{mode:'random',materials:['22']}]}},2:{'':{'*':[{mode:'direct',materials:['23']}],'100':[{mode:'direct',materials:['23']}]}},1:{'':{'100':[{mode:'random',materials:['22']},{mode:'direct',materials:['23']}]}}}}},context:{},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:1'});
   const dialog=globalThis.document.body.children[0],goals=find(dialog,n=>n.class==='budget-goal-picker');
   assert.deepEqual(goals.slice(0,2).map(g=>g.children[0].textContent),['q.budgetAnyGoal','q.budgetAnyGoal']);assert.equal(find(goals[2],n=>n.type==='checkbox')[0].checked,true);
   const modeFields=find(dialog,n=>n.class==='budget-mode-options');
@@ -321,6 +324,7 @@ test('budget wildcard accepts any result and an unenchanting stop disables later
   assert.equal(calls[0].includeCurrent,false);
   const switcher=find(dialog,n=>n.type==='checkbox'&&n['aria-label']==='q.budgetSetBaseline')[0];
   assert.ok(switcher);assert.equal(switcher.checked,false);
+  assert.equal(find(dialog,n=>n['aria-label']==='grade').length,0);
   const table=find(dialog,n=>n.class==='analysis-table enchant-budget-targets')[0];
   assert.equal(table.children[0].children[0].children[1].hidden,true);
   switcher.onchange({target:{checked:true}});assert.equal(table.children[0].children[0].children[1].hidden,false);
@@ -337,6 +341,23 @@ test('budget wildcard accepts any result and an unenchanting stop disables later
 test('integer Zeny line totals and footer agree, including exact integer simulation',async()=>{
  const {budgetPriceBreakdown}=await import('../ui/state/budget-prices.js');
  const r=budgetPriceBreakdown([{itemId:'1',quantity:'2.50'},{itemId:null,quantity:'1.49'},{itemId:'2',quantity:'0'},{itemId:'3',quantity:'1'}],new Map([['1','3']]),{quantity:'1.50',price:'11'});
- assert.deepEqual(r,{lines:[{quantity:'2.50',unitPrice:'3',total:'8'},{quantity:'1',unitPrice:'1',total:'1'},{quantity:'0',unitPrice:'—',total:'0'},{quantity:'1',unitPrice:'—',total:'—'},{quantity:'1.50',unitPrice:'11',total:'17'}],amount:'26',missing:1});
+ assert.deepEqual(r,{lines:[{quantity:'2.50',unitPrice:'3',total:'8'},{quantity:'1',unitPrice:'1',total:'1'},{quantity:'0',unitPrice:'—',total:'0'},{quantity:'1',unitPrice:'—',total:'0'},{quantity:'1.50',unitPrice:'11',total:'17'}],amount:'26',missing:1});
  assert.deepEqual(budgetPriceBreakdown([{itemId:'1',quantity:'7'}],new Map([['1','884000']])),{lines:[{quantity:'7',unitPrice:'884,000',total:'6,188,000'}],amount:'6,188,000',missing:0});
+});
+
+test('exchange price derives exact integer leaves and never replaces saved market price',async()=>{
+ const {exchangeUnitPrice,budgetEffectivePrices,budgetPriceTotal}=await import('../ui/state/budget-prices.js');
+ const recipes={'1000328':{materials:{1000321:'1',1000322:'75'},zeny:'2000000'}};
+ const prices=new Map([['1000328','123'],['1000321','10'],['1000322','1000']]);
+ assert.equal(exchangeUnitPrice(recipes['1000328'],prices),'2075010');
+ assert.equal(budgetEffectivePrices(prices,recipes,"direct").get('1000328'),'123');
+ assert.equal(budgetEffectivePrices(prices,recipes,"exchange").get('1000328'),'2075010');
+ assert.equal(prices.get('1000328'),'123');
+ prices.delete('1000321');
+ assert.equal(budgetEffectivePrices(prices,recipes,"exchange").get('1000328'),'123');
+ prices.delete('1000328');assert.equal(budgetEffectivePrices(prices,recipes,"exchange").has('1000328'),false);
+ prices.set('1000321','10');prices.set('1000322','9'.repeat(39));
+ const effective=budgetEffectivePrices(prices,recipes,"exchange");
+ const result=budgetPriceTotal([{itemId:'1000328',quantity:'2'}],effective);
+ assert.equal(result.amount,(2n*(BigInt('9'.repeat(39))*75n+2000010n)).toLocaleString('en-US'));
 });

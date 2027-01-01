@@ -11,7 +11,7 @@ test('actual item window entry opens exact ID, browses pages, and rejects missin
  const root=node('main'),documentElement=node('html');
  const doc={body:node('body'),documentElement,createElement(tag){const n=node(tag);n.ownerDocument=doc;return n;},createTextNode(text){return Object.assign(node('#text'),{textContent:text});},createDocumentFragment(){return node('#fragment');},getElementById:()=>root,addEventListener(){},querySelectorAll(){return [];}};
  root.ownerDocument=doc;doc.body.nodeType=1;doc.body.append(root);
- globalThis.document=doc;globalThis.localStorage={getItem:()=>null};globalThis.matchMedia=()=>({matches:false,addEventListener(){}});
+ globalThis.document=doc;const stored=new Map();globalThis.localStorage={getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value)};globalThis.matchMedia=()=>({matches:false,addEventListener(){}});
  globalThis.addEventListener=()=>{};globalThis.MutationObserver=class{observe(){}};
  globalThis.getComputedStyle=()=>({getPropertyValue:()=> '#f3f3f3'});globalThis.requestAnimationFrame=fn=>setImmediate(fn);
  globalThis.__TAURI__={event:{listen:async(name,fn)=>{events.set(name,fn);}},core:{invoke:async(name,args)=>{
@@ -19,7 +19,7 @@ test('actual item window entry opens exact ID, browses pages, and rejects missin
   if(name==='item_reference_context')return requested;
   if(name==='item_reference_search')return {rows:[{id,name:'Test item'}],offset:args.offset,total:101,truncated:args.offset===0};
   if(name==='item_reference_related')return {rows:[{kind:'reform',targetId:'501',routeId:'77',targetLabel:'Base item',routeLabel:'Reform recipe',roles:['material']}],total:1,offset:0};
-  if(name==='item_reference_detail')return {id,name:'Test item',description:['^FF0000Ability^000000'],truncated:false};
+  if(name==='item_reference_detail')return {id,name:'Test item',description:['^FF0000Ability^000000'],truncated:false,equipment:true,exchangeCost:{materials:{984:'1',1000322:'1'},zeny:'10000'},exchangeMaterialNames:{984:'神之金屬',1000322:'乙太星塵'}};
  }}};
  await import('../ui/item-window.js');
  await new Promise(resolve=>setImmediate(resolve));
@@ -27,6 +27,27 @@ test('actual item window entry opens exact ID, browses pages, and rejects missin
  const list=find(n=>n.tag==='select'),external=find(n=>n.tag==='button'&&n.textContent.includes('外部')),next=find(n=>n.tag==='button'&&n.textContent==='下一頁');
  assert.equal(list.value,id);
  assert.equal(external.disabled,false);
+ const priceKey='ro-budget-zeny-prices-v1';
+ const field=find(n=>n.tag==='input'&&n.attrs['aria-label']==='Test item +0／N 階價格（Zeny）');
+ const save=find(n=>n.tag==='button'&&n.attrs['aria-label']==='儲存 Test item');
+ assert.ok(field);assert.equal(save.disabled,true);assert.equal(field.attrs.placeholder,'（未定價）');
+ field.value=' 884000 ';field.handlers.input({target:field});assert.equal(field.value,'884,000');assert.equal(stored.has(priceKey),false);
+ const leaf=find(n=>n.tag==='input'&&n.attrs['aria-label']==='神之金屬 單價（Zeny）');assert.ok(leaf);
+ const leafSave=find(n=>n.tag==='button'&&n.attrs['aria-label']==='儲存 神之金屬');
+ leaf.value='20';leaf.handlers.input({target:leaf});assert.equal(stored.has(priceKey),false);
+ save.handlers.click();assert.deepEqual(JSON.parse(stored.get(priceKey)),{[id]:'884000'});assert.equal(save.disabled,true);
+ assert.equal(leaf.value,'20');assert.equal(leafSave.disabled,false);
+ leafSave.handlers.click();assert.deepEqual(JSON.parse(stored.get(priceKey)),{[id]:'884000','984':'20'});
+ field.value='1';field.handlers.input({target:field});assert.equal(save.disabled,true);assert.equal(JSON.parse(stored.get(priceKey))[id],'884000');
+ field.value='0';field.handlers.input({target:field});assert.equal(JSON.parse(stored.get(priceKey))[id],'884000');
+ save.handlers.click();assert.deepEqual(JSON.parse(stored.get(priceKey)),{'984':'20'});
+ field.value='50';field.handlers.input({target:field});
+ const originalSet=globalThis.localStorage.setItem;globalThis.localStorage.setItem=()=>{throw Error('quota');};
+ save.handlers.click();assert.equal(save.disabled,false);assert.deepEqual(JSON.parse(stored.get(priceKey)),{'984':'20'});
+ globalThis.localStorage.setItem=originalSet;
+ save.handlers.click();assert.equal(save.disabled,true);assert.deepEqual(JSON.parse(stored.get(priceKey)),{[id]:'50','984':'20'});
+ field.value='';field.handlers.input({target:field});save.handlers.click();assert.deepEqual(JSON.parse(stored.get(priceKey)),{'984':'20'});
+ 
  assert.ok(calls.some(c=>c.name==='item_reference_detail'&&c.args.id===id));
  assert.ok(calls.some(c=>c.name==='item_reference_ready'));
  const related=find(n=>n.attrs['aria-label']==='相關事項');assert.equal(related.hidden,false);

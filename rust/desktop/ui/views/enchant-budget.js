@@ -25,6 +25,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  const methodLabels={mathematical:'q.budgetMath',simulation:'q.budgetSimulation'};
  const saved=new Map(),previous=new Map();
  const priceEditor=budgetPriceEditor({element:el,t,onChange:updatePriceOutputs,openItem:adapter.openItem,onError:error=>{status.textContent=String(error?.message??error);}}),pricing=priceEditor.node;
+ priceEditor.configureExchange(modeOptions.exchangeCosts,modeOptions.materialNames);
  let priceOutputs=[];
  const buttons=methods.map(method=>button(t(methodLabels[method]),()=>void calculate(method),true));
  function syncButtons(){const active=fields.filter(f=>f.goal.active());for(const b of buttons)b.disabled=busy||!active.length||active.some(f=>!f.mode.value());}
@@ -32,7 +33,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
   let blocked=false;
   for(const field of fields){
    field.goal.setDisabled(blocked);
-   field.mode.sync(modeOptions[grade.value]?.[field.socket]??[],field.goal.active());
+   field.mode.sync([...new Set(fieldRoutes(field).map(route=>route.mode))],field.goal.active());
    if(!field.goal.active())blocked=true;
   }
  }
@@ -59,12 +60,12 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
   baselineHeader.hidden=!includeCurrent;
   fields.forEach(f=>{f.baselineCell.hidden=!includeCurrent;f.start.disabled=!includeCurrent;});
  }
- grade.value=String(initial?.grade??0);
+ grade.value=String(modeOptions.gradeSensitive?initial?.grade??0:0);
  surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.enchantBudgetTitle')}),...(hostContainer?[]:[close])]),el('div',{class:'budget-workspace'},[inputs,status,pricing,results]),el('div',{class:'skin-actions'},[...buttons,stop]));
  surface.node.addEventListener('close',()=>{closed=true;revision++;trial?.animation?.finish();void cancelTrial();priceEditor.dispose();surface.node.remove();},{once:true});
  surface.mount();surface.show();
  function planKey(){return JSON.stringify([context?.token??null,targetId,group,grade.value,includeCurrent,fields.map(f=>[f.socket,includeCurrent?f.start.value:null,f.goal.key(),f.mode.value()])]);}
- function changed(){syncGoalOrder();revision++;saved.clear();previous.clear();results.replaceChildren();pricing.hidden=true;priceOutputs=[];status.textContent='';syncButtons();}
+ function changed(){syncGoalOrder();revision++;saved.clear();previous.clear();results.replaceChildren();priceOutputs=[];status.textContent='';syncButtons();renderPrices();}
  grade.addEventListener('change',changed);
  function select(choices,placeholder){
   const node=el('select',{},[el('option',{value:'',text:placeholder}),...choices.map(x=>el('option',{value:x.id,text:formatDisplayName(x.label,x.id)}))]);
@@ -156,7 +157,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
    el('thead',{},[el('tr',{},[el('th',{text:t('q.enchantRoute')}),baselineHeader,el('th',{text:t('q.budgetGoal')}),el('th',{text:t('q.budgetMode')})])]),
    el('tbody',{},fields.map(f=>el('tr',{},[el('td',{text:f.label}),f.baselineCell,el('td',{},[f.goal.node]),el('td',{},[f.mode.node])])))
   ]);
-  inputs.append(el('div',{class:'budget-target-head'},[el('h3',{text:formatDisplayName(targetLabel,targetId)}),el('label',{class:'field'},[el('span',{text:t('grade')}),grade])]),...(baselineToggle?[baselineToggle]:[]),el('div',{class:'analysis-table-wrap'},[targetTable]));
+  inputs.append(el('div',{class:'budget-target-head'},[el('h3',{text:formatDisplayName(targetLabel,targetId)}),...(modeOptions.gradeSensitive?[el('label',{class:'field'},[el('span',{text:t('grade')}),grade])]:[])]),...(baselineToggle?[baselineToggle]:[]),el('div',{class:'analysis-table-wrap'},[targetTable]));
   syncBaseline();
   changed();
   if(lastBudget?.key===planKey()){for(const [key,value] of lastBudget.saved)saved.set(key,value);for(const [key,value] of lastBudget.previous)previous.set(key,value);render();}
@@ -164,7 +165,18 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  function updatePriceOutputs(){
   for(const report of priceOutputs)report.update();
  }
- function renderPrices(){priceEditor.render([...saved.values()].flatMap(result=>result.cases));}
+ function fieldRoutes(field){
+  if(!field.goal.active())return [];
+  const options=modeOptions.grades?.[grade.value]?.[field.socket]??{};
+  const key=field.goal.key(),goals=key==='*'?['*']:key;
+  const starts=['',...(includeCurrent&&field.start.value?[field.start.value]:[])];
+  return starts.flatMap(start=>goals.flatMap(goal=>options[start]?.[goal]??[]));
+ }
+ function renderPrices(){
+  const ids=new Set(fields.flatMap(field=>fieldRoutes(field).filter(route=>route.mode===field.mode.value()).flatMap(route=>route.materials)));
+  const planned={materials:[...ids].map(id=>({itemId:id,name:modeOptions.materialNames?.[id]??'#'+id}))};
+  priceEditor.render([planned,...[...saved.values()].flatMap(result=>result.cases)]);
+ }
  function render(){
    results.replaceChildren();priceOutputs=[];
    for(const base of includeCurrent?['current','blank']:['blank']){

@@ -19,3 +19,14 @@ html,body{margin:0;min-width:0;width:100%;height:100%;overflow:hidden}
 .item-reference-related-rows{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .item-reference-related-link{text-align:left;white-space:normal;overflow-wrap:anywhere;flex:none;display:flex;flex-direction:column;gap:2px}
 .item-reference-related-link span{font-size:12px}
+
+/* Price editing lives in the item reference detail, never the trial tools. */
+.item-price-editor{white-space:normal;margin:6px 0 8px;padding:5px 0;border-bottom:1px solid var(--border);min-width:0}
+.item-price-editor[hidden]{display:none}
+.item-price-entry{display:grid;gap:6px;min-width:0}
+.item-price-direct{display:grid;grid-template-columns:auto minmax(150px,1fr);align-items:center;gap:8px}
+.item-price-entry input[type=text]{width:100%;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
+.budget-price-save,.budget-price-mode{display:flex;gap:6px;align-items:center;min-width:0}
+.budget-price-save input[type=text]{flex:1;min-width:0}
+.budget-price-save button,.budget-price-mode button{flex:none}
+@media(max-width:680px){.item-price-direct,.budget-exchange-line{grid-template-columns:minmax(0,1fr)}}

@@ -43,7 +43,8 @@
         "pet-tool",
         "refinement-tool",
         "enchant-budget-tool",
-        "enchant-query-window"
+        "enchant-query-window",
+        "updater-tool"
       ]
     }
   },

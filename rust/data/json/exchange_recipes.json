@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "source": "TWRO 乙太材料交換表（使用者提供；物品 ID 由台服 iteminfo 核對）",
+  "recipes": [
+    {
+      "item_id": 1000332,
+      "quantity": 1,
+      "zeny": 10000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 1
+        },
+        {
+          "item_id": 984,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000331,
+      "quantity": 1,
+      "zeny": 10000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 1
+        },
+        {
+          "item_id": 985,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000334,
+      "quantity": 1,
+      "zeny": 20000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 2
+        },
+        {
+          "item_id": 7620,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000333,
+      "quantity": 1,
+      "zeny": 20000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 2
+        },
+        {
+          "item_id": 7619,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000336,
+      "quantity": 1,
+      "zeny": 50000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 3
+        },
+        {
+          "item_id": 6240,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000335,
+      "quantity": 1,
+      "zeny": 50000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 3
+        },
+        {
+          "item_id": 6241,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000368,
+      "quantity": 1,
+      "zeny": 50000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 3
+        },
+        {
+          "item_id": 6224,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000370,
+      "quantity": 1,
+      "zeny": 50000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 3
+        },
+        {
+          "item_id": 6223,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000369,
+      "quantity": 1,
+      "zeny": 50000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 3
+        },
+        {
+          "item_id": 6226,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000371,
+      "quantity": 1,
+      "zeny": 50000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 3
+        },
+        {
+          "item_id": 6225,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000323,
+      "quantity": 1,
+      "zeny": 100000,
+      "materials": [
+        {
+          "item_id": 1000322,
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "item_id": 1000325,
+      "quantity": 1,
+      "zeny": 100000,
+      "materials": [
+        {
+          "item_id": 1000323,
+          "quantity": 3
+        },
+        {
+          "item_id": 720,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000326,
+      "quantity": 1,
+      "zeny": 200000,
+      "materials": [
+        {
+          "item_id": 1000323,
+          "quantity": 6
+        },
+        {
+          "item_id": 728,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000327,
+      "quantity": 1,
+      "zeny": 300000,
+      "materials": [
+        {
+          "item_id": 1000323,
+          "quantity": 10
+        },
+        {
+          "item_id": 719,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "item_id": 1000328,
+      "quantity": 1,
+      "zeny": 500000,
+      "materials": [
+        {
+          "item_id": 1000323,
+          "quantity": 15
+        },
+        {
+          "item_id": 1000321,
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

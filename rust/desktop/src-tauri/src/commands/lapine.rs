@@ -1,8 +1,11 @@
 //! Scoped native Lapine probability profile and roll operations.
-use super::{lock, worker, HostState};
+use super::{
+    catalog::{with_catalog, with_catalog_mut},
+    worker,
+};
 use ro_host_core::io_paths::AppDataFile;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 fn probability_path(app: &AppHandle) -> Result<PathBuf, String> {
     crate::app_paths::local_file(app, AppDataFile::LapineProbabilities)
@@ -23,12 +26,9 @@ pub async fn lapine_profile(
 ) -> Result<ro_host_core::catalog::LapineProfileView, String> {
     require_lapine(&window)?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let catalog = lock(&state.catalog)?;
-        catalog
-            .as_ref()
-            .ok_or("catalog unavailable")?
-            .lapine_profile(&target_id, &route_id)
+        with_catalog(&app, |catalog| {
+            catalog.lapine_profile(&target_id, &route_id)
+        })
     })
     .await
 }
@@ -42,12 +42,9 @@ pub async fn lapine_roll(
 ) -> Result<ro_host_core::catalog::LapineOutcome, String> {
     require_lapine(&window)?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let catalog = lock(&state.catalog)?;
-        catalog
-            .as_ref()
-            .ok_or("catalog unavailable")?
-            .roll_lapine(&target_id, &route_id, &key)
+        with_catalog(&app, |catalog| {
+            catalog.roll_lapine(&target_id, &route_id, &key)
+        })
     })
     .await
 }
@@ -64,12 +61,8 @@ pub async fn lapine_profile_save(
     require_lapine(&window)?;
     worker(move || {
         let path = probability_path(&app)?;
-        let state = app.state::<HostState>();
-        let mut catalog = lock(&state.catalog)?;
-        catalog
-            .as_mut()
-            .ok_or("catalog unavailable")?
-            .update_probability_profile(
+        with_catalog_mut(&app, |catalog| {
+            catalog.update_probability_profile(
                 &path,
                 &target_id,
                 &route_id,
@@ -77,6 +70,7 @@ pub async fn lapine_profile_save(
                 profile,
                 confirm_overflow,
             )
+        })
     })
     .await
 }
@@ -88,12 +82,7 @@ pub async fn lapine_profile_reload(
     require_lapine(&window)?;
     worker(move || {
         let path = probability_path(&app)?;
-        let state = app.state::<HostState>();
-        let mut catalog = lock(&state.catalog)?;
-        catalog
-            .as_mut()
-            .ok_or("catalog unavailable")?
-            .load_probability_overlay(&path)
+        with_catalog_mut(&app, |catalog| catalog.load_probability_overlay(&path))
     })
     .await
 }
@@ -109,13 +98,12 @@ pub async fn lapine_profile_preview(
 ) -> Result<ro_host_core::catalog::ProbabilityPreview, String> {
     require_lapine(&window)?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let catalog = lock(&state.catalog)?;
-        let catalog = catalog.as_ref().ok_or("catalog unavailable")?;
-        if catalog.lapine_profile(&target_id, &route_id)?.key != key {
-            return Err("probability route has changed".into());
-        }
-        catalog.probability_preview(&profile)
+        with_catalog(&app, |catalog| {
+            if catalog.lapine_profile(&target_id, &route_id)?.key != key {
+                return Err("probability route has changed".into());
+            }
+            catalog.probability_preview(&profile)
+        })
     })
     .await
 }

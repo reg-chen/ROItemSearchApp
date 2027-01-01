@@ -95,6 +95,20 @@ pub fn parse(source: &str) -> Result<Vec<BoxItem>, String> {
     result.sort_by(|a, b| a.item_id.cmp(&b.item_id).then(a.key.cmp(&b.key)));
     Ok(result)
 }
+pub(crate) fn affix_eligible(box_item: &BoxItem, refine_only: &BTreeSet<u64>) -> bool {
+    !refine_only.contains(&box_item.item_id)
+}
+
+pub(crate) fn affix_target_ids(
+    source: &str,
+    refine_only: &BTreeSet<u64>,
+) -> Result<BTreeSet<u64>, String> {
+    Ok(parse(source)?
+        .into_iter()
+        .filter(|b| affix_eligible(b, refine_only))
+        .flat_map(|b| b.targets.into_iter().map(|target| target.item_id))
+        .collect())
+}
 static ENUMVAR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"\[\s*EnumVAR\.([A-Za-z0-9_]+)\s*\[\s*1\s*\]\s*\]\s*=\s*"((?:\\.|[^"\\])*)""#)
         .unwrap()

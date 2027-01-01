@@ -26,6 +26,7 @@ pub enum Kind {
     Pet,
     Refinement,
     EnchantBudget,
+    Updater,
 }
 impl Kind {
     fn label(self) -> &'static str {
@@ -44,6 +45,7 @@ impl Kind {
             Self::Pet => "tool-pet",
             Self::Refinement => "tool-refinement",
             Self::EnchantBudget => "tool-enchant-budget",
+            Self::Updater => "tool-updater",
         }
     }
     fn title(self, english: bool) -> &'static str {
@@ -63,6 +65,7 @@ impl Kind {
                 Self::Pet => "Pet lookup",
                 Self::Refinement => "Refinement budget",
                 Self::EnchantBudget => "Enchantment budget",
+                Self::Updater => "Updater",
             };
         }
         match self {
@@ -80,6 +83,7 @@ impl Kind {
             Self::Pet => "寵物查詢工具",
             Self::Refinement => "精煉與升階試算",
             Self::EnchantBudget => "附魔消耗試算",
+            Self::Updater => "更新工具",
         }
     }
     fn has_projects(self) -> bool {
@@ -610,14 +614,15 @@ async fn open_tool_inner(
     let size = match kind {
         Kind::Rotation => (1210., 840.),
         Kind::Preferences => (700., 500.),
+        Kind::Updater => (720., 600.),
         Kind::About => (780., 600.),
         Kind::Skills => (820., 850.),
         _ => (1120., 780.),
     };
-    let minimum = if kind == Kind::Rotation {
-        (880., 620.)
-    } else {
-        (680., 460.)
+    let minimum = match kind {
+        Kind::Rotation => (880., 620.),
+        Kind::Updater => (480., 360.),
+        _ => (680., 460.),
     };
     if let Err(e) = crate::window_shell::create_hidden(
         &app,

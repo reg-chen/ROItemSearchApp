@@ -448,8 +448,25 @@ fn actual_mixed_budget_uses_verified_per_socket_modes() {
     };
     let target = id("Solid_Claymore");
     let modes = available_modes(&runtime, &target, "24").unwrap();
-    assert_eq!(modes[&0][&3], [Mode::Random, Mode::Direct]);
-    assert_eq!(modes[&0][&2], [Mode::Direct]);
+    let projection = &modes.grades[&0];
+    let all_modes = |socket| {
+        projection[&socket]
+            .values()
+            .flat_map(|goals| goals.values())
+            .flatten()
+            .map(|r| r.mode)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(
+        all_modes(3),
+        std::collections::BTreeSet::from([Mode::Random, Mode::Direct])
+    );
+    assert_eq!(
+        all_modes(2),
+        std::collections::BTreeSet::from([Mode::Direct])
+    );
+    assert!(!modes.grade_sensitive);
+    assert!(!modes.material_names.is_empty());
     let mut request = BudgetRequest {
         target_id: target,
         table_id: "24".into(),
@@ -805,7 +822,30 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
     let source =
         SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
     let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
-    for id in runtime.refinement.material_ids() {
+    assert_eq!(runtime.exchange.recipes().len(), 15);
+    let priced = runtime.item_price_reference("1000332").unwrap();
+    assert!(!priced.equipment);
+    assert!(priced.exchange_cost.is_some());
+    assert!(priced.exchange_material_names.contains_key(&984));
+    let options = runtime.refinement_options();
+    assert!(options.shadow_equipment.iter().any(|item| item.armor));
+    assert!(options.shadow_equipment.iter().any(|item| item.weapon));
+    let ids: std::collections::BTreeSet<_> = options
+        .shadow_equipment
+        .iter()
+        .map(|item| &item.id)
+        .collect();
+    assert_eq!(ids.len(), options.shadow_equipment.len());
+    for item in options.shadow_equipment.iter().take(4) {
+        assert!(runtime.item_price_reference(&item.id).unwrap().equipment);
+    }
+    assert!(runtime.item_price_reference("bad").is_err());
+    for id in runtime
+        .refinement
+        .material_ids()
+        .into_iter()
+        .chain(runtime.exchange.material_ids())
+    {
         assert!(
             runtime.items.get(id).is_some(),
             "missing refinement material {id}"

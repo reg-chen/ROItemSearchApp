@@ -21,21 +21,21 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 #[derive(Default)]
 pub struct UpdaterState {
     inner: Mutex<Option<UpdateSession>>,
-    active: Mutex<Option<Arc<AtomicBool>>>,
+    active: Mutex<Option<(String, Arc<AtomicBool>)>>,
 }
 struct Operation {
     app: AppHandle,
     cancel: Arc<AtomicBool>,
 }
 impl Operation {
-    fn begin(app: &AppHandle) -> Result<Self, String> {
+    fn begin(app: &AppHandle, owner: &str) -> Result<Self, String> {
         let state = app.state::<UpdaterState>();
         let mut active = lock(&state.active)?;
         if active.is_some() {
             return Err("updater is busy".into());
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        *active = Some(cancel.clone());
+        *active = Some((owner.to_owned(), cancel.clone()));
         Ok(Self {
             app: app.clone(),
             cancel,
@@ -56,12 +56,23 @@ fn install_root() -> Result<PathBuf, String> {
         .canonicalize()
         .map_err(|e| e.to_string())
 }
-fn main_only(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() != "main" {
-        Err("updater is restricted to the main window".into())
-    } else {
-        Ok(())
+fn tool_only(window: &WebviewWindow) -> Result<(), String> {
+    crate::standalone_windows::context(window, Some(crate::standalone_windows::Kind::Updater))?;
+    Ok(())
+}
+
+pub fn closed(app: &AppHandle) {
+    let state = app.state::<UpdaterState>();
+    if let Ok(active) = state.active.lock() {
+        if let Some((owner, cancel)) = active.as_ref() {
+            if owner == "tool-updater" {
+                cancel.store(true, Ordering::Release);
+            }
+        }
     }
+    if let Ok(mut session) = state.inner.lock() {
+        *session = None;
+    };
 }
 
 #[tauri::command]
@@ -69,9 +80,15 @@ pub async fn updater_check(
     window: WebviewWindow,
     program_only: bool,
 ) -> Result<UpdateView, String> {
-    main_only(&window)?;
+    if program_only {
+        if window.label() != "main" {
+            return Err("program check restricted to main window".into());
+        }
+    } else {
+        tool_only(&window)?;
+    }
     let app = window.app_handle().clone();
-    let operation = Operation::begin(&app)?;
+    let operation = Operation::begin(&app, window.label())?;
     worker(move || {
         let state = app.state::<UpdaterState>();
         if !program_only {
@@ -84,7 +101,11 @@ pub async fn updater_check(
             CheckResult::Ready(session) => {
                 let view = session.view();
                 if !program_only {
-                    *lock(&state.inner)? = Some(*session);
+                    let mut inner = lock(&state.inner)?;
+                    if operation.cancel.load(Ordering::Acquire) {
+                        return Err("update cancelled".into());
+                    }
+                    *inner = Some(*session);
                 }
                 Ok(view)
             }
@@ -98,7 +119,7 @@ pub fn updater_toggle(
     id: String,
     checked: bool,
 ) -> Result<UpdateView, String> {
-    main_only(&window)?;
+    tool_only(&window)?;
     let state = window.state::<UpdaterState>();
     if lock(&state.active)?.is_some() {
         return Err("updater is busy".into());
@@ -111,18 +132,20 @@ pub fn updater_toggle(
 }
 #[tauri::command]
 pub fn updater_cancel(window: WebviewWindow) -> Result<(), String> {
-    main_only(&window)?;
+    tool_only(&window)?;
     let state = window.state::<UpdaterState>();
-    if let Some(cancel) = lock(&state.active)?.as_ref() {
-        cancel.store(true, Ordering::Release);
+    if let Some((owner, cancel)) = lock(&state.active)?.as_ref() {
+        if owner == window.label() {
+            cancel.store(true, Ordering::Release);
+        }
     }
     Ok(())
 }
 #[tauri::command]
 pub async fn updater_apply(window: WebviewWindow) -> Result<String, String> {
-    main_only(&window)?;
+    tool_only(&window)?;
     let app = window.app_handle().clone();
-    let operation = Operation::begin(&app)?;
+    let operation = Operation::begin(&app, window.label())?;
     let handle = app.clone();
     let (stage, child, operation) = worker(move || {
         let state = handle.state::<UpdaterState>();
@@ -131,7 +154,8 @@ pub async fn updater_apply(window: WebviewWindow) -> Result<String, String> {
             &mut UpdateTransport,
             &operation.cancel,
             |path, done, total| {
-                let _ = handle.emit(
+                let _ = handle.emit_to(
+                    "tool-updater",
                     "ro-update-progress",
                     serde_json::json!({"path":path,"done":done,"total":total}),
                 );

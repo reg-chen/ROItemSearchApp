@@ -674,12 +674,67 @@ pub struct RefineRequest {
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ShadowRefineEquipment {
+    pub id: String,
+    pub name: String,
+    pub weapon: bool,
+    pub armor: bool,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RefineOptions {
     pub source: String,
     pub profiles: Vec<RefineProfile>,
     pub grade_steps: Vec<GradeStep>,
     pub material_names: BTreeMap<u64, String>,
     pub shadow_hammers: Vec<HammerRule>,
+    pub exchange_costs: BTreeMap<u64, super::exchange::ExchangeUnitCost>,
+    pub shadow_equipment: Vec<ShadowRefineEquipment>,
+    pub blessing_item_id: u64,
+}
+
+impl crate::core::io::runtime_catalog::RuntimeCatalog {
+    pub fn refinement_options(&self) -> RefineOptions {
+        let mut options = self.refinement.options();
+        options.exchange_costs = self.exchange.unit_costs().clone();
+        let mut material_ids = self.refinement.material_ids();
+        material_ids.extend(self.exchange.material_ids());
+        options.material_names = material_ids
+            .into_iter()
+            .map(|id| {
+                let name = self
+                    .items
+                    .get(id)
+                    .map(|item| item.display_name())
+                    .unwrap_or_else(|| format!("#{id}"));
+                (id, name)
+            })
+            .collect();
+        options.shadow_equipment = self
+            .placements
+            .reference_slots
+            .iter()
+            .filter(|(id, _)| {
+                self.placements.reference_kinds.get(id)
+                    == Some(&crate::official_placement::SourceKind::Equipment)
+            })
+            .filter_map(|(&id, slots)| {
+                let weapon = slots.contains(&31);
+                let armor = [30, 32, 33, 34, 35].iter().any(|slot| slots.contains(slot));
+                if !(weapon || armor) {
+                    return None;
+                }
+                let name = self.items.get(id)?.display_name();
+                Some(ShadowRefineEquipment {
+                    id: id.to_string(),
+                    name,
+                    weapon,
+                    armor,
+                })
+            })
+            .collect();
+        options
+    }
 }
 
 impl RefinementCatalog {
@@ -782,6 +837,9 @@ impl RefinementCatalog {
             grade_steps: self.grade_steps.clone(),
             material_names: BTreeMap::new(),
             shadow_hammers: self.shadow_hammers.clone(),
+            exchange_costs: BTreeMap::new(),
+            shadow_equipment: Vec::new(),
+            blessing_item_id: self.blessing_item_id,
         }
     }
     pub fn material_ids(&self) -> BTreeSet<u64> {

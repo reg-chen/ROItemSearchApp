@@ -167,7 +167,7 @@ test('catalog replacement rejects delayed enchant, lapine and skill responses fr
  const deferred=()=>{let resolve,reject;const promise=new Promise((res,rej)=>{resolve=res;reject=rej;});return {promise,resolve,reject};};
  const enchants=[deferred(),deferred()],lapines=[deferred(),deferred()],skills=[deferred(),deferred()];
  let ei=0,li=0,si=0,paints=0;
- state.host.client={enchantSlots:()=>enchants[ei++].promise,query:{routes:()=>lapines[li++].promise},skills:{rows:()=>skills[si++].promise}};
+ state.host.client={enchantSlots:()=>enchants[ei++].promise,lapineTargets:()=>lapines[li++].promise,skills:{rows:()=>skills[si++].promise}};
  const controllers={workspace:{renderTabs(){paints++;},refreshProject(){paints++;}}};
  const context={state,ui:{},controllers};
  controllers.equipment=createEquipmentController(context);controllers.tools=createToolsController(context);
@@ -178,9 +178,9 @@ test('catalog replacement rejects delayed enchant, lapine and skill responses fr
  assert.equal(ei,1);assert.equal(li,1);assert.equal(si,1);
  state.catalog.scope.clear();
  controllers.equipment.updateEnchantSlots();controllers.tools.updateLapineTargets();void controllers.tools.refreshSkillRules();await tick();
- enchants[1].resolve({'123':[3]});lapines[1].resolve([{id:'lapine:123'}]);skills[1].resolve([{id:'new'}]);await tick();
+ enchants[1].resolve({'123':[3]});lapines[1].resolve({'123':true});skills[1].resolve([{id:'new'}]);await tick();
  const before=paints;
- enchants[0].resolve({'123':[0]});lapines[0].resolve([]);skills[0].resolve([{id:'old'}]);await tick();
+ enchants[0].resolve({'123':[0]});lapines[0].resolve({'123':false});skills[0].resolve([{id:'old'}]);await tick();
  assert.deepEqual(state.catalog.enchantSlots.get('123'),[3]);
  assert.equal(state.catalog.lapineTargets.get('123'),true);
  assert.deepEqual(state.catalog.customSkillRows,[{id:'new'}]);

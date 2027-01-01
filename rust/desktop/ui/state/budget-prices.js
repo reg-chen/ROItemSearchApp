@@ -1,6 +1,7 @@
 import {readJsonPreference,writeJsonPreference} from './ui-preferences.js';
 export const BUDGET_PRICE_KEY='ro-budget-zeny-prices-v1';
-const validPrice=value=>typeof value==='string'&&/^\d{1,39}$/.test(value);
+export const BUDGET_PRIORITY_KEY='ro-budget-price-priority-v1';
+const validPrice=value=>typeof value==='string'&&/^\d{1,39}$/.test(value)&&BigInt(value)>1n;
 const validId=id=>/^\d{1,20}$/.test(id);
 // Display grouping never changes the exact integer identity or value.
 export function normalizeBudgetPrice(value){
@@ -22,15 +23,40 @@ export function budgetPrices(){
 }
 export function setBudgetPrice(prices,id,value){
  value=normalizeBudgetPrice(value);
- if(!validId(id)||value===null)return false;
+ if(!validId(id)||value===null||value==='1')return false;
  // Merge with the latest persisted prices before applying this one edit.
  // A material edit in the other tool must not resurrect an older map.
  const stored=readJsonPreference(BUDGET_PRICE_KEY);
- if(stored&&typeof stored==='object'&&!Array.isArray(stored)){prices.clear();for(const [key,price] of Object.entries(stored))if(validId(key)&&validPrice(price))prices.set(key,price);}
- if(value==='')prices.delete(id);
- else prices.set(id,value);
- writeJsonPreference(BUDGET_PRICE_KEY,Object.fromEntries(prices));
+ const latest=stored&&typeof stored==='object'&&!Array.isArray(stored)?new Map(Object.entries(stored).filter(([key,price])=>validId(key)&&validPrice(price))):new Map(prices);
+ if(value===''||value==='0')latest.delete(id);
+ else latest.set(id,value);
+ if(!writeJsonPreference(BUDGET_PRICE_KEY,Object.fromEntries(latest)))return false;
+ prices.clear();for(const [key,price] of latest)prices.set(key,price);
  return true;
+}
+export function budgetPricePriority(){
+ return readJsonPreference(BUDGET_PRIORITY_KEY)==='exchange'?'exchange':'direct';
+}
+export function setBudgetPricePriority(priority){
+ return ['direct','exchange'].includes(priority)&&writeJsonPreference(BUDGET_PRIORITY_KEY,priority);
+}
+export function exchangeUnitPrice(cost,prices){
+ if(!cost||typeof cost.zeny!=='string'||!/^\d+$/.test(cost.zeny))return null;
+ let total=BigInt(cost.zeny);
+ for(const [id,qty] of Object.entries(cost.materials??{})){
+  const price=prices.get(id);
+  if(!validPrice(price)||typeof qty!=='string'||!/^\d+$/.test(qty))return null;
+  total+=BigInt(price)*BigInt(qty);
+ }
+ return total.toString();
+}
+export function budgetEffectivePrices(prices,costs,priority='direct'){
+ const effective=new Map(prices);
+ for(const [id,cost] of Object.entries(costs??{})){
+  const value=exchangeUnitPrice(cost,prices);
+  if(value!==null&&(priority==='exchange'||!effective.has(id)))effective.set(id,value);
+ }
+ return effective;
 }
 // Native quantities are decimal strings with at most two fractional digits.
 // Preserve exact hundredths until converting each Zeny line to an integer.
@@ -55,13 +81,13 @@ export function budgetPriceBreakdown(materials,prices,base=null){
  function add(id,quantity,price){
   const qty=quantityHundredths(quantity);
   if(qty===null)return false;
-  const valid=validPrice(price);
+  const valid=typeof price==='string'&&/^\d+$/.test(price);
   const row={quantity:formatBudgetQuantity(quantity,id===null),unitPrice:valid?grouped(BigInt(price)):'—',total:'—'};
   if(qty===0n)row.total='0';
   else if(valid){
    const amount=wholeZeny(qty*BigInt(price));
    total+=amount;row.total=grouped(amount);
-  }else missing.add(id);
+  }else{missing.add(id);row.total='0';}
   lines.push(row);return true;
  }
  for(const material of materials){

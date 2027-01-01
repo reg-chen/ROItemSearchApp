@@ -1,6 +1,6 @@
 //! Single native data startup composition, also used for user-chosen overrides.
 //! No current-directory probing and no paths accepted from renderer input.
-use crate::{catalog::CatalogService, persistence::PersistenceCatalogs, skill_store::SkillStore};
+use crate::{persistence::PersistenceCatalogs, skill_store::SkillStore};
 use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use std::{
     fs,
@@ -39,7 +39,6 @@ pub fn portable_data_dir(executable: &Path) -> Result<Option<PathBuf>, String> {
 /// loading. Existing runtime is retained if an override is invalid.
 pub struct LoadedData {
     pub runtime: Arc<RuntimeCatalog>,
-    pub catalog: CatalogService,
     pub skills: SkillStore,
     pub persistence_catalogs: Option<PersistenceCatalogs>,
     pub legacy_error: Option<String>,
@@ -84,7 +83,6 @@ impl LoadedData {
             Some(assets) => RuntimeCatalog::load_from_snapshot(&source, assets)?,
             None => RuntimeCatalog::load_snapshot_with_embedded_profiles(&source)?,
         });
-        let catalog = CatalogService::from_snapshot(&source, Some(&runtime))?;
         let skills = SkillStore::from_runtime(&runtime, overlay)?;
         let jobs = match &assets {
             Some(assets) => assets.catalog("legacy_job_names.json")?,
@@ -97,7 +95,6 @@ impl LoadedData {
             };
         Ok(Self {
             runtime,
-            catalog,
             skills,
             persistence_catalogs,
             legacy_error,

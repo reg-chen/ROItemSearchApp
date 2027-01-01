@@ -27,7 +27,8 @@ fn main() {
     );
     let data = LoadedData::load(&args[0], args[2].with_extension("skills.json")).unwrap();
     let mut skills = data.skills;
-    let mut catalog = data.catalog;
+    let mut catalog =
+        ro_host_core::catalog::CatalogService::load_with_runtime(&args[0], &data.runtime).unwrap();
     // Simulate only the platform window lifecycle/events; all query/application
     // and persistence operations below use real portable Rust services.
     let mut scope: Option<EnchantApplyContext> = None;
@@ -245,15 +246,23 @@ fn main() {
                 )),
                 "enchant_slots" => {
                     let ids: Vec<String> = arg(a, "ids")?;
+                    let runtime = p.runtime().ok_or("runtime unavailable")?;
                     let mut out = std::collections::BTreeMap::new();
                     for id in ids {
-                        let slots = catalog
-                            .routes(ro_core::core::tools::QueryKind::Enchant, &id, false)?
-                            .iter()
-                            .filter_map(|r| r.id.rsplit_once(':')?.1.parse::<u8>().ok())
-                            .filter(|s| *s < 4)
-                            .collect::<std::collections::BTreeSet<_>>();
-                        out.insert(id, slots);
+                        let parsed = ro_core::core::entities::build::parse_official_id(&id)
+                            .ok_or("invalid item identity")?;
+                        out.insert(id, runtime.enchant_slot_hints(parsed.get()).to_vec());
+                    }
+                    value(out)
+                }
+                "lapine_targets" => {
+                    let ids: Vec<String> = arg(a, "ids")?;
+                    let runtime = p.runtime().ok_or("runtime unavailable")?;
+                    let mut out = std::collections::BTreeMap::new();
+                    for id in ids {
+                        let parsed = ro_core::core::entities::build::parse_official_id(&id)
+                            .ok_or("invalid item identity")?;
+                        out.insert(id, runtime.lapine_target_hint(parsed.get())?);
                     }
                     value(out)
                 }

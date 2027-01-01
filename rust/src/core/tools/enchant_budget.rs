@@ -297,10 +297,102 @@ fn slot_edges(
     Ok(rows)
 }
 
-/// Read-only mode projection for the renderer, keyed by grade, then socket.
-/// Uses the same exact source occurrences and verified edges as calculation;
-/// this reports supported recipe kinds, not a guarantee of every goal path.
-pub type ModeOptions = BTreeMap<u8, BTreeMap<u8, Vec<Mode>>>;
+/// Recipe preview by grade, socket, start ("" = blank), target ("*" = any) and mode.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModeRoute {
+    pub mode: Mode,
+    pub materials: Vec<String>,
+}
+type GoalOptions = BTreeMap<String, Vec<ModeRoute>>;
+type StartOptions = BTreeMap<String, GoalOptions>;
+type GradeOptions = BTreeMap<u8, StartOptions>;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModeOptions {
+    pub grade_sensitive: bool,
+    pub grades: BTreeMap<u8, GradeOptions>,
+    pub material_names: BTreeMap<u64, String>,
+    pub exchange_costs: BTreeMap<u64, super::exchange::ExchangeUnitCost>,
+}
+fn verified_reset<'a>(occurrences: &[&'a EnchantTable]) -> Option<&'a Reset> {
+    occurrences
+        .first()
+        .and_then(|t| t.reset.as_ref())
+        .filter(|r| {
+            r.enabled
+                && r.rate > 0
+                && r.rate <= RESET_RANGE
+                && occurrences.iter().all(|t| t.reset.as_ref() == Some(*r))
+        })
+}
+fn route_preview(
+    mode: Mode,
+    route: &[Edge],
+    reset: Option<&Reset>,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> Option<ModeRoute> {
+    if route.is_empty() {
+        return None;
+    }
+    let mut ids = BTreeSet::new();
+    for edge in route {
+        ids.extend(
+            material_lines(&edge.cost, resolve)
+                .ok()?
+                .into_iter()
+                .filter_map(|(id, _)| id),
+        );
+    }
+    if route.iter().any(edge_can_fail) {
+        if let Some(reset) = reset {
+            ids.extend(
+                material_lines(&reset.cost, resolve)
+                    .ok()?
+                    .into_iter()
+                    .filter_map(|(id, _)| id),
+            );
+        }
+    }
+    Some(ModeRoute {
+        mode,
+        materials: ids.into_iter().map(|id| id.to_string()).collect(),
+    })
+}
+fn slot_mode_preview(
+    rows: &[Edge],
+    reset: Option<&Reset>,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> StartOptions {
+    let starts: BTreeSet<_> = std::iter::once(None)
+        .chain(rows.iter().filter_map(|e| e.from.map(Some)))
+        .collect();
+    let goals: BTreeSet<_> = rows.iter().filter_map(|e| e.to).collect();
+    let mut result = BTreeMap::new();
+    for start in starts {
+        let mut targets = BTreeMap::<String, Vec<ModeRoute>>::new();
+        for mode in [Mode::Random, Mode::Direct] {
+            if start.is_none() {
+                if let Ok(edge) = any_edge(rows, mode) {
+                    if let Some(p) = route_preview(mode, &[edge], reset, resolve) {
+                        targets.entry("*".into()).or_default().push(p);
+                    }
+                }
+            }
+            for &goal in &goals {
+                if let Ok(route) = path(rows, start, goal, mode) {
+                    if let Some(p) = route_preview(mode, &route, reset, resolve) {
+                        targets.entry(goal.to_string()).or_default().push(p);
+                    }
+                }
+            }
+        }
+        if !targets.is_empty() {
+            result.insert(start.map(|id| id.to_string()).unwrap_or_default(), targets);
+        }
+    }
+    result
+}
 pub fn available_modes(
     runtime: &RuntimeCatalog,
     target_id: &str,
@@ -315,24 +407,62 @@ pub fn available_modes(
         .iter()
         .flat_map(|t| t.slots.keys().copied())
         .collect();
-    (0..=4)
+    let edges_by_grade = (0..=4)
         .map(|grade| {
-            let options = sockets
+            sockets
                 .iter()
-                .map(|&socket| {
-                    let rows = slot_edges(&occurrences, socket, grade, &resolve)?;
-                    let modes = [Mode::Random, Mode::Direct]
-                        .into_iter()
-                        .filter(|mode| rows.iter().any(|edge| edge.mode == *mode))
-                        .collect();
-                    Ok((socket, modes))
-                })
-                .collect::<Result<BTreeMap<_, _>, String>>()?;
-            Ok((grade, options))
+                .map(|&socket| Ok((socket, slot_edges(&occurrences, socket, grade, &resolve)?)))
+                .collect::<Result<BTreeMap<_, _>, String>>()
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    let grade_sensitive = edges_by_grade
+        .iter()
+        .skip(1)
+        .any(|g| g != &edges_by_grade[0]);
+    let reset = verified_reset(&occurrences);
+    let grades: BTreeMap<_, _> = edges_by_grade
+        .iter()
+        .take(if grade_sensitive { 5 } else { 1 })
+        .enumerate()
+        .map(|(grade, sockets)| {
+            (
+                grade as u8,
+                sockets
+                    .iter()
+                    .map(|(&socket, rows)| (socket, slot_mode_preview(rows, reset, &resolve)))
+                    .collect::<GradeOptions>(),
+            )
+        })
+        .collect();
+    let ids: BTreeSet<u64> = grades
+        .values()
+        .flat_map(|sockets| sockets.values())
+        .flat_map(|starts| starts.values())
+        .flat_map(|goals| goals.values())
+        .flatten()
+        .flat_map(|route| route.materials.iter())
+        .filter_map(|id| id.parse().ok())
+        .collect();
+    let material_names = ids
+        .into_iter()
+        .map(|id| {
+            (
+                id,
+                runtime
+                    .items
+                    .get(id)
+                    .map(|item| item.display_name())
+                    .unwrap_or_else(|| format!("#{id}")),
+            )
+        })
+        .collect();
+    Ok(ModeOptions {
+        grade_sensitive,
+        grades,
+        material_names,
+        exchange_costs: runtime.exchange.unit_costs().clone(),
+    })
 }
-
 /// Find a minimal-step legal chain, not a cheapest-money path. Different
 /// equally short routes can trade materials; no arbitrary winner is chosen.
 fn path(
@@ -1059,16 +1189,7 @@ pub fn compare_with_cancel(
         cases: vec![],
         unavailable: vec![],
     };
-    // All matching source occurrences must agree on how this equipment resets.
-    let reset = occurrences
-        .first()
-        .and_then(|t| t.reset.as_ref())
-        .filter(|r| {
-            r.enabled
-                && r.rate > 0
-                && r.rate <= RESET_RANGE
-                && occurrences.iter().all(|t| t.reset.as_ref() == Some(*r))
-        });
+    let reset = verified_reset(&occurrences);
     // A reset wipes all previous slots; the restart uses exactly the same
     // per-slot mode choices, including previously guaranteed enchantments.
     let blank = plan(&graphs, order, Baseline::Blank);

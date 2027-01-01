@@ -36,7 +36,7 @@
 | `placement_profiles.json` | `data/equipment_slot_rules.json`、`equipment_slot_rules.py`、`data/job_dict.py`、`data/iteminfo_new.lua` 和原版部位／職業邏輯；另有來源核對補充 | 位置 ID、職業家族及別名、武器雙持／雙手限制、可精煉飾品、明確可升階武器、缺表但有正面證據的補充附魔路線和服飾附魔部位。補充路線使用實際物品 ID，官方 EnchantList 同一裝備／附魔 ID 若已具有路線，則以官方格位為優先；不得捏造機率、材料或未確認部位。原始 `equipment_slot_rules.json` 仍直接讀取；profile 和官方來源共同建立合法性檢核，不能只更新其中一份便認定合法性已完整。 |
 | `legacy_confirmed_attachments.json` | 原版匿名存檔、RRF 觀測、`data/iteminfo_new.lua`、`data/EquipmentProperties.lua`、`data/ItemDBNameTbl.lua`；新增人工確認與來源佐證 | 舊版相容層限定於部位、孔位、主裝備與附件 ID 的轉譯／保留證據，含純外觀及既有 V3 歷史附件證據；同名服飾石改用共通資料辨識，已不需待確認清單，無法使用的殘留投射物改由正式職業及物品類型檢核。不等於一般官方附魔合法性；新增資料必須有來源或確認，且重新驗證現行程式。詳見 [LEGACY_SOURCE_EVIDENCE.md](LEGACY_SOURCE_EVIDENCE.md)。 |
 | `monster_aliases.json` | `ro_core.py:stage18_parse_monster_payload` 的 element／size／race／class aliases | Divine Pride／離線怪物資料的名稱正規化。Core 及獨立解析器共用內嵌表；目前外部 manifest 資源若與 EXE 內嵌表不同，啟動會拒絕。此檔變動須同步發布新 EXE。 |
-| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、21 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
+| `rulesets.json` | 原版無對應檔；由 [prepare_data_profiles.py](prepare_data_profiles.py) 建立來源及 SHA-256 登錄資料 | 規則集版本、region、revision、default_ruleset_id、22 個 JSON Catalog、4 份自訂 Lua（schema v1） 及來源雜湊。上述任何受檢核資產的實際位元組變更，都必須更新相符 manifest。 |
 
 另外有以下獨立檔案：
 
@@ -159,7 +159,7 @@ Bindings = {
 
 `Effects` 的 `{refine}`、`{weapon}`、`{above6}` 等仍由共用狀態提供。新資料必須通過型別、重複 ID、合法技能代碼、效果語法及 manifest 驗證。未發布的過渡規則包不做多版本相容；正式 ruleset 從 schema v1 起算。此版本不是完整專案 JSON 的 schema，原版 Python 存檔、PNG、RRF 相容流程不受影響。
 
-發布時四份 Lua、十七份 JSON 與 `rulesets.json` 使用同一份版本／雜湊清單，更新後重新啟動。原始 `USER_iteminfo_new.lua` 已使用官方格式，位置不變。測試版請解壓至全新程式目錄，不混裝先前開發版資料；保留個人配裝、設定及其他非發行資源。
+發布時 manifest 登錄的 Lua、JSON 與 `rulesets.json` 使用同一份版本／雜湊清單，更新後重新啟動。原始 `USER_iteminfo_new.lua` 已使用官方格式，位置不變。測試版請解壓至全新程式目錄，不混裝先前開發版資料；保留個人配裝、設定及其他非發行資源。
 
 凍結遷移的精確對照資料只供回歸，日常更新不需要重新產生凍結 oracle，更不能改寫原作者已驗證的基準結果。
 
@@ -186,7 +186,7 @@ Bindings = {
 
 - 程式預設不連線；僅開啟更新工具或使用者勾選「啟動時自動檢查主程式更新」才檢查。啟動檢查只報告主程式有更新，不自動下載、關閉或安裝。
 - 發行時以同一份 `data/ruleset/json/rulesets.json` 的選填 `updater` 區段設定 GitHub repository、release tag、platform、依序排列的 HTTPS sources 及受管檔案尺寸與雜湊。未設定即停用；測試期間 `repository: reg-chen/ROItemSearchApp`、`branch: refactor/rust-baseline`，使用該分支的對應資料路徑；正式 release 尚未指定。
-- 已安裝 manifest 的 repository 為信任起點。暫用分支模式先由 GitHub API 解析 branch 為固定 commit，再讀取該 commit 的 rulesets.json，依其 SHA256 清單同步資料；所有 raw 來源固定同一 commit。分支來源不允許 EXE。正式主程式的 GitHub latest stable release metadata 提供獨立 `rulesets.json` asset 的 SHA256，取得並驗證後才接受其有序 mirrors（portable、repository）及檔案資料。既有規則集雜湊優先，禁止衝突；線上失敗維持本機資料，不混合未驗證資料。
+- 已安裝 manifest 的 repository 為信任起點。暫用分支模式先由 GitHub Git ref API 解析 branch 為固定 commit，再讀取該 commit 的 rulesets.json，依其 SHA256 清單同步資料；所有 raw 來源固定同一 commit。分支來源不允許 EXE。正式主程式的 GitHub latest stable release metadata 提供獨立 `rulesets.json` asset 的 SHA256，取得並驗證後才接受其有序 mirrors（portable、repository）及檔案資料。既有規則集雜湊優先，禁止衝突；線上失敗維持本機資料，不混合未驗證資料。
 - 經同一個 native HTTPS stream 切塊下載（1 MiB Range，支援伺服器不提供 Range 的完整回應），逐檔驗證範圍、尺寸與最終 SHA256；失敗時清除該檔暫存並按 manifest 順序試下一個來源。候選位於安裝資料夾同磁碟 `.ro-update/stage-…`，以正式 Core loader 驗證完整資料。如果同時更新主程式，由已驗證的新程式離線載入候選資料再確認。
 
 - 原生 launcher 將現行主程式複製成同磁碟的獨立暫存 helper，核對內容後以早期命令模式執行（不經 renderer 傳入路徑、指令或 PID），使用父程序建立的私有 stdin/stdout pipes；沒有常駐 listener、TCP 埠或對外 HTTP。
@@ -198,6 +198,6 @@ Bindings = {
 
 發布流程（來源經作者確認後才執行）：先用現有 portable staging 流程取得完整目錄與 exe，再使用 `python rust/desktop/scripts/prepare-update-release.py <portable> <asset-dir>/rulesets.json --repo <owner/repo> --tag <tag> --source 'portable=https://<host>/{tag}/' --source 'repository=https://raw.githubusercontent.com/<owner/repo>/{tag}/'`。依需要額外加入 NAS 等 HTTPS mirror；順序即 fallback 順序。工具產生與 portable 內完全相同的獨立 manifest asset，更新既有 DATA-SHA256，並不發布或寫回來源 checkout。將 manifest asset、主程式個別 asset 及完整 portable 包發布至同一 release，資料型 mirrors 必須供應該版本內容；不得用可變 main 取代固定 tag。
 
-暫用 branch 設定位於 `rust/data/json/rulesets.json` 的 `updater.repository`、`updater.branch`、`updater.sources`；來源使用 `repository` layout，`{tag}` 由已解析的固定 commit 取代。修改資料後沿用 `prepare_data_profiles.py` 更新現行 profile 及 branch inventory，不須修改 Rust 或重新編譯。正式發布時上述 release packaging 指令將 staging manifest 的 branch 區段轉成 release 區段（不修改 source checkout）。未提供 updater 區段即完全停用，偏好未勾選也不會在主程式啟動產生 updater 網路請求。
+暫用 branch 設定位於 `rust/data/json/rulesets.json` 的 `updater.repository`、`updater.branch`、`updater.sources`；來源使用 `repository` layout，`{tag}` 由已解析的固定 commit 取代。修改資料後沿用 `prepare_data_profiles.py` 更新現行 profile 及 branch inventory，不須修改 Rust 或重新編譯。正式發布時上述 release packaging 指令將 staging manifest 的 branch 區段轉成 release 區段（不修改 source checkout）。未提供 updater 區段即完全停用，偏好未勾選也不會在主程式啟動產生 updater 網路請求。手動更新在獨立原生視窗進行，主程式尚無正式 release 不阻擋測試分支資料檢查。
 
-精煉與階級強化的 refinement_budget.json 由同一 manifest 管理，使用台服官方指南及使用者提供之圖表，保存材料穩定 ID、機率、保護數量及升階門檻。
+交換配方 exchange_recipes.json 獨立保存產出 ID、數量、原料及 Zeny，由同一 manifest 驗證。精煉與階級強化的 refinement_budget.json 由同一 manifest 管理，使用台服官方指南及使用者提供之圖表，保存材料穩定 ID、機率、保護數量及升階門檻。

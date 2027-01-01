@@ -2,6 +2,7 @@
 pub mod persistence;
 
 pub mod catalog;
+pub mod catalog_scope;
 mod files;
 pub mod replay;
 

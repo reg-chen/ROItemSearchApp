@@ -18,11 +18,12 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  const clearBasePrice=()=>{basePriceRaw='';basePrice.value='';};
  let options=null,trial=null,busy=false,closed=false,results=new Map(),outputs=[];
  const openError=error=>{status.textContent=String(error?.message??error);};
- const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,openItem:adapter.openItem,onError:openError});
+ const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,openItem:adapter.openItem,onError:openError,refinement:true});
  const field=(label,node)=>el('label',{class:'field'},[el('span',{text:t(label)}),node]);
  const select=(values,label,change)=>el('select',{'aria-label':t(label),onchange:change},values.map(v=>el('option',{value:v.id,text:v.label})));
+ let selectedShadowId="",shadowRow,shadowSearch,shadowSelect,shadowInfo,baseLabel;
  let profile,initial,goal,initialText,goalText,initialLabel,initialRangeLabel,initialGrade,goalGrade,gradeAt=[],baseRow,gradeRows,stageRows,initialGradeRow,goalGradeRow,sliderTrack,hammerToggle,hammerRow,normalSelection=null,wasHigh=false,baseGrade=null;
- const selections=new Map();let stageKey="";
+ const selections=new Map();let stageKey="",visibleStages=[];
  const math=button(t('q.budgetMath'),()=>void calculate('mathematical'),true);
  const sim=button(t('q.budgetSimulation'),()=>void calculate('simulation'),true);
  const stop=button(t('q.budgetCancel'),()=>void cancel());stop.hidden=true;
@@ -33,8 +34,30 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  const profileValue=()=>options.profiles.find(p=>p.id===profile.value);
  const shadowHammer=()=>options.shadowHammers?.find(rule=>rule.profiles.includes(profile.value))??null;
  const activeHammer=()=>shadowHammer()&&hammerToggle.checked&&Number(goal.value)>=shadowHammerTarget?shadowHammer():null;
+ const selectedShadow=()=>options?.shadowEquipment?.find(item=>item.id===selectedShadowId);
+ const safeShadowStages=()=>{
+  if(!profile||!shadowHammer()||activeHammer()||!selectedShadowId)return [];
+  const p=profileValue(),stages=(p.early_stages??[]).filter(stage=>stage.from>=0&&stage.from<p.min_initial);
+  return stages.length===p.min_initial&&stages.every((stage,i)=>stage.from===i&&stage.rate===100&&stage.blessing===0)?stages:[];
+ };
+ const inferredBasePrice=()=>{
+  if(!selectedShadowId)return "";
+  const saved=priceEditor.purchasePrice(selectedShadowId);
+  if(saved==="")return "";
+  if(activeHammer())return saved;
+  const stages=safeShadowStages();
+  if(!stages.length)return "";
+  let sum=BigInt(saved);
+  for(const stage of stages){
+   const price=priceEditor.effectivePrice(stage.item_id);
+   if(price==="")return "";
+   sum+=BigInt(price);
+  }
+  return String(sum);
+ };
+ const currentBasePrice=()=>basePriceRaw!==""?basePriceRaw:inferredBasePrice();
  const highBase=()=>{const p=profileValue();return !activeHammer()&&p.replacement_from!==null&&Number(goal.value)>p.replacement_from;};
- function resetResults(){results.clear();outputs=[];resultNode.replaceChildren();priceEditor.render([]);status.textContent='';}
+ function resetResults(){results.clear();outputs=[];resultNode.replaceChildren();status.textContent='';}
  function sync(){
   const p=profileValue();
   const shadow=shadowHammer(),gradeEnabled=p.grade;
@@ -83,6 +106,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   sliderTrack.style?.setProperty('--refine-start',percent(initial.value)+'%');
   sliderTrack.style?.setProperty('--refine-end',percent(goal.value)+'%');
   baseRow.hidden=!high&&!hammer;
+  shadowRow.hidden=!shadow;
+  if(!baseRow.hidden){baseLabel.textContent=t("refine.baseState",{refine:hammer?0:p.replacement_from,grade:gradeNames[Number(goalGrade.value)]});basePrice.setAttribute("aria-label",baseLabel.textContent);}
+  updateTotals();
   let showsGradeChoices=false;
   gradeAt.forEach((choice,i)=>{
    if(!choice.node)return;
@@ -95,6 +121,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    Number(initialGrade.value)===Number(goalGrade.value)&&Number(initial.value)<=Number(goal.value);
   math.disabled=sim.disabled=busy||!valid;
   syncStages(p,high,valid);
+  renderPrices(valid);
  }
  const changed=()=>{resetResults();sync();};
  function labelFor(id){return formatDisplayName(options.materialNames?.[id]??'#'+id,String(id));}
@@ -104,6 +131,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   const thresholds=gradeAt.filter((_,i)=>i>=Number(initialGrade.value)&&i<Number(goalGrade.value)).map(v=>Number(v.value));
   const terminal=Math.max(Number(goal.value),...thresholds);
   const stages=valid?[...(hammer?p.early_stages??[]:[]),...p.stages].filter(s=>s.from>=from&&s.from<terminal):[];
+  visibleStages=stages;
   const key=p.id+':'+stages.map(s=>s.from).join(',');
   if(key===stageKey)return;
   stageKey=key;
@@ -114,13 +142,30 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    selections.set(s.from,current);
    const ores=[s,...(s.alternatives??[])];
    let linkCell;const ore=select(ores.map(o=>({id:o.item_id,label:labelFor(o.item_id)+' · '+o.rate+'%'})),'refine.ore',()=>{
-    current.itemId=Number(ore.value);resetResults();linkCell.replaceChildren(oreLink());
+    current.itemId=Number(ore.value);resetResults();linkCell.replaceChildren(oreLink());renderPrices(true);
    });ore.value=String(current.itemId);ore.disabled=ores.length===1;
-   const bless=el('input',{type:'checkbox',checked:current.blessing,disabled:!s.blessing||s.require_blessing,'aria-label':t('refine.blessing'),onchange:e=>{current.blessing=e.target.checked;resetResults();}});
+   const bless=el('input',{type:'checkbox',checked:current.blessing,disabled:!s.blessing||s.require_blessing,'aria-label':t('refine.blessing'),onchange:e=>{current.blessing=e.target.checked;resetResults();renderPrices(true);}});
    const oreLink=()=>itemReference({element:el,t,id:String(current.itemId),content:el('span',{text:'↗'}),open:adapter.openItem,onError:openError});
    linkCell=el('span',{class:'refinement-ore-link'},[oreLink()]);
    return el('div',{class:'refinement-stage-row'},[el('span',{text:'+'+s.from+' → +'+(s.from+1)}),ore,linkCell,...(s.blessing?[el('label',{class:'refinement-blessing'},[bless,el('span',{text:t('refine.blessing')+' ×'+s.blessing})])]:showBlessing?[el('span',{})]:[])]);
   }));
+ }
+ function renderPrices(valid=true){
+  const ids=new Set();
+  if(valid){
+   for(const stage of visibleStages){
+    const choice=selections.get(stage.from);
+    if(choice){ids.add(choice.itemId);if(choice.blessing&&stage.blessing>0&&options.blessingItemId)ids.add(options.blessingItemId);}
+   }
+   for(let i=Number(initialGrade.value);i<Number(goalGrade.value);i++){
+    const step=options.gradeSteps.find(s=>s.grade===i&&s.refine===Number(gradeAt[i].value));
+    if(step)ids.add(step.item_id);
+   }
+   const hammer=activeHammer();if(hammer)ids.add(hammer.item_id);
+   for(const stage of safeShadowStages())ids.add(stage.item_id);
+  }
+  const planned={materials:[...ids].map(id=>({itemId:String(id),name:options.materialNames?.[id]??'#'+id}))};
+  priceEditor.render([planned,...results.values()]);
  }
  function fillRange(node,min,max,value){
   node.min=String(min);node.max=String(max);node.step='1';
@@ -132,9 +177,23 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   fillRange(goal,p.min_initial,p.max_refine,Math.min(p.max_refine,12));
   hammerToggle.checked=false;
   initialGrade.value=goalGrade.value='0';selections.clear();stageKey='';clearBasePrice();wasHigh=false;normalSelection=null;baseGrade=null;
-  changed();
+  selectedShadowId="";shadowSearch.value="";renderShadowChoices();changed();
+ }
+ function renderShadowChoices(){
+  const query=shadowSearch.value.trim().toLocaleLowerCase();
+  const choices=(options.shadowEquipment??[]).filter(item=>(profile.value==="shadowWeapon"?item.weapon:profile.value==="shadowArmor"&&item.armor)&&(item.id===selectedShadowId||String(item.id).includes(query)||item.name.toLocaleLowerCase().includes(query)));
+  shadowSelect.replaceChildren(el("option",{value:"",text:t("refine.shadowUnspecified")}),...choices.map(item=>el("option",{value:item.id,text:formatDisplayName(item.name,item.id,{includeId:true})})));
+  shadowSelect.value=selectedShadowId;
  }
  function updateTotals(){
+  if(shadowInfo&&options&&profile){
+   const item=selectedShadow(),price=item?priceEditor.purchasePrice(item.id):"";
+   shadowInfo.hidden=!item;
+   if(item)shadowInfo.replaceChildren(itemReference({element:el,t,id:item.id,content:el("span",{text:t("refine.shadowSavedPrice",{amount:price===""?t('q.budgetUnpriced'):formatBudgetQuantity(price,true)})}),open:adapter.openItem,onError:openError}));
+   const inferred=inferredBasePrice();
+   basePrice.placeholder=inferred!==""?formatBudgetQuantity(inferred,true):t('q.budgetUnpriced');
+   basePrice.title=inferred!==""&&!activeHammer()?t("refine.shadowInferredPrice",{amount:formatBudgetQuantity(inferred,true)}):"";
+  }
   for(const report of outputs)report.update();
  }
  function render(){
@@ -147,7 +206,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     return el('td',{},[el('span',{text:formatBudgetQuantity(value,zeny)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:t('q.budgetLuck.'+luck)+' · '+formatBudgetQuantity(expected,zeny),role:'img'})]:[])]);
    };
    const base=!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount)?{
-    label:t('refine.baseCopies',{refine:activeHammer()?0:profileValue().replacement_from}),quantity:data.baseEquipmentCount,price:()=>basePriceRaw,
+    label:(selectedShadow()?selectedShadow().name+' · ':'')+t('refine.baseCopies',{refine:activeHammer()?0:profileValue().replacement_from}),quantity:data.baseEquipmentCount,price:currentBasePrice,
     quantityCell:()=>qtyCell(data.baseEquipmentCount,mathResult?.baseEquipmentCount)
    }:null;
    const report=priceEditor.report({materials:data.materials,base,
@@ -180,7 +239,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','refine.failureStay','refine.failureDrop','refine.failureBreak',...(data.hammer?['refine.failureOther']:[])],actionRows,'enchant-budget-actions')]),...(hammerDetails?[hammerDetails]:[])
    ]));
   }
-  priceEditor.render([...results.values()]);updateTotals();
+  renderPrices();updateTotals();
  }
  async function cancel(){
   const run=trial;
@@ -205,6 +264,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  }
  try{
   options=await adapter.options();if(closed)return;
+  priceEditor.configureExchange(options.exchangeCosts,options.materialNames);
   const groups={legacy:[],advanced:[],shadow:[]};
   for(const p of options.profiles){
    const group=p.id==='shadowArmor'||p.id==='shadowWeapon'?'shadow':p.grade?'advanced':'legacy';
@@ -241,9 +301,14 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   gradeRows=el('div',{class:'refinement-grade-rows'},gradeAt.flatMap(choice=>choice.node?[choice.node]:[]));
   hammerToggle=el('input',{type:'checkbox','aria-label':t('refine.useHammer'),onchange:changed});
   hammerRow=el('label',{class:'check refinement-hammer-toggle'},[hammerToggle,el('span',{text:t('refine.useHammer')})]);
-  baseRow=field('refine.basePrice',basePrice);stageRows=el('div',{class:'refinement-matrix'});
+  baseLabel=el('span',{text:t('refine.basePrice')});baseRow=el('label',{class:'field'},[baseLabel,basePrice]);
+  shadowSearch=el('input',{type:'search','aria-label':t('refine.shadowSearch'),placeholder:t('refine.shadowSearch'),oninput:renderShadowChoices});
+  shadowSelect=el('select',{'aria-label':t('refine.shadowEquipment'),onchange:()=>{selectedShadowId=shadowSelect.value;clearBasePrice();render();}});
+  shadowInfo=el('div',{class:'refinement-shadow-info',hidden:true});
+  shadowRow=el('div',{class:'refinement-shadow-row'},[field('refine.shadowEquipment',el('div',{class:'refinement-shadow-picker'},[shadowSearch,shadowSelect])),shadowInfo]);
+  stageRows=el('div',{class:'refinement-matrix'});
   initialGradeRow=field('refine.initialGrade',initialGrade);goalGradeRow=field('refine.goalGrade',goalGrade);
-  form.append(el('div',{class:'refinement-selection'},[field('refine.profile',profile),el('div',{class:'refinement-range'},[el('div',{class:'refinement-range-header'},[initialRangeLabel,rangeLabel('refine.goal',goalText)]),sliderTrack,el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow])])]),el('div',{class:'refinement-policy'},[gradeRows,hammerRow,baseRow]),stageRows);
+  form.append(el('div',{class:'refinement-selection'},[field('refine.profile',profile),el('div',{class:'refinement-range'},[el('div',{class:'refinement-range-header'},[initialRangeLabel,rangeLabel('refine.goal',goalText)]),sliderTrack,el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow])])]),el('div',{class:'refinement-policy'},[gradeRows,shadowRow,hammerRow,baseRow]),stageRows);
   chooseProfile();status.textContent='';
  }catch(error){if(!closed)status.textContent=String(error?.message??error);}
 }

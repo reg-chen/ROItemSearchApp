@@ -5,7 +5,7 @@ body {min-width:920px;background:var(--bg)}
 #toolbar {gap:4px;padding:3px 7px;min-height:30px;border-bottom:1px solid var(--border);flex-wrap:nowrap}
 #toolbar .toolbar-end {gap:4px}
 #toolbar button,#toolbar select,#toolbar summary {min-height:24px;padding:2px 7px;font-size:12px}
-#toolbar .tools-menu summary {border:0;border-radius:3px;list-style:none}
+#toolbar .tools-menu summary {display:flex;align-items:center;justify-content:center;border:0;border-radius:3px;list-style:none}
 #toolbar[data-pointer-active] .tools-menu summary:hover {background:var(--hover-background)}
 #toolbar>button {--control-bg:transparent;--control-border:transparent;--control-hover-bg:transparent;--control-hover-border:transparent}
 #toolbar[data-pointer-active]>button {--control-hover-bg:var(--hover-background);--control-hover-border:var(--hover-border)}

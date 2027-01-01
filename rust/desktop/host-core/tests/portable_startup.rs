@@ -75,18 +75,42 @@ fn packaged_portable_data_drives_real_native_services() {
         loaded.runtime.roc_template().unwrap()["AuditPortableTemplate"],
         "selected"
     );
+    let mut owner = ro_host_core::catalog_scope::CatalogOwner::default();
+    owner.replace(
+        data.clone(),
+        loaded.runtime.clone(),
+        temp.0.join("lapine-overlay.json"),
+    );
+    owner.open("query-enchant");
+    let generation = owner.generation().unwrap();
+    let start = std::time::Instant::now();
+    let catalog = generation.acquire().unwrap();
+    eprintln!("Lazy tool catalog first load: {:?}", start.elapsed());
+    assert!(!catalog
+        .lock()
+        .unwrap()
+        .targets(QueryKind::Enchant, "", false)
+        .unwrap()
+        .is_empty());
+    let weak = std::sync::Arc::downgrade(&catalog);
+    drop(catalog);
+    assert!(weak.upgrade().is_some());
+    owner.close("query-enchant");
+    assert!(weak.upgrade().is_none());
+    owner.open("query-lapine");
+    let start = std::time::Instant::now();
+    let reopened = generation.acquire().unwrap();
+    eprintln!("Lazy tool catalog reopen: {:?}", start.elapsed());
+    drop(reopened);
+    owner.close("query-lapine");
     // An on-disk replacement is not read until the next catalog load.
     fs::write(&roc_template_path, b"invalid next-generation template").unwrap();
+    assert!(generation.acquire().is_err());
     let runtime = loaded.runtime.clone();
     let q:SearchRequest=serde_json::from_value(serde_json::json!({"kind":"equipment","query":"491123","player":{"jobId":4255,"baseLevel":260},"slot":7,"eligibleOnly":true})).unwrap();
     let page = loaded.runtime.search(&q).unwrap();
     assert_eq!(page.rows[0].id, "491123");
     assert_eq!(page.rows[0].eligible, Some(true));
-    assert!(!loaded
-        .catalog
-        .targets(QueryKind::Enchant, "", false)
-        .unwrap()
-        .is_empty());
     assert!(!loaded.skills.rows().is_empty());
     let mut persistence = Persistence::new(loaded.persistence_catalogs);
     persistence.replace_runtime(Some(loaded.runtime));

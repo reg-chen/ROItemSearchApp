@@ -79,11 +79,27 @@ pub struct RuntimeCatalog {
     pub gaps: Vec<Gap>,
     pub item_codes: BTreeMap<String, BTreeSet<u64>>,
     pub(crate) lapine_refine_only: BTreeSet<u64>,
+    enchant_slot_hints: BTreeMap<u64, Vec<u8>>,
+    lapine_target_hints: Result<BTreeSet<u64>, String>,
     pub enchant_occurrences: Vec<crate::enchant_source::EnchantTable>,
+    pub exchange: crate::core::tools::exchange::ExchangeCatalog,
     pub refinement: crate::core::tools::refinement_budget::RefinementCatalog,
 }
 
 impl RuntimeCatalog {
+    /// Compact main-editor projection; does not instantiate optional tool catalogs.
+    pub fn enchant_slot_hints(&self, id: u64) -> &[u8] {
+        self.enchant_slot_hints
+            .get(&id)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+    pub fn lapine_target_hint(&self, id: u64) -> Result<bool, String> {
+        self.lapine_target_hints
+            .as_ref()
+            .map(|ids| ids.contains(&id))
+            .map_err(Clone::clone)
+    }
     pub fn roc_template(&self) -> Result<&serde_json::Map<String, serde_json::Value>, &str> {
         self.roc_template.as_ref().map_err(String::as_str)
     }

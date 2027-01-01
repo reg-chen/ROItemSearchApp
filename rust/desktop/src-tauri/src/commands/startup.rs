@@ -23,7 +23,7 @@ fn status(state: &HostState) -> Result<HostStatus, String> {
     drop(persistence);
     Ok(HostStatus {
         startup_error: lock(&state.startup_error)?.clone(),
-        catalog_ready: lock(&state.catalog)?.is_some(),
+        catalog_ready: runtime_ready,
         skills_ready: lock(&state.skills)?.is_some(),
         replay_ready: true,
         // Equipment IO and previews require the selected runtime's actual
@@ -45,12 +45,10 @@ fn load_data(
     } else {
         LoadedData::load(path, overlay)?
     };
-    if let Err(error) = data
-        .catalog
-        .load_probability_overlay(&crate::app_paths::local_file(
-            app,
-            AppDataFile::LapineProbabilities,
-        )?)
+    let lapine_overlay = crate::app_paths::local_file(app, AppDataFile::LapineProbabilities)?;
+    // Validate existing user overlay without constructing optional catalog.
+    if let Err(error) =
+        ro_host_core::catalog::CatalogService::read_probability_overlay(&lapine_overlay)
     {
         data.legacy_error = Some(format!("Lapine probability overlay: {error}"));
     }
@@ -59,8 +57,8 @@ fn load_data(
     let mut catalog = lock(&state.catalog)?;
     let mut skills = lock(&state.skills)?;
     persistence.replace_catalogs(data.persistence_catalogs);
-    persistence.replace_runtime(Some(data.runtime));
-    *catalog = Some(data.catalog);
+    persistence.replace_runtime(Some(data.runtime.clone()));
+    catalog.replace(canonical_root.clone(), data.runtime, lapine_overlay);
     *lock(&state.data_root)? = Some(canonical_root);
     *skills = Some(std::sync::Arc::new(data.skills));
     *lock(&state.startup_error)? = data.legacy_error;

@@ -11,7 +11,7 @@ export function updateSelectionView({rows,el,t,onToggle}){
   const status=row.change?el('span',{class:'muted',text:t('workspace.updateFile.'+row.change)}):null;
   return el('li',{},[
    el('label',{class:'check',...(row.atomic?{title:t('workspace.updateAtomicGroup')}:{})},
-    [check,el('span',{text:row.change==null?t(row.label):row.label}),...(status?[status]:[])]),
+    [check,el('span',{class:'update-choice-label',text:row.change==null?t(row.label):row.label}),...(status?[status]:[])]),
    ...(row.children.length?[el('ul',{class:'update-choice-list'},row.children.map(item))]:[])
   ]);
  };

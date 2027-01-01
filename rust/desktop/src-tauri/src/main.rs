@@ -58,6 +58,9 @@ fn main() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                if window.label().starts_with("query-") || window.label() == "tool-item-reference" {
+                    commands::catalog::close_scope(window.app_handle(), window.label());
+                }
                 window
                     .state::<ro_host_core::budget_trial::BudgetTrials>()
                     .cancel(window.label(), None);
@@ -79,6 +82,9 @@ fn main() {
                 } else if window.label() == "tool-skill-tree" {
                     skill_tree_window::closed(window.app_handle());
                 } else if window.label().starts_with("tool-") {
+                    if window.label() == "tool-updater" {
+                        updater::closed(window.app_handle());
+                    }
                     standalone_windows::closed(window.app_handle(), window.label());
                 }
             }
@@ -152,6 +158,7 @@ fn main() {
             commands::analysis::character_stats,
             commands::analysis::betelgeuse_reduction,
             commands::catalog::enchant_slots,
+            commands::catalog::lapine_targets,
             query_windows::query_window_open,
             query_windows::query_window_context,
             query_windows::query_window_ready,

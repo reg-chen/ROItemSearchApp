@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {openUpdater} from '../ui/views/updater.js';
+test('native updater opens automatically and shows actual offline reason before explicit retry',async()=>{
+ const node=(tag,props={},children=[])=>({tag,...props,children:[...children],listeners:{},append(...v){this.children.push(...v)},replaceChildren(...v){this.children=v},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},remove(){},focus(){},dispatchEvent(e){this.listeners[e.type]?.(e)}});
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ const root=node('root'),calls=[];let checkCount=0;
+ openUpdater({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter:{check:async only=>{calls.push(only);return ++checkCount===1?{status:'offline',reason:'HTTP 429'}:{status:'ready',choices:[{id:'test',label:'test',checked:true,change:'changed',children:[]}],selectedCount:1}},cancel:async()=>{},toggle:async()=>{},apply:async()=>{}},event:{listen:async()=>()=>{}}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(root.children[0].tag,'section');
+ assert.equal(find(root,n=>n.class==='updater-reason muted')[0].textContent,'HTTP 429');
+ assert.deepEqual(calls,[false]);
+ find(root,n=>n.tag==='button'&&n.text==='workspace.updateCheck')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(find(root,n=>n.class==='updater-reason muted')[0].hidden,true);
+ assert.equal(find(root,n=>n.tag==='input'&&n['data-update-id']==='test').length,1);
+ assert.deepEqual(calls,[false,false]);
+ root.children[0].dispatchEvent(new Event('close'));
+});
+test('updater native capability is narrow and uses the compact independent tool',async()=>{
+ const read=path=>readFile(new URL(path,import.meta.url),'utf8');
+ const source=await read('../src-tauri/src/standalone_windows.rs');
+ assert.match(source,/Kind::Updater => \(720\., 600\.\)/);
+ assert.match(source,/Kind::Updater => \(480\., 360\.\)/);
+ const updater=await read('../src-tauri/src/updater.rs');
+ assert.match(updater,/tool_only\(&window\)/);
+ assert.match(updater,/program_only/);
+ assert.match(updater,/pub fn closed/);
+ const tool=await read('../ui/tool-window.js');assert.match(tool,/case 'updater':openUpdater/);
+});

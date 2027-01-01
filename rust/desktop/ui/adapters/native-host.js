@@ -108,6 +108,7 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
     characterStats:(draft,id=null)=>call('character_stats',{draft,id}),
     betelgeuseReduction:(stars,souls)=>call('betelgeuse_reduction',{stars,souls}),
     enchantSlots:ids=>call('enchant_slots',{ids}),
+    lapineTargets:ids=>call('lapine_targets',{ids}),
     queryWindow:Object.freeze({
       open:(kind,token,scope=null,lapineScope=null,menuScopes=null,budgetInitial=null)=>call('query_window_open',{request:{kind,token,scope,lapineScope,menuScopes,budgetInitial}}),
       context:()=>call('query_window_context'),ready:(background,locale)=>call('query_window_ready',{background,locale}),close:()=>call('query_window_close'),
