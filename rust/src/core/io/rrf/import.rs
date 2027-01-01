@@ -1,6 +1,10 @@
 //! Initial character observations from the frozen Stage19 replay import protocol.
 //! These are observations, not a calculation or proof of current placement.
-use super::ReplaySnapshot;
+use super::{
+    observation::{status_frame, StatusFrame},
+    packet::decode_hit,
+    ReplaySnapshot,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default, serde::Serialize)]
@@ -13,6 +17,13 @@ pub struct ObservedBuild {
     pub gear: Vec<ObservedGear>,
     pub efst: Vec<u32>,
     pub raw_efst: Vec<u32>,
+    /// Active status IDs at the first observed outgoing hit (or the end
+    /// of the available stream when there is no such hit).
+    pub active_efst: Vec<u32>,
+    pub status_sample_time_ms: Option<i32>,
+    /// Observed panel values only. They are never injected as bonuses.
+    pub sampled_patk: Option<u32>,
+    pub sampled_smatk: Option<u32>,
     pub warnings: Vec<String>,
     pub max_hp: Option<u32>,
     pub max_sp: Option<u32>,
@@ -176,24 +187,51 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
             buffs.insert(v);
         }
     }
-    let aid = session(1010);
+    let aid = session(1010).filter(|id| *id != 0);
+    let first_hit = snapshot.packets.iter().find(|p| {
+        aid.is_some_and(|aid| decode_hit(p).is_some_and(|h| h.source_aid == aid && h.damage > 0))
+    });
+    let cutoff = first_hit.map(|p| p.index);
+    out.status_sample_time_ms = first_hit
+        .or_else(|| snapshot.packets.last())
+        .map(|p| p.time_ms);
+    let mut raw_buffs = buffs.clone();
     out.max_hp = first(4, 2030).and_then(exact_u32);
     out.max_sp = first(4, 2032).and_then(exact_u32);
     for p in &snapshot.packets {
         let d = &p.data;
+        let before_hit = cutoff.is_none_or(|cutoff| p.index < cutoff);
         if p.header == 0x00b0 && d.len() == 8 {
             match le(&d[2..4]) {
                 Some(6) if out.max_hp.is_none() => out.max_hp = exact_u32(&d[4..8]),
                 Some(8) if out.max_sp.is_none() => out.max_sp = exact_u32(&d[4..8]),
+                Some(225) if before_hit => out.sampled_patk = exact_u32(&d[4..8]),
+                Some(226) if before_hit => out.sampled_smatk = exact_u32(&d[4..8]),
                 _ => {}
             }
-        } else if p.header == 0x0141 && d.len() >= 8 {
+        } else if before_hit && p.header == 0x0141 && d.len() >= 8 {
             if let Some(i) = d[2].checked_sub(0xdb).filter(|i| *i < 6) {
                 out.stats.insert(traits[i as usize], le(&d[6..8]).unwrap());
             }
-        } else if p.header == 0x0983 && d.len() >= 8 && aid.is_some() && exact_u32(&d[4..8]) == aid
+        }
+        if let Some(StatusFrame::Efst {
+            aid: actor,
+            id,
+            state,
+            ..
+        }) = status_frame(p)
         {
-            buffs.insert(le(&d[2..4]).unwrap());
+            if Some(actor) == aid {
+                let id = u32::from(id);
+                raw_buffs.insert(id);
+                if before_hit {
+                    if state == 0 {
+                        buffs.remove(&id);
+                    } else if state == 1 {
+                        buffs.insert(id);
+                    }
+                }
+            }
         }
     }
     // Frozen parser scans only the first skill list. Retain the raw exact code
@@ -281,7 +319,8 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
         out.warnings
             .push("Replay has partial packet/chunk data".into());
     }
-    out.raw_efst = buffs.iter().copied().collect();
+    out.raw_efst = raw_buffs.into_iter().collect();
+    out.active_efst = buffs.iter().copied().collect();
     // Frozen Stage19 combo normalization; sources are matched against the
     // original set, not progressively transformed.
     let mut matched = BTreeSet::new();
@@ -324,6 +363,98 @@ mod tests {
         out.extend((value.len() as u32).to_le_bytes());
         out.extend(value);
     }
+    #[test]
+    fn status_and_panel_are_sampled_before_first_outgoing_hit() {
+        use crate::core::io::rrf::{Date, RawPacket, ReplayChunk, ReplayHeader};
+        let aid = 7u32;
+        let packet = |index: usize, header: u16, bytes: Vec<u8>| RawPacket {
+            record_id: index as i32,
+            time_ms: index as i32 * 100,
+            data: bytes,
+            header,
+            index,
+            stream_offset: 0,
+        };
+        let status = |index, header: u16, actor: u32, id: u16, state: u8| {
+            let mut b = vec![
+                0;
+                if header == 0x0984 {
+                    28
+                } else if header == 0x0983 {
+                    29
+                } else {
+                    9
+                }
+            ];
+            b[..2].copy_from_slice(&header.to_le_bytes());
+            if header == 0x0984 {
+                b[2..6].copy_from_slice(&actor.to_le_bytes());
+                b[6..8].copy_from_slice(&id.to_le_bytes());
+            } else {
+                b[2..4].copy_from_slice(&id.to_le_bytes());
+                b[4..8].copy_from_slice(&actor.to_le_bytes());
+                b[8] = state;
+            }
+            packet(index, header, b)
+        };
+        let panel = |index, param: u16, value: u32| {
+            let mut b = vec![0xb0, 0];
+            b.extend(param.to_le_bytes());
+            b.extend(value.to_le_bytes());
+            packet(index, 0x00b0, b)
+        };
+        let mut hit = vec![0; 33];
+        hit[..2].copy_from_slice(&0x01deu16.to_le_bytes());
+        hit[4..8].copy_from_slice(&aid.to_le_bytes());
+        hit[24..28].copy_from_slice(&100i32.to_le_bytes());
+        let snapshot = ReplaySnapshot {
+            file_size: 0,
+            header: ReplayHeader {
+                version: 5,
+                signature: vec![],
+                date: Date {
+                    year: 2026,
+                    month: 1,
+                    day: 1,
+                    hour: 0,
+                    minute: 0,
+                    second: 0,
+                },
+                date_unused: 0,
+                prefix: vec![],
+            },
+            containers: vec![],
+            packets: vec![
+                status(0, 0x0984, aid, 717, 1),
+                status(1, 0x0983, aid, 46, 1),
+                status(2, 0x0196, aid, 46, 0),
+                status(3, 0x0983, 8, 355, 1),
+                panel(4, 225, 58),
+                panel(5, 226, 223),
+                packet(6, 0x01de, hit),
+                status(7, 0x0983, aid, 1152, 1),
+                status(8, 0x0196, aid, 717, 0),
+                panel(9, 226, 999),
+            ],
+            chunks: vec![ReplayChunk {
+                container_type: 3,
+                container_name: "Session".into(),
+                chunk_id: 1010,
+                data: aid.to_le_bytes().to_vec(),
+                index: 0,
+            }],
+            partial_packet: false,
+            partial_chunk: false,
+        };
+        let observed = observe(&snapshot);
+        assert_eq!(observed.active_efst, vec![717]);
+        assert_eq!(observed.efst, vec![717]);
+        assert_eq!(observed.raw_efst, vec![46, 717, 1152]);
+        assert_eq!(observed.status_sample_time_ms, Some(600));
+        assert_eq!(observed.sampled_patk, Some(58));
+        assert_eq!(observed.sampled_smatk, Some(223));
+    }
+
     #[test]
     fn equipment_records_use_lengths_not_inner_marker_bytes() {
         let mut bytes = vec![];

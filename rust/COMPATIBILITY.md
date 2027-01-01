@@ -81,6 +81,19 @@ canonical V3 project. Unobserved or ambiguous state retains evidence and
 diagnostics. Reviewed omissions and visual-only accessories are not inferred
 combat bonuses. Damage may be shown as incomplete while reviewing; export
 and other complete-only operations must reject unresolved numerical inputs.
+A mirrored two-handed weapon is one physical occurrence only if both wire
+rows agree in all observed fields and the catalog proves an exclusive
+right-hand placement. Raw rows remain evidence; differing rows or ordinary
+dual-wield weapons are not silently discarded. Buff state uses the
+existing typed EFST decoder (including 0x0984 snapshots and explicit
+activation/removal) through the first observed outgoing damaging hit;
+without one it uses the last available stream observation. Initial gear
+and learned skill snapshots remain separate: later gear changes are not
+reconstructed. The sample timestamp, P.ATK/S.MATK observations and all
+observed status IDs are retained separately from the active buff selection.
+Rune monument choice, groups and enhancement are not available in the
+supported RRF observations; the editor must supply them explicitly, never
+infer a bonus or a specific rune from a panel discrepancy.
 Editor defaults (e.g. small manual target, first available damage skill)
 are simulation choices, not claims of observed replay state. Raw recordings
 may contain identifying information; do not commit or publish private captures.

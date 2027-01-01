@@ -1,0 +1,18 @@
+{
+  "source": "TWRO controlled recording; anonymized numerical observations",
+  "skill_id": 5235,
+  "explosion_id": 5236,
+  "trigger_id": 5232,
+  "equipment_enchant_id": 311290,
+  "base_level": 262,
+  "skill_level": 5,
+  "total_spl": 203,
+  "cases": [
+    {"enchant_percent": 0, "climax_level": 0, "initial": 60836806, "explosion_total": 111117312},
+    {"enchant_percent": 10, "climax_level": 0, "initial": 66920486, "explosion_total": 122229042},
+    {"enchant_percent": 10, "climax_level": 3, "initial": 66920486, "explosion_total": 244458086},
+    {"enchant_percent": 0, "climax_level": 3, "initial": 60836806, "explosion_total": 222234624}
+  ],
+  "first_attack_panel": {"patk": 58, "smatk": 223},
+  "rune_not_observed_in_recording": true
+}

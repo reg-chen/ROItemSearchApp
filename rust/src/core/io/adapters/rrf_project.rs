@@ -213,7 +213,36 @@ pub fn from_observations(
     let mut dormant = Vec::new();
     let mut confirmed = Vec::new();
     let observed_slots: Vec<_> = observed.gear.iter().map(|g| (g.slot, g.item)).collect();
+    // The wire format can mirror a single two-handed weapon into both
+    // hand rows. Require exact identity and every observed value to agree,
+    // plus a positive exclusive right-hand placement. Do not discard
+    // conflicts or independently legal dual-wield occurrences.
+    let unique_hand = |slot| {
+        let mut rows = observed.gear.iter().filter(|g| g.slot == slot);
+        let row = rows.next()?;
+        rows.next().is_none().then_some(row)
+    };
+    let mirrored_offhand = unique_hand(3)
+        .zip(unique_hand(4))
+        .is_some_and(|(off, main)| {
+            off.item == main.item
+                && off.cards == main.cards
+                && off.refine == main.refine
+                && off.grade == main.grade
+                && off.random_options == main.random_options
+                && off.unparsed_options == main.unparsed_options
+                && NonZeroU64::new(u64::from(main.item)).is_some_and(|id| {
+                    runtime
+                        .placements
+                        .catalog
+                        .occupies_offhand(player, &ItemId(Id::Official(id)))
+                })
+        });
     for gear in observed.gear {
+        if gear.slot == 3 && mirrored_offhand {
+            // The complete second row remains in serialized raw evidence.
+            continue;
+        }
         let item = NonZeroU64::new(u64::from(gear.item)).map(|id| ItemId(Id::Official(id)));
         let rules = &runtime.placements.catalog;
         let shared_anchor = item.as_ref().and_then(|item| {
@@ -537,7 +566,7 @@ pub fn from_observations(
         .unwrap_or_default();
     original.combat.insert(
             "rrf_import_evidence".into(),
-            serde_json::json!({"schema_version":1,"observations":evidence,"warnings":warnings,"reviewed":false}),
+            serde_json::json!({"schema_version":1,"observations":evidence,"unobserved_inputs":["rune"],"warnings":warnings,"reviewed":false}),
         );
 
     Ok(ReplayProject {

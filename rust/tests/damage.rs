@@ -732,3 +732,122 @@ fn explicit_chain_lightning_damage_target_is_replaceable_and_scoped() {
         assert!(CombatTables::read(&data.to_string()).is_err());
     }
 }
+
+/// Re-run the real damage pipeline from anonymous, numerical projections.
+/// No private recording, character identity or equipment listing is stored.
+/// The observed damage is distinct from the frozen exact Rust result:
+/// the two peak observations differ by 26/28 points, not a test tolerance.
+#[test]
+fn twro_recorded_crimson_and_comet_damage_projection() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../fixtures/twro_skill_damage_projection.json"
+    ))
+    .unwrap();
+    let catalog = catalog();
+    for capture in fixture.as_array().unwrap() {
+        let skill = capture["skill"].as_u64().unwrap() as u32;
+        let id = SkillId(Id::Official(NonZeroU32::new(skill).unwrap()));
+        let inputs: AttackInputs = serde_json::from_value(capture["inputs"].clone()).unwrap();
+        let base: AttackBase = serde_json::from_value(capture["base"].clone()).unwrap();
+        for row in capture["cases"].as_array().unwrap() {
+            let climax = row["climax"].as_bool().unwrap_or(false);
+            let enchant = row["enchant"].as_bool().unwrap_or(false);
+            let poison = row["magic_poison"].as_bool().unwrap_or(false);
+            let learned = HashMap::from([(skill, 5), (5232, 5)]);
+            let used = if climax {
+                HashSet::from([5232])
+            } else {
+                HashSet::new()
+            };
+            let context = FormulaContext {
+                variables: HashMap::from([
+                    ("Sklv".into(), Numeric::Int(5)),
+                    ("BaseLv".into(), Numeric::Int(i128::from(inputs.base_level))),
+                    (
+                        "total_SPL".into(),
+                        Numeric::Int(inputs.stats.get(ro_core::stats::Stat::Spl)),
+                    ),
+                ]),
+                learned: &learned,
+                used: &used,
+                weapon_class: inputs.right.class,
+                target_size: inputs.target.size,
+            };
+            let plan = catalog
+                .get(&id)
+                .unwrap()
+                .plan(
+                    &id,
+                    &context,
+                    inputs.target.race,
+                    inputs.attack_element,
+                    None,
+                )
+                .unwrap();
+            let mut terms: Vec<Term> = serde_json::from_value(capture["terms"].clone()).unwrap();
+            if enchant {
+                // The actual +0 item program supplies both independent IDs.
+                for id in [5235, 5236] {
+                    terms.push(Term {
+                        kind: "skill_equipment".into(),
+                        selector: Some("skill".into()),
+                        index: Some(id),
+                        percent: true,
+                        tenths: 100,
+                    });
+                }
+            }
+            let segment = Segment {
+                label: "twro_observation".into(),
+                round: 0,
+                skill: plan.segments[0].input,
+                target_damage: TargetDamage {
+                    mdefc: capture["mdefc"].as_f64().unwrap(),
+                    damage_multiplier_percent: 100.0,
+                    betelgeuse_reduction_percent: 0.0,
+                },
+                special: SpecialDamage {
+                    magic_poison: poison,
+                    ..Default::default()
+                },
+                terms,
+                enabled: learned,
+                used,
+                expected: Value::Null,
+            };
+            let actual = plan
+                .calculate(&SkillDamageEnvironment {
+                    tables: &TABLES,
+                    inputs,
+                    base: &base,
+                    effects: &segment.effects(),
+                    target_damage: segment.target_damage,
+                    special: segment.special,
+                    learned: &segment.enabled,
+                    used: &segment.used,
+                })
+                .unwrap();
+            let display: Vec<_> = actual
+                .display_indices
+                .iter()
+                .map(|&i| actual.raw_segments[i].total_damage)
+                .collect();
+            let expected: Vec<i64> =
+                serde_json::from_value(row["expected_core_segments"].clone()).unwrap();
+            assert_eq!(display, expected, "skill {skill}, case {row}");
+            assert_eq!(actual.total_damage, expected.iter().sum::<i64>());
+            let recorded: Vec<i64> =
+                serde_json::from_value(row["recorded_segments"].clone()).unwrap();
+            let exact_delta: Vec<i64> =
+                serde_json::from_value(row["core_minus_recorded"].clone()).unwrap();
+            assert_eq!(
+                expected
+                    .iter()
+                    .zip(recorded)
+                    .map(|(a, b)| a - b)
+                    .collect::<Vec<_>>(),
+                exact_delta
+            );
+        }
+    }
+}
