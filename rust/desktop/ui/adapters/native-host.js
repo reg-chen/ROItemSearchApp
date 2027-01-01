@@ -135,6 +135,7 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
       targets:request=>call('catalog_targets',{request}),
       routes:request=>call('catalog_routes',{request}),
       detail:request=>call('catalog_detail',{request}),
+      openBudget:(targetId,routeId,rowId=null)=>call('enchant_budget_open',{targetId,routeId,rowId}),
       budget:(request,runId=null)=>call('catalog_enchant_budget',{request,...(runId===null?{}:{runId})}),
       budgetBegin,budgetCancel
     }),

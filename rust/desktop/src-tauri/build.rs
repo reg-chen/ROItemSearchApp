@@ -11,6 +11,7 @@ fn main() {
             "item_reference_related_open",
             "item_reference_ready",
             "tool_window_open",
+            "enchant_budget_open",
             "monster_window_open",
             "monster_window_context",
             "monster_window_mode",

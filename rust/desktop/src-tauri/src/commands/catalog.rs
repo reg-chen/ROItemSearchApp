@@ -67,7 +67,7 @@ pub struct DetailRequest {
     target_id: String,
     route_id: String,
 }
-fn with_catalog<T>(
+pub(crate) fn with_catalog<T>(
     app: &AppHandle,
     query: impl FnOnce(&CatalogService) -> Result<T, String>,
 ) -> Result<T, String> {
@@ -137,15 +137,8 @@ pub async fn catalog_detail(app: AppHandle, request: DetailRequest) -> Result<De
     })
     .await
 }
-fn enchant_budget_window(window: &WebviewWindow) -> Result<(), String> {
-    if !matches!(window.label(), "main" | "query-enchant") {
-        return Err("enchant budget window required".into());
-    }
-    Ok(())
-}
-
 fn budget_trial_window(window: &WebviewWindow) -> Result<(), String> {
-    if matches!(window.label(), "main" | "query-enchant" | "tool-refinement") {
+    if matches!(window.label(), "tool-enchant-budget" | "tool-refinement") {
         Ok(())
     } else {
         Err("budget window required".into())
@@ -194,7 +187,11 @@ pub async fn catalog_enchant_budget(
 ) -> Result<ro_core::core::tools::enchant_budget::BudgetResult, String> {
     use ro_core::core::tools::enchant_budget::{compare_with_cancel, Method};
     use ro_host_core::budget_trial::TrialPacer;
-    enchant_budget_window(&window)?;
+    crate::standalone_windows::require_enchant_budget(
+        &window,
+        &request.target_id,
+        &request.table_id,
+    )?;
     let permit = claim_budget_trial(
         &window,
         request.method == Method::Simulation,

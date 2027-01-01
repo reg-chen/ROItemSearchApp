@@ -98,6 +98,7 @@ fn main() {
             item_window::item_reference_related_open,
             item_window::item_reference_ready,
             standalone_windows::tool_window_open,
+            standalone_windows::enchant_budget_open,
             monster_window::monster_window_open,
             monster_window::monster_window_context,
             monster_window::monster_window_mode,

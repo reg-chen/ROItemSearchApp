@@ -41,7 +41,9 @@
         "preferences-tool",
         "item-reference-tool",
         "pet-tool",
-        "refinement-tool"
+        "refinement-tool",
+        "enchant-budget-tool",
+        "enchant-query-window"
       ]
     }
   },

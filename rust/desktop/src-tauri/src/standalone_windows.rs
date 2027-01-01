@@ -25,6 +25,7 @@ pub enum Kind {
     ProjectImage,
     Pet,
     Refinement,
+    EnchantBudget,
 }
 impl Kind {
     fn label(self) -> &'static str {
@@ -42,6 +43,7 @@ impl Kind {
             Self::ProjectImage => "tool-project-image",
             Self::Pet => "tool-pet",
             Self::Refinement => "tool-refinement",
+            Self::EnchantBudget => "tool-enchant-budget",
         }
     }
     fn title(self, english: bool) -> &'static str {
@@ -60,6 +62,7 @@ impl Kind {
                 Self::ProjectImage => "Project image preview",
                 Self::Pet => "Pet lookup",
                 Self::Refinement => "Refinement budget",
+                Self::EnchantBudget => "Enchantment budget",
             };
         }
         match self {
@@ -76,6 +79,7 @@ impl Kind {
             Self::ProjectImage => "專案圖片預覽",
             Self::Pet => "寵物查詢工具",
             Self::Refinement => "精煉與升階試算",
+            Self::EnchantBudget => "附魔消耗試算",
         }
     }
     fn has_projects(self) -> bool {
@@ -124,6 +128,16 @@ struct LogHistory {
     project: String,
     message: String,
 }
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnchantBudgetContext {
+    target_id: String,
+    target_label: String,
+    routes: Vec<ro_core::core::tools::Route>,
+    selected_route: String,
+    selected_row: Option<ro_core::core::tools::Row>,
+    context: Option<crate::query_windows::PublicContext>,
+}
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicContext {
@@ -138,6 +152,7 @@ pub struct PublicContext {
     pub diagnostic: Option<serde_json::Value>,
     pub project_image: Option<serde_json::Value>,
     pub pet_id: Option<String>,
+    pub enchant_budget: Option<EnchantBudgetContext>,
 }
 pub struct Context {
     public: PublicContext,
@@ -186,6 +201,28 @@ pub fn context(window: &WebviewWindow, kind: Option<Kind>) -> Result<Arc<Mutex<C
         }
     }
     Ok(ctx)
+}
+pub fn require_enchant_budget(
+    window: &WebviewWindow,
+    target: &str,
+    table: &str,
+) -> Result<(), String> {
+    let ctx = context(window, Some(Kind::EnchantBudget))?;
+    let c = lock(&ctx)?;
+    let budget = c
+        .public
+        .enchant_budget
+        .as_ref()
+        .ok_or("missing enchant budget context")?;
+    if budget.target_id != target
+        || !budget
+            .routes
+            .iter()
+            .any(|route| route.group_id.as_deref() == Some(table))
+    {
+        return Err("enchant budget scope mismatch".into());
+    }
+    Ok(())
 }
 pub fn project_context(window: &WebviewWindow) -> Result<Option<Arc<Mutex<Context>>>, String> {
     if window.label() == "main" {
@@ -269,6 +306,7 @@ pub async fn tool_window_open(
         refresh_only.unwrap_or(false),
         cover_preview,
         None,
+        None,
     )
     .await
 }
@@ -297,6 +335,87 @@ pub async fn open_pet_reference(app: AppHandle, target_id: String) -> Result<boo
         false,
         None,
         Some(target_id),
+        None,
+    )
+    .await
+}
+/// Read-only budget context resolved from the existing catalog and query
+/// scope. Renderer sends only stable target, route and optional row IDs.
+#[tauri::command]
+pub async fn enchant_budget_open(
+    app: AppHandle,
+    window: WebviewWindow,
+    target_id: String,
+    route_id: String,
+    row_id: Option<String>,
+) -> Result<bool, String> {
+    use ro_core::core::tools::QueryKind;
+    if !matches!(window.label(), "main" | "query-enchant") {
+        return Err("enchant query window only".into());
+    }
+    let context = if window.label() == "query-enchant" {
+        Some(crate::query_windows::query_window_context(
+            window.clone(),
+            app.state::<crate::query_windows::QueryWindows>(),
+        )?)
+    } else {
+        None
+    };
+    if ro_core::core::entities::build::parse_official_id(&target_id).is_none() {
+        return Err("unresolved enchant host ID".into());
+    }
+    let lookup_app = app.clone();
+    let budget = crate::commands::worker(move || {
+        crate::commands::catalog::with_catalog(&lookup_app, |catalog| {
+            let target_label = catalog
+                .targets(QueryKind::Enchant, &target_id, false)?
+                .into_iter()
+                .find(|target| target.id == target_id)
+                .ok_or("unknown enchant host")?
+                .label;
+            let routes = catalog.routes(QueryKind::Enchant, &target_id, false)?;
+            let group = routes
+                .iter()
+                .find(|route| route.id == route_id)
+                .and_then(|route| route.group_id.clone())
+                .ok_or("unknown enchant route")?;
+            let routes = routes
+                .into_iter()
+                .filter(|route| route.group_id.as_deref() == Some(group.as_str()))
+                .collect();
+            let selected_row = if let Some(row_id) = row_id {
+                Some(
+                    catalog
+                        .detail(QueryKind::Enchant, &target_id, &route_id)?
+                        .rows
+                        .into_iter()
+                        .find(|row| row.id == row_id)
+                        .ok_or("unknown enchant row")?,
+                )
+            } else {
+                None
+            };
+            Ok(EnchantBudgetContext {
+                target_id,
+                target_label,
+                routes,
+                selected_route: route_id,
+                selected_row,
+                context,
+            })
+        })
+    })
+    .await?;
+    open_tool_inner(
+        app,
+        window,
+        Kind::EnchantBudget,
+        None,
+        None,
+        false,
+        None,
+        None,
+        Some(budget),
     )
     .await
 }
@@ -310,7 +429,11 @@ async fn open_tool_inner(
     refresh_only: bool,
     cover_preview: Option<CoverPreview>,
     pet_id: Option<String>,
+    enchant_budget: Option<EnchantBudgetContext>,
 ) -> Result<bool, String> {
+    if (kind == Kind::EnchantBudget) != enchant_budget.is_some() {
+        return Err("enchant budget context required".into());
+    }
     if refresh_only && kind != Kind::Rotation {
         return Err("rotation refresh only".into());
     }
@@ -361,6 +484,20 @@ async fn open_tool_inner(
         None
     };
     if let Some(child) = app.get_webview_window(id) {
+        if let Some(budget) = enchant_budget {
+            let ctx = context(&child, Some(Kind::EnchantBudget))?;
+            let mut c = lock(&ctx)?;
+            c.check()?;
+            if c.public.enchant_budget.as_ref() != Some(&budget) {
+                c.public.enchant_budget = Some(budget);
+                drop(c);
+                app.state::<ro_host_core::budget_trial::BudgetTrials>()
+                    .cancel(id, None);
+                child
+                    .emit("ro-tool-context", ())
+                    .map_err(|e| e.to_string())?;
+            }
+        }
         if kind == Kind::Pet && pet_id.is_some() {
             let ctx = context(&child, Some(Kind::Pet))?;
             let mut c = lock(&ctx)?;
@@ -452,6 +589,7 @@ async fn open_tool_inner(
             diagnostic,
             project_image,
             pet_id,
+            enchant_budget,
         },
         owned,
         closed: false,

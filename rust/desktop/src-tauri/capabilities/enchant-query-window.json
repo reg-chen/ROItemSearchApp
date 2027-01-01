@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "enchant-query-window",
+  "description": "Open a read-only enchantment budget from an existing enchant query.",
+  "windows": ["query-enchant"],
+  "permissions": ["allow-enchant-budget-open"]
+}

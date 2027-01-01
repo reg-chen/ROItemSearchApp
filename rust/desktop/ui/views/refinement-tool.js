@@ -7,9 +7,9 @@ import {createWaitAnimation} from '../presentation/startup-animation.js';
 const gradeNames=['N','D','C','B','A'];
 const limits=(min,max)=>Array.from({length:max-min+1},(_,i)=>min+i);
 export async function openRefinementTool({element:el,t,button,hostContainer,onClose,adapter}){
- const surface=toolSurface(el,{hostContainer,onClose,label:t('refine.title'),className:'analysis-dialog refinement-tool'});
+ const surface=toolSurface(el,{hostContainer,onClose,label:t('refine.title'),className:'analysis-dialog budget-tool refinement-tool'});
  const status=el('p',{role:'status',class:'muted',text:t('q.loading')});
- const form=el('div',{class:'analysis-body refinement-form'}),resultNode=el('div',{class:'analysis-body refinement-results'});
+ const form=el('div',{class:'budget-inputs refinement-form'}),resultNode=el('div',{class:'budget-results refinement-results'});
  const priceInput=()=>el('input',{type:'text',inputmode:'numeric',pattern:'[0-9]{1,39}',maxlength:39,placeholder:'—',oninput:()=>updateTotals()});
  const basePrice=priceInput();
  let options=null,trial=null,busy=false,closed=false,results=new Map(),outputs=[];
@@ -22,7 +22,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  const sim=button(t('q.budgetSimulation'),()=>void calculate('simulation'),true);
  const stop=button(t('q.budgetCancel'),()=>void cancel());stop.hidden=true;
  surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('refine.title')}),...(hostContainer?[]:[button(t('tool.close'),()=>surface.close())])]),
-  form,status,priceEditor.node,resultNode,el('div',{class:'skin-actions'},[math,sim,stop]));
+  el('div',{class:'budget-workspace'},[form,status,priceEditor.node,resultNode]),el('div',{class:'skin-actions'},[math,sim,stop]));
  surface.node.addEventListener('close',()=>{closed=true;trial?.animation.finish();void cancel();priceEditor.dispose();surface.node.remove();},{once:true});
  surface.mount();surface.show();
  const profileValue=()=>options.profiles.find(p=>p.id===profile.value);
@@ -66,7 +66,8 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  }
  function render(){
   resultNode.replaceChildren();outputs=[];
-  for(const [method,data] of results){
+  for(const method of ['mathematical','simulation']){
+   const data=results.get(method);if(!data)continue;
    const total=el('output',{class:'budget-price-total',role:'status'});
    outputs.push({node:total,data});
    const mathResult=method==='simulation'?results.get('mathematical'):null;
@@ -77,14 +78,14 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    const rows=data.materials.map(m=>el('tr',{},[el('td',{text:formatDisplayName(m.name,m.itemId)}),qtyCell(m.quantity,mathResult?.materials.find(x=>x.itemId===m.itemId)?.quantity)]));
    if(!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount))rows.push(el('tr',{},[el('td',{text:t('refine.baseCopies',{refine:profileValue().replacement_from})}),qtyCell(data.baseEquipmentCount,mathResult?.baseEquipmentCount)]));
    const actionRows=data.actions.map(a=>el('tr',{},[el('td',{text:(profileValue().grade?gradeNames[a.from.grade]+' ':'')+'+'+a.from.refine}),el('td',{text:t('refine.action.'+a.method)}),el('td',{text:a.attempts}),el('td',{text:a.successes}),el('td',{text:a.failures})]));
-   const table=(head,body)=>el('table',{class:'analysis-table enchant-budget-actions'},[
+   const table=(head,body,kind)=>el('table',{class:'analysis-table '+kind},[
     el('thead',{},[el('tr',{},head.map(k=>el('th',{text:t(k)})))]),el('tbody',{},body)
    ]);
    resultNode.append(el('section',{class:'enchant-budget-case'},[
-    el('h3',{text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')}),total,
+    el('h4',{class:'budget-case-title',text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')}),total,
     el('p',{class:'muted',text:t('refine.attempts',{count:data.attempts})}),
-    table(['q.material','q.quantity'],rows),
-    el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'],actionRows)])
+    table(['q.material','q.quantity'],rows,'budget-material-table'),
+    el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'],actionRows,'enchant-budget-actions')])
    ]));
   }
   priceEditor.render([...results.values()]);updateTotals();
@@ -125,7 +126,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   gradeRows=el('div',{class:'refinement-grade-rows'},gradeAt.map((node,i)=>field('refine.gradeAt.'+i,node)));
   baseRow=field('refine.basePrice',basePrice);blessRow=field('refine.blessingFrom',blessing);
   initialGradeRow=field('refine.initialGrade',initialGrade);goalGradeRow=field('refine.goalGrade',goalGrade);
-  form.append(field('refine.profile',profile),el('div',{class:'native-inline'},[field('refine.initial',initial),initialGradeRow,field('refine.goal',goal),goalGradeRow]),blessRow,gradeRows,baseRow,el('p',{class:'muted',text:t('refine.feeNote')}));
+  form.append(el('div',{class:'refinement-selection'},[field('refine.profile',profile),el('div',{class:'refinement-range'},[field('refine.initial',initial),initialGradeRow,field('refine.goal',goal),goalGradeRow])]),el('div',{class:'refinement-policy'},[blessRow,gradeRows,baseRow]),el('p',{class:'budget-note muted',text:t('refine.feeNote')}));
   chooseProfile();status.textContent='';
  }catch(error){if(!closed)status.textContent=String(error?.message??error);}
 }

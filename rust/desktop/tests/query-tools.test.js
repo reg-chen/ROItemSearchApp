@@ -58,9 +58,10 @@ test('query view renders backend columns and conditional materials, skips empty 
   const button=(text,onclick,disabled)=>node('button',{text,onclick,disabled});
   const find=(n,predicate)=>[...(predicate(n)?[n]:[]),...(n.children??[]).flatMap(child=>find(child,predicate))];
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
-  const routeCalls=[],detailCalls=[];
+  const routeCalls=[],detailCalls=[],budgetCalls=[];
   const adapter=createQueryAdapter({
     targets:()=>[{id:'42',label:'item'}],
+    openBudget:(...ids)=>budgetCalls.push(ids),
     routes:request=>{routeCalls.push(request);return request.kind==='lapine'&&!request.showAll?[]:[{id:'r1',label:'route'}];},
     detail:request=>{
       detailCalls.push(request);
@@ -83,6 +84,9 @@ test('query view renders backend columns and conditional materials, skips empty 
     assert.deepEqual(headers.slice(0,3),['q.grade','q.enchantment','q.rate']);
     assert.ok(!headers.includes('q.action'));
     assert.ok(find(enchant,x=>x.text==='q.apply'&&x.disabled).length);
+    find(enchant,x=>x.tag==='tr'&&typeof x.onclick==='function')[0].onclick();
+    const budget=find(enchant,x=>x.tag==='button'&&x.text==='q.budget')[0];assert.equal(budget.disabled,false);budget.onclick();await tick();
+    assert.deepEqual(budgetCalls,[['42','r1','e1']]);
   }finally{globalThis.document=savedDocument;}
 });
 
@@ -218,6 +222,7 @@ test('enchant budget uses current baseline inputs, compares only native availabl
     targetId:'42',targetLabel:'Equipment',routes:[{id:'1:3',groupId:'1',label:'Fourth socket'}],
     context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
   const dialog=globalThis.document.body.children[0];const run=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0];
+  assert.equal(find(dialog,n=>n.tag==='table'&&n.class?.split(' ').includes('enchant-budget-targets')).length,1);
   const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');const picker=find(dialog,n=>n.class==='budget-goal-picker')[0];const checks=find(picker,n=>n.type==='checkbox');assert.equal(checks[0].checked,true);assert.equal(checks[1].checked,false);
   assert.equal(calls.length,0);
   controls[1].value='100';controls[1].listeners.change();assert.equal(calls.length,0);

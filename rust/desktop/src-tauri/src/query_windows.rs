@@ -67,13 +67,13 @@ pub struct QueryApplyResult {
     lapine_patch: Option<LapinePatch>,
     outcome: Option<serde_json::Value>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BudgetInitial {
     grade: u8,
     enchants: BTreeMap<u8, String>,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicContext {
     token: String,

@@ -10,14 +10,14 @@ export {budgetLuck} from '../state/budget-results.js';
 import {budgetLuck,luckIcons} from '../state/budget-results.js';
 // The renderer only collects a read-only plan. Native Core resolves exact
 // occurrences, prerequisites, material identities and probability.
-export async function openEnchantBudget({element:el,t,button,adapter,targetId,targetLabel,routes,context,selectedRow,selectedRoute}){
+export async function openEnchantBudget({element:el,t,button,adapter,targetId,targetLabel,routes,context,selectedRow,selectedRoute,hostContainer=null,onClose=null}){
  const group=routes.find(r=>r.id===selectedRoute)?.groupId;
  if(!targetId||!group||!adapter.budget)return;
  // Catalog displays physical holes in reverse of the official enchant order.
  const options=routes.filter(r=>r.groupId===group).reverse();
- const surface=toolSurface(el,{label:t('q.budget'),className:'analysis-dialog enchant-budget-dialog'});
+ const surface=toolSurface(el,{hostContainer,onClose,label:t('q.enchantBudgetTitle'),className:'analysis-dialog budget-tool enchant-budget-dialog'});
  const status=el('p',{role:'status',class:'muted',text:t('q.loading')});
- const inputs=el('div',{class:'analysis-body'}),results=el('div',{class:'enchant-budget-results'});
+ const inputs=el('div',{class:'budget-inputs enchant-budget-inputs'}),results=el('div',{class:'budget-results enchant-budget-results'});
  let closed=false,busy=false,revision=0,fields=[],trial=null;
  const methods=['direct','mathematical','simulation'];
  const methodLabels={direct:'q.budgetDirect',mathematical:'q.budgetMath',simulation:'q.budgetSimulation'};
@@ -46,7 +46,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  const grade=el('select',{'aria-label':t('grade')},['N','D','C','B','A'].map((label,i)=>el('option',{value:i,text:label})));
  const initial=context?.initialTargetId===targetId?context.budgetInitial:null;
  grade.value=String(initial?.grade??0);
- surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.budget')}),close]),inputs,status,pricing,results,el('div',{class:'skin-actions'},[...buttons,stop]));
+ surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.enchantBudgetTitle')}),...(hostContainer?[]:[close])]),el('div',{class:'budget-workspace'},[inputs,status,pricing,results]),el('div',{class:'skin-actions'},[...buttons,stop]));
  surface.node.addEventListener('close',()=>{closed=true;revision++;trial?.animation?.finish();void cancelTrial();priceEditor.dispose();surface.node.remove();},{once:true});
  surface.mount();surface.show();
  function planKey(){return JSON.stringify([context?.token??null,targetId,group,grade.value,fields.map(f=>[f.socket,f.start.value,f.goal.key()])]);}
@@ -106,7 +106,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
    start.setAttribute('aria-label',route.label+' '+t('q.budgetCurrent'));
    return {socket,start,goal,label:route.label};
   });
-  inputs.append(el('p',{class:'muted',text:formatDisplayName(targetLabel,targetId)}),el('label',{class:'field'},[el('span',{text:t('grade')}),grade]),el('div',{class:'analysis-table-wrap'},[el('table',{class:'analysis-table'},[
+  inputs.append(el('div',{class:'budget-target-head'},[el('h3',{text:formatDisplayName(targetLabel,targetId)}),el('label',{class:'field'},[el('span',{text:t('grade')}),grade])]),el('div',{class:'analysis-table-wrap'},[el('table',{class:'analysis-table enchant-budget-targets'},[
    el('thead',{},[el('tr',{},[t('q.enchantRoute'),t('q.budgetCurrent'),t('q.budgetGoal')].map(x=>el('th',{text:x})))]),
    el('tbody',{},fields.map(f=>el('tr',{},[el('td',{text:f.label}),el('td',{},[f.start]),el('td',{},[f.goal.node])])))
   ])]));
@@ -144,10 +144,10 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
      });
      const priceOutput=el('output',{class:'muted budget-price-total','aria-live':'polite'});priceOutputs.push({node:priceOutput,materials:c.materials});
      section.append(el('div',{class:'enchant-budget-case'},[
-      el('h4',{text:t(methodLabels[c.method])}),
+      el('h4',{class:'budget-case-title',text:t(methodLabels[c.method])}),
       priceOutput,
       ...(c.simulation?[el('p',{class:'muted',text:t('q.budgetTrialStats',c.simulation)})]:[]),
-      ...(lines.length?[el('table',{class:'analysis-table'},[el('thead',{},[el('tr',{},[el('th',{text:t('q.material')}),el('th',{text:t('q.quantity')}),...(prior?[el('th',{text:t('q.budgetPrevious')})]:[])])]),el('tbody',{},lines)])]:[el('p',{class:'muted',text:t('q.budgetZero')})]),
+      ...(lines.length?[el('table',{class:'analysis-table budget-material-table'},[el('thead',{},[el('tr',{},[el('th',{text:t('q.material')}),el('th',{text:t('q.quantity')}),...(prior?[el('th',{text:t('q.budgetPrevious')})]:[])])]),el('tbody',{},lines)])]:[el('p',{class:'muted',text:t('q.budgetZero')})]),
       ...(actionRows.length?[el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),el('table',{class:'analysis-table enchant-budget-actions'},[el('thead',{},[el('tr',{},['q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'].map(k=>el('th',{text:t(k)})))]),el('tbody',{},actionRows)])])]:[]),
       ...(c.steps.length?[el('details',{},[el('summary',{text:t('q.budgetSteps')}),el('ul',{},c.steps.map(s=>el('li',{text:fields.find(f=>f.socket===s.socket)?.label+' · '+(s.acceptedItemIds?.length?s.label:s.toItemId==null?t('q.budgetAnyGoal'):formatDisplayName(s.label,s.toItemId))+(c.method!=='direct'?' · '+(100*s.weight/s.range).toFixed(3)+'%':'')})))])]:[])
      ]));

@@ -2,6 +2,8 @@ import {coverDataUrl} from './presentation/project-cover.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {renderProjectImage} from './presentation/project-image.js';
 import {openRefinementTool} from './views/refinement-tool.js';
+import {openEnchantBudget} from './views/enchant-budget.js';
+import {createQueryAdapter} from './adapters/query-tools.js';
 import {openPetTool} from './views/pet-tool.js';
 import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
@@ -60,6 +62,22 @@ if(typeof tauri?.core?.invoke==='function'){
     break;
    }
    case 'refinement':await openRefinementTool({...common,adapter:host.refinement});break;
+   case 'enchant_budget':{
+    let revision=0;
+    const adapter=createQueryAdapter({...host.query,openItem:host.itemReference.open});
+    async function refreshBudget(){
+      const ticket=++revision;
+      try{
+        const next=(await host.toolWindow.context()).enchantBudget;
+        if(ticket!==revision||!next)return;
+        root.querySelector('.budget-tool')?.dispatchEvent(new Event('close'));
+        await openEnchantBudget({...common,adapter,...next});
+      }catch(error){if(ticket===revision)root.replaceChildren(element('p',{class:'notice',text:String(error.message??error)}));}
+    }
+    await tauri.event.listen('ro-tool-context',refreshBudget);
+    await refreshBudget();
+    break;
+   }
    case 'pet':{
     let controller=null,pending=context.petId;
     await tauri.event.listen('ro-tool-context',async()=>{try{pending=(await host.toolWindow.context()).petId;if(pending)controller?.select(pending);}catch{}});

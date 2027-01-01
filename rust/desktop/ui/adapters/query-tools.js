@@ -11,6 +11,7 @@ export function createQueryAdapter(transport){
   };
   if(typeof transport.openItem==='function')adapter.openItem=transport.openItem;
   if(typeof transport.action==='function')adapter.performAction=request=>transport.action(request);
+  if(typeof transport.openBudget==='function')adapter.openBudget=(targetId,routeId,rowId)=>transport.openBudget(targetId,routeId,rowId);
   if(typeof transport.budget==='function')adapter.budget=(request,runId)=>transport.budget(request,runId);
   if(typeof transport.budgetBegin==='function'&&typeof transport.budgetCancel==='function'){adapter.budgetBegin=()=>transport.budgetBegin();adapter.budgetCancel=id=>transport.budgetCancel(id);}
   if(transport.lapine)adapter.lapine=transport.lapine;

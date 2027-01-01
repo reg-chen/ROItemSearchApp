@@ -58,13 +58,22 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     ])]);
   };
   function canApply(row){return !!(enabled&&context?.scoped&&state.targetId===context.initialTargetId&&row?.canApply&&(context.socket==null||row.slotId===context.socket)&&typeof adapter.performAction==='function'&&!state.busy);}
+  let budgetOpening=false;
+  async function openBudget(row){
+    if(budgetOpening)return;budgetOpening=true;
+    try{
+      if(adapter.openBudget)await adapter.openBudget(state.targetId,state.routeId,row?.id??null);
+      else await openEnchantBudget({element:el,t,button,adapter,targetId:state.targetId,targetLabel:state.targets.find(x=>x.id===state.targetId)?.label,routes:state.routes,context,selectedRow:row,selectedRoute:state.routeId});
+    }catch(error){listStatus.textContent=String(error.message??error);listStatus.hidden=false;}
+    finally{budgetOpening=false;}
+  }
   function actions(){
     const row=state.detail?.rows?.find(x=>x.id===state.rowId);
     // This UI does not invent probability results or mutate a project. A future
     // Core tool adapter supplies action capability and verified output.
     const available=enabled&&typeof adapter.performAction==='function'&&!state.busy&&state.detail;
     const action=(id,key,allowed)=>button(t(key),()=>runAction(id),!(available&&allowed));
-    if(kind==='enchant')return [button(t('q.budget'),()=>void openEnchantBudget({element:el,t,button,adapter,targetId:state.targetId,targetLabel:state.targets.find(x=>x.id===state.targetId)?.label,routes:state.routes,context,selectedRow:row,selectedRoute:state.routeId}),!state.detail||state.busy||!adapter.budget),action('random','q.random',state.detail?.canRandom&&context?.scoped&&state.targetId===context.initialTargetId&&(context.socket==null||state.routeId?.endsWith(':'+context.socket))),action('apply','q.apply',canApply(row))];
+    if(kind==='enchant')return [button(t('q.budget'),()=>void openBudget(row),!state.detail||state.busy||!(adapter.openBudget||adapter.budget)),action('random','q.random',state.detail?.canRandom&&context?.scoped&&state.targetId===context.initialTargetId&&(context.socket==null||state.routeId?.endsWith(':'+context.socket))),action('apply','q.apply',canApply(row))];
     if(kind==='lapine')return [action('random','q.randomLapine',state.detail?.canRandom),...(state.showAll?[action('editProbability','q.editProbability',state.detail?.canEditProbability&&!!adapter.lapine),action('reload','q.reload',state.detail?.canReload)]:[])];
     return [];
   }

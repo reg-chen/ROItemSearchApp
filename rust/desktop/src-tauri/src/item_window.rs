@@ -46,6 +46,7 @@ pub async fn item_reference_open(
         "query-reform",
         "query-rune",
         "tool-pet",
+        "tool-enchant-budget",
         "tool-monster",
     ]
     .contains(&window.label())

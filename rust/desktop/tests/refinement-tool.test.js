@@ -21,6 +21,7 @@ test('independent refinement tool uses only official stage choices and scoped tr
  const root=node('root'),calls=[];
  const adapter={options:async()=>({profiles:data.profiles,gradeSteps:data.grade_steps}),budgetBegin:async()=>{calls.push(['begin']);return '1';},budgetCancel:async id=>calls.push(['cancel',id]),budget:async(request,id)=>{calls.push([request,id]);return {materials:[],actions:[],attempts:'1',baseEquipmentCount:'2'};}};
  await openRefinementTool({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
+ assert.equal(find(root,n=>n.class==='budget-workspace').length,1);
  const get=key=>find(root,n=>n.tag==='select'&&n['aria-label']===key)[0];
  const set=(key,value)=>{const n=get(key);n.value=String(value);n.onchange();};
  assert.equal(get('refine.initial').value,'7');assert.equal(get('refine.initial').disabled,true);
