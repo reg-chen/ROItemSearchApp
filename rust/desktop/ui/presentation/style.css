@@ -404,3 +404,11 @@ select:not([multiple]):not([size]),select[size="1"] {
 .refinement-grade-rows[hidden] {display:none}
 .refinement-results {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;min-height:0}
 .refinement-form .field[hidden] {display:none}
+
+.budget-goal-picker{min-width:0;max-width:100%}
+.budget-goal-picker>summary{cursor:pointer;min-height:24px;padding:3px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);overflow-wrap:anywhere}
+.budget-goal-picker>summary:hover{border-color:var(--accent)}
+.budget-goal-picker[inert]>summary{opacity:.5;cursor:default}
+.budget-goal-list{max-height:160px;overflow:auto;padding:4px;display:grid;gap:3px}
+.budget-goal-list .check{margin:0;white-space:normal}
+.budget-goal-list>.native-inline{position:sticky;top:0;background:var(--surface)}

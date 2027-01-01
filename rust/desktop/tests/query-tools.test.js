@@ -210,7 +210,7 @@ test('enchant budget uses current baseline inputs, compares only native availabl
  globalThis.document={body:node('body')};
  const calls=[];
  const adapter={
-   loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'},fromItem:{id:'99',label:'initial'}}]}),
+   loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'},fromItem:{id:'99',label:'initial'}},{outputItem:{id:'101',label:'alternative'}}]}),
    budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2'}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null}],unavailable:[]};}
  };
  try{
@@ -218,7 +218,7 @@ test('enchant budget uses current baseline inputs, compares only native availabl
     targetId:'42',targetLabel:'Equipment',routes:[{id:'1:3',groupId:'1',label:'Fourth socket'}],
     context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
   const dialog=globalThis.document.body.children[0];const run=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0];
-  const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');assert.equal(controls[2].value,'100');
+  const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');const picker=find(dialog,n=>n.class==='budget-goal-picker')[0];const checks=find(picker,n=>n.type==='checkbox');assert.equal(checks[0].checked,true);assert.equal(checks[1].checked,false);
   assert.equal(calls.length,0);
   controls[1].value='100';controls[1].listeners.change();assert.equal(calls.length,0);
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
@@ -235,7 +235,8 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical','simulation']);
   assert.equal(find(dialog,n=>n.text==='q.budgetPrevious').length,1);
-  controls[2].listeners.change();assert.equal(calls.length,3);assert.equal(find(dialog,n=>n.tag==='h4').length,0);
+  checks[1].onchange({target:{checked:true}});assert.equal(calls.length,3);assert.equal(find(dialog,n=>n.tag==='h4').length,0);
+  math.onclick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls.at(-1).slots,[{socket:3,initialItemId:'100',goalItemId:null,goalItemIds:['100','101']}]);
  }finally{globalThis.document=previous;}
 });
 
@@ -260,12 +261,11 @@ test('budget wildcard accepts any result and an unenchanting stop disables later
    adapter:{loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'}}]}),budget:async request=>{calls.push(request);return {cases:[],unavailable:[]};}},
    targetId:'42',targetLabel:'Equipment',routes:[1,2,3].map(i=>({id:'1:'+i,groupId:'1',label:'Socket '+i})),
    context:{},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:1'});
-  const dialog=globalThis.document.body.children[0],controls=find(dialog,n=>n.tag==='select');
-  const goals=[controls[2],controls[4],controls[6]];
-  assert.deepEqual(goals.map(g=>g.value),['*','*','100']);
-  assert.ok(!goals[0].children.some(o=>o.value===''));
-  goals[1].value='';goals[1].listeners.change();assert.equal(goals[2].disabled,true);assert.equal(goals[2].value,'');
-  goals[1].value='*';goals[1].listeners.change();assert.equal(goals[2].disabled,false);
+  const dialog=globalThis.document.body.children[0],goals=find(dialog,n=>n.class==='budget-goal-picker');
+  assert.deepEqual(goals.slice(0,2).map(g=>g.children[0].textContent),['q.budgetAnyGoal','q.budgetAnyGoal']);assert.equal(find(goals[2],n=>n.type==='checkbox')[0].checked,true);
+  assert.ok(!find(goals[0],n=>n.text==='q.budgetNoGoal').length);
+  find(goals[1],n=>n.text==='q.budgetNoGoal')[0].onclick();assert.equal(goals[2].inert,true);assert.equal(goals[2].children[0].textContent,'q.budgetNoGoal');
+  find(goals[1],n=>n.text==='q.budgetAnyGoal')[0].onclick();assert.equal(goals[2].inert,false);
   find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls[0].slots.map(s=>[s.socket,s.anyGoal??false,s.goalItemId]),[[3,true,null],[2,true,null],[1,false,null]]);
  }finally{globalThis.document=previous;}

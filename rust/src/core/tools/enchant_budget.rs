@@ -24,6 +24,8 @@ pub struct BudgetTarget {
     pub goal_item_id: Option<String>,
     #[serde(default)]
     pub any_goal: bool,
+    #[serde(default)]
+    pub goal_item_ids: Vec<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +55,9 @@ struct Edge {
     cost: Cost,
     weight: u64,
     range: u64,
+    // Combined verified outcomes of one random distribution. Empty for single or wildcard.
+    accepted: Vec<u64>,
+    branches: Vec<(u64, Vec<Edge>)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,6 +67,8 @@ pub struct BudgetStep {
     pub from_item_id: Option<String>,
     pub to_item_id: Option<String>,
     pub label: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub accepted_item_ids: Vec<String>,
     pub weight: u64,
     pub range: u64,
 }
@@ -157,6 +164,8 @@ fn edges(
             cost: row.cost.clone(),
             weight: 1,
             range: 1,
+            accepted: vec![],
+            branches: vec![],
         };
         if !result.contains(&edge) {
             result.push(edge);
@@ -233,6 +242,8 @@ fn edges(
                 cost: cost.clone(),
                 weight,
                 range,
+                accepted: vec![],
+                branches: vec![],
             };
             if !result.contains(&edge) {
                 result.push(edge);
@@ -313,11 +324,11 @@ enum Metric {
 }
 type Exact = BTreeMap<Metric, u128>;
 type Expected = BTreeMap<Metric, f64>;
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Goal {
     Skip,
     Any,
-    Item(u64),
+    Items(BTreeSet<u64>),
 }
 struct SlotGraph {
     initial: Option<u64>,
@@ -398,7 +409,95 @@ fn any_edge(rows: &[Edge], mode: Mode) -> Result<Edge, &'static str> {
         cost: first.cost.clone(),
         weight,
         range: first.range,
+        accepted: vec![],
+        branches: vec![],
     })
+}
+// Each accepted endpoint contributes only once. Branches share one verified
+// random distribution (same source, cost and range); later upgrade draws are
+// evaluated on the actually selected branch instead of pretending every
+// alternative follows a single chain.
+fn merge_random_paths(paths: Vec<Vec<Edge>>) -> Result<Vec<Edge>, &'static str> {
+    if paths.iter().any(Vec::is_empty) {
+        return Ok(vec![]);
+    }
+    let mut grouped: BTreeMap<u64, (Edge, Vec<Vec<Edge>>)> = BTreeMap::new();
+    for mut path in paths {
+        let first = path.remove(0);
+        let id = first.to.ok_or("ambiguous")?;
+        let group = grouped.entry(id).or_insert_with(|| (first.clone(), vec![]));
+        if group.0 != first {
+            return Err("ambiguous");
+        }
+        group.1.push(path);
+    }
+    let first = grouped.values().next().ok_or("noRoute")?.0.clone();
+    if grouped.values().any(|(edge, _)| {
+        edge.from != first.from || edge.cost != first.cost || edge.range != first.range
+    }) {
+        return Err("ambiguous");
+    }
+    if grouped.len() == 1 {
+        let (_, (edge, rest)) = grouped.into_iter().next().unwrap();
+        let mut route = vec![edge];
+        route.extend(merge_random_paths(rest)?);
+        return Ok(route);
+    }
+    let mut pooled = first;
+    pooled.to = None;
+    pooled.weight = 0;
+    for (id, (edge, paths)) in grouped {
+        pooled.weight = pooled.weight.checked_add(edge.weight).ok_or("overflow")?;
+        pooled.accepted.push(id);
+        pooled
+            .branches
+            .push((edge.weight, merge_random_paths(paths)?));
+    }
+    if pooled.weight == 0 || pooled.weight > pooled.range {
+        return Err("ambiguous");
+    }
+    // If all alternatives are terminal, a single pooled draw is sufficient.
+    if pooled.branches.iter().all(|(_, rest)| rest.is_empty()) {
+        pooled.branches.clear();
+    }
+    Ok(vec![pooled])
+}
+fn paths_for_goals(
+    edges: &[Edge],
+    initial: Option<u64>,
+    goals: &BTreeSet<u64>,
+    mode: Mode,
+) -> Result<Vec<Edge>, &'static str> {
+    if initial.is_some_and(|id| goals.contains(&id)) {
+        return Ok(vec![]);
+    }
+    let mut paths = Vec::new();
+    for &goal in goals {
+        match path(edges, initial, goal, mode) {
+            Ok(route) => paths.push(route),
+            Err("noRoute") => {}
+            Err(reason) => return Err(reason),
+        }
+    }
+    if paths.is_empty() {
+        return Err("noRoute");
+    }
+    if mode == Mode::Random {
+        return merge_random_paths(paths);
+    }
+    // A specified route is deterministic. Do not silently select between
+    // alternative recipes with differing material costs.
+    let costs = |route: &[Edge]| {
+        route
+            .iter()
+            .map(|edge| edge.cost.clone())
+            .collect::<Vec<_>>()
+    };
+    let first_costs = costs(&paths[0]);
+    if paths.iter().any(|route| costs(route) != first_costs) {
+        return Err("ambiguous");
+    }
+    Ok(paths.remove(0))
 }
 fn plan(
     graphs: &SlotGraphs,
@@ -425,13 +524,12 @@ fn plan(
         if initial.is_none() && !prior_filled {
             return Err((socket, "priorSlot"));
         }
-        let steps = match graph.goal {
+        let steps = match &graph.goal {
             Goal::Skip => unreachable!(),
             Goal::Any if initial.is_some() => vec![],
             Goal::Any => vec![any_edge(&graph.edges, mode).map_err(|reason| (socket, reason))?],
-            Goal::Item(goal) => {
-                path(&graph.edges, initial, goal, mode).map_err(|reason| (socket, reason))?
-            }
+            Goal::Items(goals) => paths_for_goals(&graph.edges, initial, goals, mode)
+                .map_err(|reason| (socket, reason))?,
         };
         for edge in steps {
             result.push((socket, edge));
@@ -439,8 +537,40 @@ fn plan(
     }
     Ok(result)
 }
+fn edge_can_fail(edge: &Edge) -> bool {
+    edge.weight < edge.range
+        || edge
+            .branches
+            .iter()
+            .any(|(_, rest)| rest.iter().any(edge_can_fail))
+}
 fn can_fail(plan: &Plan) -> bool {
-    plan.iter().any(|(_, edge)| edge.weight < edge.range)
+    plan.iter().any(|(_, edge)| edge_can_fail(edge))
+}
+fn cycle_edge(
+    socket: u8,
+    edge: &Edge,
+    reach: f64,
+    cost: &mut Expected,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> Result<f64, &'static str> {
+    add_weight(cost, &edge.cost, reach, resolve)?;
+    let action = ActionKey::enchant(socket, edge);
+    *cost.entry(Metric::Attempt(action)).or_default() += reach;
+    let success = reach * edge.weight as f64 / edge.range as f64;
+    *cost.entry(Metric::Success(action)).or_default() += success;
+    if edge.branches.is_empty() {
+        return Ok(success);
+    }
+    let mut total = 0.0;
+    for (weight, rest) in &edge.branches {
+        let mut branch_reach = reach * (*weight as f64) / edge.range as f64;
+        for next in rest {
+            branch_reach = cycle_edge(socket, next, branch_reach, cost, resolve)?;
+        }
+        total += branch_reach;
+    }
+    Ok(total)
 }
 fn cycle(
     plan: &Plan,
@@ -449,11 +579,7 @@ fn cycle(
     let mut cost = Expected::new();
     let mut reach = 1.0;
     for (socket, edge) in plan {
-        add_weight(&mut cost, &edge.cost, reach, resolve)?;
-        let action = ActionKey::enchant(*socket, edge);
-        *cost.entry(Metric::Attempt(action)).or_default() += reach;
-        reach *= edge.weight as f64 / edge.range as f64;
-        *cost.entry(Metric::Success(action)).or_default() += reach;
+        reach = cycle_edge(*socket, edge, reach, &mut cost, resolve)?;
     }
     if reach <= 0.0 || !reach.is_finite() {
         return Err("overflow");
@@ -507,6 +633,72 @@ fn expected(
     }
     Ok(cost)
 }
+struct PreparedEdge {
+    weight: u64,
+    range: u64,
+    action: ActionKey,
+    materials: Vec<(MaterialKey, u64)>,
+    branches: Vec<(u64, Vec<PreparedEdge>)>,
+}
+fn prepare_edge(
+    socket: u8,
+    edge: &Edge,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> Result<PreparedEdge, &'static str> {
+    Ok(PreparedEdge {
+        weight: edge.weight,
+        range: edge.range,
+        action: ActionKey::enchant(socket, edge),
+        materials: material_lines(&edge.cost, resolve)?,
+        branches: edge
+            .branches
+            .iter()
+            .map(|(weight, rest)| {
+                Ok((
+                    *weight,
+                    rest.iter()
+                        .map(|next| prepare_edge(socket, next, resolve))
+                        .collect::<Result<Vec<_>, _>>()?,
+                ))
+            })
+            .collect::<Result<Vec<_>, &'static str>>()?,
+    })
+}
+fn roll_prepared(
+    steps: &[PreparedEdge],
+    totals: &mut Exact,
+    stats: &mut Simulation,
+    draw: &mut impl FnMut(u64) -> Result<u64, String>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<bool, &'static str> {
+    for edge in steps {
+        if cancelled() {
+            return Err("simulationCancelled");
+        }
+        add_materials(totals, &edge.materials)?;
+        stats.enchant_attempts = stats.enchant_attempts.checked_add(1).ok_or("overflow")?;
+        *totals.entry(Metric::Attempt(edge.action)).or_default() += 1;
+        let mut roll = draw(edge.range).map_err(|_| "randomSource")?;
+        if roll >= edge.range {
+            return Err("randomSource");
+        }
+        if roll >= edge.weight {
+            stats.wrong_enchants = stats.wrong_enchants.checked_add(1).ok_or("overflow")?;
+            return Ok(false);
+        }
+        *totals.entry(Metric::Success(edge.action)).or_default() += 1;
+        for (weight, rest) in &edge.branches {
+            if roll < *weight {
+                if !roll_prepared(rest, totals, stats, draw, cancelled)? {
+                    return Ok(false);
+                }
+                break;
+            }
+            roll -= *weight;
+        }
+    }
+    Ok(true)
+}
 fn simulate(
     initial: &Plan,
     blank: &Plan,
@@ -515,23 +707,7 @@ fn simulate(
     draw: &mut impl FnMut(u64) -> Result<u64, String>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<(Exact, Simulation), &'static str> {
-    // Native item-code resolution and allocation happen once, not on every
-    // individual random draw. All trials still roll each enchant/reset.
-    let prepare = |plan: &Plan| -> Result<Vec<_>, &'static str> {
-        plan.iter()
-            .map(|(socket, edge)| {
-                Ok((
-                    edge.weight,
-                    edge.range,
-                    ActionKey::enchant(*socket, edge),
-                    material_lines(&edge.cost, resolve)?,
-                ))
-            })
-            .collect()
-    };
-    let initial = prepare(initial)?;
-    let blank = prepare(blank)?;
-    let reset_materials = if initial.iter().any(|(weight, range, _, _)| weight < range) {
+    let reset_materials = if can_fail(initial) {
         Some(material_lines(
             &reset.ok_or("resetUnavailable")?.cost,
             resolve,
@@ -539,53 +715,43 @@ fn simulate(
     } else {
         None
     };
+    let prepare = |plan: &Plan| {
+        plan.iter()
+            .map(|(socket, edge)| prepare_edge(*socket, edge, resolve))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let initial = prepare(initial)?;
+    let blank = prepare(blank)?;
     let mut totals = Exact::new();
     let mut stats = Simulation::default();
     let mut current = &initial;
-    'restart: loop {
-        for (weight, range, action, materials) in current {
+    loop {
+        if roll_prepared(current, &mut totals, &mut stats, draw, cancelled)? {
+            return Ok((totals, stats));
+        }
+        let reset = reset.ok_or("resetUnavailable")?;
+        loop {
             if cancelled() {
                 return Err("simulationCancelled");
             }
-            add_materials(&mut totals, materials)?;
-            stats.enchant_attempts = stats.enchant_attempts.checked_add(1).ok_or("overflow")?;
-            *totals.entry(Metric::Attempt(*action)).or_default() += 1;
-            let roll = draw(*range).map_err(|_| "randomSource")?;
-            if roll >= *range {
+            add_materials(
+                &mut totals,
+                reset_materials.as_deref().ok_or("resetUnavailable")?,
+            )?;
+            stats.reset_attempts = stats.reset_attempts.checked_add(1).ok_or("overflow")?;
+            *totals.entry(Metric::Attempt(ActionKey::Reset)).or_default() += 1;
+            let roll = draw(RESET_RANGE).map_err(|_| "randomSource")?;
+            if roll >= RESET_RANGE {
                 return Err("randomSource");
             }
-            if roll < *weight {
-                *totals.entry(Metric::Success(*action)).or_default() += 1;
-                continue;
+            if roll < reset.rate {
+                stats.successful_resets =
+                    stats.successful_resets.checked_add(1).ok_or("overflow")?;
+                *totals.entry(Metric::Success(ActionKey::Reset)).or_default() += 1;
+                break;
             }
-            stats.wrong_enchants += 1;
-            let reset = reset.ok_or("resetUnavailable")?;
-            loop {
-                if cancelled() {
-                    return Err("simulationCancelled");
-                }
-                add_materials(
-                    &mut totals,
-                    reset_materials.as_deref().ok_or("resetUnavailable")?,
-                )?;
-                stats.reset_attempts = stats.reset_attempts.checked_add(1).ok_or("overflow")?;
-                *totals.entry(Metric::Attempt(ActionKey::Reset)).or_default() += 1;
-                let roll = draw(RESET_RANGE).map_err(|_| "randomSource")?;
-                if roll >= RESET_RANGE {
-                    return Err("randomSource");
-                }
-                if roll < reset.rate {
-                    stats.successful_resets += 1;
-                    *totals.entry(Metric::Success(ActionKey::Reset)).or_default() += 1;
-                    break;
-                }
-            }
-            // Successful reset clears the whole piece, not just the failed
-            // slot. Everything in the blank plan is now necessary again.
-            current = &blank;
-            continue 'restart;
         }
-        return Ok((totals, stats));
+        current = &blank;
     }
 }
 fn action_view(
@@ -594,9 +760,21 @@ fn action_view(
     successes: String,
     failures: String,
     label: &impl Fn(u64) -> String,
+    alternatives: &BTreeMap<ActionKey, BTreeSet<u64>>,
 ) -> BudgetAction {
     let (socket, from_label, to_label) = match key {
-        ActionKey::Enchant { socket, from, to } => (Some(socket), from.map(label), to.map(label)),
+        ActionKey::Enchant { socket, from, to } => (
+            Some(socket),
+            from.map(label),
+            to.map(label).or_else(|| {
+                alternatives.get(&key).map(|ids| {
+                    ids.iter()
+                        .map(|&id| label(id))
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                })
+            }),
+        ),
         ActionKey::Reset => (None, None, None),
     };
     BudgetAction {
@@ -608,7 +786,11 @@ fn action_view(
         failures,
     }
 }
-fn exact_actions(totals: &Exact, label: &impl Fn(u64) -> String) -> Vec<BudgetAction> {
+fn exact_actions(
+    totals: &Exact,
+    label: &impl Fn(u64) -> String,
+    alternatives: &BTreeMap<ActionKey, BTreeSet<u64>>,
+) -> Vec<BudgetAction> {
     totals
         .iter()
         .filter_map(|(key, &n)| {
@@ -622,11 +804,16 @@ fn exact_actions(totals: &Exact, label: &impl Fn(u64) -> String) -> Vec<BudgetAc
                 success.to_string(),
                 n.saturating_sub(success).to_string(),
                 label,
+                alternatives,
             ))
         })
         .collect()
 }
-fn expected_actions(totals: &Expected, label: &impl Fn(u64) -> String) -> Vec<BudgetAction> {
+fn expected_actions(
+    totals: &Expected,
+    label: &impl Fn(u64) -> String,
+    alternatives: &BTreeMap<ActionKey, BTreeSet<u64>>,
+) -> Vec<BudgetAction> {
     totals
         .iter()
         .filter_map(|(key, &n)| {
@@ -646,6 +833,7 @@ fn expected_actions(totals: &Expected, label: &impl Fn(u64) -> String) -> Vec<Bu
                 format!("{success:.2}"),
                 format!("{:.2}", (n - success).max(0.0)),
                 label,
+                alternatives,
             ))
         })
         .collect()
@@ -721,11 +909,23 @@ pub fn compare_with_cancel(
         {
             return Err("enchant socket not found".into());
         }
-        let goal = match (target.any_goal, target.goal_item_id.as_deref()) {
-            (true, None) => Goal::Any,
-            (false, Some(id)) => Goal::Item(official(id)?),
-            (false, None) => Goal::Skip,
-            (true, Some(_)) => return Err("conflicting enchant goals".into()),
+        let mut goals = target
+            .goal_item_ids
+            .iter()
+            .map(|id| official(id))
+            .collect::<Result<BTreeSet<_>, _>>()?;
+        if let Some(id) = target.goal_item_id.as_deref() {
+            goals.insert(official(id)?);
+        }
+        let goal = if target.any_goal {
+            if !goals.is_empty() {
+                return Err("conflicting enchant goals".into());
+            }
+            Goal::Any
+        } else if goals.is_empty() {
+            Goal::Skip
+        } else {
+            Goal::Items(goals)
         };
         graphs.insert(
             target.socket,
@@ -789,6 +989,22 @@ pub fn compare_with_cancel(
             name: id.map(label).unwrap_or_else(|| "Zeny".into()),
             quantity,
         };
+        fn collect_alternatives(
+            socket: u8,
+            edge: &Edge,
+            out: &mut BTreeMap<ActionKey, BTreeSet<u64>>,
+        ) {
+            if !edge.accepted.is_empty() {
+                out.entry(ActionKey::enchant(socket, edge))
+                    .or_default()
+                    .extend(&edge.accepted);
+            }
+            for (_, rest) in &edge.branches {
+                for next in rest {
+                    collect_alternatives(socket, next, out);
+                }
+            }
+        }
         let outcome = (|| -> Result<CaseOutcome, &'static str> {
             if method == Method::Direct {
                 let mut totals = Exact::new();
@@ -816,9 +1032,13 @@ pub fn compare_with_cancel(
             } else {
                 &route
             };
+            let mut alternatives = BTreeMap::new();
+            for (socket, edge) in route.iter().chain(retry) {
+                collect_alternatives(*socket, edge, &mut alternatives);
+            }
             if method == Method::Mathematical {
                 let totals = expected(&route, retry, reset, &resolve)?;
-                let actions = expected_actions(&totals, &label);
+                let actions = expected_actions(&totals, &label, &alternatives);
                 let materials = totals
                     .into_iter()
                     .filter_map(|(key, v)| match key {
@@ -833,7 +1053,7 @@ pub fn compare_with_cancel(
                 });
             }
             let (totals, stats) = simulate(&route, retry, reset, &resolve, &mut draw, &cancelled)?;
-            let actions = exact_actions(&totals, &label);
+            let actions = exact_actions(&totals, &label, &alternatives);
             let materials = totals
                 .into_iter()
                 .filter_map(|(key, count)| match key {
@@ -864,17 +1084,39 @@ pub fn compare_with_cancel(
                 continue;
             }
         };
-        let steps = route
-            .iter()
-            .map(|(socket, edge)| BudgetStep {
-                socket: *socket,
+        fn emit_steps(
+            socket: u8,
+            edge: &Edge,
+            label: &impl Fn(u64) -> String,
+            steps: &mut Vec<BudgetStep>,
+        ) {
+            steps.push(BudgetStep {
+                socket,
                 from_item_id: edge.from.map(|v| v.to_string()),
                 to_item_id: edge.to.map(|id| id.to_string()),
-                label: edge.to.map(&label).unwrap_or_default(),
+                label: if edge.accepted.is_empty() {
+                    edge.to.map(label).unwrap_or_default()
+                } else {
+                    edge.accepted
+                        .iter()
+                        .map(|&id| label(id))
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                },
+                accepted_item_ids: edge.accepted.iter().map(ToString::to_string).collect(),
                 weight: edge.weight,
                 range: edge.range,
-            })
-            .collect();
+            });
+            for (_, rest) in &edge.branches {
+                for next in rest {
+                    emit_steps(socket, next, label, steps);
+                }
+            }
+        }
+        let mut steps = Vec::new();
+        for (socket, edge) in &route {
+            emit_steps(*socket, edge, &label, &mut steps);
+        }
         result.cases.push(BudgetCase {
             baseline,
             method,
@@ -985,6 +1227,60 @@ mod tests {
     }
 
     #[test]
+    fn alternative_targets_pool_weights_and_follow_actual_upgrade_branch() {
+        let edge = |from, to, weight, zeny| Edge {
+            from,
+            to: Some(to),
+            mode: Mode::Random,
+            cost: Cost {
+                zeny,
+                materials: vec![],
+            },
+            weight,
+            range: 100000,
+            accepted: vec![],
+            branches: vec![],
+        };
+        let edges = vec![
+            edge(None, 1, 20000, 10),
+            edge(None, 2, 30000, 10),
+            edge(Some(2), 3, 50000, 20),
+        ];
+        let goals = BTreeSet::from([1, 3]);
+        let route = paths_for_goals(&edges, None, &goals, Mode::Random).unwrap();
+        assert_eq!(route[0].weight, 50000);
+        let plan = vec![(3, route[0].clone())];
+        let (cost, p) = cycle(&plan, &resolve).unwrap();
+        assert!((p - 0.35).abs() < 1e-12);
+        assert!((cost[&Metric::Material(None)] - 16.0).abs() < 1e-12);
+        let reset = Reset {
+            enabled: true,
+            rate: 100000,
+            cost: Cost {
+                zeny: 5,
+                materials: vec![],
+            },
+        };
+        let mut rolls = [25000, 99999, 0, 0].into_iter();
+        let (cost, stats) = simulate(
+            &plan,
+            &plan,
+            Some(&reset),
+            &resolve,
+            &mut |_| Ok(rolls.next().unwrap()),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(cost[&Metric::Material(None)], 45);
+        assert_eq!((stats.enchant_attempts, stats.reset_attempts), (3, 1));
+        assert!(paths_for_goals(&edges, Some(1), &goals, Mode::Random)
+            .unwrap()
+            .is_empty());
+        let pooled = paths_for_goals(&edges, None, &BTreeSet::from([1, 2]), Mode::Random).unwrap();
+        assert_eq!(pooled[0].weight, 50000);
+        assert!(pooled[0].branches.is_empty());
+    }
+    #[test]
     fn failed_enchant_resets_until_success_and_restarts_all_slots() {
         let edge = |to, weight, zeny| Edge {
             from: None,
@@ -996,6 +1292,8 @@ mod tests {
             },
             weight,
             range: 100000,
+            accepted: vec![],
+            branches: vec![],
         };
         let blank = vec![(3, edge(1, 50000, 10)), (2, edge(2, 50000, 20))];
         let initial = vec![blank[1].clone()];

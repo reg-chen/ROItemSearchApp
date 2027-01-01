@@ -396,6 +396,7 @@ export default {
   "q.budgetGoal": "目標附魔",
   "q.budgetNoGoal": "不附魔",
   "q.budgetAnyGoal": "不指定",
+  "q.budgetSelectedGoals": "已選 {count} 項",
   "q.budgetDirect": "指定試算",
   "q.budgetMath": "數學隨機",
   "q.budgetSimulation": "真實試跑（本次看臉式）",

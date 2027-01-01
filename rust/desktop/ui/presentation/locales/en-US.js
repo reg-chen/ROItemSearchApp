@@ -396,6 +396,7 @@ export default {
   "q.budgetGoal": "Target enchantment",
   "q.budgetNoGoal": "Do not enchant",
   "q.budgetAnyGoal": "Any result",
+  "q.budgetSelectedGoals": "{count} selected",
   "q.budgetDirect": "Guaranteed estimate",
   "q.budgetMath": "Mathematical expectation",
   "q.budgetSimulation": "Random trial (this run)",

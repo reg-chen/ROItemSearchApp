@@ -281,6 +281,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             initial_item_id: Some(goal.clone()),
             goal_item_id: Some(goal),
             any_goal: false,
+            goal_item_ids: vec![],
         }],
     };
     let direct = compare(&runtime, &request, |_| panic!("direct must not draw")).unwrap();
@@ -386,6 +387,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             initial_item_id: None,
             goal_item_id: Some(id("Gear_ATK")),
             any_goal: false,
+            goal_item_ids: vec![],
         }],
     };
     let d = compare(&runtime, &dual, |_| panic!("direct must not draw")).unwrap();
@@ -408,12 +410,14 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             initial_item_id: None,
             goal_item_id: None,
             any_goal: false,
+            goal_item_ids: vec![],
         },
         BudgetTarget {
             socket: 2,
             initial_item_id: None,
             goal_item_id: Some(id("Gear_ATK")),
             any_goal: false,
+            goal_item_ids: vec![],
         },
     ];
     let later = compare(&runtime, &dual, |_| panic!("invalid route must not draw")).unwrap();
@@ -454,6 +458,7 @@ fn jupiter_lt_three_level_three_goals_are_not_truncated_at_a_million() {
                 initial_item_id: Some(goal.clone()),
                 goal_item_id: Some(goal),
                 any_goal: false,
+                goal_item_ids: vec![],
             }
         })
         .collect(),
@@ -478,6 +483,26 @@ fn jupiter_lt_three_level_three_goals_are_not_truncated_at_a_million() {
         .map(|a| a.attempts.parse::<f64>().unwrap())
         .sum();
     assert!(expected_attempts > 10_000_000.0);
+    // Actual Jupiter LT fourth-hole alternatives each weigh 600/100000.
+    request.slots[0].goal_item_ids = vec![id("Neev_INT_3"), id("Neev_DEX_3"), id("Neev_INT_3")];
+    let multi = compare(&runtime, &request, |_| panic!("math must not draw")).unwrap();
+    let pooled = multi
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        (pooled.steps[0].weight, pooled.steps[0].range),
+        (1200, 100000)
+    );
+    assert_eq!(pooled.steps[0].accepted_item_ids.len(), 2);
+    let current = multi
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Current)
+        .unwrap();
+    assert!(current.steps.is_empty());
+    request.slots[0].goal_item_ids.clear();
     request.method = Method::Simulation;
     let mut draws = 0u64;
     let result = compare(&runtime, &request, |_| {
