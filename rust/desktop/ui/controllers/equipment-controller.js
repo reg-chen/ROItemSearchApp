@@ -14,19 +14,19 @@ import {current,emptyEquipment,replaceEquipmentAttachment,replaceEquipmentItem} 
 import {tabColumn} from '../state/layout.js';
 
 export function createEquipmentController({state,ui,controllers}){
-  let nameLoading=false;
   function rememberPresetName(key,name,legacyName){state.catalog.presetNames.set(key,name);if(legacyName===name)state.catalog.legacyPresetOrigins.set(key,legacyName);else state.catalog.legacyPresetOrigins.delete(key);}
   function forgetPresetName(key){state.catalog.presetNames.delete(key);state.catalog.legacyPresetOrigins.delete(key);}
-  function itemName(id,placeholder=ui.t('empty')){return id?state.catalog.names.get(String(id))??'#'+id:placeholder;}
+  function itemName(id,placeholder=ui.t('empty')){return id?state.catalog.displayNames.label('item',id):placeholder;}
   function updateNames(){
-    if(nameLoading||!state.host.status?.catalogReady||!state.host.client?.names)return;
+    if(!state.host.status?.catalogReady)return;
     const d=current(state.workspace).draft,ids=new Set();
     for(const p of Object.values(d.equipment??{})){if(p.itemId)ids.add(String(p.itemId));for(const id of [...(p.cards??[]),...(p.enchants??[])])if(id)ids.add(String(id));}
     for(const row of d.slotEnchants??[])if(row.itemId)ids.add(String(row.itemId));
     for(const p of [d.rune,d.pet])if(p?.itemId)ids.add(String(p.itemId));
-    if(d.targetId&&!state.catalog.monsterNames.has(d.targetId)&&state.host.client.monsterNames){const id=d.targetId;state.catalog.monsterNames.set(id,'#'+id);state.host.client.monsterNames([id]).then(rows=>{if(rows?.[id])state.catalog.monsterNames.set(id,rows[id]);const node=document.querySelector('.damage-monster-button');if(node?.dataset.monsterId===id)node.textContent=ui.t('workspace.monsterSearch')+' ('+(state.catalog.monsterNames.get(id)??'#'+id)+')';}).catch(()=>{});}
-    const missing=[...ids].filter(id=>!state.catalog.names.has(id));if(!missing.length)return;
-    const epoch=state.catalog.namesEpoch;nameLoading=true;state.host.client.names(missing.slice(0,200)).then(rows=>{if(epoch!==state.catalog.namesEpoch)return;for(const id of missing.slice(0,200))state.catalog.names.set(id,rows?.[id]??'#'+id);for(const node of document.querySelectorAll('[data-item-name]')){const id=node.dataset.itemName;if(state.catalog.names.has(id)){node.textContent=state.catalog.names.get(id);node.title=state.catalog.names.get(id)+' #'+id;}}}).catch(()=>{}).finally(()=>{nameLoading=false;});
+    const names=state.catalog.displayNames,epoch=names.epoch;
+    if(d.targetId&&!names.has('monster',d.targetId)){const id=String(d.targetId);names.lookup('monster',id).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('.damage-monster-button'))if(node.dataset.monsterId===id)node.textContent=ui.t('workspace.monsterSearch')+' ('+names.label('monster',id)+')';}).catch(()=>{});}
+    const missing=[...ids].filter(id=>!names.has('item',id));if(!missing.length)return;
+    names.lookupMany('item',missing).then(()=>{if(epoch!==names.epoch)return;for(const node of document.querySelectorAll('[data-item-name]')){const id=node.dataset.itemName;if(names.has('item',id)){node.textContent=names.label('item',id);node.title=names.label('item',id,{includeId:true});}}}).catch(()=>{});
   }
   function focusSearch(slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false){
     state.selection.slot=slot;state.selection.socket=socket;state.selection.preview=null;state.projection.effectPreview=null;const project=current(state.workspace),session=searchSession(state.sessions.search,project);session.includeOther=!!project.draft.force;session.kind=kind;session.sharedHost=kind==='equipment'&&!project.draft.equipment[slot]?.itemId?occupiedSlot(project,slot,state.catalog.enhancements):null;session.socket=socket??0;session.slotOnly=slotOnly;session.query='';session.selectedKind=null;session.selectedId=kind==='equipment'?(project.draft.equipment[slot]?.itemId??session.sharedHost?.hostId):kind==='rune'?project.draft.rune?.itemId:kind==='pet'?project.draft.pet?.itemId:kind==='monster'?project.draft.targetId:socket!==null?(project.draft.equipment[slot]?.cards?.[socket]??project.draft.equipment[slot]?.enchants?.[socket]??project.draft.slotEnchants?.find(r=>r.slot===slot&&r.socket===socket)?.itemId):null;session.preferredId=session.selectedId;clearSearch(session);
@@ -63,7 +63,7 @@ export function createEquipmentController({state,ui,controllers}){
     const savePreset=(slot,piece,name)=>controllers.project.nativeOperation(async()=>{const scope=project.id+':'+slot;const ok=await saveNamedPreset(name,(key,replace,legacyName)=>state.host.client.equipment.save(slot,structuredClone(piece),{jobId:d.jobId,baseLevel:d.baseLevel},key,replace,legacyName),ui.t,message=>confirmMessage(ui.t,message),state.catalog.legacyPresetOrigins.get(scope)??null);if(ok){forgetPresetName(scope);state.host.message=ui.t('native.saved');}});
     const nav=partNavigation({element:ui.element,t:ui.t,slots:catalog.slots});
     const result=[ui.element('div',{class:'native-inline equipment-top'},[ui.element('strong',{text:ui.t('workspace.equipmentCard')}),nav])];
-    const nameBox=(label,id,slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false)=>ui.element('button',{type:'button',class:'name-field'+(state.selection.slot===slot&&state.selection.socket===socket?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?itemName(id,label)+' #'+id:label,'data-search-slot':slot,'data-search-socket':socket??'',...(id?{'data-item-name':String(id)}:{}),onclick:()=>focusSearch(slot,kind,socket,slotOnly)});
+    const nameBox=(label,id,slot,kind=searchKindForSlot(slot),socket=null,slotOnly=false)=>ui.element('button',{type:'button',class:'name-field'+(state.selection.slot===slot&&state.selection.socket===socket?' active':'')+(!id?' empty-field':''),text:itemName(id,label),title:id?state.catalog.displayNames.label('item',id,{includeId:true}):label,'data-search-slot':slot,'data-search-socket':socket??'',...(id?{'data-item-name':String(id)}:{}),onclick:()=>focusSearch(slot,kind,socket,slotOnly)});
     for(const {id,group} of catalog.slots){
       const supportsPreset=['equipment','shadow','costume'].includes(group),piece=d.equipment[id]??emptyEquipment(),occupied=occupiedSlot(project,id,state.catalog.enhancements);
       const section=ui.element('section',{class:'equipment-row',id:'equip-'+id,...(occupied?{'data-occupied-host':occupied.hostSlot}:{})},[ui.element('div',{class:'equipment-row-title'},[ui.element('strong',{text:ui.t('slot.'+id)}),...(occupied?[ui.element('small',{text:ui.t('native.occupiedBadge',{slot:ui.t('slot.'+occupied.hostSlot),id:occupied.hostId})})]:[])])]);
@@ -150,8 +150,8 @@ export function createEquipmentController({state,ui,controllers}){
   function search(){
    const project=current(state.workspace),session=searchSession(state.sessions.search,project);
    return workspaceSearchView({element:ui.element,t:ui.t,button:ui.button,project,slot:state.selection.slot,session,ready:!!state.host.status?.catalogReady,active:state.selection.slot!==null,
-     invoke:request=>state.host.client.choices(request),loadSource:id=>state.host.client.itemSources([id]),loadMonster:id=>state.host.client.monsterSnapshot(id),divinePride:state.host.client?.divinePride,clearField:clearSearchField,
-     onSelected:row=>{if(row){state.selection.preview=row;if(session.kind==='monster')state.catalog.monsterNames.set(row.id,row.name);else state.catalog.names.set(row.id,row.name);controllers.projection.refreshSourceView();}else{state.selection.preview=null;state.projection.effectPreview=null;controllers.projection.paintEvaluatedEffects();}},
+     invoke:request=>state.host.client.choices(request),loadSource:id=>state.host.client.itemSources([id]),loadMonster:id=>state.host.client.monsterSnapshot(id),database:state.host.client?.database,clearField:clearSearchField,
+     onSelected:row=>{if(row){state.selection.preview=row;state.catalog.displayNames.remember(session.kind==='monster'?'monster':'item',row.id,row.name);controllers.projection.refreshSourceView();}else{state.selection.preview=null;state.projection.effectPreview=null;controllers.projection.paintEvaluatedEffects();}},
      onForce:v=>controllers.workspace.commit(d=>d.force=v),onChanged:()=>{if(session.sharedHost&&project.draft.equipment[state.selection.slot]?.itemId)session.sharedHost=null;state.host.message='';controllers.workspace.renderAll();},isCurrent:p=>current(state.workspace)===p
    });
   }

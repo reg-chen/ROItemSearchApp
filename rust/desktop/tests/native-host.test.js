@@ -130,26 +130,26 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
 test('Divine Pride bridge is explicit fixed-purpose and credential is never returned by adapter',async()=>{
   const calls=[];
   const host=createNativeHost(async(name,args)=>{calls.push({name,args});return name==='divine_pride_config'?true:null;});
-  await host.divinePride.open('equipment','9007199254740993');
-  await host.divinePride.lookup('21064',true);
-  assert.equal(await host.divinePride.config(),true);
+  await host.database.open({kind:'equipment',id:'9007199254740993'});
+  await host.database.lookup('21064',true);
+  assert.equal(await host.database.config(),true);
   assert.deepEqual(calls,[
     {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993',provider:null}},
     {name:'divine_pride_monster',args:{id:'21064',fresh:true}},
     {name:'divine_pride_config',args:{}}
   ]);
-  assert.equal(host.divinePride.getKey,undefined);
-  assert.equal(host.divinePride.key,undefined);
+  assert.equal(host.database.getKey,undefined);
+  assert.equal(host.database.key,undefined);
 });
 
 test('native preferences uses explicit key write or clear and returns only status',async()=>{
  const calls=[];
  const host=createNativeHost(async(name,args)=>{calls.push({name,args});return {configured:true,remembered:true};});
- assert.deepEqual(await host.divinePride.preferences('status'),{configured:true,remembered:true});
- await host.divinePride.preferences('save','synthetic-key',true);
- await host.divinePride.preferences('clear');
- await host.divinePride.preferences('save','ragna-test-key',true,'ragnaplace');
- await host.divinePride.preferences('select',null,null,'ragnaplace');
+ assert.deepEqual(await host.database.preferences('status'),{configured:true,remembered:true});
+ await host.database.preferences('save','synthetic-key',true);
+ await host.database.preferences('clear');
+ await host.database.preferences('save','ragna-test-key',true,'ragnaplace');
+ await host.database.preferences('select',null,null,'ragnaplace');
  assert.deepEqual(calls,[
   {name:'divine_pride_preferences',args:{action:'status',key:null,remember:null,provider:null}},
   {name:'divine_pride_preferences',args:{action:'save',key:'synthetic-key',remember:true,provider:null}},
@@ -270,7 +270,22 @@ test('PNG Save As presents the content choice before opening the native file dia
 
 test('item reference has fixed narrow commands and preserves exact string IDs',async()=>{
  const calls=[];const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
- await host.itemReference.open();await host.itemReference.open('9007199254740993');await host.itemReference.search('描述',100);await host.itemReference.detail('9007199254740993');await host.itemReference.link('9007199254740993');
+ await host.itemReference.open();await host.itemReference.open('9007199254740993');await host.itemReference.search('描述',100);await host.itemReference.detail('9007199254740993');await host.database.open({kind:'item',id:'9007199254740993',scope:'itemReference'});
  assert.deepEqual(calls,[{name:'item_reference_open',args:{id:null}},{name:'item_reference_open',args:{id:'9007199254740993'}},{name:'item_reference_search',args:{query:'描述',offset:100,category:null}},{name:'item_reference_detail',args:{id:'9007199254740993'}},{name:'item_reference_link',args:{id:'9007199254740993'}}]);
  assert.equal(host.itemReference.openUrl,undefined);
+});
+
+
+test('shared external database API retains exact IDs and scoped native operations', async()=>{
+ const calls=[]; const host=createNativeHost(async(name,args)=>{calls.push({name,args});});
+ await host.database.open({kind:'monster',id:'22383',provider:'ragnaplace',scope:'monsterWindow',token:7});
+ await host.database.open({kind:'item',id:'9007199254740993',scope:'itemReference'});
+ await host.database.open({kind:'equipment',id:'9007199254740993'});
+ assert.deepEqual(calls,[
+  {name:'monster_window_link',args:{token:7,id:'22383',provider:'ragnaplace'}},
+  {name:'item_reference_link',args:{id:'9007199254740993'}},
+  {name:'divine_pride_open',args:{kind:'equipment',id:'9007199254740993',provider:null}}
+ ]);
+ assert.throws(()=>host.database.open({kind:'monster',id:'22383',scope:'itemReference'}),TypeError);
+ assert.throws(()=>host.database.open({kind:'monster',id:'22383',scope:'monsterWindow'}),TypeError);
 });

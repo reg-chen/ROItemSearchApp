@@ -8,6 +8,7 @@ impl Persistence {
             runtime: None,
             sessions: BTreeMap::new(),
             verified_monsters: BTreeMap::new(),
+            monster_name_cache: Default::default(),
             diagnostics: BTreeMap::new(),
             next_id: 1,
         }
@@ -21,6 +22,7 @@ impl Persistence {
                 }
             }
         }
+        self.monster_name_cache = Default::default();
         self.runtime = runtime;
     }
     /// Only native source readers can call this; never expose an IPC command that

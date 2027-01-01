@@ -1,11 +1,13 @@
 //! External data formats and wire adapters; domain computation lives outside.
 pub mod adapters;
+pub mod bounded_file;
 pub mod custom_catalogs;
 mod domain_loaders;
 pub mod equipment_json;
 pub mod legacy_json;
 pub mod lua;
 pub mod png;
+pub mod png_chunks;
 pub mod project_json;
 pub mod roc;
 pub mod rrf;
@@ -26,7 +28,7 @@ pub enum ReadProject {
 
 pub fn read_project(bytes: &[u8]) -> Result<ReadProject, String> {
     let png;
-    let input = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    let input = if bytes.starts_with(png_chunks::SIGNATURE) {
         png = serde_json::to_vec(&png::read_project_png(bytes)?).map_err(|e| e.to_string())?;
         png.as_slice()
     } else {

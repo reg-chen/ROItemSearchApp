@@ -1,9 +1,13 @@
+import {formatDisplayName} from './state/display-names.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {renderSkillAllocationImage,skillAllocationImageTheme} from './presentation/skill-allocation-image.js';
 import {attachPreparedTooltip,hideTooltip,installTitleTooltips,skillTooltipDescription} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {catalogId} from './state/catalog-identity.js';
+import {element} from './presentation/dom.js';
 import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
@@ -12,19 +16,8 @@ installTitleTooltips();
 installScopedSelection();
 
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
-const element=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
- for(const [key,val] of Object.entries(props)){
-  if(key==='text')node.textContent=val;
-  else if(key==='class')node.className=val;
-  else if(key.startsWith('on'))node.addEventListener(key.slice(2),val);
-  else if(key==='disabled')node[key]=val;
-  else if(val!==null&&val!==undefined)node.setAttribute(key,val);
- }
- node.append(...children);return node;
-};
 if(typeof tauri?.core?.invoke==='function'){
  const adapter=createNativeHost(tauri.core.invoke).skillTreeWindow;
  const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);
@@ -55,10 +48,18 @@ if(typeof tauri?.core?.invoke==='function'){
   const status=result.status?.kind&&result.status.kind!=='applied'?t('skills.allocation.'+result.status.kind,{...result.status,region:Number(result.status.region)+1}):'';
   allocation.textContent=[message?t(message):'',diagnostics,status,result.outside?.length?t('skills.outsideAllocation',{count:result.outside.length}):''].filter(Boolean).join(' · ');
  }
+ function skillName(id){
+  const key=catalogId(id);
+  if(key!==null)for(let i=view.tree.nodes.length-1;i>=0;i--){
+   const row=view.tree.nodes[i];
+   if(catalogId(row.id)!==key)continue;
+   const name=formatDisplayName(row.name??row.code,id,{fallback:''});
+   if(name)return name;
+  }
+  return formatDisplayName(key===null?null:view.names?.[key],id);
+ }
  function describeViolations(report){
-  const names=new Map(view.tree.nodes.map(row=>[String(row.id),row.name??row.code]));
-  const name=id=>names.get(String(id))??view.names?.[String(id)]??'#'+id;
-  return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>name(id)));
+  return (report.violations??[]).map(v=>t('skills.allocation.'+v.kind,{...v,region:Number(v.region)+1,previous:Number(v.previous)+1}).replace(/#(\d+)/g,(_,id)=>skillName(id)));
  }
  async function allocationFile(kind){
   if(editing||!view||view.message)return;
@@ -173,7 +174,7 @@ if(typeof tauri?.core?.invoke==='function'){
    attachPreparedTooltip(card,content);return card;
   }
   const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
-  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,names[row.id]??'#'+row.id,view.extraDescriptions?.[row.id]));
+  for(const row of scope.levels.filter(x=>!knownIds.has(x.id)))otherGrid.append(readonlyCard(row,skillName(row.id),view.extraDescriptions?.[row.id]));
   extraPage.append(otherGrid.children.length?otherGrid:element('p',{text:t('skills.noExtra')}));
   selectStage(sections.has(activeStage)?activeStage:(tree.groups.length?0:'extra'));
   allocation=element('p',{class:'notice','aria-live':'polite'});

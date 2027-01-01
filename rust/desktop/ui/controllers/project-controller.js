@@ -11,7 +11,7 @@ import {restoreWorkspace,workspaceRequest} from '../state/workspace-session.js';
 export function createProjectController({state,ui,controllers}){
   const treeCache=new Map();
   function syncHostStatus(status){
-    state.host.status=status;state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.enchantSlots.clear();state.catalog.lapineTargets.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.catalog.sourceCache.clear();state.catalog.names.clear();state.catalog.monsterNames.clear();state.catalog.runeRows=[];state.catalog.namesEpoch++;treeCache.clear();state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();for(const session of state.sessions.search.values())clearSearch(session);state.catalog.customSkillRows=[];
+    state.host.status=status;state.sessions.functions.clear();state.projection.character.clear();state.projection.damageChoice.clear();state.catalog.enchantSlots.clear();state.catalog.lapineTargets.clear();state.catalog.activeEnchant=null;state.catalog.activeLapine=null;state.catalog.sourceCache.clear();state.catalog.displayNames.clear();state.catalog.runeRows=[];treeCache.clear();state.projection.buffOrder.clear();state.projection.triggers.clear();state.catalog.enhancements.clear();for(const session of state.sessions.search.values())clearSearch(session);state.catalog.customSkillRows=[];
     if(status?.catalogReady&&state.host.client.runeChoices)state.host.client.runeChoices().then(rows=>{state.catalog.runeRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
     if(status?.skillsReady)state.host.client.skills.rows().then(rows=>{state.catalog.customSkillRows=rows;controllers.workspace.renderPanels();}).catch(()=>{});
     controllers.tools.setQueryTransport(status?.catalogReady?state.host.client.query:null);
@@ -57,7 +57,7 @@ export function createProjectController({state,ui,controllers}){
       const event=globalThis.__TAURI__?.event;
       if(event?.listen)await event.listen('ro-workspace-close',requestWorkspaceClose);
       state.host.message=ui.t('catalog.loading');controllers.workspace.renderStatus();const status=await host.status();syncHostStatus(status);state.host.message=status.startupError??'';
-      try{const saved=await host.damageBaseline?.restore();if(saved)state.comparison.baseline=saved;}catch(error){state.host.message=error.message??String(error);}
+      try{state.comparison.baseline=await host.damageBaseline?.restore()??null;}catch(error){state.host.message=error.message??String(error);}
       try{const saved=await host.defenseBaseline?.restore();if(saved)state.defenseComparison.baseline=saved;}catch(error){state.host.message=error.message??String(error);}
       let recovered=null;
       try{

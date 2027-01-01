@@ -1,3 +1,5 @@
+import {formatDisplayName} from '../state/display-names.js';
+import {catalogId} from '../state/catalog-identity.js';
 // Presentation-only report painter. All numbers originate from the native
 // calculation projection; no DOM scraping, network, or second calculator.
 import {translate} from './strings.js';
@@ -8,6 +10,7 @@ import {damageReport,defenseText} from '../views/calculation.js';
 const decimal=value=>Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
 const integer=value=>String(value??'—').replace(/\B(?=(\d{3})+(?!\d))/g,',');
 const range=(min,max)=>String(min)===String(max)?integer(max):integer(min)+' – '+integer(max);
+const projectItemName=(names,id)=>{const key=catalogId(id);return formatDisplayName(key===null?null:names?.[key],id);};
 
 export function reportSections(report,locale='zh-TW'){
   const {draft:d,view:v,names,title,jobName}=report;
@@ -15,7 +18,10 @@ export function reportSections(report,locale='zh-TW'){
   if(!v.complete||!damage)return summarySections(report,locale);
   const pair=(zh,en)=>locale==='en-US'?en:zh;
   const slot=id=>translate(locale,'slot.'+id);
-  const named=id=>names[id]||'#'+id;
+  const named=id=>projectItemName(names,id);
+  const skillNames=new Map((v.skills??[]).filter(row=>catalogId(row.id)).map(row=>[catalogId(row.id),row.name]));
+  const buffNames=new Map();
+  for(const row of [...(v.buffOrder?.priority??[]),...(v.buffOrder?.regular??[])]){const id=catalogId(row.id);if(id&&formatDisplayName(row.label,id,{fallback:''}))buffNames.set(id,row.label);}
   const row=(label,value)=>({label:String(label),value:String(value??'—')});
   const t=damage.attack.target;
   const tr=key=>translate(locale,key);
@@ -60,14 +66,14 @@ export function reportSections(report,locale='zh-TW'){
       d.rune?[row(slot(100),named(d.rune.itemId)+' +'+d.rune.refine+' / '+pair('群組','Groups')+' '+d.rune.groups)]:[],
       d.pet?[row(slot(101),named(d.pet.itemId)+' / '+pair('親密度','Intimacy')+' '+d.pet.intimacy)]:[])},
     {title:pair('增益／料理及觸發','Buffs / consumables and triggers'),rows:[
-      ...d.selectedBuffs.map(id=>row('Buff',[...v.buffOrder.priority,...v.buffOrder.regular].find(b=>b.id===id)?.label||id)),
-      ...d.dynamicSkills.map(id=>row(pair('裝備技能','Granted skill'),v.skills.find(s=>String(s.id)===String(id))?.name||id)),
+      ...d.selectedBuffs.map(id=>row('Buff',formatDisplayName(buffNames.get(catalogId(id)),id,{fallback:String(id)}))),
+      ...d.dynamicSkills.map(id=>row(pair('裝備技能','Granted skill'),formatDisplayName(skillNames.get(catalogId(id)),id,{fallback:String(id)}))),
       ...d.attackSelections.map(s=>row(slot(s.slot),String(s.rule)))
     ]},
   ];
   const right=[
     {title:pair('敵方資訊','Target'),rows:[
-      row(pair('目標','Target'),d.targetId?(report.targetName||'#'+d.targetId):pair('手動設定','Manual')),
+      row(pair('目標','Target'),d.targetId?(formatDisplayName(catalogId(d.targetId)?report.targetName:null,d.targetId)):pair('手動設定','Manual')),
       row(pair('種族','Race'),targetName('race',t.race)),row(pair('階級','Class'),targetName('class',t.class)),
       row(pair('體型','Size'),targetName('size',t.size)),row(pair('屬性／等級','Element / level'),targetName('element',t.element)+' / '+t.element_level),
       row(pair('前 DEF','Soft DEF'),t.defc),row(pair('後 DEF','Hard DEF'),t.def),row(pair('後 MDEF','Hard MDEF'),t.mdef),...['res','mres','luk'].map(k=>row(k.toUpperCase(),t[k]))
@@ -83,7 +89,7 @@ function summarySections(report,locale){
   const {draft:d,names,title,jobName}=report;
   const pair=(zh,en)=>locale==='en-US'?en:zh;
   const row=(label,value)=>({label:String(label),value:String(value??'—')});
-  const named=id=>names[id]||'#'+id;
+  const named=id=>projectItemName(names,id);
   const slot=id=>translate(locale,'slot.'+id);
   return {title,header:'RO ITEM SEARCH APP  |  '+pair('角色配置','Character build'),
     subtitle:d.region+'  ·  '+jobName+'  ·  Base Lv.'+d.baseLevel+' / Job Lv.'+d.jobLevel,

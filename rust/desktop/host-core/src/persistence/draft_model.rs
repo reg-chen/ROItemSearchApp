@@ -94,22 +94,7 @@ pub(super) fn id_string(id: &StoredId) -> String {
         StoredId::Custom(id) => id.clone(),
     }
 }
-pub(super) fn parse_id(s: &str) -> Result<StoredId, String> {
-    if let Some(uuid) = s.strip_prefix("custom:") {
-        if uuid.len() == 32
-            && uuid
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
-            return Ok(StoredId::Custom(s.to_owned()));
-        }
-    } else if let Ok(id) = s.parse::<u64>() {
-        if id > 0 && id.to_string() == s {
-            return Ok(StoredId::Official(id));
-        }
-    }
-    Err("invalid stable item ID".into())
-}
+pub(super) use ro_core::core::io::project_json::parse_stored_id as parse_id;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

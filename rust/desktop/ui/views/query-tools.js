@@ -1,3 +1,4 @@
+import {formatDisplayName} from '../state/display-names.js';
 import {itemReference,itemReferenceId} from './item-reference.js';
 import {openLapineProbabilityEditor} from './lapine-probability-editor.js';
 import {roRichText} from '../presentation/ro-rich-text.js';
@@ -33,17 +34,18 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   left.append(...(context?.scoped?[el('p',{class:'muted',text:t('workspace.currentPart',{part:context.slot!=null?t('slot.'+context.slot):'#'+context.initialTargetId,kind:kind==='lapine'?t('workspace.option'):t('catalog.enchant')+(context.socket!=null?' '+(context.socket+1):'')})})]:[]),search,...(kind==='lapine'?[el('label',{class:'check'},[all,document.createTextNode(t('q.showAll'))])]:[]),label('q.targets'),targets);
   const listStatus=el('p',{class:'notice','aria-live':'polite'});left.append(listStatus);
   function renderTargets(){
-    targets.replaceChildren(...state.targets.map(row=>el('option',{value:row.id,text:row.label})));targets.value=state.targetId??'';
+    targets.replaceChildren(...state.targets.map(row=>el('option',{value:row.id,text:formatDisplayName(row.label,row.id)})));targets.value=state.targetId??'';
     const statusKey=!enabled?'q.corePending':state.busy?'q.loading':state.error?'q.failed':!state.targets.length?'q.noMatches':state.targetId?null:'q.selectTarget';listStatus.textContent=statusKey?t(statusKey):'';listStatus.hidden=!statusKey;targets.disabled=!enabled||state.busy;
   }
   const text=value=>value==null?'—':String(value);
   const reference=(id,content)=>itemReference({element:el,t,id,content,open:adapter.openItem,onError:error=>{listStatus.textContent=String(error.message??error);listStatus.hidden=false;}});
   function linkedCell(row,value,index,material){
-    const content=rich(text(value),state.rowId===row.id);
+    const id=material?row.item_id??row.itemId:row.itemId;
+    const content=rich(value==null&&id!=null&&(material&&index===0||!material&&index===1)?formatDisplayName(null,id):text(value),state.rowId===row.id);
     if(material&&index===0)return reference(row.item_id??row.itemId,content);
     if(kind==='rune'&&index===1&&!material)return reference(row.itemId,content);
     if(kind==='enchant'&&index===1&&!material){
-      if(row.fromItem&&row.outputItem)return el('span',{},[reference(row.fromItem.id,rich(row.fromItem.label)),document.createTextNode(' → '),reference(row.outputItem.id,rich(row.outputItem.label))]);
+      if(row.fromItem&&row.outputItem)return el('span',{},[reference(row.fromItem.id,rich(formatDisplayName(row.fromItem.label,row.fromItem.id))),document.createTextNode(' → '),reference(row.outputItem.id,rich(formatDisplayName(row.outputItem.label,row.outputItem.id)))]);
       return reference(row.itemId,content);
     }
     return content;
@@ -81,7 +83,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     const groupSelect=el('select',{'aria-label':t('q.enchantRoute'),onchange:e=>choose(state.routes.find(x=>x.groupId===e.target.value&&x.id.endsWith(':'+ (context?.socket??route?.id.split(':').at(-1))))?.id??state.routes.find(x=>x.groupId===e.target.value)?.id)},[...groups].map(([id,name])=>el('option',{value:id,text:name})));
     groupSelect.value=route?.groupId??'';
     const routes=groups.size?state.routes.filter(x=>x.groupId===route?.groupId):state.routes;
-    const tabs=el('div',{class:'analysis-controls','aria-label':t('q.routes')},routes.map(route=>el('button',{type:'button',text:route.label,'aria-pressed':String(route.id===state.routeId),onclick:()=>choose(route.id)})));
+    const tabs=el('div',{class:'analysis-controls','aria-label':t('q.routes')},routes.map(route=>el('button',{type:'button',text:formatDisplayName(route.label,route.id),'aria-pressed':String(route.id===state.routeId),onclick:()=>choose(route.id)})));
     const detail=state.detail;
     const previousScroll=middle.querySelector('.query-main-table')?.scrollTop??0;
     middle.replaceChildren(

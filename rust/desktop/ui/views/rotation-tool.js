@@ -1,3 +1,5 @@
+import {formatDisplayName} from '../state/display-names.js';
+import {catalogId} from '../state/catalog-identity.js';
 import {toolSurface} from './tool-surface.js';
 import {syncRotation,addRotationCard,moveRotationCard,removeRotationCard,autoTargets,setAutoTarget,rotationRequest} from '../state/analysis-drafts.js';
 import {targetValue} from '../state/damage-inputs.js';
@@ -50,10 +52,10 @@ export function openRotationTool(workspace,project,session,{element:el,t,button,
  const interval=el('p',{class:'muted'});
  body.append(el('h3',{text:t('rotation.heading')}),el('p',{text:t('rotation.explanation')}),context,el('div',{class:'rotation-options',id:'rotation-options'}),el('div',{class:'rotation-split'},[left,results]),el('h3',{text:t('rotation.timeline')}),interval,timelineHost,el('h3',{text:t('rotation.events')}),eventsHost,el('p',{class:'muted',text:t('rotation.rules')}));
  surface.node.append(...(head?[head]:[]),body);surface.mount();surface.show();
- let catalog=[],catalogJob=null,query='',attackOnly=true,pick='',result=null,error='',timer=null,revision=0,running=false,closed=false,dragged=null,defaultAdded=false;
+ let catalog=[],rowsById=new Map(),catalogJob=null,query='',attackOnly=true,pick='',result=null,error='',timer=null,revision=0,running=false,closed=false,dragged=null,defaultAdded=false;
  const formatElement=id=>id==null?t('rotation.unknown'):elements[id]?t('target.'+elements[id]):'#'+id;
- const row=id=>catalog.find(x=>x.id===String(id));
- const name=id=>row(id)?.name??'#'+id;
+ const row=id=>rowsById.get(catalogId(id));
+ const name=id=>formatDisplayName(row(id)?.name,id);
  const key=()=>JSON.stringify([s.character,s.duration,s.mode,s.cards]);
  const input=(value,min,max,step,change)=>el('input',{type:'number',value,min,max,step,onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}});
  const label=(text,node)=>el('label',{class:'field'},[el('span',{text}),node]);
@@ -123,7 +125,7 @@ export function openRotationTool(workspace,project,session,{element:el,t,button,
  async function refresh(forceCatalog=false){
   syncRotation(s,project);contextView();schedule();
   const job=project.draft.jobId;
-  if((job!==catalogJob||forceCatalog)&&adapter.rotationCatalog){try{const rows=await adapter.rotationCatalog(job);if(closed||project.draft.jobId!==job)return;catalog=rows;catalogJob=job;}catch(e){error=e.message;showResults();}}
+  if((job!==catalogJob||forceCatalog)&&adapter.rotationCatalog){try{const rows=await adapter.rotationCatalog(job);if(closed||project.draft.jobId!==job)return;catalog=rows;rowsById=new Map(rows.map(row=>[catalogId(row.id),row]).filter(([id])=>id!==null));catalogJob=job;}catch(e){error=e.message;showResults();}}
   if(closed)return;
   renderPicker();renderCards();
   if(!s.cards.length&&!defaultAdded&&catalog.length){defaultAdded=true;if(row(project.draft.attackSkill)&&project.draft.attackLevel>0)addCurrent();}

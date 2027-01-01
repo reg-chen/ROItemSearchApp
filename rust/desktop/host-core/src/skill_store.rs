@@ -2,13 +2,13 @@
 use crate::files::read_regular_bounded;
 use crate::persistence::write_selected;
 use ro_core::{
+    core::entities::build::parse_skill_id as id,
     skill_rules::{SkillRuleCatalog, SkillRuleSpec},
     Id, SkillId,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    num::NonZeroU32,
     path::{Path, PathBuf},
 };
 const LIMIT: usize = 4 * 1024 * 1024;
@@ -42,15 +42,11 @@ pub fn skill_labels(index: &ro_core::skills::SkillIndex) -> Vec<SkillLabelView> 
             if !seen.insert(id) {
                 return None;
             }
-            index.name_by_id(id).map(|name| SkillLabelView {
-                id: id.to_string(),
-                name: name.to_owned(),
-                code: index
-                    .labels()
-                    .iter()
-                    .filter(|other| other.id == row.id)
-                    .all(|other| other.code == row.code)
-                    .then(|| row.code.clone()),
+            let identity = index.identity_by_id(id)?;
+            Some(SkillLabelView {
+                id: identity.id.to_string(),
+                name: identity.name?.to_owned(),
+                code: identity.code.map(str::to_owned),
             })
         })
         .collect()
@@ -73,29 +69,6 @@ pub struct SkillStore {
     names: BTreeMap<String, String>,
     overlay: Overlay,
     path: PathBuf,
-}
-fn id(s: &str) -> Result<SkillId, String> {
-    if let Some(hex) = s.strip_prefix("custom:") {
-        if hex.len() != 32
-            || !hex
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
-            return Err("invalid custom skill ID".into());
-        }
-        let value = u128::from_str_radix(hex, 16).map_err(|_| "invalid custom skill ID")?;
-        if value == 0 {
-            return Err("zero custom skill ID".into());
-        }
-        return Ok(SkillId(Id::Custom(value)));
-    }
-    let n = s
-        .parse::<NonZeroU32>()
-        .map_err(|_| "invalid official skill ID")?;
-    if n.to_string() != s {
-        return Err("noncanonical official skill ID".into());
-    }
-    Ok(SkillId(Id::Official(n)))
 }
 impl SkillStore {
     pub fn load(data: &Path, path: PathBuf) -> Result<Self, String> {

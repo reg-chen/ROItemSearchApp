@@ -293,6 +293,13 @@ pub fn project_resolved(
         }
     };
     let effects = &result.calculation.character.effects;
+    crate::buff_order::annotate_actual(
+        runtime,
+        &mut view.buff_order,
+        effects,
+        &draft.selected_buffs,
+    );
+
     let stats = effects.character.final_stats;
     view.rows = rows(
         stats.base,

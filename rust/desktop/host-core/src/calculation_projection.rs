@@ -1,19 +1,65 @@
 //! Lossless desktop display projection over a single canonical Core calculation.
 //! Never calculates effects, damage, or timing independently.
+use crate::defense_projection::DefenseView;
 use ro_core::{
     combat::SkillCalculation,
     core::io::adapters::project_calculation::ProjectCalculation,
-    damage::{DamageStep, SkillSegmentInput},
+    damage::{AttackKind, DamageStep, SkillSegmentInput},
     skill_rules::{FormulaSource, SegmentLabel},
 };
 use serde::Serialize;
+
+/// The shared wire form of the Core input, used by live and comparison
+/// segments. The raw Core type retains its own (oracle) serialization.
+#[derive(Debug, Serialize)]
+pub struct SkillSegmentInputView {
+    pub skill_id: Option<u32>,
+    pub kind: AttackKind,
+    pub ranged: bool,
+    pub delayed_ranged: bool,
+    pub skill_cannon: bool,
+    pub critical_hit: f64,
+    pub formula_result: f64,
+    pub skill_special_atk: String,
+    pub attack_element: u32,
+    pub skill_hits: i32,
+}
+
+impl From<SkillSegmentInput> for SkillSegmentInputView {
+    fn from(input: SkillSegmentInput) -> Self {
+        let SkillSegmentInput {
+            skill_id,
+            kind,
+            ranged,
+            delayed_ranged,
+            skill_cannon,
+            critical_hit,
+            formula_result,
+            skill_special_atk,
+            attack_element,
+            skill_hits,
+        } = input;
+        Self {
+            skill_id,
+            kind,
+            ranged,
+            delayed_ranged,
+            skill_cannon,
+            critical_hit,
+            formula_result,
+            skill_special_atk: skill_special_atk.to_string(),
+            attack_element,
+            skill_hits,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DamageSegmentView {
     pub label: SegmentLabel,
     pub source: FormulaSource,
-    pub input: SkillSegmentInput,
+    pub input: SkillSegmentInputView,
     pub formula: String,
     pub skill_result: String,
     pub hit_min: String,
@@ -82,7 +128,7 @@ impl DamageView {
             Some(DamageSegmentView {
                 label: segment.label,
                 source: segment.source,
-                input: segment.input,
+                input: segment.input.into(),
                 formula: segment.formula_source.clone(),
                 skill_result: result.skill_result.to_string(),
                 hit_min: result.damage_by_hit_min.to_string(),
@@ -125,7 +171,7 @@ impl DamageView {
                 id.to_string(),
                 runtime.skills.name_by_id(id.get()).map(str::to_owned),
             ),
-            Id::Custom(id) => (format!("custom:{id:032x}"), None),
+            Id::Custom(id) => (ro_core::core::entities::build::format_custom_id(*id), None),
         };
         let a = &value.attack;
         let w = &value.inputs;
@@ -245,7 +291,7 @@ pub struct PoolView {
 pub struct CalculationView {
     pub damage: Option<DamageView>,
     pub damage_error: Option<String>,
-    pub defense: Option<ro_core::defense::DefenseProfile>,
+    pub defense: Option<DefenseView>,
     pub defense_error: Option<String>,
     pub pools: Option<PoolView>,
     pub survival: Option<ro_core::core::calculation::survival::SurvivalProfile>,
@@ -274,7 +320,7 @@ impl CalculationView {
                 )
             }),
             damage_error,
-            defense: result.defense.ok(),
+            defense: result.defense.ok().map(DefenseView::from),
             defense_error: result.defense.err().map(str::to_owned),
             survival: result.calculation.character.survival,
             pools: Some(PoolView {
@@ -294,6 +340,36 @@ impl CalculationView {
             normal_hit: result.calculation.normal_hit.as_ref().ok().copied(),
             double_hit: result.calculation.double_hit.as_ref().ok().copied(),
             capability_issues: result.calculation.capability_issues(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segment_wire_preserves_exact_integer_and_raw_core_representation() {
+        for special in [i64::MIN, 9_007_199_254_740_993, i64::MAX] {
+            let input = SkillSegmentInput {
+                skill_id: Some(42),
+                kind: AttackKind::Physical,
+                ranged: true,
+                delayed_ranged: false,
+                skill_cannon: true,
+                critical_hit: 50.5,
+                formula_result: 1.25,
+                skill_special_atk: special,
+                attack_element: 8,
+                skill_hits: 3,
+            };
+            let mut raw = serde_json::to_value(input).unwrap();
+            assert_eq!(raw["skill_special_atk"].as_i64(), Some(special));
+            raw["skill_special_atk"] = serde_json::json!(special.to_string());
+            assert_eq!(
+                serde_json::to_value(SkillSegmentInputView::from(input)).unwrap(),
+                raw
+            );
         }
     }
 }

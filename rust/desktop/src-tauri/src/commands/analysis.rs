@@ -1,6 +1,7 @@
 //! Native live projection, comparison, baseline and rotation operations.
 use super::{lock, worker, HostState};
 use crate::standalone_windows::{self, Kind};
+use ro_host_core::io_paths::AppDataFile;
 use ro_host_core::persistence::Draft;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -36,11 +37,7 @@ pub async fn character_stats(
     .await
 }
 fn damage_baseline_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("damage-comparison.json"))
+    crate::app_paths::local_file(app, AppDataFile::DamageComparison)
 }
 #[tauri::command]
 pub async fn damage_baseline_restore(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
@@ -104,11 +101,7 @@ pub async fn damage_baseline_sync(
 
 // Defense has its own snapshot and never mutates the outgoing-damage benchmark.
 fn defense_baseline_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("defense-comparison.json"))
+    crate::app_paths::local_file(app, AppDataFile::DefenseComparison)
 }
 
 #[tauri::command]

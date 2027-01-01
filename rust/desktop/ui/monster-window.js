@@ -1,3 +1,4 @@
+import {formatDisplayName} from './state/display-names.js';
 import {manualTarget,OPTIONAL_TARGET_FIELDS,validManualTarget,lookupTargetDraft,lookupTargetSubmission,TARGET_CATEGORIES} from './state/monster-window.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
@@ -5,24 +6,16 @@ import {itemReference} from './views/item-reference.js';
 import {sourceProvider,monsterSourceText} from './views/monster-source.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element as el,button} from './presentation/dom.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 installTitleTooltips();
 installScopedSelection();
 const root=document.getElementById('native-tool-root'),tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
-function el(tag,props={},children=[]){
- const n=document.createElement(tag);
- for(const [k,v] of Object.entries(props)){
-  if(k==='text')n.textContent=v;else if(k==='class')n.className=v;
-  else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);
-  else if(k==='disabled')n.disabled=v;else if(v!==null&&v!==undefined)n.setAttribute(k,v);
- }
- n.append(...children);return n;
-}
-const button=(text,fn,disabled=false)=>el('button',{type:'button',text,onclick:fn,disabled});
 const validId=id=>/^[1-9][0-9]{0,9}$/.test(id)&&Number(id)<=4294967295;
 if(typeof tauri?.core?.invoke==='function'){
  const host=createNativeHost(tauri.core.invoke),adapter=host.monsterWindow;
@@ -40,14 +33,14 @@ if(typeof tauri?.core?.invoke==='function'){
  const dropPane=el('section',{class:'monster-drop-pane',hidden:''});
  const dropButton=button(t('monster.drops'),()=>loadDrops(false),true);
  const apply=button(t('monster.windowApply'),()=>{const request=lookupTargetSubmission(inlineDraft);if(request)void submit(request.id,request.manual,request.detach);},true);
- const link=button(t('workspace.divinePride'),()=>adapter.link(context.token,id.value.trim(),sourceProvider(loaded?.result?.source)).catch(showError),true);
+ const link=button(t('workspace.databaseLink'),()=>host.database.open({kind:'monster',id:id.value.trim(),provider:sourceProvider(loaded?.result?.source),scope:'monsterWindow',token:context.token}).catch(showError),true);
  const queryButton=button(t('monster.apiQuery'),()=>lookup(false),true);
  const freshButton=button(t('monster.apiFresh'),()=>lookup(true),true);
  const load=button(t('monster.editorLoad'),()=>loadIntoEditor(),true);
  function loadIntoEditor(){
    if(!inlineDraft){restoreEditor();showTab('edit');return;}
    const m=loaded?.result?.monster??loaded?.result?.partial??context.scope.currentSnapshot;
-   fillEditor(inlineDraft.values,m?m.name+' #'+m.monster_id+(inlineDraft.detach?' · '+t('monster.manual'):''):t('monster.manual'),inlineDraft.candidate,inlineDraft.detach);
+   fillEditor(inlineDraft.values,m?formatDisplayName(m.name,m.monster_id,{includeId:true,idStyle:'hash'})+(inlineDraft.detach?' · '+t('monster.manual'):''):t('monster.manual'),inlineDraft.candidate,inlineDraft.detach);
    showTab('edit');
  }
  const clear=button(t('catalog.clearTarget'),()=>submit(null),true);
@@ -65,17 +58,16 @@ if(typeof tauri?.core?.invoke==='function'){
    const token=context?.token;if(!token)return;
    try{
      const rows=await adapter.presets(token);if(token!==context?.token)return;
-     presetRows=rows;cached.replaceChildren(el('option',{value:'',text:t('monster.windowCache')}),...rows.map(r=>el('option',{value:r.id,text:r.name+' (#'+r.id+')'})));if(query.value.trim())void search();
+     presetRows=rows;cached.replaceChildren(el('option',{value:'',text:t('monster.windowCache')}),...rows.map(r=>el('option',{value:r.id,text:formatDisplayName(r.name,r.id,{includeId:true,idStyle:'parenthesizedHash'})})));if(query.value.trim())void search();
    }catch(error){showError(error);}
  }
  async function search(){
    const token=context?.token,ticket=++searchRevision,keyword=query.value.trim();if(!token)return;
    try{
      const data=await adapter.search(token,keyword);if(ticket!==searchRevision||token!==context?.token)return;
-     const rows=[...data.rows],seen=new Set(rows.filter(r=>r.kind==='monster').map(r=>String(r.id))),q=keyword.toLowerCase();
-     if(q)for(const hit of presetRows){if(rows.length>=160)break;if(!seen.has(String(hit.id))&&(hit.name.toLowerCase().includes(q)||String(hit.id).includes(q))){rows.push(hit);seen.add(String(hit.id));}}
+     const rows=data.rows;
      counts.textContent=t('monster.windowResultCount',{count:rows.length})+(data.navigation?'':' · '+t('monster.windowNavigationMissing'));
-     results.replaceChildren(table([t('monster.windowType'),t('monster.windowName'),t('monster.windowIdentity')],rows.map(r=>({cells:[t('monster.windowKind.'+r.kind),r.name,r.id],select:()=>selectHit(r),activate:()=>activateHit(r)}))));
+     results.replaceChildren(table([t('monster.windowType'),t('monster.windowName'),t('monster.windowIdentity')],rows.map(r=>({cells:[t('monster.windowKind.'+r.kind),formatDisplayName(r.name,r.id),r.id],select:()=>selectHit(r),activate:()=>activateHit(r)}))));
    }catch(error){if(ticket===searchRevision)showError(error);}
  }
  function table(headers,rows){
@@ -87,14 +79,14 @@ if(typeof tauri?.core?.invoke==='function'){
  async function selectHit(hit){
    resetSelection(hit.kind==='monster'?hit.id:'');
    const token=context?.token,ticket=++detailRevision;if(!token)return;
-   detailHeading.textContent=hit.name+' ('+hit.id+')';
+   detailHeading.textContent=formatDisplayName(hit.name,hit.id,{includeId:true});
    try{
      const rows=await adapter.locations(token,hit.kind,hit.id);
      if(ticket!==detailRevision||token!==context?.token)return;
      const map=hit.kind==='map';
      details.replaceChildren(table([t('monster.windowName'),t('monster.windowIdentity'),'Lv.',t('monster.windowCount'),t('monster.windowType')],rows.map(r=>{
        const entry=map?{kind:'monster',id:String(r.monsterId),name:r.monsterName}:{kind:'map',id:r.mapCode,name:r.mapName};
-       return {cells:[entry.name,entry.id,r.level,r.count||'—',r.mvp?'MVP':t('target.normal')],select:()=>{if(map)resetSelection(entry.id);},activate:()=>activateHit(entry)};
+       return {cells:[formatDisplayName(entry.name,entry.id),entry.id,r.level,r.count||'—',r.mvp?'MVP':t('target.normal')],select:()=>{if(map)resetSelection(entry.id);},activate:()=>activateHit(entry)};
      })));
    }catch(error){if(ticket===detailRevision)showError(error);}
  }
@@ -131,7 +123,7 @@ if(typeof tauri?.core?.invoke==='function'){
    showValue();return container;
  }
  function showSnapshot(result){
-   const m=result.monster??result.partial;heading.textContent=m.name+' #'+m.monster_id;
+   const m=result.monster??result.partial;heading.textContent=formatDisplayName(m.name,m.monster_id,{includeId:true,idStyle:'hash'});
    const sourceManual=result.source==='project'?context.scope.manual??manualTarget():null;
    inlineDraft=lookupTargetDraft(result,context.scope.manual?.monster_attack_element??0,sourceManual);
    const labels={monster_id:'monster.apiId',name:'monster.windowName',level:'monster.windowLevel',size_id:'workspace.size',element_id:'workspace.element',element_lv:'monster.windowElementLevel',race_id:'workspace.race',class_id:'workspace.class',def_before:'workspace.defc',def_after:'workspace.def',mdef_before:'workspace.mdefc',mdef_after:'workspace.mdef',res:'workspace.res',mres:'workspace.mres',monster_LUK:'monster.rawLuck',monster_f_atk:'monster.windowFAtk',...(m.monster_base_atk!=null?{monster_base_atk:'monster.windowBaseAtk'}:{}),monster_c_atk:'monster.windowCAtk',monster_f_matk:'monster.windowFMatk',...(m.monster_base_matk!=null?{monster_base_matk:'monster.windowBaseMatk'}:{}),monster_c_matk:'monster.windowCMatk',agility:'AGI',flee:'FLEE'};
@@ -142,10 +134,10 @@ if(typeof tauri?.core?.invoke==='function'){
  }
  function paintDrops(data){
    const report=data.report, provider=report.provider==='ragnaplace'?'RagnaPlace':'Divine Pride';
-   const source=button(provider+' · '+t('monster.dropSource.'+data.source),()=>adapter.link(context.token,String(report.monsterId),report.provider).catch(showError));
+   const source=button(provider+' · '+t('monster.dropSource.'+data.source),()=>host.database.open({kind:'monster',id:String(report.monsterId),provider:report.provider,scope:'monsterWindow',token:context.token}).catch(showError));
    const refresh=button(t('monster.dropRefresh'),()=>loadDrops(true),dropBusy);
    const groups=report.rows.map(r=>{
-     const label=r.name?r.name+' (#'+r.itemId+')':'#'+r.itemId;
+     const label=formatDisplayName(r.name,r.itemId,{includeId:true,idStyle:'parenthesizedHash'});
      const item=itemReference({element:el,t,id:r.itemId,open:host.itemReference.open,onError:showError,content:el('span',{text:label})});
      const chance=r.chancePercent==null?'—':new Intl.NumberFormat(locale,{maximumFractionDigits:8}).format(r.chancePercent)+'%';
      const amount=r.minQuantity==null&&r.maxQuantity==null?'—':r.minQuantity===r.maxQuantity?String(r.minQuantity):String(r.minQuantity??'—')+' ~ '+String(r.maxQuantity??'—');
@@ -204,7 +196,7 @@ if(typeof tauri?.core?.invoke==='function'){
  query.addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(queryTimer);void search();}});
  id.addEventListener('input',()=>resetSelection(id.value));
  id.addEventListener('keydown',e=>{if(e.key==='Enter')void lookup(false);});
- cached.addEventListener('change',()=>{if(cached.value)void selectHit({kind:'monster',id:cached.value,name:cached.selectedOptions[0].text});});
+ cached.addEventListener('change',()=>{if(cached.value)void selectHit({kind:'monster',id:cached.value,name:formatDisplayName(presetRows.find(r=>String(r.id)===cached.value)?.name,cached.value)});});
  const row=(...children)=>el('div',{class:'monster-controls'},children);
  // Keep one real native window with two tabs instead of a nested fake window.
  const inputs=new Map();
@@ -247,7 +239,7 @@ if(typeof tauri?.core?.invoke==='function'){
  }
  function restoreEditor(){
    const scope=context?.scope;if(!scope)return;
-   fillEditor(scope.manual??manualTarget(),scope.currentSnapshot?.name??(scope.targetId?'#'+scope.targetId:t('monster.manual')));
+   fillEditor(scope.manual??manualTarget(),scope.targetId?formatDisplayName(scope.currentSnapshot?.name,scope.targetId):t('monster.manual'));
  }
  const lookupPanel=el('div',{class:'monster-body'},[
    row(query,counts),
@@ -272,9 +264,9 @@ if(typeof tauri?.core?.invoke==='function'){
  async function update(){
    try{
      const next=await adapter.context();if(context?.token===next.token)return;
-     context=next;pending=false;lookupBusy=false;++searchRevision;++detailRevision;clearTimeout(queryTimer);query.value='';results.replaceChildren();details.replaceChildren();status.textContent='';resetSelection(next.scope.targetId??'');counts.textContent='';restoreEditor();await showTab(next.scope.mode==='edit'?'edit':'lookup');
+     context=next;presetRows=[];pending=false;lookupBusy=false;++searchRevision;++detailRevision;clearTimeout(queryTimer);query.value='';results.replaceChildren();details.replaceChildren();status.textContent='';resetSelection(next.scope.targetId??'');counts.textContent='';restoreEditor();await showTab(next.scope.mode==='edit'?'edit':'lookup');
      if(next.scope.targetId){
-       const selected={kind:'monster',id:next.scope.targetId,name:next.scope.currentSnapshot?.name??'#'+next.scope.targetId};
+       const selected={kind:'monster',id:next.scope.targetId,name:formatDisplayName(next.scope.currentSnapshot?.name,next.scope.targetId)};
        const selecting=selectHit(selected),revision=lookupRevision;
        void selecting.then(()=>{if(context?.token===next.token&&lookupRevision===revision&&id.value.trim()===selected.id&&next.scope.currentSnapshot&&!loaded&&!snapshot.children.length)showSnapshot({monster:next.scope.currentSnapshot,source:'project'});});
      }

@@ -39,6 +39,16 @@ permission sets.
   or explicit removal, atomically with recovery; it never alters the V3 Build. Older
   recovery files without this optional field still inherit the source PNG cover.
 
+- Skill icons and packaged third-party notices resolve via host-core `io_paths`
+  and `local_assets`; they use the existing bounded regular-file reader. Window
+  geometry remains a separate desktop presentation concern. The original paths
+  and size limits remain unchanged.
+- Project/skill PNG metadata and raster/icon inputs share Core IO's structural
+  chunk walker and CRC validation, while each caller retains its own dimensions,
+  metadata, and format policy. A bad CRC is rejected, including for local icons.
+- All renderer entry points share one DOM element factory and locale preference
+  adapter; locale keys and project state format are unchanged.
+
 ## Calculations, rules and tools
 
 - Live stat/damage/defense projection uses the canonical Core request. If a
@@ -55,7 +65,16 @@ permission sets.
   rotation requests. Baseline stores the evaluated worksheet, not just
   formatted text. Synchronized skill comparison can recompute both saved
   and current equipment for the selected skill; normal comparison preserves
-  the baseline skill. Exact integer values travel as decimal strings.
+  the baseline skill. Exact integer values travel as decimal strings. The typed
+  skill input projection is shared by live, multicolumn and synchronized
+  damage comparison; a stored legacy integral input is normalized only in
+  memory. Damage and defense benchmark files share bounded JSON read/write,
+  but retain independent schemas, validation and locks. Live defense,
+  defense baselines and defense worksheets share one typed `DefenseView` field
+  definition (i64 as decimal strings, f64 as numbers). The native stored `exact_profile`
+  schema is unchanged. Damage comparison restoration is exclusively native; old
+  browser-only reports do not contain a `NativeProject` and cannot be safely restored
+  as a usable baseline. They are not deleted.
 - The skill formula editor uses typed field controls. Only the Core compiles
   formula source, and the host atomically replaces a validated separate
   overlay. The official rule and raw source remain immutable. Conditional
@@ -67,7 +86,21 @@ permission sets.
   The renderer sends one undoable editor patch; a tool must not write other
   projects or apply a stale selection. Exact lookup results come from the
   loaded shared source capture. Query tools return ID-bearing rows, not
-  name-based game rules.
+  name-based game rules. The renderer caches only unnamed item/monster identities in its main
+  workspace; named DTOs use the common formatter without a second resolver.
+  Native identity parsing and formatting are shared, with existing legacy
+  syntax policies kept at their adapters. SkillIndex returns an indexed
+  identity object; ambiguous name and code fields are resolved independently.
+- Monster exact-ID names, search, presets and spawn lists share the native
+  name priority. Only verified local/provider cache candidates outrank
+  navigation-only presets; high IDs are not lost behind low-ID navigation
+  names. Missing IDs may read only their exact bounded local cache file;
+  no startup scan or new network query. Navi_Mob is parsed once for names
+  and locations; buff map groups are display metadata only, not conditions.
+- Buff tooltips use typed instruction descriptions and existing effect metadata,
+  with symbolic conditions when values are not yet known. Selected rows use
+  evaluated Core reports, with passive effects separately attributed. Tooltip
+  display does not execute Lua or change calculation inputs.
 - Monster lookup uses one native provider selected in Preferences: Divine Pride
   (default, existing credential remains compatible) or RagnaPlace (fixed
   `twro` renewal gateway). Both keys may be independently remembered in Windows

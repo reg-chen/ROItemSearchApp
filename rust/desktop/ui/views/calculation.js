@@ -1,8 +1,8 @@
 import {paintCharacterPools} from './character-pools.js';
 import {toolSurface} from './tool-surface.js';
 import {worksheetPresentation} from '../state/damage-comparison.js';
+import {numericText as decimal} from '../presentation/number-format.js';
 // UI formatting only. All amounts and stages come from canonical Core IPC.
-const decimal=value=>typeof value==='string'&&/^-?\d+$/.test(value)?BigInt(value).toLocaleString():Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
 const range=(a,b)=>String(a)===String(b)?decimal(b):decimal(a)+' ~ '+decimal(b);
 const ELEMENTS=['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'];
 const damageStages={

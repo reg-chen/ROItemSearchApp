@@ -1,3 +1,4 @@
+import {formatDisplayName} from '../state/display-names.js';
 import {sourceProvider,monsterSourceText} from './monster-source.js';
 import {applyEdit} from '../state/workspace.js';
 import {applyMonsterSnapshot} from '../state/damage-inputs.js';
@@ -7,7 +8,7 @@ import {roRichText,renderRoRichText} from '../presentation/ro-rich-text.js';
 // eligibility is still decided by the native Core catalog.
 import {clearSearch,matchingContext,runCatalogChoices,learnedLevel,canApplySearchRow,applyCatalogSelection} from '../state/catalog-search.js';
 
-export function workspaceSearchView({element,t,button,project,slot,session,ready,invoke,onChanged,isCurrent,onSelected,active=true,clearField,onForce=()=>{},loadSource,loadMonster,divinePride}){
+export function workspaceSearchView({element,t,button,project,slot,session,ready,invoke,onChanged,isCurrent,onSelected,active=true,clearField,onForce=()=>{},loadSource,loadMonster,database}){
  const out=[],row=(label,control)=>element('div',{class:'native-form-row search-form-row'},[element('label',{text:label}),control]);
  const status=element('span',{class:'edit-target',text:active?t('workspace.currentPart',{part:t('slot.'+slot),kind:t('catalog.'+session.kind)+(['card','enchant','attachment'].includes(session.kind)?' '+(session.socket+1):'')}):t('workspace.unlocked')});
  const apply=button(t('workspace.apply'),()=>choose(),true);
@@ -25,20 +26,20 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  const sets=element('div',{class:'native-textbox set-description',id:'selected-set-list',tabindex:0});
  const state=element('p',{class:'search-status','aria-live':'polite'});
  const specific=element('div',{class:'native-inline search-specific'});
- const dpLink=button(t('workspace.divinePride'),async()=>{
-   const item=session.kind==='monster'&&resolvedMonster?{kind:'monster',id:resolvedMonster.id}:currentRow();if(!item||!divinePride||!isCurrent(project))return;
-   try{await divinePride.open(item.kind??session.kind,item.id,sourceProvider(resolvedMonster?.result?.source));}
+ const dpLink=button(t('workspace.databaseLink'),async()=>{
+   const item=session.kind==='monster'&&resolvedMonster?{kind:'monster',id:resolvedMonster.id}:currentRow();if(!item||!database||!isCurrent(project))return;
+   try{await database.open({kind:item.kind??session.kind,id:item.id,provider:sourceProvider(resolvedMonster?.result?.source)});}
    catch(error){state.textContent=error.message;}
  },true);
  let resolvedMonster=null,querying=false;
  const monsterId=element('input',{type:'text',inputmode:'numeric','aria-label':t('monster.apiId'),placeholder:t('monster.apiId')});
  const lookup=async(fresh)=>{
    const id=monsterId.value.trim(),ticket=session.revision,before=JSON.stringify(project.draft);
-   if(!divinePride||querying)return;
+   if(!database||querying)return;
    if(!/^([1-9][0-9]{0,9})$/.test(id)||Number(id)>4294967295){state.textContent=t('monster.apiInvalidId');return;}
    resolvedMonster=null;querying=true;apply.disabled=true;state.textContent=t('monster.snapshotLoading');
    try{
-     const result=await divinePride.lookup(id,fresh);
+     const result=await database.lookup(id,fresh);
      if(!isCurrent(project)||!searchInput.isConnected||ticket!==session.revision||monsterId.value.trim()!==id||JSON.stringify(project.draft)!==before)return;
      resolvedMonster={id,result,before,ticket};apply.disabled=false;dpLink.disabled=false;
      const m=result.monster;
@@ -47,8 +48,8 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
    }catch(error){if(searchInput.isConnected&&ticket===session.revision)state.textContent=error.message;}
    finally{querying=false;if(!resolvedMonster)apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();}
  };
- monsterId.addEventListener('input',()=>{resolvedMonster=null;apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();dpLink.disabled=monsterId.value.trim()!==currentRow()?.id||!divinePride;});
- const dpControls=element('div',{class:'native-inline dp-controls'},[monsterId,button(t('monster.apiQuery'),()=>lookup(false),!divinePride),button(t('monster.apiFresh'),()=>lookup(true),!divinePride)]);
+ monsterId.addEventListener('input',()=>{resolvedMonster=null;apply.disabled=monsterId.value.trim()!==currentRow()?.id||!eligibleRow();dpLink.disabled=monsterId.value.trim()!==currentRow()?.id||!database;});
+ const dpControls=element('div',{class:'native-inline dp-controls'},[monsterId,button(t('monster.apiQuery'),()=>lookup(false),!database),button(t('monster.apiFresh'),()=>lookup(true),!database)]);
  out.push(element('div',{class:'native-form-row search-form-row search-external-row'},[element('span',{'aria-hidden':'true'}),element('div',{class:'native-inline workspace-external'},[dpLink,button(t('workspace.translate'),()=>{},true)])]),specific,desc,element('div',{class:'native-section-label',text:t('workspace.setList')}),sets,state);
  if(session.kind==='monster')out.splice(3,0,dpControls);
  const keyOf=row=>row.id+'|'+(row.kind??session.kind);
@@ -68,7 +69,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
      if(!loadMonster){state.textContent=t('monster.snapshotUnavailable');return;}
      apply.disabled=true;state.textContent=t('monster.snapshotLoading');
      try{
-       monster=divinePride?(await divinePride.lookup(selected.id,false)).monster:await loadMonster(selected.id);
+       monster=database?(await database.lookup(selected.id,false)).monster:await loadMonster(selected.id);
        if(!isCurrent(project)||!searchInput.isConnected||ticket!==session.revision||currentRow()!==selected||JSON.stringify(project.draft)!==before)return;
      }catch(error){if(searchInput.isConnected&&ticket===session.revision&&currentRow()===selected){state.textContent=t('monster.snapshotUnavailable')+': '+error.message;apply.disabled=false;}return;}
    }
@@ -78,7 +79,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
  function drawDetail(){
    const item=currentRow();
    resolvedMonster=null;
-   dpLink.disabled=!divinePride||!item||!['equipment','card','enchant','attachment','pet','rune','monster','item'].includes(item.kind??session.kind);
+   dpLink.disabled=!database||!item||!['equipment','card','enchant','attachment','pet','rune','monster','item'].includes(item.kind??session.kind);
    if(session.kind==='monster'&&item)monsterId.value=item.id;
    session.selectedId=item?.id??null;
    session.selectedKind=item?.kind??null;
@@ -92,7 +93,7 @@ export function workspaceSearchView({element,t,button,project,slot,session,ready
      const id=session.preferredId;
      if(id&&!session.query&&loadSource){const ticket=session.revision;loadSource(id).then(data=>{
        if(!desc.isConnected||ticket!==session.revision||candidates.value)return;
-       const r=data?.items?.[0];if(r){desc.replaceChildren(element('strong',{text:(r.name??'#'+id)+' #'+id}),element('p',{class:'native-pre'},[roRichText(r.description)]),element('p',{class:'muted',text:t('catalog.rejected')}));}
+       const r=data?.items?.[0];if(r){desc.replaceChildren(element('strong',{text:formatDisplayName(r.name,id,{includeId:true,idStyle:'hash'})}),element('p',{class:'native-pre'},[roRichText(r.description)]),element('p',{class:'muted',text:t('catalog.rejected')}));}
      }).catch(()=>{});}
      onSelected(null);return;
    }

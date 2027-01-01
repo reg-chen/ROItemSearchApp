@@ -1,6 +1,6 @@
-// Original single, application-wide benchmark. Retain the exact evaluated report,
-// not a mutable build or an instruction to re-evaluate old formulas.
-export const BASELINE_KEY='ro-damage-comparison-v1';
+import {numericText} from '../presentation/number-format.js';
+// Application-wide benchmark is restored/saved exclusively by the native Host.
+// Old browser-only snapshots lack a native project and cannot be migrated safely.
 export const MAXIMUM_BUFFS=Object.freeze([
  'custom:a754ffd78b155e0195dd0e08016766c4', // 武器值最大化
  'custom:15414a5970ce582d87b4b9b47e6b3e4e'  // 魔法省悟
@@ -8,32 +8,14 @@ export const MAXIMUM_BUFFS=Object.freeze([
 export function maximizeComparison(draft){
  draft.selectedBuffs=[...new Set([...(draft.selectedBuffs??[]),...MAXIMUM_BUFFS])];
 }
-export function readComparison(storage){
- try{const v=JSON.parse(storage.getItem(BASELINE_KEY));return v?.version===1&&v.calculation?.damage?.segments?.length?v:null;}catch{return null;}
-}
-export function saveComparison(storage,calculation,complete){
- if(!calculation?.damage?.segments?.length)throw Error('No evaluated damage report');
- const report={damage:structuredClone(calculation.damage),...(calculation.targetSource!=null?{targetSource:calculation.targetSource}:{})};
- // The worksheet uses segment rows, not full trace history, and never stores
- // project input, session handles, defense reports or character pools.
- delete report.damage.traceSegments;
- const value={version:1,calculation:report,complete:complete===true};
- storage.setItem(BASELINE_KEY,JSON.stringify(value));
- return value;
-}
-export function newDamageComparison(baseline=null){return {baseline,continuous:false,busy:false,sync:false,syncSerial:0,shown:new WeakMap(),observed:new WeakSet()};}
-export function compareVisible(state,entry,manual=false){
+export function newDamageComparison(){return {baseline:null,continuous:false,busy:false,sync:false,syncSerial:0,syncRequest:null,shown:new WeakMap()};}
+export function compareVisible(state,entry){
  if(!entry?.data?.calculation?.damage)return null;
- const data=entry.data;
- const fresh=!state.observed.has(data);
- if(!entry.pending)state.observed.add(data);
  // A comparison is visible only after native IPC returns evaluated deltas.
- void manual; void fresh;
- return state.shown.get(data)??null;
+ return state.shown.get(entry.data)??null;
 }
 // Presentation only: every difference and relative percentage comes from
 // Core through native IPC. Exact integer strings never become JS Number.
-const numericText=value=>typeof value==='string'&&/^-?\d+$/.test(value)?BigInt(value).toLocaleString():typeof value==='number'&&Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
 const signedText=(value,scale=1,suffix='')=>{
  if(typeof value==='string'&&/^-?\d+$/.test(value)){const n=BigInt(value);return (n>0n?'+':'')+n.toLocaleString()+suffix;}
  if(typeof value==='number'&&Number.isFinite(value)){const n=value*scale;return (n>0?'+':'')+numericText(n)+suffix;}

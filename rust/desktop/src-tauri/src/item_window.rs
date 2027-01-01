@@ -8,7 +8,7 @@ use ro_core::core::io::{
 use ro_core::core::tools::related::{RelatedKind, RelatedReference};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 const LABEL: &str = "tool-item-reference";
 #[derive(Default)]
@@ -17,15 +17,10 @@ pub struct ItemReference {
     id: Mutex<Option<String>>,
 }
 
-fn valid_id(id: &str) -> Result<(), String> {
-    if id.len() > 20
-        || !id
-            .parse::<u64>()
-            .is_ok_and(|n| n > 0 && n.to_string() == id)
-    {
-        return Err("invalid item identity".into());
-    }
-    Ok(())
+fn valid_id(id: &str) -> Result<u64, String> {
+    ro_core::core::entities::build::parse_official_id(id)
+        .map(std::num::NonZeroU64::get)
+        .ok_or_else(|| "invalid item identity".into())
 }
 fn require_child(window: &WebviewWindow) -> Result<(), String> {
     if window.label() != LABEL {
@@ -69,19 +64,18 @@ pub async fn item_reference_open(
         child
             .emit("ro-item-reference-context", ())
             .map_err(|e| e.to_string())?;
-        if child.is_visible().map_err(|e| e.to_string())? {
-            child.set_focus().map_err(|e| e.to_string())?;
-        }
+        crate::window_shell::focus_visible(&child)?;
         return Ok(());
     }
-    WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("item-window.html".into()))
-        .title("物品查詢工具")
-        .inner_size(940., 680.)
-        .min_inner_size(560., 380.)
-        .visible(false)
-        .disable_drag_drop_handler()
-        .build()
-        .map_err(|e| e.to_string())?;
+    crate::window_shell::create_hidden(
+        &app,
+        LABEL,
+        "item-window.html",
+        "物品查詢工具",
+        (940., 680.),
+        (560., 380.),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 #[tauri::command]
@@ -159,8 +153,7 @@ pub async fn item_reference_related(
     offset: u32,
 ) -> Result<RelatedPage, String> {
     require_child(&window)?;
-    valid_id(&id)?;
-    let id = id.parse::<u64>().map_err(|_| "invalid item identity")?;
+    let id = valid_id(&id)?;
     if offset > 50_000 {
         return Err("related offset outside bounds".into());
     }
@@ -191,15 +184,11 @@ pub async fn item_reference_related_open(
     route_id: String,
 ) -> Result<(), String> {
     require_child(&window)?;
-    valid_id(&id)?;
-    valid_id(&target_id)?;
+    let source = valid_id(&id)?;
+    let target = valid_id(&target_id)?;
     if route_id.len() > 512 {
         return Err("related route outside bounds".into());
     }
-    let source = id.parse::<u64>().map_err(|_| "invalid item identity")?;
-    let target = target_id
-        .parse::<u64>()
-        .map_err(|_| "invalid target identity")?;
     let handle = app.clone();
     let route = route_id.clone();
     let target_key = target_id.clone();
@@ -244,7 +233,7 @@ pub fn item_reference_ready(
         _ => return Err("unsupported desktop locale".into()),
     };
     window.set_title(title).map_err(|e| e.to_string())?;
-    crate::query_windows::reveal_window(&window, background)
+    crate::window_shell::reveal_window(&window, background)
 }
 #[cfg(test)]
 mod tests {

@@ -5,8 +5,9 @@ use crate::{
     persistence::{Draft, Persistence},
 };
 use ro_core::{
-    core::calculation::diagnostics::Issue,
+    core::calculation::diagnostics::{skill_id as sid, Issue},
     core::calculation::rotation::{RotationCard, RotationMode, RotationOptions, MAX_EVENTS},
+    core::entities::build::parse_skill_id as parse_skill,
     core::io::{
         adapters::project_comparison::{ColumnDelta, ComparisonCandidate},
         project_json::NativeProject,
@@ -18,7 +19,7 @@ use ro_core::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{collections::HashSet, num::NonZeroU32};
+use std::collections::HashSet;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -39,38 +40,12 @@ pub struct CompareRequest {
     pub baseline: u64,
     pub baseline_monster: bool,
 }
-fn sid(id: &SkillId) -> String {
-    match id.0 {
-        Id::Official(id) => id.to_string(),
-        Id::Custom(id) => format!("custom:{id:032x}"),
-    }
-}
-fn parse_skill(raw: &str) -> Result<SkillId, String> {
-    if let Some(hex) = raw.strip_prefix("custom:") {
-        if hex.len() == 32
-            && hex
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
-            let id = u128::from_str_radix(hex, 16).map_err(|_| "invalid custom skill ID")?;
-            if id != 0 {
-                return Ok(SkillId(Id::Custom(id)));
-            }
-        }
-        return Err("invalid custom skill ID".into());
-    }
-    let id = raw
-        .parse::<NonZeroU32>()
-        .map_err(|_| "invalid official skill ID")?;
-    if id.to_string() != raw {
-        return Err("invalid official skill ID".into());
-    }
-    Ok(SkillId(Id::Official(id)))
-}
 // The Core comparison DTO already serializes integral deltas and ranges as
 // exact decimal strings. Its underlying AttackBase and SkillSegmentInput
 // are shared calculation types; adapt their remaining i64 display fields
 // at the host wire boundary without modifying their calculation semantics.
+// This raw comparison attack snapshot differs from the live AttackView,
+// whose derived display fields are intentionally not part of the raw data.
 fn attack_wire(attack: &ro_core::attack::AttackBase) -> Value {
     let mut wire = json!(attack);
     macro_rules! exact {
@@ -103,7 +78,7 @@ fn attack_wire(attack: &ro_core::attack::AttackBase) -> Value {
     wire
 }
 
-fn comparison_wire(delta: &ColumnDelta) -> Value {
+pub(crate) fn comparison_wire(delta: &ColumnDelta) -> Value {
     let mut wire = json!(delta);
     if let Some(rows) = wire["damage"].as_array_mut() {
         for (row, damage) in rows.iter_mut().zip(&delta.damage) {
@@ -113,8 +88,10 @@ fn comparison_wire(delta: &ColumnDelta) -> Value {
                 for (segment, data) in segments.iter_mut().zip(&damage.segments) {
                     for (side, value) in [("baseline", data.baseline), ("current", data.current)] {
                         if let Some(value) = value {
-                            segment[side]["input"]["skill_special_atk"] =
-                                json!(value.input.skill_special_atk.to_string());
+                            segment[side]["input"] =
+                                json!(crate::calculation_projection::SkillSegmentInputView::from(
+                                    value.input
+                                ));
                         }
                     }
                 }

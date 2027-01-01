@@ -28,23 +28,9 @@ fn active_key(window: &Window) -> String {
 }
 
 fn path(window: &Window, label: &str) -> Option<PathBuf> {
-    if label != "main" && !label.starts_with("tool-") && !label.starts_with("query-") {
-        return None;
-    }
-    if !label
-        .bytes()
-        .all(|v| v.is_ascii_alphanumeric() || v == b'-')
-    {
-        return None;
-    }
-    Some(
-        window
-            .app_handle()
-            .path()
-            .app_local_data_dir()
-            .ok()?
-            .join("window-geometry")
-            .join(format!("{label}.json")),
+    ro_host_core::io_paths::window_geometry(
+        &crate::app_paths::local_root(window.app_handle()).ok()?,
+        label,
     )
 }
 
@@ -99,9 +85,8 @@ pub fn restore(webview: &WebviewWindow) -> bool {
     let Some(path) = path(&window, &key) else {
         return false;
     };
-    let Some(saved) = fs::read(path)
+    let Some(saved) = ro_core::core::io::bounded_file::read_regular_bounded(&path, 4095)
         .ok()
-        .filter(|b| b.len() < 4096)
         .and_then(|b| serde_json::from_slice::<Geometry>(&b).ok())
     else {
         return false;
@@ -176,15 +161,12 @@ fn persist(window: &Window, key: &str) {
     g.maximized = window.is_maximized().unwrap_or(g.maximized);
     drop(map);
     if let Some(parent) = path.parent() {
-        let temp = path.with_extension("tmp");
         let result = fs::create_dir_all(parent)
+            .map_err(|e| e.to_string())
             .and_then(|_| {
-                fs::write(
-                    &temp,
-                    serde_json::to_vec(&g).map_err(std::io::Error::other)?,
-                )
-            })
-            .and_then(|_| fs::rename(&temp, &path));
+                let bytes = serde_json::to_vec(&g).map_err(|e| e.to_string())?;
+                ro_host_core::persistence::write_selected(&path, &["json"], &bytes, 4095)
+            });
         if let Err(e) = result {
             eprintln!("Unable to persist window geometry: {e}");
         }

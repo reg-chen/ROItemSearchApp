@@ -1,5 +1,6 @@
 //! Native v3 wire format from the documented Phase 0 draft. This is a
 //! persistence DTO, not another calculation Build or a replacement for Core.
+use crate::core::entities::build::{parse_custom_id, parse_official_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -18,12 +19,7 @@ impl StoredId {
     fn validate(&self, max: u64, path: &str) -> Result<(), String> {
         let valid = match self {
             Self::Official(id) => *id > 0 && *id <= max,
-            Self::Custom(id) => id.strip_prefix("custom:").is_some_and(|uuid| {
-                uuid.len() == 32
-                    && uuid
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-            }),
+            Self::Custom(id) => parse_custom_id(id).is_some(),
         };
         if valid {
             Ok(())
@@ -31,6 +27,16 @@ impl StoredId {
             Err(format!("invalid ID at {path}"))
         }
     }
+}
+
+/// Renderer text identity to the existing untagged V3 wire shape.
+pub fn parse_stored_id(value: &str) -> Result<StoredId, String> {
+    if parse_custom_id(value).is_some() {
+        return Ok(StoredId::Custom(value.to_owned()));
+    }
+    parse_official_id(value)
+        .map(|id| StoredId::Official(id.get()))
+        .ok_or_else(|| "invalid stable item ID".into())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -504,6 +510,35 @@ mod tests {
           "target":null,
           "_roitemsearch_combat":{"triggers":[]}
         })
+    }
+
+    #[test]
+    fn stable_identity_stored_text_matches_v3_wire() {
+        assert_eq!(
+            parse_stored_id("18446744073709551615").unwrap(),
+            StoredId::Official(u64::MAX)
+        );
+        for invalid in [
+            "0",
+            "+1",
+            "01",
+            "18446744073709551616",
+            "custom:0000000000000000000000000000000A",
+        ] {
+            assert!(parse_stored_id(invalid).is_err(), "{invalid}");
+        }
+        let zero = "custom:00000000000000000000000000000000";
+        assert_eq!(
+            parse_stored_id(zero).unwrap(),
+            StoredId::Custom(zero.to_owned())
+        );
+        let mut input = fixture();
+        input["equipment"][0]["enchants"][1] = json!(zero);
+        let project = NativeProject::decode(&serde_json::to_vec(&input).unwrap()).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&project.encode().unwrap()).unwrap(),
+            input
+        );
     }
 
     #[test]

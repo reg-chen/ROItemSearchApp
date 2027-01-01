@@ -1,5 +1,6 @@
 //! Native read-only catalog searches, source projections, and choices.
 use super::{lock, worker, HostState};
+use ro_core::core::entities::build::parse_official_id;
 use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
 use ro_core::core::tools::{Detail, QueryKind, Route, Target};
 use ro_host_core::{catalog::CatalogService, persistence::Draft};
@@ -90,10 +91,7 @@ pub async fn enchant_slots(
         with_catalog(&app, |c| {
             let mut out = std::collections::BTreeMap::new();
             for id in ids {
-                if !id
-                    .parse::<u64>()
-                    .is_ok_and(|n| n > 0 && n.to_string() == id)
-                {
+                if parse_official_id(&id).is_none() {
                     return Err("invalid item identity".into());
                 }
                 let slots = c
@@ -158,7 +156,38 @@ pub async fn monster_names(
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     worker(move || {
         let state = app.state::<HostState>();
-        let result = lock(&state.persistence)?.monster_names(&ids)?;
+        let p = lock(&state.persistence)?;
+        let result = p.monster_names(&ids)?;
+        let runtime = p.runtime_snapshot();
+        drop(p);
+        let missing: std::collections::BTreeSet<_> = ids
+            .iter()
+            .filter(|id| !result.contains_key(*id))
+            .filter_map(|id| ro_host_core::monster_api::canonical_id(id).ok())
+            .collect();
+        if missing.is_empty() {
+            return Ok(result);
+        }
+        let service = lock(&state.monster_apis)?;
+        let provider = service.active();
+        let cache = crate::app_paths::local_root(&app).ok();
+        let root = lock(&state.data_root)?.clone();
+        let resolved: Vec<_> = missing
+            .into_iter()
+            .filter_map(|id| provider.offline_lookup(cache.as_deref(), root.as_deref(), id))
+            .collect();
+        let mut p = lock(&state.persistence)?;
+        if !p
+            .runtime_snapshot()
+            .zip(runtime)
+            .is_some_and(|(current, original)| std::sync::Arc::ptr_eq(&current, &original))
+        {
+            return Err("runtime catalog changed".into());
+        }
+        for row in resolved {
+            p.remember_offline_monster_name(provider, row);
+        }
+        let result = p.monster_names(&ids)?;
         Ok(result)
     })
     .await

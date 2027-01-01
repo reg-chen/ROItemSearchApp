@@ -72,6 +72,140 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         .effect_details
         .iter()
         .all(|effect| effect.display == "+10%"));
+    // Map grouping is a presentation of the real Navi_Mob source and preserves
+    // every scoped ID without modifying the underlying combat condition.
+    for (prefix, groups) in [
+        (
+            "原鑽增益",
+            vec![("cmd_bhole", 10), ("moc_akhet", 8), ("nif_fild03", 10)],
+        ),
+        ("金鑽增益", vec![("bl_depth1", 16)]),
+        ("黑鑽增益", vec![("for_dun01", 16), ("for_dun02", 16)]),
+    ] {
+        let buff = baseline
+            .buff_order
+            .iter()
+            .find(|row| row.label.starts_with(prefix))
+            .unwrap();
+        let actual = buff
+            .monster_scope_maps
+            .iter()
+            .map(|map| (map.map_code.as_str(), map.monster_ids.len()))
+            .collect::<Vec<_>>();
+        assert_eq!(actual, groups);
+        let covered = buff
+            .monster_scope_maps
+            .iter()
+            .flat_map(|map| map.monster_ids.iter().copied())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(covered, buff.monster_scope.iter().copied().collect());
+    }
+    let mercy = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "慈悲術")
+        .unwrap();
+    assert!(mercy
+        .effect_details
+        .iter()
+        .any(|effect| effect.label.contains("STR") && effect.display == "+17"));
+    // Every modeled catalog rule has either numeric context-free details
+    // or a human-readable AST explanation; none relies on raw Lua tooltip.
+    let conditional = baseline
+        .buff_order
+        .iter()
+        .filter(|row| !row.source_lines.is_empty() && row.effect_details.is_empty())
+        .collect::<Vec<_>>();
+    assert!(conditional.len() > 20);
+    for row in conditional {
+        assert!(!row.rule_description.is_empty(), "{}", row.label);
+        assert!(
+            row.rule_description
+                .iter()
+                .all(|line| !line.text.contains("GetSkillLevel(")
+                    && !line.text.contains("UseSkill(")
+                    && !line.text.contains("AddExtParam(")
+                    && !line.text.contains("AddDamage_SKID(")),
+            "{}: {:?}",
+            row.label,
+            row.rule_description
+        );
+    }
+    // The original rule's two target skills and true coefficient are
+    // described even when there is no available character level.
+    let aura = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "天龍光環")
+        .unwrap();
+    let rule_text = aura
+        .rule_description
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(rule_text.contains("天龍光環 (5210)"), "{rule_text}");
+    assert!(rule_text.contains("龍之氣息"), "{rule_text}");
+    assert!(rule_text.contains("龍之氣息-水"), "{rule_text}");
+    assert!(rule_text.contains("等級 × 10%"), "{rule_text}");
+    let aura_id = aura.id.clone();
+    // A real Core-evaluated skill level from an explicit equipment note has
+    // actual +30% per target. Do not invent this while unchecked.
+    let mut dragon = Draft {
+        job_id: 4252,
+        base_level: 260,
+        job_level: 60,
+        ..Default::default()
+    };
+    dragon.selected_buffs.push(aura_id.clone());
+    dragon.equipment.insert(
+        10,
+        ro_host_core::persistence::EquipmentDraft {
+            slot: None,
+            item_id: None,
+            refine: 0,
+            grade: 0,
+            cards: vec![None; 4],
+            enchants: vec![None; 4],
+            note: "EnableSkill(5210,3)".into(),
+        },
+    );
+    let active = project(&dragon).unwrap();
+    assert_eq!(active.stage, "evaluated", "{:?}", active.warnings);
+    let actual = active
+        .buff_order
+        .iter()
+        .find(|row| row.id == aura_id)
+        .unwrap();
+    assert!(actual.evaluated_effects);
+    for skill in ["龍之氣息】", "龍之氣息-水】"] {
+        assert!(
+            actual
+                .effect_details
+                .iter()
+                .any(|e| e.label.contains(skill) && e.display == "+30%"),
+            "{:?}",
+            actual.effect_details
+        );
+    }
+    // A genuinely conditional source keeps branching/skill states and
+    // the conservative unknown value after a conditional assignment.
+    let control = baseline
+        .buff_order
+        .iter()
+        .find(|row| row.label == "精靈控制Lv.1")
+        .unwrap();
+    let text = control
+        .rule_description
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("若") && text.contains("魔力拳") && text.contains("依角色／條件數值"),
+        "{text}"
+    );
+
     // A newly introduced selectable skill stays at the end even when learned.
     let magnificat = find_id("聖母之頌歌");
     let supplemental = ro_host_core::buff_order::project(&runtime, draft.job_id, [74], &[], None);

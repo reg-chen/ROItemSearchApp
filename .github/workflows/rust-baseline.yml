@@ -64,6 +64,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows-core
+          retention-days: 7
           path: |
             rust/target/release/libro_core.rlib
             rust/data/json/
@@ -136,11 +137,13 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows-desktop-x64-test
+          retention-days: 90
           path: rust/desktop/portable-test
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: twro-ruleset
+          retention-days: 7
           path: rust/desktop/portable-test/data/ruleset
           if-no-files-found: error
 
@@ -232,6 +235,7 @@ jobs:
         if: always()
         with:
           name: python-reference
+          retention-days: 7
           path: |
             rust/fixtures/
             rust/target/reference/
@@ -347,6 +351,7 @@ jobs:
         if: always()
         with:
           name: execution-reference
+          retention-days: 7
           path: rust/target/reference/evaluation*
 
   loadout-fuzz:
@@ -454,4 +459,25 @@ jobs:
         if: always()
         with:
           name: loadout-fuzz
+          retention-days: 7
           path: rust/target/fuzz/
+
+  prune-artifacts:
+    # A separate, scoped maintenance job, not part of the compile/test gate.
+    # Do not remove run records or logs and never delete another workflow's artifacts.
+    needs: [rust, desktop, reference, evaluation, loadout-fuzz]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prune only Rust baseline artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_VALIDATED: ${{ needs.rust.result == 'success' && needs.desktop.result == 'success' && needs.reference.result == 'success' && needs.evaluation.result == 'success' && needs.loadout-fuzz.result == 'success' }}
+        run: python3 .github/scripts/prune-rust-artifacts.py

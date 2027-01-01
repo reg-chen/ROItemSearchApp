@@ -8,7 +8,7 @@ use ro_host_core::{
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Mutex};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use tauri_plugin_dialog::DialogExt;
 
@@ -137,16 +137,7 @@ pub async fn skill_tree_window_open(
                 .iter()
                 .filter_map(|row| {
                     let id = row.id.parse::<u32>().ok()?;
-                    let mut codes = runtime
-                        .skills
-                        .labels()
-                        .iter()
-                        .filter(|label| label.id.get() == id)
-                        .map(|label| label.code.as_str());
-                    let code = codes.next()?;
-                    if !codes.all(|other| other == code) {
-                        return None;
-                    }
+                    let code = runtime.skills.identity_by_id(id)?.code?;
                     catalog
                         .get(code)
                         .map(|lines| (row.id.clone(), bounded(lines)))
@@ -178,24 +169,17 @@ pub async fn skill_tree_window_open(
         child
             .emit("ro-skill-tree-context", ())
             .map_err(|e| e.to_string())?;
-        if child.is_visible().map_err(|e| e.to_string())? {
-            child.set_focus().map_err(|e| e.to_string())?;
-        }
+        crate::window_shell::focus_visible(&child)?;
         return Ok(());
     }
-    if let Err(error) = WebviewWindowBuilder::new(
+    if let Err(error) = crate::window_shell::create_hidden(
         &app,
         LABEL,
-        WebviewUrl::App("skill-tree-window.html".into()),
-    )
-    .title("技能表")
-    .inner_size(980., 650.)
-    .min_inner_size(680., 460.)
-    .visible(false)
-    .resizable(true)
-    .disable_drag_drop_handler()
-    .build()
-    {
+        "skill-tree-window.html",
+        "技能表",
+        (980., 650.),
+        (680., 460.),
+    ) {
         closed(&app);
         return Err(error.to_string());
     }
@@ -659,7 +643,7 @@ pub fn skill_tree_window_ready(
         _ => return Err("unsupported desktop locale".into()),
     };
     window.set_title(title).map_err(|e| e.to_string())?;
-    crate::query_windows::reveal_window(&window, background)
+    crate::window_shell::reveal_window(&window, background)
 }
 #[tauri::command]
 pub fn skill_tree_window_close(window: WebviewWindow) -> Result<(), String> {

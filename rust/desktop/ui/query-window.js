@@ -3,7 +3,9 @@ import {installScopedSelection} from './presentation/scoped-selection.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {createQueryAdapter} from './adapters/query-tools.js';
 import {openQueryTool} from './views/query-tools.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element as el,button} from './presentation/dom.js';
 import './views/appearance.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 installTitleTooltips();
@@ -11,18 +13,8 @@ installScopedSelection();
 const root=document.getElementById('native-query-root');
 const tauri=globalThis.__TAURI__;
 let context=null,pending=null,refreshSequence=0;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
-const el=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
- for(const [key,val] of Object.entries(props)){
-  if(key==='text')node.textContent=val;else if(key==='class')node.className=val;
-  else if(key.startsWith('on'))node.addEventListener(key.slice(2),val);
-  else if(key==='checked'||key==='disabled')node[key]=val;else node.setAttribute(key,val);
- }
- node.append(...children);return node;
-};
-const button=(text,action,disabled=false)=>el('button',{type:'button',text,onclick:action,disabled});
 if(typeof tauri?.core?.invoke==='function'){
  const native=createNativeHost(tauri.core.invoke);
  async function refresh(){

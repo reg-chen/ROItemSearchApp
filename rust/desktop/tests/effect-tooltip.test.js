@@ -13,10 +13,25 @@ test('rescue angel and other eligible source details retain exact effects, durat
 test('literal ordinary buffs use bilingual modeled effects; conditional sources are not inferred',()=>{
  const effect={label:'力量 STR',labelEn:'STR',display:'+10',displayEn:'+10'};
  assert.deepEqual(buffTooltipLines({effectDetails:[effect]},{t}).map(x=>x.text),['此增益的模型效果','力量 STR · +10']);
- const lines=buffTooltipLines({sourceLines:['if (total_STR >= 100) then','AddExtParam(1,41,20)']},{t});
+ const lines=buffTooltipLines({
+  sourceLines:['if (total_STR >= 100) then','AddExtParam(1,41,20)'],
+  ruleDescription:[{text:'若 角色總 STR ≥ 100',textEn:'If total STR ≥ 100',condition:true},{text:'ATK · + 20',textEn:'ATK · + 20',condition:false}]
+ },{t});
  assert.equal(lines[0].kind,'heading');
  assert.match(lines[0].text,/依條件/);
- assert.equal(lines[1].text,'if (total_STR >= 100) then');
+ assert.equal(lines[1].text,'若 角色總 STR ≥ 100');
+ assert.equal(lines[2].text,'ATK · + 20');
+ assert.ok(!lines.some(line=>line.kind==='code'||line.text.includes('AddExtParam')));
+ const unknown=buffTooltipLines({sourceLines:['Unsupported()'],officialDescription:['^777777官方原文^000000']},{t});
+ assert.deepEqual(unknown.map(line=>line.text),['此來源效果尚無可確認的說明','官方技能說明','官方原文']);
+ const selected=buffTooltipLines({evaluatedEffects:true,effectDetails:[effect],ruleDescription:[{text:'依條件'}],passiveEffectDetails:[{...effect,label:'DEX'}]},{t});
+ assert.deepEqual(selected.map(line=>line.text),['此增益目前角色的模型效果','力量 STR · +10','目前相關技能的被動效果','DEX · +10']);
+ const branch=buffTooltipLines({ruleDescription:[
+  {text:'若條件 A',condition:true},{text:'ATK · + 20'},
+  {text:'否則',condition:true},{text:'ATK · + 20'},
+  {text:'條件結束',condition:true}
+ ]},{t});
+ assert.equal(branch.filter(row=>row.text==='ATK · + 20').length,2);
  assert.ok(!buffTooltipLines({stale:true,sourceDetails:[]},{t}).some(x=>x.text.includes('秒')));
 });
 test('attack descriptions preserve exact source, omit unknown duration and chance',()=>{
@@ -123,4 +138,24 @@ test('visible text-only titles are suppressed but clipped labels, icons or meani
  assert.equal(redundantPlainTitle({textContent:'',clientWidth:100,scrollWidth:100},'編輯'),false);
  assert.equal(redundantPlainTitle({tagName:'SELECT',textContent:'完整名稱',clientWidth:100,scrollWidth:100},'完整名稱'),false);
  assert.equal(redundantPlainTitle({textContent:'STR'},'力量：提升 ATK'),false);
+});
+
+test('scoped NPC buff shows each resolved monster name and exact ID, with unknown fallback',()=>{
+ const info={monsterScope:[22383,22384,22385]};
+ const monsterName=id=>({22383:'測試怪物甲',22384:'測試怪物乙'})[id];
+ assert.deepEqual(buffTooltipLines(info,{t,monsterName}).map(x=>x.text),['適用怪物：測試怪物甲 (22383), 測試怪物乙 (22384), #22385']);
+ assert.deepEqual(buffTooltipLines(info,{t,monsterName,nested:true}).map(x=>x.text),['適用怪物：測試怪物甲 (22383), 測試怪物乙 (22384), #22385']);
+});
+
+test('NPC monster scope uses source map groups, supports overlapping maps and preserves unmapped IDs',()=>{
+ const info={monsterScope:[1,2,3,4],monsterScopeMaps:[
+   {mapCode:'map_a',mapName:'地圖甲',monsterIds:[1,2,99]},
+   {mapCode:'map_b',mapName:'地圖乙',monsterIds:[2,3]}
+ ]};
+ const result=buffTooltipLines(info,{t,monsterName:id=>({1:'怪物甲',2:'怪物乙',3:'怪物丙'})[id]});
+ assert.deepEqual(result.map(line=>line.text),[
+   '地圖甲','適用怪物：怪物甲 (1), 怪物乙 (2)',
+   '地圖乙','適用怪物：怪物乙 (2), 怪物丙 (3)',
+   '地圖未確認','適用怪物：#4'
+ ]);
 });

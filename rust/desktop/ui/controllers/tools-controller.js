@@ -117,7 +117,7 @@ export function createToolsController({state,ui,controllers}){
      try{
        const patch=await state.host.client.monsterWindow.pending(token),project=current(state.workspace);
        if(patch.token!==token||!monsterScopeMatches(project,patch.scope))throw Error(ui.t('q.scopeMismatch'));
-       if(patch.monster)state.catalog.monsterNames.set(String(patch.monster.monster_id),patch.monster.name);
+       if(patch.monster)state.catalog.displayNames.remember('monster',patch.monster.monster_id,patch.monster.name);
        controllers.workspace.commit(d=>applyMonsterWindowPatch(d,patch),true);
        accepted=true;
      }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}

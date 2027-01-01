@@ -1,7 +1,9 @@
+import {formatDisplayName} from '../state/display-names.js';
 // Render all real occupation tabs in one image, using the same positions and
 // exact level/point projection as the interactive editor. No formulas or DOM
 // screenshots; optional local skill icons are merely presentation assets.
 import {translate} from './strings.js';
+import {catalogId} from '../state/catalog-identity.js';
 import {stageName,skillPointBalance} from './skill-tree.js';
 import {encodeCanvasPng} from './canvas-png.js';
 const WIDTH=2240,MAX_HEIGHT=12000,M=24,G=20,COLS=7,CARD_H=98,GAP=7;
@@ -25,7 +27,10 @@ export function allocationImageSections(view,locale){
  }
  for(const row of nodes.values())if(!placed.has(row.code))extra.rows.push(card(row,extra.rows.length));
  const knownIds=new Set([...nodes.values()].map(row=>String(row.id)));
- for(const row of view.scope.levels)if(!knownIds.has(String(row.id)))external.rows.push({...row,index:external.rows.length,name:view.names?.[row.id]??'#'+row.id,readonly:true});
+ for(const row of view.scope.levels)if(!knownIds.has(String(row.id))){
+  const id=catalogId(row.id);
+  external.rows.push({...row,index:external.rows.length,name:formatDisplayName(id===null?null:view.names?.[id],row.id),readonly:true});
+ }
  if(extra.rows.length)groups.push(extra);
  if(external.rows.length)groups.push(external);
  return groups;

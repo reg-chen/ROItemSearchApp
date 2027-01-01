@@ -1,27 +1,19 @@
+import {formatDisplayName} from './state/display-names.js';
 import {createNativeHost} from './adapters/native-host.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element as el} from './presentation/dom.js';
 import {renderRoRichText} from './presentation/ro-rich-text.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import './views/appearance.js';
 const root=document.getElementById('item-reference-root'),tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 document.documentElement.lang=locale;
 const t=(key,params)=>translate(locale,key,params);
-const el=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
- for(const [key,value] of Object.entries(props)){
-  if(key==='text')node.textContent=value;
-  else if(key==='class')node.className=value;
-  else if(key.startsWith('on'))node.addEventListener(key.slice(2),value);
-  else if(key==='disabled')node.disabled=value;
-  else node.setAttribute(key,value);
- }
- node.append(...children);return node;
-};
 installScopedSelection();
 if(typeof tauri?.core?.invoke==='function'){
- const api=createNativeHost(tauri.core.invoke).itemReference;
+ const host=createNativeHost(tauri.core.invoke),api=host.itemReference;
  let request=0,detailRequest=0,relatedRequest=0,contextRequest=0,offset=0,category=null,equipGroup=null,slot=null,weaponClass=null,selected=null,timer=null,queued=null,searching=false;
  const status=el('p',{class:'item-reference-feedback','aria-live':'polite'});
  const query=el('input',{type:'search',placeholder:t('itemLookup.search'),'aria-label':t('itemLookup.search'),maxlength:'170',oninput:()=>{clearTimeout(timer);request++;queued=null;clearDetail();rows.disabled=true;previous.disabled=true;next.disabled=true;status.textContent=t('itemLookup.loading');timer=setTimeout(()=>search(0),180);}});
@@ -74,7 +66,7 @@ if(typeof tauri?.core?.invoke==='function'){
  let relatedOffset=0;
  const related=el('section',{class:'item-reference-related','aria-label':t('itemLookup.related')},[el('strong',{text:t('itemLookup.related')}),relatedStatus,relatedRows,el('div',{class:'item-reference-actions'},[relatedPrevious,relatedCount,relatedNext])]);
  related.hidden=true;
- const external=el('button',{type:'button',text:t('itemLookup.external'),disabled:true,onclick:async()=>{const id=selected;if(!id)return;try{await api.link(id);}catch(error){if(selected===id)detailStatus.textContent=t('itemLookup.failed',{message:error.message});}}});
+ const external=el('button',{type:'button',text:t('itemLookup.external'),disabled:true,onclick:async()=>{const id=selected;if(!id)return;try{await host.database.open({kind:'item',id,scope:'itemReference'});}catch(error){if(selected===id)detailStatus.textContent=t('itemLookup.failed',{message:error.message});}}});
  root.append(el('section',{class:'item-reference-list lookup-pane'},[el('div',{class:'lookup-category-buttons','aria-label':t('itemLookup.categories')},categoryButtons),subtypes,query,rows,el('div',{class:'item-reference-actions'},[previous,count,next]),status]),el('section',{class:'item-reference-detail lookup-pane'},[external,el('div',{class:'native-textbox item-reference-output','data-selectable-output':''},[title,description,detailStatus]),related]));
  function clearDetail(message=t('itemLookup.select')){
   detailRequest++;relatedRequest++;related.hidden=true;relatedRows.replaceChildren();relatedCount.textContent='';relatedStatus.textContent='';selected=null;external.disabled=true;title.textContent=message;description.replaceChildren();detailStatus.textContent='';
@@ -87,7 +79,7 @@ if(typeof tauri?.core?.invoke==='function'){
    const item=await api.detail(id);
    if(ticket!==detailRequest)return;
    if(!item?.name||item.id!==id)throw Error(t('itemLookup.missing'));
-   selected=id;title.textContent=item.name+' #'+id;external.disabled=false;
+   selected=id;title.textContent=formatDisplayName(item.name,id,{includeId:true,idStyle:'hash'});external.disabled=false;
    renderRoRichText(description,item.description?.length?item.description:t('itemLookup.noDescription'));
    if(item.truncated)detailStatus.textContent=t('itemLookup.truncated');
    void loadRelated(id,0);
@@ -110,7 +102,7 @@ if(typeof tauri?.core?.invoke==='function'){
     if(selected!==id||ticket!==relatedRequest)return;
     try{await api.relatedOpen(id,edge.kind,edge.targetId,edge.routeId);}
     catch(error){if(selected===id&&ticket===relatedRequest)relatedStatus.textContent=t('itemLookup.relatedFailed',{message:error.message});}
-   }},[el('strong',{text:t('itemLookup.kind.'+edge.kind)+' · '+edge.roles.map(role=>t('itemLookup.role.'+role)).join(' / ')}),el('span',{text:[edge.targetLabel+' (#'+edge.targetId+')',edge.routeLabel].filter(Boolean).join(' · ')})])));
+   }},[el('strong',{text:t('itemLookup.kind.'+edge.kind)+' · '+edge.roles.map(role=>t('itemLookup.role.'+role)).join(' / ')}),el('span',{text:[formatDisplayName(edge.targetLabel,edge.targetId,{includeId:true,idStyle:'parenthesizedHash'}),edge.routeLabel].filter(Boolean).join(' · ')})])));
   }catch(error){if(ticket===relatedRequest&&selected===id){relatedStatus.textContent=t('itemLookup.relatedFailed',{message:error.message});relatedCount.textContent='';}}
  }
  function search(start,desired=null){
@@ -125,7 +117,7 @@ if(typeof tauri?.core?.invoke==='function'){
    try{
     const result=await api.search(text,start,category,slot,weaponClass);
     if(ticket!==request)continue;
-    offset=result.offset;rows.replaceChildren(...result.rows.map(row=>el('option',{value:row.id,text:row.name+' (#'+row.id+')'})));
+    offset=result.offset;rows.replaceChildren(...result.rows.map(row=>el('option',{value:row.id,text:formatDisplayName(row.name,row.id,{includeId:true,idStyle:'parenthesizedHash'})})));
     rows.selectedIndex=-1;rows.disabled=!result.rows.length;
     count.textContent=t('itemLookup.count',{start:result.rows.length?offset+1:0,end:offset+result.rows.length,total:result.total});
     previous.disabled=offset===0;next.disabled=!result.truncated;status.textContent=result.rows.length?'':t('itemLookup.empty');

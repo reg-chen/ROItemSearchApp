@@ -1,6 +1,7 @@
 //! Selected food/skill buffs and learned passive skills. Compile the catalog
 //! once; each calculation retains its own ordered skill and stat state.
 use crate::core::calculation::movement::{BuffMovement, JobMovement};
+use crate::core::entities::build::{format_custom_id, parse_legacy_effect_id};
 use crate::effects::{lower_program, EffectOrigin, EquipmentInstruction};
 use crate::eval::{Context, GradeInput};
 use crate::execute::{execute_equipment, execute_equipment_traced, EvaluatedAction, Report};
@@ -22,21 +23,17 @@ impl TryFrom<String> for BuffId {
 
 impl From<BuffId> for String {
     fn from(id: BuffId) -> Self {
-        format!("custom:{:032x}", id.0)
+        format_custom_id(id.0)
     }
 }
 
 impl BuffId {
     pub fn parse(id: &str) -> Result<Self, String> {
-        let hex = id.strip_prefix("custom:").ok_or("invalid buff namespace")?;
-        if hex.len() != 32 {
-            return Err("invalid buff ID length".into());
-        }
-        let n = u128::from_str_radix(hex, 16).map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Err("zero buff ID".into());
-        }
-        Ok(Self(n))
+        parse_legacy_effect_id(id, "buff").map(Self)
+    }
+
+    pub(crate) fn get(self) -> u128 {
+        self.0
     }
 }
 

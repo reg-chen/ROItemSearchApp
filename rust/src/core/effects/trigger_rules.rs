@@ -8,7 +8,10 @@ use crate::execute::{execute_with_scope, EvaluatedAction, Report};
 use crate::loadout::{occurrence_owners, Invocation, InvocationPosition};
 use crate::script::{parse_lines, Statement};
 use crate::triggers::{Effect, Loadout, Rule};
-use crate::{Equipment, Id, ItemId};
+use crate::{
+    core::entities::build::{format_custom_id, parse_legacy_effect_id},
+    Equipment, Id, ItemId,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
@@ -26,23 +29,13 @@ impl TryFrom<String> for TriggerId {
 
 impl From<TriggerId> for String {
     fn from(id: TriggerId) -> Self {
-        format!("custom:{:032x}", id.0)
+        format_custom_id(id.0)
     }
 }
 
 impl TriggerId {
     pub fn parse(id: &str) -> Result<Self, String> {
-        let hex = id
-            .strip_prefix("custom:")
-            .ok_or("invalid trigger namespace")?;
-        if hex.len() != 32 {
-            return Err("invalid trigger ID length".into());
-        }
-        let value = u128::from_str_radix(hex, 16).map_err(|e| e.to_string())?;
-        if value == 0 {
-            return Err("zero trigger ID".into());
-        }
-        Ok(Self(value))
+        parse_legacy_effect_id(id, "trigger").map(Self)
     }
 }
 

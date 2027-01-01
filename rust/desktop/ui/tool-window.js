@@ -13,7 +13,9 @@ import {openCalculationTrace} from './views/calculation.js';
 import {openLogTool} from './views/log-tool.js';
 import {openBatchMigration} from './views/batch-migration.js';
 import {analysisSession} from './state/analysis-drafts.js';
-import {normalizeLocale,translate} from './presentation/strings.js';
+import {translate} from './presentation/strings.js';
+import {readLocale} from './presentation/locale-preference.js';
+import {element,button} from './presentation/dom.js';
 import {afterFirstPaint,windowBackground} from './presentation/window-ready.js';
 import './views/appearance.js';
 installTitleTooltips();
@@ -21,20 +23,8 @@ installScopedSelection();
 
 const root=document.getElementById('native-tool-root');
 const tauri=globalThis.__TAURI__;
-let locale='zh-TW';try{locale=normalizeLocale(localStorage.getItem('ro-desktop-locale-v1'));}catch{}
+const locale=readLocale();
 const t=(key,params)=>translate(locale,key,params);
-const element=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
- for(const [key,val] of Object.entries(props)){
-  if(key==='text')node.textContent=val;
-  else if(key==='class')node.className=val;
-  else if(key.startsWith('on'))node.addEventListener(key.slice(2),val);
-  else if(['checked','disabled','open','readOnly','inert'].includes(key))node[key]=val;
-  else if(val!==null&&val!==undefined)node.setAttribute(key,val);
- }
- node.append(...children);return node;
-};
-const button=(text,action,disabled=false)=>element('button',{type:'button',text,onclick:action,disabled});
 if(typeof tauri?.core?.invoke==='function'){
  const host=createNativeHost(tauri.core.invoke);
  const common={element,t,button,hostContainer:root,onClose:()=>host.toolWindow.close().catch(()=>{})};
@@ -90,7 +80,7 @@ if(typeof tauri?.core?.invoke==='function'){
     log.update((await host.toolWindow.context()).log);
     break;
    }
-   case 'preferences':openPreferences({...common,el:element,adapter:host.divinePride});break;
+   case 'preferences':openPreferences({...common,el:element,adapter:host.database});break;
    case 'about':{
     if(!context.about)throw Error(t('workspace.aboutUnavailable'));
     openAboutReport(context.about,common);break;

@@ -1,4 +1,5 @@
-import {normalizeLocale,translate} from './strings.js';
+import {translate} from './strings.js';
+import {readLocale} from './locale-preference.js';
 // Shared themed context menu: all entries are explicit renderer actions.
 // No browser navigation, arbitrary IPC command, shell, or inspection menu.
 let active=null;
@@ -43,7 +44,7 @@ export function openContextMenu(event,items){
 }
 export function installContextMenus(doc=globalThis.document){
  if(!doc?.documentElement)return;
- const t=key=>{let locale;try{locale=localStorage.getItem('ro-desktop-locale-v1');}catch{}return translate(normalizeLocale(locale),key);};
+ const t=key=>translate(readLocale(),key);
  doc.addEventListener('contextmenu',event=>{
   if(event.defaultPrevented)return;
   const target=event.target;

@@ -61,18 +61,11 @@ impl CredentialSession {
         self.credential_error = None;
         Ok(())
     }
-    pub fn lookup(
+    fn lookup_live(
         &mut self,
-        dir: &Path,
         id: u32,
-        fresh: bool,
         local: Option<&ro_core::monster::Monster>,
     ) -> Result<MonsterLookupOutcome, String> {
-        if !fresh {
-            if let Ok(value) = self.provider.read_cache(dir, id) {
-                return Ok(MonsterLookupOutcome::Full(Box::new(value)));
-            }
-        }
         let body = self.fetch(id)?;
         self.provider
             .inspect_response(id, &body, self.key.as_deref().unwrap_or_default(), local)
@@ -176,14 +169,12 @@ impl MonsterApis {
     pub fn set_key(&mut self, key: Option<String>) -> Result<(), String> {
         self.dp.set_key(key)
     }
-    pub fn lookup(
+    pub fn lookup_live(
         &mut self,
-        root: &Path,
         id: u32,
-        fresh: bool,
         local: Option<&ro_core::monster::Monster>,
     ) -> Result<MonsterLookupOutcome, String> {
-        self.session(self.active).lookup(root, id, fresh, local)
+        self.session(self.active).lookup_live(id, local)
     }
     pub fn drops(
         &mut self,

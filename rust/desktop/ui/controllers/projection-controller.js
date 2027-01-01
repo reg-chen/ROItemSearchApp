@@ -153,6 +153,8 @@ export function createProjectionController({state,ui,controllers}){
    body.append(priorityBody,separator,tabs,regularBody);
    let priorityControls=new Map(),regularControls=new Map(),allRows=[],byId=new Map();
    let orderRef=null,orderSignature='',viewSignature=null;
+   const names=state.catalog.displayNames;
+   const monsterName=id=>names.peek('monster',id);
    const categoryName=category=>BUFF_CATEGORY_ICONS[category]?ui.t('workspace.buffCategory.'+category):'';
    const selected=row=>row.dynamic?(project.draft.dynamicSkills??[]).includes(Number(row.id)):(project.draft.selectedBuffs??[]).includes(row.id);
    function selection(entry){
@@ -234,6 +236,8 @@ export function createProjectionController({state,ui,controllers}){
        priorityControls.clear();regularControls.clear();viewSignature=null;orderRef=null;return;
      }
      if(orderRef!==order){
+       const ids=[...order.priority,...order.regular].flatMap(row=>row.monsterScope??[]);
+       if(ids.some(id=>!names.has('monster',id))){const epoch=names.epoch;void names.lookupMany('monster',ids).then(()=>{if(epoch===names.epoch&&body.isConnected&&current(state.workspace)===project)fill();}).catch(()=>{});}
        orderRef=order;const nextSignature=JSON.stringify(order);
        if(nextSignature!==orderSignature||!viewSignature){
          orderSignature=nextSignature;
@@ -243,7 +247,7 @@ export function createProjectionController({state,ui,controllers}){
      // Reuse the same row identities when a new Core object has identical
      // content: linked movement exclusivity also relies on that identity.
      const conditions=targetConditionBuffRows(state.catalog.customSkillRows);
-     const signature=[orderSignature,query,regularBuffCategory,state.settings.locale,JSON.stringify(conditions)];
+     const signature=[orderSignature,query,regularBuffCategory,state.settings.locale,JSON.stringify(conditions),JSON.stringify(allRows.flatMap(row=>(row.monsterScope??[]).map(id=>[id,monsterName(id)])))];
      // Typical Buff edits only affect selection. Pending and resolved Core
      // projections both preserve the DOM, focus, scroll, and active tooltip.
      if(viewSignature?.every((value,index)=>value===signature[index])){refreshSelection();return;}
@@ -251,7 +255,7 @@ export function createProjectionController({state,ui,controllers}){
      const english=state.settings.locale==='en-US';
      const describeRows=rows=>rows.flatMap(row=>{
        const label=(english&&row.labelEn)||row.label,category=categoryName(row.category);
-       const details=buffTooltipLines(row,{t:ui.t,english,category});
+       const details=buffTooltipLines(row,{t:ui.t,english,category,monsterName});
        if(![label,row.label,row.labelEn,row.movement?.itemId,row.movement?.skillId,category,row.category??'',...details.map(line=>line.text)].join(' ').toLocaleLowerCase().includes(query))return [];
        return [describe({key:(row.dynamic?'dynamic:':'buff:')+row.id,kind:'buff',row,label,category:row.category,details})];
      });
@@ -268,7 +272,7 @@ export function createProjectionController({state,ui,controllers}){
          const label=preset.label;
          if(![label,'food',categoryName('food'),...rows.map(row=>row.label)].join(' ').toLocaleLowerCase().includes(query))continue;
          const details=[{kind:'muted',text:ui.t('effectTip.seconds',{value:preset.seconds})},{kind:'heading',text:ui.t('workspace.buffPresetMembers')}];
-         for(const row of rows){details.push({kind:'heading',text:row.label});details.push(...buffTooltipLines(row,{t:ui.t,english,nested:true,presetSeconds:preset.seconds}));}
+         for(const row of rows){details.push({kind:'heading',text:row.label});details.push(...buffTooltipLines(row,{t:ui.t,english,nested:true,presetSeconds:preset.seconds,monsterName}));}
          if(preset.unmodeledEffects?.length){
            details.push({kind:'heading',text:ui.t('workspace.buffPresetUnmodeled')});
            for(const effect of preset.unmodeledEffects)details.push({kind:'muted',text:effect.label+' · '+ui.t('effectTip.seconds',{value:effect.seconds})});

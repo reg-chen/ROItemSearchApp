@@ -143,3 +143,15 @@ test('target multiplier matrices use neutral colors and split no numeric value m
   if(style!=='compact')assert.ok(painted.some(r=>r.t==='217 + 1,688'),'DEF stays on one line');
  }
 });
+
+test('report names keep item, buff, skill and enemy IDs independent without a lookup cache',()=>{
+ const src=report(),id='9007199254740993';
+ src.names[id]='Exact item';src.draft.equipment[10].itemId=id;
+ src.draft.targetId=id;src.targetName='Monster for exact ID';
+ src.draft.dynamicSkills=[id,'123456'];src.view.skills=[{id,name:'Skill for exact ID'}];
+ src.draft.selectedBuffs=[id,'custom:missing'];src.view.buffOrder.regular=[{id,label:'Buff for exact ID'}];
+ const sections=reportSections(src);
+ assert.deepEqual(sections.left[4].rows.map(r=>r.value),['Buff for exact ID','custom:missing','Skill for exact ID','123456']);
+ assert.equal(sections.right[0].rows[0].value,'Monster for exact ID');
+ assert.match(sections.left[3].rows[0].value,/Exact item/);
+});

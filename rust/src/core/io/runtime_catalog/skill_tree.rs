@@ -4,7 +4,6 @@ use crate::{
     skill_allocation::{SkillAllocationNode, SkillAllocationTree},
     skill_tree::Sources,
     skills::SkillIndex,
-    Id,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -190,10 +189,7 @@ impl SkillTreeCatalog {
             return None;
         }
         match index.resolve(code) {
-            Ok(id) => match id.0 {
-                Id::Official(value) => Some(value.to_string()),
-                Id::Custom(value) => Some(format!("custom:{value:032x}")),
-            },
+            Ok(id) => Some(crate::core::entities::build::format_id(&id.0)),
             Err(_) => {
                 gaps.push(Gap {
                     domain: "skill_tree".into(),

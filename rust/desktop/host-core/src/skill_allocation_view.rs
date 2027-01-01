@@ -1,5 +1,6 @@
 //! Native presentation adapter for the immutable Core allocation graph.
 use crate::persistence::LearnedSkillDraft;
+use ro_core::core::entities::build::parse_official_u32;
 use ro_core::core::io::skill_allocation_json::{SkillAllocationFile, MAX_BYTES};
 use ro_core::{
     core::io::runtime_catalog::RuntimeCatalog,
@@ -30,10 +31,7 @@ pub fn scope_skill_names(
     levels
         .iter()
         .filter_map(|row| {
-            let id = row.id.parse::<u32>().ok()?;
-            if id == 0 || id.to_string() != row.id {
-                return None;
-            }
+            let id = parse_official_u32(&row.id)?.get();
             let name = index.name_by_id(id)?;
             Some((row.id.clone(), name.to_owned()))
         })
@@ -69,13 +67,11 @@ fn apply_policy(
     let mut known = Vec::new();
     let mut outside = Vec::new();
     for row in input {
-        match row.id.parse::<u32>() {
-            Ok(id) if id.to_string() == row.id && tree.contains_skill(id) => {
-                known.push(LearnedSkill {
-                    id,
-                    level: row.level,
-                })
-            }
+        match parse_official_u32(&row.id) {
+            Some(id) if tree.contains_skill(id.get()) => known.push(LearnedSkill {
+                id: id.get(),
+                level: row.level,
+            }),
             _ => outside.push(row),
         }
     }
@@ -137,8 +133,8 @@ pub fn prepare_allocation(
         .levels
         .iter()
         .filter_map(|row| {
-            let id = row.id.parse::<u32>().ok()?;
-            (id.to_string() == row.id && tree.contains_skill(id)).then_some(LearnedSkill {
+            let id = parse_official_u32(&row.id)?.get();
+            tree.contains_skill(id).then_some(LearnedSkill {
                 id,
                 level: row.level,
             })
