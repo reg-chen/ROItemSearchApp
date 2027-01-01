@@ -452,7 +452,10 @@ def main():
     if updater and updater.get("branch"):
         current = branch_inventory(ROOT, manifest)
         if args.check and updater.get("files") != current:
-            raise ValueError("stale branch updater inventory")
+            old = {row["path"]: row for row in updater.get("files", [])}
+            new = {row["path"]: row for row in current}
+            changed = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path))
+            raise ValueError("stale branch updater inventory: " + ", ".join(changed))
         updater["files"] = current
     if not args.check:
         manifest_path.write_text(dumps(manifest), encoding="utf-8")

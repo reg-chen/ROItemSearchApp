@@ -1,3 +1,5 @@
+# Preserve exact committed bytes of upstream game data for updater and staging.
+data/** -text
 # Canonical bytes for reproducible migrated catalog/profile fingerprints.
 rust/data/json/*.json text eol=lf
 rust/data/lua/custom/*.lua text eol=lf

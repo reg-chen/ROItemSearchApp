@@ -84,7 +84,7 @@ pub async fn updater_check(
             CheckResult::Ready(session) => {
                 let view = session.view();
                 if !program_only {
-                    *lock(&state.inner)? = Some(session);
+                    *lock(&state.inner)? = Some(*session);
                 }
                 Ok(view)
             }

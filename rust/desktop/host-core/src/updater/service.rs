@@ -33,7 +33,7 @@ pub struct UpdateView {
 pub enum CheckResult {
     Disabled(UpdateView),
     Offline(UpdateView),
-    Ready(UpdateSession),
+    Ready(Box<UpdateSession>),
 }
 struct Candidate {
     before: Option<Fingerprint>,
@@ -219,14 +219,14 @@ pub fn check(
         ));
     }
     let selection = UpdateSelection::new(roots)?;
-    Ok(CheckResult::Ready(UpdateSession {
+    Ok(CheckResult::Ready(Box::new(UpdateSession {
         root,
         installed_release: installed.release,
         release,
         candidates,
         selection,
         program_only,
-    }))
+    })))
 }
 
 #[derive(Debug)]

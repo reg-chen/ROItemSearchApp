@@ -91,6 +91,11 @@ pub struct BudgetAction {
     pub successes: String,
     pub failures: String,
 }
+struct CaseOutcome {
+    materials: Vec<BudgetMaterial>,
+    simulation: Option<Simulation>,
+    actions: Vec<BudgetAction>,
+}
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Simulation {
@@ -682,19 +687,24 @@ pub fn compare(
             name: id.map(label).unwrap_or_else(|| "Zeny".into()),
             quantity,
         };
-        let outcome = (|| -> Result<(Vec<BudgetMaterial>, Option<Simulation>,Vec<BudgetAction>), &'static str> {
+        let outcome = (|| -> Result<CaseOutcome, &'static str> {
             if method == Method::Direct {
                 let mut totals = Exact::new();
                 for (_, edge) in &route {
                     add_exact(&mut totals, &edge.cost, &resolve)?;
                 }
-                return Ok((
-                    totals
-                        .into_iter()
-                        .filter_map(|(key,count)|if let Metric::Material(id)=key{Some(project(id,count.to_string()))}else{None})
-                        .collect(),
-                    None,vec![],
-                ));
+                let materials = totals
+                    .into_iter()
+                    .filter_map(|(key, count)| match key {
+                        Metric::Material(id) => Some(project(id, count.to_string())),
+                        _ => None,
+                    })
+                    .collect();
+                return Ok(CaseOutcome {
+                    materials,
+                    simulation: None,
+                    actions: vec![],
+                });
             }
             let retry = if can_fail(&route) {
                 if reset.is_none() {
@@ -706,15 +716,19 @@ pub fn compare(
             };
             if method == Method::Mathematical {
                 let totals = expected(&route, retry, reset, &resolve)?;
-                let actions=expected_actions(&totals,&label);
-                return Ok((
-                    totals
-                        .into_iter()
-                        .filter(|(_, v)| *v > 0.0)
-                        .filter_map(|(key,v)|if let Metric::Material(id)=key{Some(project(id,format!("{v:.2}")))}else{None})
-                        .collect(),
-                    None,actions,
-                ));
+                let actions = expected_actions(&totals, &label);
+                let materials = totals
+                    .into_iter()
+                    .filter_map(|(key, v)| match key {
+                        Metric::Material(id) if v > 0.0 => Some(project(id, format!("{v:.2}"))),
+                        _ => None,
+                    })
+                    .collect();
+                return Ok(CaseOutcome {
+                    materials,
+                    simulation: None,
+                    actions,
+                });
             }
             // Validate every potential material before making the first draw.
             for (_, edge) in route.iter().chain(retry.iter()) {
@@ -724,16 +738,25 @@ pub fn compare(
                 material_lines(&reset.ok_or("resetUnavailable")?.cost, &resolve)?;
             }
             let (totals, stats) = simulate(&route, retry, reset, &resolve, &mut draw)?;
-            let actions=exact_actions(&totals,&label);
-            Ok((
-                totals
-                    .into_iter()
-                    .filter_map(|(key,count)|if let Metric::Material(id)=key{Some(project(id,count.to_string()))}else{None})
-                    .collect(),
-                Some(stats),actions,
-            ))
+            let actions = exact_actions(&totals, &label);
+            let materials = totals
+                .into_iter()
+                .filter_map(|(key, count)| match key {
+                    Metric::Material(id) => Some(project(id, count.to_string())),
+                    _ => None,
+                })
+                .collect();
+            Ok(CaseOutcome {
+                materials,
+                simulation: Some(stats),
+                actions,
+            })
         })();
-        let (materials, simulation, actions) = match outcome {
+        let CaseOutcome {
+            materials,
+            simulation,
+            actions,
+        } = match outcome {
             Ok(v) => v,
             Err(reason) => {
                 result.unavailable.push(Unavailable {
