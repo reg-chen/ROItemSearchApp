@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {createProjectController} from '../ui/controllers/project-controller.js';
 import {newWorkspace,current,newDraft} from '../ui/state/workspace.js';
 
-function fixture(answer){
+function fixture(answer,{onlyTraits=false}={}){
  const workspace=newWorkspace(),calls=[],nodes=new Map(),state={workspace,settings:{locale:'zh-TW'},host:{busy:false,message:''},projection:{character:new Map()}};
  const draft={...newDraft(),jobId:4255};
  state.host.client={
-  importRrf:async()=>({session:{id:'rrf-session',name:'replay',draft,rrfReviewPending:true,rrfWarnings:['raw warning']},warnings:['raw warning']}),
+  importRrf:async()=>({session:{id:'rrf-session',name:'replay',draft,rrfReviewPending:!onlyTraits,rrfWarnings:onlyTraits?[]:['raw warning']},warnings:onlyTraits?[]:['raw warning'],unobservedTraits:onlyTraits?['POW','WIS']:[]}),
   workspacePrompt:async (...args)=>{calls.push(['prompt',...args,state.host.busy]);return answer;},
   reviewRrf:async(id,value)=>calls.push(['review',id,value]),
  };
@@ -28,4 +28,11 @@ test('changing the opaque session while the warning is open cannot acknowledge a
  let resolvePrompt;const f=fixture(new Promise(resolve=>{resolvePrompt=resolve;}));const pending=f.controller.importNativeReplay();
  await new Promise(resolve=>setTimeout(resolve,0));current(f.state.workspace).nativeId='other-session';resolvePrompt(true);await pending;
  assert.equal(f.calls.length,1);assert.equal(current(f.state.workspace).nativeMetadata.rrfReviewPending,true);
+});
+
+test('unobserved traits produce one informational status, not a review prompt',async()=>{
+ const f=fixture(false,{onlyTraits:true});await f.controller.importNativeReplay();
+ assert.deepEqual(f.calls,[]);
+ assert.equal(current(f.state.workspace).nativeMetadata.rrfReviewPending,false);
+ assert.equal(f.state.host.message,'workspace.rrfImported · workspace.rrfTraitsUnobserved (POW、WIS)');
 });

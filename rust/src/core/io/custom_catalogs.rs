@@ -320,6 +320,8 @@ pub fn buff_entries(static_json: &[u8], source: &str) -> Result<Value, String> {
                     ("NameEn", "label_en"),
                     ("Category", "category"),
                     ("StatusIds", "buff_ids"),
+                    ("LegacyStatusIds", "legacy_status_ids"),
+                    ("LevelPolicy", "level_policy"),
                     ("SkillIds", "skill_ids"),
                     ("Jobs", "job_ids"),
                     ("ExclusiveGroups", "exclusive_groups"),

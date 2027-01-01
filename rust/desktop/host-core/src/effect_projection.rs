@@ -498,6 +498,7 @@ pub(crate) fn flag(f: Flag) -> (&'static str, &'static str, &'static str) {
             "Perfect size modifier",
         ),
         Flag::Investigate => ("investigate", "浸透勁", "Investigate"),
+        Flag::EnergyCoat => ("energy_coat", "能量外套", "Energy Coat"),
     }
 }
 pub(crate) fn rows(runtime: &RuntimeCatalog, agg: &AggregatedEffects) -> (Vec<EffectRow>, bool) {

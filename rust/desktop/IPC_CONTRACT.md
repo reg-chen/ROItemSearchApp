@@ -114,6 +114,8 @@ permission sets.
   names. Missing IDs may read only their exact bounded local cache file;
   no startup scan or new network query. Navi_Mob is parsed once for names
   and locations; buff map groups are display metadata only, not conditions.
+- Draft `selectedBuffLevels` is an optional map from stable Buff ID to an explicit caster/observed level; it round-trips through V3 `details.selected_buff_levels`. An absent entry means automatic Core resolution. The preference does not activate an unselected Buff or change learned skills. `buffOrder` rows expose `levelPolicy` and the evaluated `resolvedLevel`; they share the Core resolver with damage and movement.
+- `calculation.energyCoat` exposes `reduction_percent` and `sp_cost_tenths_percent` from the current SP snapshot. Its SP cost is per received hit, not the general skill SP consumption modifier.
 - Buff tooltips use typed instruction descriptions and existing effect metadata,
   with symbolic conditions when values are not yet known. Selected rows use
   evaluated Core reports, with passive effects separately attributed. Tooltip
@@ -159,7 +161,13 @@ available for inspection. No parser or game simulation executes in JS.
 Replay project import is independent from replay damage analysis. It uses the
 reusable Core IO adaptation and a native new-editing-session wrapper;
 the compact themed modal in the originating window acknowledges omissions while raw warnings stay in Log, but never manufactures missing equipment or
-skill observations. The native file service remains responsible for privacy,
+skill observations. When the shared stat allocation budget grants trait points (currently BaseLv >= 200), missing trait observations are returned
+separately as `unobservedTraits` (one nonblocking localized import notice). They
+remain in raw evidence as `unobserved_traits`, not warnings; BaseLv < 200 emits
+no trait notice. Other missing inputs retain their existing review contract. HP/SP percentage controls
+are directly editable on the pool bars; HPSP only toggles maximum-pool
+overrides. Replay ingestion never needs to enable the optional UI panel.
+The native file service remains responsible for privacy,
 size bounds, selection and saving.
 
 ## Development and acceptance

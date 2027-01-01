@@ -1,5 +1,9 @@
 //! Canonical V3 translation of replay observations, independent of file dialogs,
-//! renderer drafts, native sessions and calculation execution.
+//! renderer drafts and native sessions. Verify observed skill availability using
+//! the existing calculation facade, never by inserting it into learned skills.
+mod movement;
+pub(crate) mod noncombat;
+
 use crate::{
     core::io::{
         project_json::{
@@ -24,6 +28,8 @@ use std::{
 pub struct ReplayProject {
     pub project: NativeProject,
     pub warnings: Vec<String>,
+    /// Incomplete trait observations for characters with allocatable trait points are informational only.
+    pub unobserved_traits: Vec<String>,
 }
 /// The caller chooses any simulation scenario; the replay supplies none.
 pub fn from_snapshot(
@@ -82,22 +88,29 @@ pub fn from_observations(
         details: BuildDetails::default(),
         combat: Default::default(),
     };
+    let mut unobserved_traits = Vec::new();
     for key in [
         "AGI", "CON", "CRT", "DEX", "INT", "LUK", "POW", "SPL", "STA", "STR", "VIT", "WIS",
     ] {
         let value = if let Some(n) = observed.stats.get(key).filter(|n| **n <= 999) {
             i64::from(*n)
         } else {
-            warnings.push(format!("Stat {key} unobserved; editor default retained"));
             if matches!(key, "STR" | "AGI" | "VIT" | "INT" | "DEX" | "LUK") {
+                warnings.push(format!("Stat {key} unobserved; editor default retained"));
                 1
             } else {
+                if observed.stats.contains_key(key) {
+                    warnings.push(format!("Stat {key} invalid; editor default retained"));
+                } else if crate::stat_points::trait_total(level as u16) > 0 {
+                    unobserved_traits.push(key.to_owned());
+                }
                 0
             }
         };
         original.stats.insert(key.to_ascii_lowercase(), value);
     }
     let mut learned = BTreeMap::<u32, u16>::new();
+    let mut conflicting_skills = BTreeSet::new();
     for (code, level) in observed.skills {
         if level == 0 {
             continue;
@@ -112,9 +125,13 @@ pub fn from_observations(
             .collect();
         if ids.len() == 1 {
             let id = *ids.first().unwrap();
+            if conflicting_skills.contains(&id) {
+                continue;
+            }
             if let Some(old) = learned.insert(id, level) {
                 if old != level {
                     learned.remove(&id);
+                    conflicting_skills.insert(id);
                     warnings.push(format!("Conflicting skill observation {id}"));
                 }
             }
@@ -122,34 +139,162 @@ pub fn from_observations(
             warnings.push(format!("Unmapped/ambiguous skill {code}"));
         }
     }
+    let mut external_availability = Vec::new();
     if let Ok(tree) = runtime.skill_allocation(job) {
-        learned.retain(|id,level| {
-                if tree.contains_skill(*id) {true} else {
-                    warnings.push(format!("Skill {id} Lv.{level} observed as availability, not a verified learned skill; raw observation retained"));
-                    false
-                }
-            });
+        learned.retain(|id, level| {
+            if tree.contains_skill(*id) {
+                true
+            } else {
+                external_availability.push((*id, *level));
+                false
+            }
+        });
     }
     original.skills = learned
         .into_iter()
         .map(|(id, level)| (StoredId::Official(u64::from(id)), level))
         .collect();
-    original.details.selected_buffs = runtime.buffs.restore_legacy_ids(&observed.efst);
+    // Restore protocol identities, not historical checkbox aliases. A
+    // contradictory movement observation is never resolved by arbitrarily
+    // enabling one of the conflicting numerical buffs.
+    use crate::core::calculation::movement::{CartBoost, Posture};
+    let (movement, movement_ids, movement_warnings) = movement::restore(&observed.efst);
+    if movement != Default::default() {
+        original.combat.insert(
+            "movement".into(),
+            serde_json::to_value(&movement).map_err(|e| e.to_string())?,
+        );
+    }
+    warnings.extend(movement_warnings);
+    let buff_status_ids: Vec<_> = observed
+        .efst
+        .iter()
+        .copied()
+        .filter(|id| match *id {
+            movement::WHITESMITH_CART_BOOST => movement.cart_boost == CartBoost::Whitesmith,
+            movement::GENETIC_CART_BOOST => movement.cart_boost == CartBoost::Genetic,
+            333 => movement.posture == Posture::CloakingExceed,
+            _ => true,
+        })
+        .collect();
+    original.details.selected_buffs = runtime.buffs.restore_status_ids(&buff_status_ids);
     runtime
         .buffs
         .validate_selection(&original.details.selected_buffs)?;
-    let known_buffs: BTreeSet<_> = runtime
+    let mut unresolved_levels = Vec::new();
+    for row in runtime
         .buffs
         .displays()
+        .filter(|r| original.details.selected_buffs.contains(&r.id))
+    {
+        if let Some(policy) = row.level_policy {
+            if let Some(level) = row
+                .buff_ids
+                .iter()
+                .find_map(|id| observed.efst_levels.get(id))
+                .filter(|level| (1..=policy.max_level).contains(level))
+            {
+                original.details.selected_buff_levels.insert(row.id, *level);
+            } else if row.buff_ids.contains(&movement::GENETIC_CART_BOOST) {
+                unresolved_levels.push((row.id, policy.skill_id, policy.max_level));
+            }
+        }
+    }
+    runtime
+        .buffs
+        .validate_levels(&original.details.selected_buff_levels)?;
+    // Restore coherent live percentages from the same sample as EFST;
+    // never use observed maximum pools as a replacement for Core calculation.
+    let mut sp_observed = false;
+    for (key, sample) in [
+        ("hp_percent", observed.sampled_hp),
+        ("sp_percent", observed.sampled_sp),
+    ] {
+        if let Some(sample) = sample {
+            if let Some(percent) = sample.percent() {
+                original
+                    .combat
+                    .insert(key.into(), serde_json::json!(percent));
+                sp_observed |= key == "sp_percent";
+            } else {
+                warnings.push(format!(
+                    "Replay {key} pool observations conflict; review the scenario"
+                ));
+            }
+        }
+    }
+    if observed.efst.contains(&31) && !sp_observed {
+        warnings.push(
+            "Energy Coat SP percentage was not observed; review the scenario SP percentage".into(),
+        );
+    }
+    let restored_buffs: BTreeSet<_> = runtime
+        .buffs
+        .displays()
+        .filter(|b| original.details.selected_buffs.contains(&b.id))
         .flat_map(|b| b.buff_ids.iter().copied())
         .collect();
-    let unknown_buffs: Vec<_> = observed
+    // Explicitly reviewed visual and non-combat states come from the
+    // regional ruleset. A real catalog buff always takes precedence, even
+    // when not restored due to an exclusive group conflict.
+    let catalog_statuses: BTreeSet<_> = runtime
+        .buffs
+        .displays()
+        .flat_map(|row| row.buff_ids.iter().copied())
+        .collect();
+    let noncombat_statuses: BTreeSet<_> = observed
+        .efst
+        .iter()
+        .copied()
+        .filter(|id| {
+            !catalog_statuses.contains(id) && runtime.rrf_noncombat_statuses.kind(*id).is_some()
+        })
+        .collect();
+    let visual_statuses: Vec<_> = noncombat_statuses
+        .iter()
+        .copied()
+        .filter(|id| {
+            runtime.rrf_noncombat_statuses.kind(*id) == Some(noncombat::StatusKind::Visual)
+        })
+        .collect();
+    // Passive state packets are evidence of a learned skill, not a new
+    // buff. Suppress an omission warning only when its raw parameter agrees
+    // with the actual learned level. A missing/conflicting level stays visible.
+    let verified_passive_statuses: BTreeSet<_> = observed
+        .efst
+        .iter()
+        .copied()
+        .filter(|id| {
+            !catalog_statuses.contains(id)
+                && runtime
+                    .rrf_noncombat_statuses
+                    .passive_skill(*id)
+                    .is_some_and(|skill| {
+                        original.skills.iter().any(|(stored, level)| {
+                            *stored == StoredId::Official(u64::from(skill))
+                                && observed.efst_parameters.get(id) == Some(&i32::from(*level))
+                                && *level > 0
+                        })
+                    })
+        })
+        .collect();
+    let mut unknown_buffs: Vec<_> = observed
         .efst
         .into_iter()
-        .filter(|id| !known_buffs.contains(id))
+        .filter(|id| {
+            !restored_buffs.contains(id)
+                && !movement_ids.contains(id)
+                && !noncombat_statuses.contains(id)
+                && !verified_passive_statuses.contains(id)
+        })
         .collect();
-    if !unknown_buffs.is_empty() {
-        warnings.push(format!("Unmapped replay status IDs: {unknown_buffs:?}"));
+    if movement.wind_walk && !restored_buffs.contains(&116) {
+        warnings.push("Replay Wind Walk movement restored; FLEE effect is not verified".into());
+    }
+    if movement.debuff != crate::core::calculation::movement::Debuff::None {
+        warnings.push(
+            "Replay movement debuff restored; other numerical effects are not verified".into(),
+        );
     }
     if let Some(pet) = observed.pet {
         let species = match pet.renamed {
@@ -166,8 +311,13 @@ pub fn from_observations(
             751..=900 => 3,
             _ => 4,
         });
+        // Fixed-length pet names in RRF may have space padding (e.g.
+        // official Angeling name). Preserve raw evidence and normalize only
+        // the lookup key, not interior characters.
         let ids: Vec<_> = species
-            .as_ref()
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
             .map(|species| {
                 runtime
                     .items
@@ -580,6 +730,68 @@ pub fn from_observations(
         }
     }
     original.validate()?;
+    // The replay skill list includes skills granted by equipment, cards and
+    // sets. Verify only after resolving the complete loadout; do not let an
+    // observed level participate in its own proof. The normal status-only
+    // facade already runs all grants, including conditional and set effects.
+    // If this evaluation fails, preserve the original review warnings.
+    let mut verified_availability = Vec::new();
+    let mut verified_statuses: Vec<_> = verified_passive_statuses.into_iter().collect();
+    if !external_availability.is_empty()
+        || !unresolved_levels.is_empty()
+        || unknown_buffs.contains(&42)
+    {
+        let calculation = runtime
+            .calculate_project_with_skills(&original, None, &runtime.skill_rules, &[], false)
+            .ok();
+        for (id, level) in external_availability {
+            if calculation
+                .as_ref()
+                .and_then(|result| {
+                    result
+                        .calculation
+                        .character
+                        .effects
+                        .effects
+                        .granted_skills
+                        .get(&id)
+                })
+                .is_some_and(|&value| value >= i128::from(level))
+            {
+                verified_availability.push((id, level));
+            } else {
+                warnings.push(format!("Skill {id} Lv.{level} observed as availability, not a verified learned skill; raw observation retained"));
+            }
+        }
+        // EFST_MOVHASTE_INFINITY is already accounted for when an independently
+        // evaluated permanent-acceleration source is active. Never inject a
+        // second movement bonus from the raw replay flag.
+        if unknown_buffs.contains(&42)
+            && calculation.as_ref().is_some_and(|result| {
+                result.movement.sources.iter().any(|source| {
+                    source.state == crate::core::calculation::movement::SourceState::Active
+                        && source.reason == "permanent_agi"
+                })
+            })
+        {
+            unknown_buffs.retain(|id| *id != 42);
+            verified_statuses.push(42);
+        }
+        for (_, skill, max) in unresolved_levels {
+            let available = calculation
+                .as_ref()
+                .and_then(|result| result.calculation.character.enabled_skills.get(&skill))
+                .copied();
+            if !available.is_some_and(|level| (1..=i128::from(max)).contains(&level)) {
+                warnings.push(format!(
+                    "Replay skill {skill} buff level unobserved; review caster level"
+                ));
+            }
+        }
+    }
+    if !unknown_buffs.is_empty() {
+        warnings.push(format!("Unmapped replay status IDs: {unknown_buffs:?}"));
+    }
     // Preserve raw numeric observations and review details in opaque V3
     // combat metadata; these are not editable/evaluated combat controls.
     original.details.legacy_buff_ids = evidence
@@ -593,12 +805,13 @@ pub fn from_observations(
         .unwrap_or_default();
     original.combat.insert(
             "rrf_import_evidence".into(),
-            serde_json::json!({"schema_version":1,"observations":evidence,"unobserved_inputs":["rune"],"warnings":warnings,"reviewed":false}),
+            serde_json::json!({"schema_version":1,"observations":evidence,"verified_skill_availability":verified_availability,"noncombat_statuses":noncombat_statuses,"visual_statuses":visual_statuses,"verified_statuses":verified_statuses,"unobserved_inputs":["rune"],"unobserved_traits":unobserved_traits,"warnings":warnings,"reviewed":false}),
         );
 
     Ok(ReplayProject {
         project: original,
         warnings,
+        unobserved_traits,
     })
 }
 fn validate_candidate(

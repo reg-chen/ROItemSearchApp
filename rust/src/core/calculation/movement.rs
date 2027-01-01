@@ -174,7 +174,17 @@ impl MovementRules {
         self.movement_trigger_items.get(&id).copied()
     }
     pub fn calculate(&self, req: MovementRequest<'_>) -> MovementReport {
-        calculate_with_rules(self, req)
+        self.calculate_with_buff_levels(req, &std::collections::BTreeMap::new())
+    }
+
+    /// Status/caster level overrides affect movement without altering learned
+    /// skill availability or the existing movement rules.
+    pub fn calculate_with_buff_levels(
+        &self,
+        req: MovementRequest<'_>,
+        levels: &std::collections::BTreeMap<BuffId, u16>,
+    ) -> MovementReport {
+        calculate_with_rules(self, req, levels)
     }
 }
 
@@ -535,7 +545,11 @@ pub fn calculate_movement(req: MovementRequest<'_>) -> MovementReport {
     legacy_rules().calculate(req)
 }
 
-fn calculate_with_rules(r: &MovementRules, req: MovementRequest<'_>) -> MovementReport {
+fn calculate_with_rules(
+    r: &MovementRules,
+    req: MovementRequest<'_>,
+    levels: &std::collections::BTreeMap<BuffId, u16>,
+) -> MovementReport {
     let mut out = MovementReport::default();
     if req.region != r.region {
         out.reason = Some("unsupported_region");
@@ -753,10 +767,9 @@ fn calculate_with_rules(r: &MovementRules, req: MovementRequest<'_>) -> Movement
         };
         let max = if id == 387 { 1 } else { 5 };
         let effective_level = skill_level(req.available_skills, id, max);
-        // The fixed catalog Cart Boost preset applies ATK+50, corresponding
-        // to Lv.5 in the official GN_CARTBOOST client description. If no
-        // learned/granted skill is present, its explicit checkbox still
-        // represents that level; never grant a learned skill from a preset.
+        // A selected Cart Boost without a learned/granted level uses its
+        // declared preset (GN Lv.5, WS Lv.1), consistent with Buff execution.
+        // Never grant a learned skill from a preset.
         let preset_level = req
             .selected_buffs
             .iter()
@@ -764,7 +777,18 @@ fn calculate_with_rules(r: &MovementRules, req: MovementRequest<'_>) -> Movement
             .filter(|preset| preset.skill_id == id && (1..=max).contains(&preset.level))
             .map(|preset| preset.level)
             .max();
-        let level = effective_level.or(preset_level);
+        let explicit_level = req
+            .selected_buffs
+            .iter()
+            .filter(|buff| {
+                r.selected_buff_presets
+                    .get(buff)
+                    .is_some_and(|p| p.skill_id == id)
+            })
+            .filter_map(|buff| levels.get(buff).copied())
+            .filter(|level| (1..=max).contains(level))
+            .max();
+        let level = explicit_level.or(effective_level).or(preset_level);
 
         let reduction = level.map(|n| {
             if id == 2478 {
@@ -777,7 +801,9 @@ fn calculate_with_rules(r: &MovementRules, req: MovementRequest<'_>) -> Movement
             id,
             level,
             reduction,
-            if effective_level.is_none() && preset_level.is_some() {
+            if explicit_level.is_some() {
+                "selected_buff_level"
+            } else if effective_level.is_none() && preset_level.is_some() {
                 "selected_buff_preset"
             } else {
                 "rrf_buff"
@@ -1117,6 +1143,49 @@ mod tests {
         let report = evaluate(MovementState::default(), &[(2478, 3), (39, 10)], &[2478]);
         assert_eq!(report.delay_ms, Some(60));
         assert_eq!(report.speed_percent, Some(250.0));
+    }
+
+    #[test]
+    fn explicit_cart_status_level_takes_precedence_over_available_level() {
+        let gn = BuffId::parse("custom:dc92ed715faf55038eac1356345b816c").unwrap();
+        let ws = BuffId::parse("custom:fcaaf51ed11257cdbc417e75d2a50695").unwrap();
+        let catalog = BuffCatalog::read(
+            include_bytes!("../../../fixtures/migrated_catalogs/buff_entries.json"),
+            "",
+        )
+        .unwrap();
+        for (buff, skill, available, explicit, expected) in [
+            (gn, 2478, 5, Some(1), 1),
+            (gn, 2478, 5, Some(3), 3),
+            (ws, 387, 0, None, 1),
+        ] {
+            let levels = explicit.map(|lv| [(buff, lv)].into()).unwrap_or_default();
+            let report = legacy_rules().calculate_with_buff_levels(
+                MovementRequest {
+                    region: "TWRO",
+                    state: MovementState::default(),
+                    effective_equipment: &[],
+                    special: &SpecialEffects::default(),
+                    buff_skills: &BTreeSet::from([skill]),
+                    selected_buffs: &[buff],
+                    buff_catalog: &catalog,
+                    job_id: 0,
+                    active_trigger_items: &BTreeSet::new(),
+                    available_skills: &[(39, 10), (skill, available)].into(),
+                    complete: true,
+                },
+                &levels,
+            );
+            assert_eq!(
+                report
+                    .sources
+                    .iter()
+                    .find(|r| r.id == Some(u64::from(skill)))
+                    .unwrap()
+                    .level,
+                Some(expected)
+            );
+        }
     }
 
     #[test]

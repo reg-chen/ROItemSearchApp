@@ -104,6 +104,7 @@ export function createProjectController({state,ui,controllers}){
       try{const project=addOpenedProject(state.workspace,session.draft,session.name,session.id);setNativeSnapshot(project,session);importedProject=project;}
       catch(error){await state.host.client.closeProject(session.id);throw error;}
       state.host.message=ui.t('workspace.rrfImported');
+      if(result.unobservedTraits?.length)state.host.message+=' · '+ui.t('workspace.rrfTraitsUnobserved')+' ('+result.unobservedTraits.join('、')+')';
     });
     if(importedProject&&current(state.workspace)===importedProject&&importedProject.nativeMetadata?.rrfReviewPending)await showReplayReview();
   }

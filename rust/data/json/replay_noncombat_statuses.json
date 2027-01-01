@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": 252,
+      "code": "EFST_CASH_RECEIVEITEM",
+      "kind": "non_combat",
+      "evidence": "loot"
+    },
+    {
+      "id": 618,
+      "code": "EFST_OVERLAPEXPUP",
+      "kind": "non_combat",
+      "evidence": "experience"
+    },
+    {
+      "id": 674,
+      "code": "EFST_HAT_EFFECT",
+      "kind": "visual",
+      "evidence": "generic hat effect; separate effect ID namespace"
+    },
+    {
+      "id": 718,
+      "code": "EFST_MOONSTAR",
+      "kind": "visual",
+      "evidence": "TW item 18742 (服飾)月亮與星星的裝飾"
+    },
+    {
+      "id": 719,
+      "code": "EFST_STRANGELIGHTS",
+      "kind": "visual",
+      "evidence": "TW item 18741 (服飾)鬼火"
+    },
+    {
+      "id": 728,
+      "code": "EFST_SUPER_STAR",
+      "kind": "visual",
+      "evidence": "TW item 18744 (服飾)超級明星的裝飾"
+    },
+    {
+      "id": 779,
+      "code": "EFST_DECORATION_OF_MUSIC",
+      "kind": "visual",
+      "evidence": "TW item 19871 (服飾)音樂的裝飾"
+    },
+    {
+      "id": 822,
+      "code": "EFST_FLOWERSMOKE",
+      "kind": "visual",
+      "evidence": "TW item 1001069, 300419 山茶花煙霧效果"
+    },
+    {
+      "id": 823,
+      "code": "EFST_FSTONE",
+      "kind": "visual",
+      "evidence": "TW client HatEffect FSTONE; TW items 19022, 31391 飄浮的賢者之石"
+    },
+    {
+      "id": 824,
+      "code": "EFST_DAILYSENDMAILCNT",
+      "kind": "non_combat",
+      "evidence": "mail"
+    },
+    {
+      "id": 825,
+      "code": "EFST_QSCARABA",
+      "kind": "visual",
+      "evidence": "TW item 31325 (服飾)女王甲蟲的頭盔"
+    },
+    {
+      "id": 826,
+      "code": "EFST_LJOSALFAR",
+      "kind": "visual",
+      "evidence": "TW item 20099 (服飾)光精靈髮夾"
+    },
+    {
+      "id": 857,
+      "code": "EFST_MAPLE_FALLS",
+      "kind": "visual",
+      "evidence": "TW item 20154 (服飾)秋風落葉眼罩; 1001083 秋葉飄飄"
+    },
+    {
+      "id": 863,
+      "code": "EFST_MERMAID_LONGING",
+      "kind": "visual",
+      "evidence": "TW item 20209 (服飾)人魚姬的思念"
+    },
+    {
+      "id": 864,
+      "code": "EFST_MAGICAL_FEATHER",
+      "kind": "visual",
+      "evidence": "TW items 1000365, 310322 魔幻羽毛效果"
+    },
+    {
+      "id": 868,
+      "code": "EFST_GIFT_OF_SNOW",
+      "kind": "visual",
+      "evidence": "TW items 20240, 410375, 410446 珍貴雪禮"
+    },
+    {
+      "id": 895,
+      "code": "EFST_HEAD_EQUIPMENT_EFFECT",
+      "kind": "visual",
+      "evidence": "generic head equipment effect"
+    },
+    {
+      "id": 993,
+      "code": "EFST_GET_CNT_UNREAD_RODEX_CHARDB",
+      "kind": "non_combat",
+      "evidence": "mail"
+    },
+    {
+      "id": 994,
+      "code": "EFST_GET_CNT_UNREAD_RODEX_GLOBALDB",
+      "kind": "non_combat",
+      "evidence": "mail"
+    }
+  ],
+  "passive_skill_observations": [
+    {
+      "status_id": 1408,
+      "skill_id": 5449,
+      "evidence": "TWRO RRF four samples: parameter 5 equals learned HN_SELFSTUDY_TATICS Lv.5; provisional identity, user confirmed to treat as strategy. Suppress only on exact observed level match."
+    },
+    {
+      "status_id": 1409,
+      "skill_id": 5450,
+      "evidence": "TWRO RRF three samples with HN_SELFSTUDY_SOCERY Lv.10 have parameter 10; independent Lv.8 sample has parameter 8. Suppress only on exact observed level match."
+    }
+  ]
+}

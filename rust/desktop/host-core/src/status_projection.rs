@@ -292,6 +292,19 @@ pub fn project_resolved(
             return Ok(view);
         }
     };
+    for row in view
+        .buff_order
+        .priority
+        .iter_mut()
+        .chain(&mut view.buff_order.regular)
+    {
+        if let Some(policy) = row.level_policy {
+            row.resolved_level = Some(policy.resolve_level(
+                draft.selected_buff_levels.get(&row.id).copied(),
+                &result.calculation.character.enabled_skills,
+            ));
+        }
+    }
     let effects = &result.calculation.character.effects;
     crate::buff_order::annotate_actual(
         runtime,

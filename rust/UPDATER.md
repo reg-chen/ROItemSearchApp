@@ -155,6 +155,7 @@ SkillInfoList.lub
 | `skill_critical_rules.json` | 技能暴擊規則、來源證據與未確認條件 |
 | `skill_rule_corrections.json` | 經驗證的技能規則修正 |
 | `skill_rule_supplements.json` | 原作者缺漏技能的補全與來源限制 |
+| `replay_noncombat_statuses.json` | 已審查的純視覺／非戰鬥 EFST；不影響裝備本體效果 |
 
 上述資料不是官方 LUB 檔案，也不由 `prepare_data_profiles.py` 重新推導。維護者可調整適用欄位並以 `python rust/prepare_data_profiles.py --source <凍結來源 checkout>` 更新同一份 ruleset manifest；Core 公式與輸入 schema 不變。對於原作者有實測的計算公式，不以外部計算機的數值任意取代。
 

@@ -4,7 +4,7 @@ use crate::{
     aggregation::{AggregateUnit, AggregatedEffects},
     attack::{defense_multiplier, resistance_multiplier, BattleTarget},
     character::CharacterCalculation,
-    effects::{DamageKind, Direction, Metric, SelectorKind},
+    effects::{DamageKind, Direction, Flag, Metric, SelectorKind},
     execute::ResolvedTarget,
     stats::{Stat, StatVector},
 };
@@ -241,13 +241,49 @@ pub fn calculate_defense_profile(
     }
     Ok(profile)
 }
+/// TWRO MG_ENERGYCOAT: percentage of maximum SP charged per hit is
+/// represented in tenths of one percent, without assuming integer SP rounding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnergyCoatProfile {
+    pub reduction_percent: u8,
+    pub sp_cost_tenths_percent: u8,
+}
+
+impl EnergyCoatProfile {
+    /// SP percentage is the native character pool input (0..=100).
+    pub fn at_sp_percent(percent: i32) -> Option<Self> {
+        let (reduction_percent, sp_cost_tenths_percent) = match percent {
+            1..=20 => (6, 10),
+            21..=40 => (12, 15),
+            41..=60 => (18, 20),
+            61..=80 => (24, 25),
+            81..=100 => (30, 30),
+            _ => return None,
+        };
+        Some(Self {
+            reduction_percent,
+            sp_cost_tenths_percent,
+        })
+    }
+
+    pub fn multiplier(self) -> f64 {
+        1.0 - f64::from(self.reduction_percent) / 100.0
+    }
+}
+
 impl CharacterCalculation {
+    pub fn energy_coat_profile(&self) -> Option<EnergyCoatProfile> {
+        (self.effects.effects.flags.contains(&Flag::EnergyCoat) && self.status.sp.current > 0)
+            .then(|| EnergyCoatProfile::at_sp_percent(self.status.sp.current_percent))
+            .flatten()
+    }
+
     pub fn defense_profile(
         &self,
         base_level: u16,
         target: DefenseTarget,
     ) -> Result<DefenseProfile, &'static str> {
-        calculate_defense_profile(
+        let mut profile = calculate_defense_profile(
             DefenseInput {
                 base_level,
                 stats: self.effects.character.final_stats.total,
@@ -256,6 +292,15 @@ impl CharacterCalculation {
                 target,
             },
             &self.effects.effects,
-        )
+        )?;
+        // Applies once to the full incoming physical/magical damage,
+        // not again to the physical back-ATK-only multiplier.
+        if let Some(coat) = self.energy_coat_profile() {
+            let rate = coat.multiplier();
+            profile.full_melee_multiplier *= rate;
+            profile.full_range_multiplier *= rate;
+            profile.full_magic_multiplier *= rate;
+        }
+        Ok(profile)
     }
 }

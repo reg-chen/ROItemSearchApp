@@ -304,6 +304,8 @@ pub struct Draft {
     #[serde(default)]
     pub selected_buffs: Vec<String>,
     #[serde(default)]
+    pub selected_buff_levels: BTreeMap<String, u16>,
+    #[serde(default)]
     pub attack_selections: Vec<ro_core::trigger_rules::AttackSelection>,
     #[serde(default)]
     pub dynamic_skills: Vec<u32>,
@@ -339,6 +341,7 @@ impl Draft {
         if self.equipment.len() > 24
             || self.skills.len() > 512
             || self.selected_buffs.len() > 256
+            || self.selected_buff_levels.len() > 256
             || self.attack_selections.len() > 256
             || self.dynamic_skills.len() > 512
             || self.slot_enchants.len() > 32
@@ -364,6 +367,7 @@ impl Default for Draft {
             rune: None,
             pet: None,
             selected_buffs: vec![],
+            selected_buff_levels: BTreeMap::new(),
             attack_selections: vec![],
             dynamic_skills: vec![],
             formula_override: None,
@@ -419,6 +423,12 @@ pub(super) fn projection(project: &NativeProject) -> Result<Draft, String> {
         .iter()
         .copied()
         .map(String::from)
+        .collect();
+    draft.selected_buff_levels = project
+        .details
+        .selected_buff_levels
+        .iter()
+        .map(|(id, &level)| (String::from(*id), level))
         .collect();
     draft.attack_selections = project.details.attack_selections.clone();
     draft.dynamic_skills = project.details.dynamic_skills.clone();
@@ -730,6 +740,7 @@ pub struct ProjectSession {
 pub struct ReplayImport {
     pub session: ProjectSession,
     pub warnings: Vec<String>,
+    pub unobserved_traits: Vec<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

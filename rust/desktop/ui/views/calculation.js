@@ -308,6 +308,7 @@ export function survivalRows(calculation,english=false){
   [L('DEF 減傷','DEF reduction'),d?pct((1-d.def_multiplier)*100):'—'],
   [L('MDEF','MDEF'),d?n(d.front_mdef)+' + '+n(d.body_mdef):'—'],
   [L('MDEF 減傷','MDEF reduction'),d?pct((1-d.mdef_multiplier)*100):'—'],
+  ...(calculation.energyCoat?[[L('能量外套減傷','Energy Coat reduction'),pct(calculation.energyCoat.reduction_percent)]]:[]),
   ['FLEE',n(s.flee)],[L('完全迴避','Perfect dodge'),n(s.perfectDodge)],
   [L('HP 自然回復加成','Natural HP recovery bonus'),signedPct(s.hpRecoveryPercent)],
   [L('SP 自然回復加成','Natural SP recovery bonus'),signedPct(s.spRecoveryPercent)],
@@ -317,16 +318,17 @@ export function survivalRows(calculation,english=false){
   [L('SP 平均 / 秒','Average SP / s'),n(s.spPerSecond)],
   [L('HP 藥水恢復率','HP potion recovery'),pct(s.hpPotionPercent)],
   [L('SP 藥水恢復率','SP potion recovery'),pct(s.spPotionPercent)],
+  ...(calculation.energyCoat?[[L('能量外套每次受擊 SP 消耗','Energy Coat SP cost per hit'),pct(calculation.energyCoat.sp_cost_tenths_percent/10)]]:[]),
   [L('SP 消耗量變動','SP consumption change'),signedPct(s.spConsumptionPercent)]
  ];
 }
 function paintSurvival(node,calculation,english,doc){
  const rows=survivalRows(calculation,english),L=(z,e)=>labels(english,z,e);
- const report=[];
+ const report=[],defenseEnd=calculation?.energyCoat?12:11;
  for(const [label,items,primary] of [
   [L('生存摘要','Survival summary'),rows.slice(0,3),true],
-  [L('角色防禦','Character defense'),rows.slice(3,11),false],
-  [L('恢復與消耗','Recovery and consumption'),rows.slice(11),false]
+  [L('角色防禦','Character defense'),rows.slice(3,defenseEnd),false],
+  [L('恢復與消耗','Recovery and consumption'),rows.slice(defenseEnd),false]
  ]){
   report.push(heading(label,label,primary?'summary':'detail'));
   report.push(...items.map(([label,value])=>({kind:'row',label,value,text:label+': '+value,emphasis:primary})));

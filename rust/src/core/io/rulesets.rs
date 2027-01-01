@@ -60,7 +60,7 @@ fn valid_digest(value: &str) -> bool {
 }
 
 /// The formal ruleset inventory must be complete and verified as one snapshot.
-pub const REQUIRED_CATALOGS: [&str; 19] = [
+pub const REQUIRED_CATALOGS: [&str; 20] = [
     "combat_tables",
     "jobs",
     "job_status",
@@ -80,6 +80,7 @@ pub const REQUIRED_CATALOGS: [&str; 19] = [
     "skill_critical_rules",
     "skill_rule_corrections",
     "skill_rule_supplements",
+    "replay_noncombat_statuses",
 ];
 
 pub(crate) fn embedded_reviewed_catalog(name: &str) -> Option<&'static [u8]> {
@@ -96,6 +97,9 @@ pub(crate) fn embedded_reviewed_catalog(name: &str) -> Option<&'static [u8]> {
         }
         "skill_rule_supplements.json" => {
             include_bytes!("../../../data/json/skill_rule_supplements.json")
+        }
+        "replay_noncombat_statuses.json" => {
+            include_bytes!("../../../data/json/replay_noncombat_statuses.json")
         }
         _ => return None,
     })

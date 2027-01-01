@@ -2753,3 +2753,47 @@ fn removed_real_weapon_card_calculates_in_live_projection() {
         "261402246"
     );
 }
+
+#[test]
+fn selected_buff_levels_roundtrip_and_project_actual_energy_coat() {
+    let runtime = test_runtime();
+    let gene = String::from(runtime.buffs.restore_status_ids(&[461])[0]);
+    let coat = String::from(runtime.buffs.restore_status_ids(&[31])[0]);
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let temp = Temp::new();
+    let path = temp.path("buff-levels.json");
+    let created = host.new_project().unwrap();
+    let mut draft = created.draft;
+    draft.job_id = 4307;
+    draft.base_level = 275;
+    draft.job_level = 60;
+    draft.selected_buffs = vec![gene.clone(), coat.clone()];
+    draft.selected_buff_levels.insert(gene.clone(), 3);
+    draft.sp_percent = 60;
+    let saved = host
+        .save_project(&path, Some(&created.id), &draft, None)
+        .unwrap();
+    let loaded = host.open_project(&path, None).unwrap();
+    assert_eq!(
+        saved.draft.selected_buff_levels,
+        loaded.draft.selected_buff_levels
+    );
+    assert_eq!(loaded.draft.selected_buff_levels.get(&gene), Some(&3));
+    let projected = ro_host_core::status_projection::project_live(
+        &host,
+        Some(&loaded.id),
+        &loaded.draft,
+        &runtime.skill_rules,
+    )
+    .unwrap();
+    let row = projected.buff_order.iter().find(|r| r.id == gene).unwrap();
+    assert_eq!(row.level_policy.unwrap().max_level, 5);
+    assert_eq!(row.resolved_level, Some(3));
+    let coat = projected.calculation.energy_coat.unwrap();
+    assert_eq!(coat.reduction_percent, 18);
+    assert_eq!(coat.sp_cost_tenths_percent, 20);
+    let mut bad = loaded.draft.clone();
+    bad.selected_buff_levels.insert(gene, 6);
+    assert!(host.resolve_draft(Some(&loaded.id), &bad).is_err());
+}

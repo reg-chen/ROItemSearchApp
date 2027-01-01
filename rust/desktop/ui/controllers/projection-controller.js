@@ -124,7 +124,7 @@ export function createProjectionController({state,ui,controllers}){
      ui.element('span',{class:'stat-projection'+(state.projection.mergeBonuses?' merged':''),'data-stat-component-legend':''},[statBonusHeaderKey(state.projection.mergeBonuses),'workspace.statGearShort','workspace.statOtherShort','workspace.statTotalShort'].map(key=>ui.element('span',{text:ui.t(key)})))
    ]);
 
-   return [...characterCover(project),characterPoolsView({element:ui.element}),
+   return [...characterCover(project),characterPoolsView({element:ui.element,percentages:{HP:d.hpPercent,SP:d.spPercent},onChange:(key,value)=>controllers.workspace.commit(x=>x[key==='HP'?'hpPercent':'spPercent']=value)}),
       row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>controllers.workspace.commit(x=>x.baseLevel=v),0),[ui.element('output',{'data-allocation-points':'',class:'allocation-points','aria-live':'polite',text:ui.t('workspace.statPoints')})]),
       row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>controllers.workspace.commit(x=>x.jobLevel=v),0),[ui.element('output',{'data-skill-points':'',class:'allocation-points skill-allocation-points','aria-live':'polite',text:ui.t('workspace.skillPointsUnknown')})]),
       row('JOB',jobs,[ui.button(ui.t('workspace.skillTable'),controllers.tools.skillTreeDialog,!d.jobId||!state.host.status?.catalogReady),ui.check('HPSP',hpVisible,v=>combatFlag('hpsp_input_widget',v))]),
@@ -133,7 +133,7 @@ export function createProjectionController({state,ui,controllers}){
       ui.element('div',{class:'stat-trait-heading',text:ui.t('workspace.traitStats')}),
       ...STAT_CODES.slice(6).map(code=>statRow(code,false)),
       ui.element('p',{id:'character-projection-status',class:'muted',hidden:true}),
-      ...(hpVisible?[ui.check(ui.t('workspace.logoutHp'),!!d.combatSettings?.use_logout_hpsp,v=>combatFlag('use_logout_hpsp',v)),ui.element('div',{class:'native-inline'},[ui.numberField('MHP',d.mhp,v=>controllers.workspace.commit(x=>x.mhp=v)),ui.numberField('MSP',d.msp,v=>controllers.workspace.commit(x=>x.msp=v))]),...['hpPercent','spPercent'].map(key=>ui.element('label',{class:'row'},[ui.element('span',{text:key==='hpPercent'?'HP':'SP'}),ui.element('input',{type:'range',min:0,max:100,value:d[key],oninput:e=>e.target.nextElementSibling.value=e.target.value+'%',onchange:e=>controllers.workspace.commit(x=>x[key]=Number(e.target.value))}),ui.element('output',{text:d[key]+'%'})]))]:[]),
+      ...(hpVisible?[ui.check(ui.t('workspace.logoutHp'),!!d.combatSettings?.use_logout_hpsp,v=>combatFlag('use_logout_hpsp',v)),ui.element('div',{class:'native-inline'},[ui.numberField('MHP',d.mhp,v=>controllers.workspace.commit(x=>x.mhp=v)),ui.numberField('MSP',d.msp,v=>controllers.workspace.commit(x=>x.msp=v))])]:[]),
       ui.element('div',{class:'native-stat-checks'},[ui.check(ui.t('workspace.mergeBonus'),state.projection.mergeBonuses,v=>{state.projection.mergeBonuses=v;paintCharacterProjection();}),ui.check(ui.t('includeJobBonus'),d.includeJobBonus,v=>controllers.workspace.commit(x=>x.includeJobBonus=v))])
    ];
   }
@@ -183,22 +183,24 @@ export function createProjectionController({state,ui,controllers}){
    }
    function create(entry){
      // Capture a stable key, not a particular Core response or draft.
-     return ui.check(entry.label,false,on=>{
+     return ui.element('div',{class:'buff-choice-row'},[ui.check(entry.label,false,on=>{
        const record=priorityControls.get(entry.key)??regularControls.get(entry.key);
        if(record)change(record.entry,on);
-     });
+     })]);
    }
    function update(record,entry){
      // Only update the row's visible content or tooltip when they changed.
      const node=record.node,input=record.input??=node.querySelector('input');
+     const label=record.label??=node.querySelector('.check');
+     const labelNode=record.labelNode??=label.lastChild;
      const displayKey=JSON.stringify([entry.label,entry.category,entry.kind,entry.row?.group]);
      if(record.displayKey!==displayKey){
        record.displayKey=displayKey;
-       node.lastChild.nodeValue=entry.label;
+       labelNode.nodeValue=entry.label;
        node.querySelector('.buff-category-icon')?.remove();
        const category=categoryName(entry.category);
        if(category){
-         const icon=workspaceIcon(BUFF_CATEGORY_ICONS[entry.category]);icon.classList.add('buff-category-icon');node.insertBefore(icon,node.lastChild);
+         const icon=workspaceIcon(BUFF_CATEGORY_ICONS[entry.category]);icon.classList.add('buff-category-icon');label.insertBefore(icon,labelNode);
          input.setAttribute('aria-label',category+'：'+entry.label);
        }else input.removeAttribute('aria-label');
        if(entry.kind==='buff'){node.dataset.buffId=entry.row.id;node.dataset.buffGroup=String(entry.row.group);}
@@ -207,6 +209,28 @@ export function createProjectionController({state,ui,controllers}){
        else node.dataset.movementBuff=entry.row.key+':'+entry.row.value;
      }
      record.entry=entry;
+     const policy=entry.kind==='buff'?entry.row.levelPolicy:null;
+     if(policy&&policy.max_level>1){
+       if(!record.levelControl){
+         record.levelControl=ui.element('select',{class:'buff-level-select',onchange:e=>{
+           const id=record.entry.row.id, value=e.target.value;
+           controllers.workspace.commit(draft=>{
+             draft.selectedBuffLevels={...(draft.selectedBuffLevels??{})};
+             if(value==='')delete draft.selectedBuffLevels[id];
+             else draft.selectedBuffLevels[id]=Number(value);
+           });
+         },onclick:e=>e.stopPropagation()});
+         node.append(record.levelControl);
+       }
+       const control=record.levelControl,language=state.settings.locale==='en-US';
+       const explicit=project.draft.selectedBuffLevels?.[entry.row.id];
+       const auto=explicit==null?(entry.row.resolvedLevel??policy.preset_level):null;
+       const choices=[ui.element('option',{value:'',text:(language?'Auto':'自動')+(auto==null?'':' (Lv.'+auto+')')}),...Array.from({length:policy.max_level},(_,i)=>ui.element('option',{value:String(i+1),text:'Lv.'+(i+1)}))];
+       const key=JSON.stringify([policy.max_level,auto,language]);
+       if(record.levelKey!==key){control.replaceChildren(...choices);record.levelKey=key;}
+       control.setAttribute('aria-label',entry.label+(language?' level':' 等級'));
+       control.value=String(explicit??'');
+     }else if(record.levelControl){record.levelControl.remove();record.levelControl=null;record.levelKey=null;}
      updateSelection(record);
    }
    function updateSelection(record){

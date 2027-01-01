@@ -180,21 +180,22 @@ impl RuntimeCatalog {
                     .map(|rule| rule.item_id)
             })
             .collect();
-        let movement =
-            self.movement_rules
-                .calculate(crate::core::calculation::movement::MovementRequest {
-                    region: prepared.region,
-                    state: prepared.movement,
-                    effective_equipment: &prepared.build.equipment,
-                    special: &calculation.character.special_effects,
-                    buff_skills: &buff_skills,
-                    selected_buffs: &prepared.selected_buffs,
-                    buff_catalog: &self.buffs,
-                    job_id: prepared.build.job_id,
-                    active_trigger_items: &active_trigger_items,
-                    available_skills: &calculation.character.enabled_skills,
-                    complete: calculation.character.complete(),
-                });
+        let movement = self.movement_rules.calculate_with_buff_levels(
+            crate::core::calculation::movement::MovementRequest {
+                region: prepared.region,
+                state: prepared.movement,
+                effective_equipment: &prepared.build.equipment,
+                special: &calculation.character.special_effects,
+                buff_skills: &buff_skills,
+                selected_buffs: &prepared.selected_buffs,
+                buff_catalog: &self.buffs,
+                job_id: prepared.build.job_id,
+                active_trigger_items: &active_trigger_items,
+                available_skills: &calculation.character.enabled_skills,
+                complete: calculation.character.complete(),
+            },
+            &prepared.extras.selected_buff_levels,
+        );
         Ok(ProjectCalculation {
             calculation,
             movement,

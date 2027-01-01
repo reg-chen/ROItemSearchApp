@@ -179,6 +179,9 @@ pub(super) fn validate_project_gear(
     runtime
         .buffs
         .validate_selection(&project.details.selected_buffs)?;
+    runtime
+        .buffs
+        .validate_levels(&project.details.selected_buff_levels)?;
     Ok(())
 }
 

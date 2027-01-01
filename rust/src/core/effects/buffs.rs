@@ -8,9 +8,9 @@ use crate::execute::{execute_equipment, execute_equipment_traced, EvaluatedActio
 use crate::script::parse_lines;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct BuffId(u128);
 
@@ -51,6 +51,11 @@ struct Entry {
     #[serde(default)]
     buff_ids: Vec<u32>,
     exclusive_groups: Vec<String>,
+    // Old JSON may have used an incorrect EFST for a checkbox.
+    #[serde(default)]
+    legacy_status_ids: Option<Vec<u32>>,
+    #[serde(default)]
+    level_policy: Option<BuffLevelPolicy>,
     #[serde(default)]
     target_monster_ids: Option<Vec<u32>>,
     effect_lines: Vec<String>,
@@ -58,6 +63,42 @@ struct Entry {
     label_en: Option<String>,
     #[serde(default)]
     movement: Option<BuffMovement>,
+}
+
+/// Resolve a selected skill buff from the actual learned/granted level.
+/// The explicit preset is used only when no valid local level is available.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BuffLevelPolicy {
+    pub skill_id: u32,
+    pub max_level: u16,
+    pub preset_level: u16,
+    /// A teammate-only status cannot infer its caster level from this player.
+    #[serde(default)]
+    pub external_only: bool,
+}
+
+impl BuffLevelPolicy {
+    fn resolve(self, id: BuffId, context: &Context) -> u16 {
+        self.resolve_level(
+            context.selected_buff_levels.get(&id).copied(),
+            &context.enabled_skills,
+        )
+    }
+    /// Shared calculation and projection resolution; explicit level is validated by the catalog.
+    pub fn resolve_level(self, explicit: Option<u16>, enabled_skills: &HashMap<u32, i128>) -> u16 {
+        if let Some(level) = explicit {
+            return level;
+        }
+        if self.external_only {
+            return self.preset_level;
+        }
+        enabled_skills
+            .get(&self.skill_id)
+            .and_then(|level| u16::try_from(*level).ok())
+            .filter(|level| (1..=self.max_level).contains(level))
+            .unwrap_or(self.preset_level)
+    }
 }
 
 #[derive(Deserialize)]
@@ -120,6 +161,8 @@ struct SelectedProgram {
     skill_ids: Vec<u32>,
     job_ids: Vec<u32>,
     buff_ids: Vec<u32>,
+    legacy_status_ids: Vec<u32>,
+    level_policy: Option<BuffLevelPolicy>,
     exclusive_groups: Vec<String>,
     instructions: Vec<EquipmentInstruction>,
     target_monster_ids: Option<HashSet<u32>>,
@@ -140,6 +183,8 @@ pub struct BuffDisplay<'a> {
     pub skill_ids: &'a [u32],
     pub job_ids: &'a [u32],
     pub buff_ids: &'a [u32],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level_policy: Option<BuffLevelPolicy>,
     pub exclusive_groups: &'a [String],
 }
 
@@ -246,7 +291,17 @@ impl BuffCatalog {
             {
                 return Err("invalid or duplicate movement buff effect".into());
             }
+            if entry.level_policy.is_some_and(|policy| {
+                !entry.skill_ids.contains(&policy.skill_id)
+                    || policy.skill_id == 0
+                    || !(1..=policy.max_level).contains(&policy.preset_level)
+            }) {
+                return Err(format!("invalid selected buff level policy: {}", entry.id));
+            }
             let script = entry.effect_lines.join("\n");
+            if script.contains("GetBuffLevel(") && entry.level_policy.is_none() {
+                return Err(format!("missing level policy: {}", entry.id));
+            }
             rows.push(SelectedProgram {
                 id,
                 supplemental: index >= original_count,
@@ -256,7 +311,11 @@ impl BuffCatalog {
                 category: entry.category,
                 skill_ids: entry.skill_ids,
                 job_ids: entry.job_ids,
+                legacy_status_ids: entry
+                    .legacy_status_ids
+                    .unwrap_or_else(|| entry.buff_ids.clone()),
                 buff_ids: entry.buff_ids,
+                level_policy: entry.level_policy,
                 exclusive_groups: entry.exclusive_groups,
                 instructions: lower_program(EffectOrigin::Buff(id.0), parse_lines(&script, 1)),
                 target_monster_ids,
@@ -346,11 +405,25 @@ impl BuffCatalog {
     /// Frozen legacy checkbox restore: any intersecting effect ID matches,
     /// then first matching entry wins each exclusive group in source order.
     pub fn restore_legacy_ids(&self, ids: &[u32]) -> Vec<BuffId> {
+        self.restore_ids(ids, true)
+    }
+
+    /// Actual replay EFST identity, separate from historical checkbox IDs.
+    pub fn restore_status_ids(&self, ids: &[u32]) -> Vec<BuffId> {
+        self.restore_ids(ids, false)
+    }
+
+    fn restore_ids(&self, ids: &[u32], legacy: bool) -> Vec<BuffId> {
         let ids: HashSet<_> = ids.iter().copied().collect();
         let mut groups = HashSet::new();
         let mut result = Vec::new();
         for row in &self.selected {
-            if !row.buff_ids.iter().any(|id| ids.contains(id))
+            let sources = if legacy {
+                &row.legacy_status_ids
+            } else {
+                &row.buff_ids
+            };
+            if !sources.iter().any(|id| ids.contains(id))
                 || row.exclusive_groups.iter().any(|g| groups.contains(g))
             {
                 continue;
@@ -371,6 +444,7 @@ impl BuffCatalog {
             skill_ids: &row.skill_ids,
             job_ids: &row.job_ids,
             buff_ids: &row.buff_ids,
+            level_policy: row.level_policy,
             exclusive_groups: &row.exclusive_groups,
         })
     }
@@ -432,6 +506,23 @@ impl BuffCatalog {
         Ok(())
     }
 
+    /// Optional observed/caster-specified levels are kept apart from learned
+    /// and granted abilities. An inactive preference never applies effects.
+    pub fn validate_levels(&self, levels: &BTreeMap<BuffId, u16>) -> Result<(), String> {
+        for (id, level) in levels {
+            let policy = self
+                .selected
+                .iter()
+                .find(|row| row.id == *id)
+                .and_then(|row| row.level_policy)
+                .ok_or_else(|| format!("buff has no configurable level: {id:?}"))?;
+            if !(1..=policy.max_level).contains(level) {
+                return Err(format!("invalid selected buff level: {id:?} Lv.{level}"));
+            }
+        }
+        Ok(())
+    }
+
     fn run(program: &[EquipmentInstruction], context: &mut Context, traced: bool) -> Report {
         context.current_slot = None;
         let mut report = if traced {
@@ -486,7 +577,15 @@ impl BuffCatalog {
                         .as_ref()
                         .is_none_or(|ids| target.is_some_and(|id| ids.contains(&id)))
             })
-            .map(|(index, row)| (index, Self::run(&row.instructions, context, traced)))
+            .map(|(index, row)| {
+                let level = row
+                    .level_policy
+                    .map(|policy| policy.resolve(row.id, context));
+                let previous = std::mem::replace(&mut context.selected_buff_level, level);
+                let report = Self::run(&row.instructions, context, traced);
+                context.selected_buff_level = previous;
+                (index, report)
+            })
             .collect()
     }
 

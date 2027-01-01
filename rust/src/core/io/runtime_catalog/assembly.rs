@@ -383,6 +383,10 @@ impl RuntimeCatalog {
             skills,
             skill_rules,
             roc_codes,
+            rrf_noncombat_statuses:
+                crate::io::adapters::rrf_project::noncombat::NoncombatStatuses::read(&json(
+                    "replay_noncombat_statuses.json",
+                )?)?,
             rrf_random_options,
             legacy_attachments,
             combat_tables,

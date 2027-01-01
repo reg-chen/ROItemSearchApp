@@ -156,6 +156,18 @@ impl Persistence {
                 .validate_selection(&selected)?;
             project.details.selected_buffs = selected;
         }
+        if draft.selected_buff_levels != old.selected_buff_levels {
+            let levels = draft
+                .selected_buff_levels
+                .iter()
+                .map(|(id, &level)| Ok((ro_core::buffs::BuffId::parse(id)?, level)))
+                .collect::<Result<BTreeMap<_, _>, String>>()?;
+            self.runtime()
+                .ok_or("buff levels require runtime catalog")?
+                .buffs
+                .validate_levels(&levels)?;
+            project.details.selected_buff_levels = levels;
+        }
         if draft.dynamic_skills != old.dynamic_skills {
             let catalog = self
                 .catalogs

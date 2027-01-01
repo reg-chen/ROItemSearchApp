@@ -48,7 +48,21 @@ fn original_buff_priority_uses_real_profession_chain_and_learned_levels() {
         .iter()
         .find(|row| row.skill_ids.contains(&2478))
         .unwrap();
-    assert_eq!(movement_buff.id, find_id("手推車加速"));
+    assert_eq!(
+        movement_buff.id,
+        String::from(runtime.buffs.restore_status_ids(&[461])[0])
+    );
+    assert_eq!(movement_buff.level_policy.unwrap().max_level, 5);
+    let smith = baseline
+        .buff_order
+        .iter()
+        .find(|r| r.skill_ids.contains(&387))
+        .unwrap();
+    assert_eq!(
+        smith.id,
+        String::from(runtime.buffs.restore_status_ids(&[118])[0])
+    );
+    assert_ne!(smith.id, movement_buff.id);
     assert!(!movement_buff.dynamic);
     // Literal ordinary foods and NPC buffs use the exact shared effect
     // evaluator/label projection without a selected build activation.

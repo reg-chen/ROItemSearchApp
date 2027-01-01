@@ -138,6 +138,7 @@ fn expression(runtime: &RuntimeCatalog, expr: &Expr, values: &Values, depth: usi
                 return Text::both(label);
             }
             match (call.opcode.as_str(), call.args.as_slice()) {
+                ("GetBuffLevel", []) => text("Buff 等級", "Buff level"),
                 ("GetSkillLevel" | "GSklv", [id]) => {
                     let name = numeric(id)
                         .map(|id| skill(runtime, id))

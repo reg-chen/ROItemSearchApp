@@ -161,6 +161,7 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
             .map(|(id, value)| (id, Value::Int(value)))
             .collect(),
         learned_skills: case.enabled_skills,
+        selected_buff_levels: Default::default(),
         used_skills: case.used_skills,
         pure_jobs: case.pure_jobs,
     };

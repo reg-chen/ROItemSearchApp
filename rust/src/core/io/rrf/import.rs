@@ -20,6 +20,13 @@ pub struct ObservedBuild {
     /// Active status IDs at the first observed outgoing hit (or the end
     /// of the available stream when there is no such hit).
     pub active_efst: Vec<u32>,
+    /// Observed levels only for status parameters whose meaning is verified.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub efst_levels: BTreeMap<u32, u16>,
+    /// Raw active status parameter at the same observation boundary.
+    /// Interpretation is delegated to the verified regional adapter rules.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub efst_parameters: BTreeMap<u32, i32>,
     pub status_sample_time_ms: Option<i32>,
     /// Observed panel values only. They are never injected as bonuses.
     pub sampled_patk: Option<u32>,
@@ -27,8 +34,34 @@ pub struct ObservedBuild {
     pub warnings: Vec<String>,
     pub max_hp: Option<u32>,
     pub max_sp: Option<u32>,
+    /// Latest observed pool values before the same outgoing-hit boundary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampled_hp: Option<ObservedPool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampled_sp: Option<ObservedPool>,
     pub pet: Option<ObservedPet>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ObservedPool {
+    pub current: u32,
+    pub maximum: u32,
+}
+impl ObservedPool {
+    /// Integer scenario controls: round up to preserve live threshold bands.
+    pub fn percent(self) -> Option<u16> {
+        if self.maximum == 0 || self.current > self.maximum {
+            return None;
+        }
+        Some((u64::from(self.current) * 100).div_ceil(u64::from(self.maximum)) as u16)
+    }
+}
+fn sampled_pool(current: Option<u32>, maximum: Option<u32>) -> Option<ObservedPool> {
+    Some(ObservedPool {
+        current: current?,
+        maximum: maximum?,
+    })
+}
+
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ObservedGear {
     pub slot: u16,
@@ -198,13 +231,29 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
     let mut raw_buffs = buffs.clone();
     out.max_hp = first(4, 2030).and_then(exact_u32);
     out.max_sp = first(4, 2032).and_then(exact_u32);
+    let mut hp_current = None;
+    let mut sp_current = None;
+    let mut hp_max = out.max_hp;
+    let mut sp_max = out.max_sp;
     for p in &snapshot.packets {
         let d = &p.data;
         let before_hit = cutoff.is_none_or(|cutoff| p.index < cutoff);
         if p.header == 0x00b0 && d.len() == 8 {
-            match le(&d[2..4]) {
-                Some(6) if out.max_hp.is_none() => out.max_hp = exact_u32(&d[4..8]),
-                Some(8) if out.max_sp.is_none() => out.max_sp = exact_u32(&d[4..8]),
+            // ZC_PAR_CHANGE 5/6=HP/MaxHP, 7/8=SP/MaxSP (author's PAR_CHANGE_STAT_MAP).
+            let param = le(&d[2..4]);
+            let value = exact_u32(&d[4..8]);
+            if before_hit {
+                match param {
+                    Some(5) => hp_current = value,
+                    Some(6) => hp_max = value,
+                    Some(7) => sp_current = value,
+                    Some(8) => sp_max = value,
+                    _ => {}
+                }
+            }
+            match param {
+                Some(6) if out.max_hp.is_none() => out.max_hp = value,
+                Some(8) if out.max_sp.is_none() => out.max_sp = value,
                 Some(225) if before_hit => out.sampled_patk = exact_u32(&d[4..8]),
                 Some(226) if before_hit => out.sampled_smatk = exact_u32(&d[4..8]),
                 _ => {}
@@ -218,6 +267,7 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
             aid: actor,
             id,
             state,
+            parameter,
             ..
         }) = status_frame(p)
         {
@@ -227,13 +277,32 @@ pub fn observe(snapshot: &ReplaySnapshot) -> ObservedBuild {
                 if before_hit {
                     if state == 0 {
                         buffs.remove(&id);
+                        out.efst_levels.remove(&id);
+                        out.efst_parameters.remove(&id);
                     } else if state == 1 {
                         buffs.insert(id);
+                        if let Some(value) = parameter {
+                            out.efst_parameters.insert(id, value);
+                        } else {
+                            out.efst_parameters.remove(&id);
+                        }
+                        // GN_CARTBOOST parameter=3 verified in three TWRO
+                        // RRFs; other status parameters remain uninterpreted.
+                        if id == 461 {
+                            if let Some(level) = parameter
+                                .and_then(|p| u16::try_from(p).ok())
+                                .filter(|p| (1..=5).contains(p))
+                            {
+                                out.efst_levels.insert(id, level);
+                            }
+                        }
                     }
                 }
             }
         }
     }
+    out.sampled_hp = sampled_pool(hp_current, hp_max);
+    out.sampled_sp = sampled_pool(sp_current, sp_max);
     // Frozen parser scans only the first skill list. Retain the raw exact code
     // and the preceding two-byte level; resolution is a separate catalog step.
     if let Some(p) = snapshot.packets.iter().find(|p| p.header == 0x010f) {
@@ -407,6 +476,10 @@ mod tests {
         hit[..2].copy_from_slice(&0x01deu16.to_le_bytes());
         hit[4..8].copy_from_slice(&aid.to_le_bytes());
         hit[24..28].copy_from_slice(&100i32.to_le_bytes());
+        let mut cart = status(1, 0x0983, aid, 461, 1);
+        cart.data[17..21].copy_from_slice(&3i32.to_le_bytes());
+        let mut later_cart = status(10, 0x0983, aid, 461, 1);
+        later_cart.data[17..21].copy_from_slice(&5i32.to_le_bytes());
         let snapshot = ReplaySnapshot {
             file_size: 0,
             header: ReplayHeader {
@@ -426,15 +499,23 @@ mod tests {
             containers: vec![],
             packets: vec![
                 status(0, 0x0984, aid, 717, 1),
+                cart,
                 status(1, 0x0983, aid, 46, 1),
                 status(2, 0x0196, aid, 46, 0),
                 status(3, 0x0983, 8, 355, 1),
                 panel(4, 225, 58),
                 panel(5, 226, 223),
+                panel(5, 5, 900),
+                panel(5, 6, 1000),
+                panel(5, 7, 2426),
+                panel(5, 8, 12285),
                 packet(6, 0x01de, hit),
                 status(7, 0x0983, aid, 1152, 1),
                 status(8, 0x0196, aid, 717, 0),
                 panel(9, 226, 999),
+                panel(9, 7, 12285),
+                panel(9, 5, 1000),
+                later_cart,
             ],
             chunks: vec![ReplayChunk {
                 container_type: 3,
@@ -447,12 +528,56 @@ mod tests {
             partial_chunk: false,
         };
         let observed = observe(&snapshot);
-        assert_eq!(observed.active_efst, vec![717]);
-        assert_eq!(observed.efst, vec![717]);
-        assert_eq!(observed.raw_efst, vec![46, 717, 1152]);
+        assert_eq!(observed.active_efst, vec![461, 717]);
+        assert_eq!(observed.efst, vec![461, 717]);
+        assert_eq!(observed.raw_efst, vec![46, 461, 717, 1152]);
+        assert_eq!(observed.efst_levels, [(461, 3)].into());
+        assert_eq!(observed.efst_parameters.get(&461), Some(&3));
         assert_eq!(observed.status_sample_time_ms, Some(600));
         assert_eq!(observed.sampled_patk, Some(58));
         assert_eq!(observed.sampled_smatk, Some(223));
+        assert_eq!(observed.sampled_hp.unwrap().percent(), Some(90));
+        assert_eq!(observed.sampled_sp.unwrap().percent(), Some(20));
+        assert_eq!(
+            ObservedPool {
+                current: 1,
+                maximum: 1000
+            }
+            .percent(),
+            Some(1)
+        );
+        assert_eq!(
+            ObservedPool {
+                current: 0,
+                maximum: 1000
+            }
+            .percent(),
+            Some(0)
+        );
+        assert_eq!(
+            ObservedPool {
+                current: 201,
+                maximum: 1000
+            }
+            .percent(),
+            Some(21)
+        );
+        assert_eq!(
+            ObservedPool {
+                current: 1001,
+                maximum: 1000
+            }
+            .percent(),
+            None
+        );
+        assert_eq!(
+            ObservedPool {
+                current: 1,
+                maximum: 0
+            }
+            .percent(),
+            None
+        );
     }
 
     #[test]

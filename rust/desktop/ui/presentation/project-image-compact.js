@@ -1,3 +1,4 @@
+import {buffLevelLabel} from '../state/buff-selection.js';
 import {translate} from './strings.js';
 
 // Compact build-card presentation: graphite surfaces, gold focal accents,
@@ -24,7 +25,7 @@ export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,
   text(title,x+26,y+11,w-38,18,true);
  };
  const slot=key=>t('slot.'+key);
- const labelFor=b=>(en?b?.labelEn:b?.label)||b?.label||b?.id||'—';
+ const labelFor=b=>buffLevelLabel((en?b?.labelEn:b?.label)||b?.label||b?.id||'—',b);
  function sectionRows(title,rows,w){
   const inner=w-28,split=inner*.53;ctx.font=font(15);
   const measured=rows.map(r=>{

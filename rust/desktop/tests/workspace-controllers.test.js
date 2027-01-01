@@ -78,3 +78,31 @@ test('PNG export does not rebind an open JSON or mark unsaved edits as saved; Ct
  assert.equal(project.nativeId,'same-png');
  assert.equal(calls.at(-1)[1],'saved-json');
 });
+
+test('HP/SP percentage sliders are always editable; HPSP only expands maximum overrides',async()=>{
+ const {current}=await import('../ui/state/workspace.js');
+ const state=createWorkspaceState(),project=current(state.workspace);
+ project.coverPng=null;
+ const element=(tag,attrs={},children=[])=>({tag,...attrs,children,removeAttribute(){}});
+ const ui={element,t:key=>key,button:(text,onclick)=>element('button',{text,onclick}),
+  title:key=>element('h2',{text:key}),check:(text,checked,change)=>element('check',{text,checked,change}),
+  numberField:(text,value,change)=>element('numberField',{text,value,change})};
+ const controllers={workspace:{commit(change){change(project.draft);}},tools:{skillTreeDialog(){}}};
+ const c=createProjectionController({state,ui,controllers});
+ const flatten=rows=>rows.flatMap(row=>[row,...flatten(row.children??[])]);
+ const view=()=>flatten(c.character());
+ let nodes=view();
+ assert.deepEqual(nodes.filter(n=>n.type==='range').map(n=>n.value),[100,100]);
+ assert.ok(nodes.filter(n=>n.type==='range').every(n=>n.class==='character-pool-slider'));
+ assert.equal(nodes.filter(n=>n.tag==='numberField').length,0);
+ nodes.filter(n=>n.type==='range')[1].onchange({target:{value:'20'}});
+ assert.equal(project.draft.spPercent,20);
+ nodes.find(n=>n.text==='HPSP').change(true);
+ nodes=view();
+ assert.deepEqual(nodes.filter(n=>n.tag==='numberField').map(n=>n.text),['MHP','MSP']);
+ assert.deepEqual(nodes.filter(n=>n.type==='range').map(n=>n.value),[100,20]);
+ nodes.find(n=>n.text==='HPSP').change(false);
+ nodes=view();
+ assert.equal(nodes.filter(n=>n.tag==='numberField').length,0);
+ assert.deepEqual(nodes.filter(n=>n.type==='range').map(n=>n.value),[100,20]);
+});

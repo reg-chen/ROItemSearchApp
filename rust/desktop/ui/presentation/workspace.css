@@ -403,3 +403,7 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .target-editor-bar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0}
 .target-editor-summary{flex:1 1 165px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
 .target-editor-bar button{flex:0 0 auto;width:auto;white-space:nowrap}
+
+.workspace-choice-list .buff-choice-row { display:flex; align-items:center; gap:6px; }
+.workspace-choice-list .buff-choice-row>.check { flex:1; min-width:0; }
+.workspace-choice-list .buff-level-select { margin-inline-start:auto; width:auto; max-width:9rem; flex:none; font-size:11px; }

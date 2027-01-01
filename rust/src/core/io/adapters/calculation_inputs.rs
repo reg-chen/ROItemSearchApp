@@ -22,6 +22,7 @@ impl TryFrom<&BuildDetails> for CharacterExtras {
     type Error = String;
     fn try_from(details: &BuildDetails) -> Result<Self, Self::Error> {
         Ok(Self {
+            selected_buff_levels: details.selected_buff_levels.clone(),
             placement_mode: Default::default(),
             pet: details
                 .pet

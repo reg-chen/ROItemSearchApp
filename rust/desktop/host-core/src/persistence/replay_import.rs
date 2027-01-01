@@ -58,6 +58,7 @@ impl Persistence {
             ro_core::core::io::adapters::rrf_project::from_observations(runtime, observed)?;
         let mut original = imported.project;
         let warnings = imported.warnings;
+        let unobserved_traits = imported.unobserved_traits;
         // Simulator defaults are UI choices, not observed replay data.
         original.combat.insert("size".into(), serde_json::json!(0));
         let draft = projection(&original)?;
@@ -77,6 +78,10 @@ impl Persistence {
             original,
             draft,
         });
-        Ok(ReplayImport { session, warnings })
+        Ok(ReplayImport {
+            session,
+            warnings,
+            unobserved_traits,
+        })
     }
 }

@@ -295,6 +295,7 @@ pub struct CalculationView {
     pub defense_error: Option<String>,
     pub pools: Option<PoolView>,
     pub survival: Option<ro_core::core::calculation::survival::SurvivalProfile>,
+    pub energy_coat: Option<ro_core::core::calculation::defense::EnergyCoatProfile>,
     pub target_source: Option<String>,
     pub accuracy: Option<ro_core::core::calculation::accuracy::AccuracyProfile>,
     pub critical_probability: Option<ro_core::core::calculation::accuracy::CriticalProbability>,
@@ -323,6 +324,7 @@ impl CalculationView {
             defense: result.defense.ok().map(DefenseView::from),
             defense_error: result.defense.err().map(str::to_owned),
             survival: result.calculation.character.survival,
+            energy_coat: result.calculation.character.energy_coat_profile(),
             pools: Some(PoolView {
                 hp_max: status.hp.maximum.to_string(),
                 hp_current: status.hp.current.to_string(),

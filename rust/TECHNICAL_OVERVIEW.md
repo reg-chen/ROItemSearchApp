@@ -61,6 +61,8 @@ rust/
 
 Lua 語法解析屬於 IO；實際效果語義與執行屬於 effects/Core。RRF 解碼也在 IO，而重播統計、HP、狀態和來源歸因是觀測分析，並非用傷害公式反推觀測。裝備與技能查詢可在不執行完整傷害計算的情況下使用同一份 Catalog。
 
+RRF 的非戰鬥 EFST 清單由 `rust/data/json/replay_noncombat_statuses.json` 版本化管理；以台服 `EFSTIDs.lua`、物品描述與客戶端特效資料審查。純外觀與郵件／掉寶／經驗觀測保留原始 ID，不產生計算缺漏警告；有實際 Buff 規則的狀態優先依 Core 處理，未知及會影響戰鬥的狀態仍提示。HatEffect、物品、技能與 EFST 屬不同 ID 域，不可混用。選定 Buff 等級由 `details.selected_buff_levels` 儲存，Core 優先解析明確等級，其次已確認習得／裝備授予，最後舊版手動預設；不改寫習得技能。RRF 的當前／最大 HP、SP 使用第一個自身輸出傷害封包前的 ZC_PAR_CHANGE（5/6、7/8）及已知初始最大值取樣；只有有效配對寫入原有 HP/SP 百分比，正值百分比採上取整以保留能量外套的整數門檻，原始數值保留並可由 UI 滑桿調整。
+
 桌面端維持「使用處 → 共用擷取／呈現接口 → IO」的依賴方向。`state/display-names.js` 只保留主視窗缺少名稱時所需的物品／怪物批次快取與單一 generation；已帶名稱的正式 DTO 使用共用格式化函數，不建立另一份非同步查詢狀態。技能查詢以 `SkillIndex::identity_by_id` 回傳來源索引物件，名稱與代碼各自檢核歧義，技能選擇器及描述共用，不再掃描全表。快取與 IO 分離，已含型別資料的 DTO 不重複查詢。Rust 的穩定官方 ID 與 custom ID 共用字面解析／格式化，存檔及舊效果識別的相容政策保留在對應領域。外部資料庫連結由 `native-host.js` 的 `database.open` 統一分流至各具權限範圍的 IPC，再由 native `Provider::public_url` 決定網址；前端不拼接任意 URL，也不讀取憑證。平台應用資料根目錄由 `app_paths.rs` 解析，固定檔名及視窗配置路徑由 `host-core/io_paths.rs` 管理；怪物導航 `Navi_Mob` 由單一資料解析器產生名字及地圖分佈，名稱、預設、搜尋與地圖結果使用 Host 共用來源優先序。已有完整本機與 provider 快取優先於僅具名稱的導航候選，避免高 ID 快取被下拉上限截去；首次未命中 ID 僅讀取對應有界本機快取（不掃描啟動目錄、不新增網路請求）。既有目錄、檔名、快取隔離及 updater 契約不變。
 
 技能圖示與隨程式發行的第三方授權檔由 Host 的 `io_paths`／`local_assets` 解析及使用共用有界讀檔；視窗幾何仍屬桌面呈現狀態。正式檔案、選擇檔案及 ruleset 共用 Core IO 有界讀取 primitive；各類來源維持原權限及快照／版本驗證。Tauri 各獨立視窗共用本機建立、焦點及第一次顯示流程，scope/token 檢查仍由各工具所有。Core IO 的 PNG chunk parser 統一結構、邊界與 CRC 驗證，專案與技能配置 metadata、報告光柵及圖示仍採各自政策，不因共用 parser 改變檔案格式。所有前端入口共用 DOM factory 與語系偏好存取。

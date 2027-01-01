@@ -948,11 +948,19 @@ pub fn export_native(
             let Some(&(fv, editable, args, _)) = reference.support.get(code) else {
                 continue;
             };
-            let lv = chara
-                .enabled_skills
-                .get(sid)
-                .copied()
-                .unwrap_or(i128::from(fv));
+            let lv =
+                if let Some(policy) = buff.level_policy.filter(|policy| policy.skill_id == *sid) {
+                    i128::from(policy.resolve_level(
+                        native.details.selected_buff_levels.get(&buff.id).copied(),
+                        &chara.enabled_skills,
+                    ))
+                } else {
+                    chara
+                        .enabled_skills
+                        .get(sid)
+                        .copied()
+                        .unwrap_or(i128::from(fv))
+                };
             if args == 0 && lv > 0 && (editable || lv == i128::from(fv)) {
                 support.insert(code.clone());
                 if editable {

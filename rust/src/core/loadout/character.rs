@@ -227,6 +227,7 @@ impl LoadoutCatalog {
         context: &mut Context,
     ) -> Result<CharacterEffectResult, String> {
         catalog.validate_selection(request.selected_buffs)?;
+        catalog.validate_levels(&request.context_inputs.selected_buff_levels)?;
         let initial = self.seed_character(
             request.gear,
             request.stats,

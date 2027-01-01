@@ -57,6 +57,8 @@ pub struct RuntimeCatalog {
     /// ROC external-code mapping for the same selected skill source.
     pub roc_codes: Result<crate::io::roc::RocCodes, String>,
     /// Source-derived RRF option templates; missing optional source stays explicit.
+    pub(crate) rrf_noncombat_statuses:
+        crate::io::adapters::rrf_project::noncombat::NoncombatStatuses,
     pub rrf_random_options: Result<crate::io::rrf::random_options::RandomOptionTemplates, String>,
     pub(crate) legacy_attachments:
         crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,

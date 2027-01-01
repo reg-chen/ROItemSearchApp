@@ -57,7 +57,7 @@
         },
         "movement_rules": {
           "path": "movement_rules.json",
-          "sha256": "64f429d24d8964cc7b14b84fe710858d951faa40a55583ddf510a76261707316"
+          "sha256": "f2c18c603bb8c638e1f665a0f904eb857d771df8f082c4fbbc6ce644dd091f81"
         },
         "physical_hit_rules": {
           "path": "physical_hit_rules.json",
@@ -70,6 +70,10 @@
         "skill_rule_corrections": {
           "path": "skill_rule_corrections.json",
           "sha256": "ebad18d6ddb84dafe9a5778404488cd2c31d28cefae7c627b64031fc72735e9b"
+        },
+        "replay_noncombat_statuses": {
+          "path": "replay_noncombat_statuses.json",
+          "sha256": "ce34fcbbe25391bd690b7aafac78c566352cbc557df9ef71abcea3fb339725df"
         },
         "skill_rule_supplements": {
           "path": "skill_rule_supplements.json",
@@ -129,11 +133,11 @@
         },
         {
           "path": "lua/custom/USER_SkillTriggers.lua",
-          "sha256": "4f3907acdda95c038203cf0f25df8cca3cace18b4695908010bea79cb97cac7a"
+          "sha256": "15640bc22dc92a4c432a49ac4af71e641ca8a9f580d6df1b8d7dd0f665d8a8be"
         },
         {
           "path": "lua/custom/skill_buffs.lua",
-          "sha256": "4eb051f2a0c450fa51311d75b1f5c82e95dd8fabb0e54e6e6142e39d8c1b14fb"
+          "sha256": "69854f70936a6a5bbe547ea3db03a9120461fe477da84fa18ffdd2aad1ae998e"
         }
       ],
       "original_client_sources": [

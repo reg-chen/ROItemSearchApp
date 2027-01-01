@@ -120,6 +120,9 @@ pub struct BuildDetails {
     pub pet: Option<StoredPet>,
     pub slot_notes: Vec<crate::loadout::SlotNote>,
     pub selected_buffs: Vec<crate::buffs::BuffId>,
+    /// Explicit caster/status levels, independent of learned skill allocation.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub selected_buff_levels: BTreeMap<crate::buffs::BuffId, u16>,
     /// Legacy numeric effect IDs are retained as source evidence, not interpreted as unique BuffIds.
     pub legacy_buff_ids: Vec<u32>,
     pub attack_skill: Option<StoredId>,
@@ -596,6 +599,14 @@ impl NativeProject {
             .any(|id| !buffs.insert(id))
         {
             return Err("duplicate selected buff".into());
+        }
+        if self
+            .details
+            .selected_buff_levels
+            .values()
+            .any(|level| *level == 0)
+        {
+            return Err("zero selected buff level".into());
         }
         if let Some(triggers) = self.combat.get("triggers") {
             if !triggers.is_array() {

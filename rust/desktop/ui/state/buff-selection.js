@@ -12,3 +12,6 @@ export function buffSelectionState(current,memberIds){
  const count=memberIds.filter(id=>chosen.has(id)).length;
  return {checked:memberIds.length>0&&count===memberIds.length,partial:count>0&&count<memberIds.length};
 }
+
+// Report only the resolved level supplied by Core, not the learned level.
+export function buffLevelLabel(name,row){return row?.levelPolicy?.max_level>1&&Number.isInteger(row.resolvedLevel)?name+" Lv."+row.resolvedLevel:name;}

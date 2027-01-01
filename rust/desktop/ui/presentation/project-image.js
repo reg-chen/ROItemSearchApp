@@ -1,5 +1,6 @@
 import {formatDisplayName} from '../state/display-names.js';
 import {catalogId} from '../state/catalog-identity.js';
+import {buffLevelLabel} from '../state/buff-selection.js';
 // Presentation-only report painter. All numbers originate from the native
 // calculation projection; no DOM scraping, network, or second calculator.
 import {translate} from './strings.js';
@@ -21,7 +22,7 @@ export function reportSections(report,locale='zh-TW'){
   const named=id=>projectItemName(names,id);
   const skillNames=new Map((v.skills??[]).filter(row=>catalogId(row.id)).map(row=>[catalogId(row.id),row.name]));
   const buffNames=new Map();
-  for(const row of [...(v.buffOrder?.priority??[]),...(v.buffOrder?.regular??[])]){const id=catalogId(row.id);if(id&&formatDisplayName(row.label,id,{fallback:''}))buffNames.set(id,row.label);}
+  for(const row of [...(v.buffOrder?.priority??[]),...(v.buffOrder?.regular??[])]){const id=catalogId(row.id);if(id&&formatDisplayName(row.label,id,{fallback:''}))buffNames.set(id,row);}
   const row=(label,value)=>({label:String(label),value:String(value??'—')});
   const t=damage.attack.target;
   const tr=key=>translate(locale,key);
@@ -66,7 +67,7 @@ export function reportSections(report,locale='zh-TW'){
       d.rune?[row(slot(100),named(d.rune.itemId)+' +'+d.rune.refine+' / '+pair('群組','Groups')+' '+d.rune.groups)]:[],
       d.pet?[row(slot(101),named(d.pet.itemId)+' / '+pair('親密度','Intimacy')+' '+d.pet.intimacy)]:[])},
     {title:pair('增益／料理及觸發','Buffs / consumables and triggers'),rows:[
-      ...d.selectedBuffs.map(id=>row('Buff',formatDisplayName(buffNames.get(catalogId(id)),id,{fallback:String(id)}))),
+      ...d.selectedBuffs.map(id=>row('Buff',buffLevelLabel(formatDisplayName(buffNames.get(catalogId(id))?.label,id,{fallback:String(id)}),buffNames.get(catalogId(id))))),
       ...d.dynamicSkills.map(id=>row(pair('裝備技能','Granted skill'),formatDisplayName(skillNames.get(catalogId(id)),id,{fallback:String(id)}))),
       ...d.attackSelections.map(s=>row(slot(s.slot),String(s.rule)))
     ]},

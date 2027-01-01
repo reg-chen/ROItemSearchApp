@@ -201,3 +201,10 @@ test('skill probabilities and official SP cost are displayed without changing da
  assert.match(absent,/技能命中率:\s+—/);
  assert.match(absent,/總傷害:\s+100/);
 });
+
+test('energy coat profile is rendered from supplied Core percentages',async()=>{
+ const {survivalRows}=await import('../ui/views/calculation.js');
+ const rows=Object.fromEntries(survivalRows({survival:{},energyCoat:{reduction_percent:24,sp_cost_tenths_percent:25}}));
+ assert.equal(rows['能量外套減傷'],'24.00%');
+ assert.equal(rows['能量外套每次受擊 SP 消耗'],'2.50%');
+});

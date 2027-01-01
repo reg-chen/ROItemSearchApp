@@ -1,7 +1,10 @@
 //! Bounded evaluator for the frozen Python equipment-expression semantics.
-use crate::script::{Call, Expr, Op};
+use crate::{
+    buffs::BuffId,
+    script::{Call, Expr, Op},
+};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Value {
@@ -217,6 +220,7 @@ pub struct ContextInputs {
     pub target_monster_id: Option<u32>,
     pub get_values: HashMap<u32, Value>,
     pub learned_skills: HashMap<u32, i128>,
+    pub selected_buff_levels: BTreeMap<BuffId, u16>,
     pub used_skills: HashSet<u32>,
     pub pure_jobs: HashSet<u32>,
     pub job_group2: Option<i128>,
@@ -243,6 +247,9 @@ pub struct Context {
     pub enabled_skills: HashMap<u32, i128>,
     /// Insertion order of enabled skills for passive-buff evaluation.
     pub enabled_skill_order: Vec<u32>,
+    /// Scoped to a single selected Buff program; never a learned skill grant.
+    pub selected_buff_level: Option<u16>,
+    pub selected_buff_levels: BTreeMap<BuffId, u16>,
     pub used_skills: HashSet<u32>,
     pub pure_jobs: HashSet<u32>,
     pub job_group2: Option<i128>,
@@ -282,6 +289,7 @@ impl Context {
             target_monster_id: inputs.target_monster_id,
             get_values: inputs.get_values.clone(),
             enabled_skills: inputs.learned_skills.clone(),
+            selected_buff_levels: inputs.selected_buff_levels.clone(),
             enabled_skill_order,
             used_skills: inputs.used_skills.clone(),
             pure_jobs: inputs.pure_jobs.clone(),
@@ -513,6 +521,13 @@ impl Normalize<'_> {
             "GetItemIDLocation" => Ok(Value::Int(i128::from(
                 context.slot_items.get(&one_id()?).copied().unwrap_or(0),
             ))),
+            "GetBuffLevel" => {
+                zero_args()?;
+                context
+                    .selected_buff_level
+                    .map(|n| Value::Int(i128::from(n)))
+                    .ok_or_else(|| "GetBuffLevel: no selected buff level".to_owned())
+            }
             "GetSkillLevel" | "GSklv" => Ok(Value::Int(
                 context.enabled_skills.get(&one_id()?).copied().unwrap_or(0),
             )),

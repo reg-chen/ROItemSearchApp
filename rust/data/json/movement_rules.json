@@ -6,7 +6,7 @@
   "minimum_delay": 60,
   "buff_delay_reductions": {"29":25,"383":20,"387":20},
   "genetic_cart_delay_reductions": [50,50,60,60,60],
-  "selected_buff_presets": {"custom:dc92ed715faf55038eac1356345b816c":{"skill_id":2478,"level":5}},
+  "selected_buff_presets": {"custom:dc92ed715faf55038eac1356345b816c":{"skill_id":2478,"level":5},"custom:fcaaf51ed11257cdbc417e75d2a50695":{"skill_id":387,"level":1}},
   "mount_delay_reductions": {"standard":25,"wolf":30},
   "mado_delay_reductions": {"mado":25,"mado_acceleration":50},
   "debuff_delay_increases": {"decrease_agility":25,"quagmire":50},

@@ -123,3 +123,10 @@ test('quagmire clears active temporary Increase Agility, never equipped items',(
  applyMovementBuff(d,quagmire,false,all,byId);
  assert.deepEqual(d.selectedBuffs,[horse.id]);
 });
+
+test('buff report level is taken only from the evaluated Core row',async()=>{
+ const {buffLevelLabel}=await import('../ui/state/buff-selection.js');
+ assert.equal(buffLevelLabel('手推車加速',{levelPolicy:{max_level:5},resolvedLevel:3}),'手推車加速 Lv.3');
+ assert.equal(buffLevelLabel('手推車加速',{levelPolicy:{max_level:5}}),'手推車加速');
+ assert.equal(buffLevelLabel('能量外套',{levelPolicy:{max_level:1},resolvedLevel:1}),'能量外套');
+});

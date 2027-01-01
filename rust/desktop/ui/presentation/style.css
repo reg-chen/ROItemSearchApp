@@ -279,6 +279,9 @@ select:not([multiple]):not([size]),select[size="1"] {
 .character-pool-track{position:relative;isolation:isolate;min-height:19px;border:1px solid var(--border);border-radius:5px;background:var(--subtle);overflow:hidden;display:grid;place-items:center;padding:1px 5px;color:var(--text);font-variant-numeric:tabular-nums}
 .character-pool-fill{position:absolute;z-index:-1;inset:0 auto 0 0;width:0;background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent);pointer-events:none}
 .character-pool-value{position:relative;text-align:center;white-space:nowrap;font-weight:600;line-height:17px}
+.character-pool-track.editable:hover,.character-pool-track.editable:focus-within{border-color:var(--accent)}
+.character-pool-track.editable:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.character-pool-track input.character-pool-slider{position:absolute;inset:0;width:100%;height:100%;min-height:0;box-sizing:border-box;margin:0;padding:0;opacity:0;cursor:ew-resize;z-index:1;touch-action:pan-y}
 .skill-allocation-points.negative{color:var(--warning)}
 
 .item-reference-button{border:0;background:transparent;color:var(--accent);padding:0 2px;min-height:0;text-align:left;font-weight:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
