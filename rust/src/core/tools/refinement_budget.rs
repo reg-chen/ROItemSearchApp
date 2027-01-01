@@ -4,6 +4,8 @@ use super::budget_cost::{material_lines, BudgetMaterial, MaterialKey};
 use super::enchant::Cost;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+mod hammer;
+pub use hammer::{HammerRequest, HammerRule, HammerSummary};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -63,23 +65,37 @@ pub struct RefinementResult {
     pub actions: Vec<StepCount>,
     pub attempts: String,
     pub base_equipment_count: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hammer: Option<HammerSummary>,
 }
 
-struct Step<'a> {
-    rule: &'a RefinementRule,
-    materials: Vec<(MaterialKey, u64)>,
-    failure: Option<EnhancementState>,
+#[derive(Clone, Copy)]
+struct Outcome {
+    next: EnhancementState,
+    weight: u64,
+    success: bool,
+    destroyed: bool,
+    hammer_refine: Option<u8>,
 }
-struct Plan<'a> {
+struct Step {
+    method: String,
+    materials: Vec<(MaterialKey, u64)>,
+    weight: u64,
+    range: u64,
+    failure: Failure,
+    outcomes: Vec<Outcome>,
+}
+struct Plan {
     initial: EnhancementState,
     goal: EnhancementState,
     priced_base: bool,
-    steps: BTreeMap<EnhancementState, Step<'a>>,
+    steps: BTreeMap<EnhancementState, Step>,
 }
-fn prepare<'a>(
-    policy: &'a RefinementPolicy,
+fn prepare(
+    policy: &RefinementPolicy,
     resolve: &impl Fn(&str) -> Option<u64>,
-) -> Result<Plan<'a>, &'static str> {
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<Plan, &'static str> {
     if !policy.initial.valid() || !policy.goal.valid() || policy.initial > policy.goal {
         return Err("invalidState");
     }
@@ -105,42 +121,75 @@ fn prepare<'a>(
         if state == policy.goal || steps.contains_key(&state) {
             continue;
         }
-        let rule = *rules.get(&state).ok_or("missingRule")?;
-        let failure = if rule.weight == rule.range {
-            None
-        } else {
-            match rule.failure {
-                Failure::Stay => Some(state),
-                Failure::Replace if policy.priced_base => Some(policy.initial),
-                Failure::Replace => return Err("unsafeRefinement"),
-                Failure::Drop { refine } => Some(EnhancementState {
-                    grade: state.grade,
-                    refine,
-                }),
-            }
-        };
-        queue.push_back(rule.success);
-        if let Some(failure) = failure {
-            queue.push_back(failure);
-        }
-        steps.insert(
-            state,
-            Step {
-                rule,
-                materials: material_lines(&rule.cost, resolve)?,
-                failure,
-            },
-        );
+        let step =
+            if let Some(h) = hammer.filter(|h| state.grade == 0 && state.refine < h.threshold) {
+                Step {
+                    method: "hammer".into(),
+                    materials: vec![(Some(h.item_id), 1)],
+                    weight: h.weight,
+                    range: hammer::HAMMER_RANGE,
+                    failure: Failure::Stay,
+                    outcomes: h
+                        .weights
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, w)| **w > 0)
+                        .map(|(refine, &weight)| Outcome {
+                            next: EnhancementState {
+                                grade: 0,
+                                refine: (refine as u8).min(policy.goal.refine),
+                            },
+                            weight,
+                            success: refine as u8 >= h.threshold,
+                            destroyed: false,
+                            hammer_refine: Some(refine as u8),
+                        })
+                        .collect(),
+                }
+            } else {
+                let rule = *rules.get(&state).ok_or("missingRule")?;
+                let mut outcomes = vec![Outcome {
+                    next: rule.success,
+                    weight: rule.weight,
+                    success: true,
+                    destroyed: false,
+                    hammer_refine: None,
+                }];
+                if rule.weight < rule.range {
+                    let next = match rule.failure {
+                        Failure::Stay => state,
+                        Failure::Replace if policy.priced_base => policy.initial,
+                        Failure::Replace => return Err("unsafeRefinement"),
+                        Failure::Drop { refine } => EnhancementState {
+                            grade: state.grade,
+                            refine,
+                        },
+                    };
+                    outcomes.push(Outcome {
+                        next,
+                        weight: rule.range - rule.weight,
+                        success: false,
+                        destroyed: rule.failure == Failure::Replace,
+                        hammer_refine: None,
+                    });
+                }
+                Step {
+                    method: rule.method.clone(),
+                    materials: material_lines(&rule.cost, resolve)?,
+                    weight: rule.weight,
+                    range: rule.range,
+                    failure: rule.failure,
+                    outcomes,
+                }
+            };
+        queue.extend(step.outcomes.iter().map(|o| o.next));
+        steps.insert(state, step);
     }
-    // All transitions that can occur must have a path to an absorbing state.
-    // A closed stochastic loop is not a budget.
     let mut reachable = BTreeSet::from([policy.goal]);
     loop {
         let before = reachable.len();
         for (&state, step) in &steps {
-            if reachable.contains(&step.rule.success)
-                || step.failure.is_some_and(|s| reachable.contains(&s))
-            {
+            if step.outcomes.iter().any(|o| reachable.contains(&o.next)) {
                 reachable.insert(state);
             }
         }
@@ -205,7 +254,15 @@ pub fn mathematical(
     resolve: impl Fn(&str) -> Option<u64>,
     label: impl Fn(u64) -> String,
 ) -> Result<RefinementResult, &'static str> {
-    let plan = prepare(policy, &resolve)?;
+    mathematical_with_hammer(policy, resolve, label, None)
+}
+fn mathematical_with_hammer(
+    policy: &RefinementPolicy,
+    resolve: impl Fn(&str) -> Option<u64>,
+    label: impl Fn(u64) -> String,
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<RefinementResult, &'static str> {
+    let plan = prepare(policy, &resolve, hammer)?;
     let positions: BTreeMap<_, _> = plan
         .steps
         .keys()
@@ -220,12 +277,10 @@ pub fn mathematical(
             matrix[i][n] = 1.0;
         }
         let step = &plan.steps[state];
-        let p = step.rule.weight as f64 / step.rule.range as f64;
-        if let Some(&j) = positions.get(&step.rule.success) {
-            matrix[j][i] -= p;
-        }
-        if let Some(&j) = step.failure.and_then(|s| positions.get(&s)) {
-            matrix[j][i] -= 1.0 - p;
+        for outcome in &step.outcomes {
+            if let Some(&j) = positions.get(&outcome.next) {
+                matrix[j][i] -= outcome.weight as f64 / step.range as f64;
+            }
         }
     }
     let visits = solve(matrix)?;
@@ -233,32 +288,75 @@ pub fn mathematical(
     let mut actions = Vec::new();
     let mut attempts = 0.0;
     let mut copies = if plan.priced_base { 1.0 } else { 0.0 };
+    let mut hammer_counts = [0.0; 11];
+    let (mut hammer_attempts, mut hammer_success, mut hammer_down, mut hammer_other) =
+        (0.0, 0.0, 0.0, 0.0);
     for (&state, &i) in &positions {
         let step = &plan.steps[&state];
         let count = visits[i];
-        let success = count * step.rule.weight as f64 / step.rule.range as f64;
+        let success = count * step.weight as f64 / step.range as f64;
         let failures = (count - success).max(0.0);
         attempts += count;
-        if step.rule.failure == Failure::Replace {
-            copies += failures;
-        }
         for &(id, qty) in &step.materials {
             *materials.entry(id).or_default() += qty as f64 * count;
         }
+        for outcome in &step.outcomes {
+            let value = count * outcome.weight as f64 / step.range as f64;
+            if outcome.destroyed {
+                copies += value;
+            }
+            if let Some(rolled) = outcome.hammer_refine {
+                hammer_counts[rolled as usize] += value;
+                if !outcome.success {
+                    if rolled < state.refine {
+                        hammer_down += value;
+                    } else {
+                        hammer_other += value;
+                    }
+                }
+            }
+        }
+        if step.method == "hammer" {
+            hammer_attempts += count;
+            hammer_success += success;
+            continue;
+        }
         actions.push(StepCount {
             from: state,
-            method: step.rule.method.clone(),
+            method: step.method.clone(),
             attempts: format!("{count:.2}"),
             successes: format!("{success:.2}"),
             failures: format!("{failures:.2}"),
-            failure: step.rule.failure,
-            weight: step.rule.weight,
-            range: step.rule.range,
+            failure: step.failure,
+            weight: step.weight,
+            range: step.range,
         });
     }
     if !attempts.is_finite() || !copies.is_finite() || materials.values().any(|v| !v.is_finite()) {
         return Err("overflow");
     }
+    let hammer = hammer.map(|h| {
+        actions.insert(
+            0,
+            StepCount {
+                from: plan.initial,
+                method: "hammer".into(),
+                attempts: format!("{hammer_attempts:.2}"),
+                successes: format!("{hammer_success:.2}"),
+                failures: format!("{:.2}", (hammer_attempts - hammer_success).max(0.0)),
+                failure: Failure::Stay,
+                weight: h.weight,
+                range: hammer::HAMMER_RANGE,
+            },
+        );
+        HammerSummary {
+            target_refine: h.threshold,
+            outcomes: hammer_counts.iter().map(|n| format!("{n:.2}")).collect(),
+            downgrades: format!("{hammer_down:.2}"),
+            other_failures: format!("{hammer_other:.2}"),
+            final_refine: None,
+        }
+    });
     Ok(RefinementResult {
         materials: materials
             .into_iter()
@@ -268,21 +366,36 @@ pub fn mathematical(
         actions,
         attempts: format!("{attempts:.2}"),
         base_equipment_count: format!("{copies:.2}"),
+        hammer,
     })
 }
 pub fn trial(
     policy: &RefinementPolicy,
     resolve: impl Fn(&str) -> Option<u64>,
     label: impl Fn(u64) -> String,
-    mut draw: impl FnMut(u64) -> Result<u64, String>,
+    draw: impl FnMut(u64) -> Result<u64, String>,
     cancelled: impl Fn() -> bool,
 ) -> Result<RefinementResult, &'static str> {
-    let plan = prepare(policy, &resolve)?;
+    trial_with_hammer(policy, resolve, label, draw, cancelled, None)
+}
+fn trial_with_hammer(
+    policy: &RefinementPolicy,
+    resolve: impl Fn(&str) -> Option<u64>,
+    label: impl Fn(u64) -> String,
+    mut draw: impl FnMut(u64) -> Result<u64, String>,
+    cancelled: impl Fn() -> bool,
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<RefinementResult, &'static str> {
+    let plan = prepare(policy, &resolve, hammer)?;
     let mut state = plan.initial;
     let mut materials = BTreeMap::<MaterialKey, u128>::new();
     let mut counts = BTreeMap::<EnhancementState, (u128, u128)>::new();
     let mut attempts = 0u128;
     let mut copies = if plan.priced_base { 1u128 } else { 0 };
+    let mut hammer_counts = [0u128; 11];
+    let (mut hammer_attempts, mut hammer_success, mut hammer_down, mut hammer_other) =
+        (0u128, 0u128, 0u128, 0u128);
+    let mut final_refine = plan.goal.refine;
     while state != plan.goal {
         if cancelled() {
             return Err("simulationCancelled");
@@ -290,38 +403,91 @@ pub fn trial(
         let step = &plan.steps[&state];
         attempts = attempts.checked_add(1).ok_or("overflow")?;
         for &(id, qty) in &step.materials {
-            let material = materials.entry(id).or_default();
-            *material = material.checked_add(u128::from(qty)).ok_or("overflow")?;
+            let n = materials.entry(id).or_default();
+            *n = n.checked_add(u128::from(qty)).ok_or("overflow")?;
         }
-        let count = counts.entry(state).or_default();
-        count.0 += 1;
-        let roll = draw(step.rule.range).map_err(|_| "randomSource")?;
-        if roll >= step.rule.range {
-            return Err("randomSource");
+        let outcome = if step.method == "hammer" && step.outcomes.len() == 1 {
+            &step.outcomes[0]
+        } else {
+            let mut roll = draw(step.range).map_err(|_| "randomSource")?;
+            if roll >= step.range {
+                return Err("randomSource");
+            }
+            step.outcomes
+                .iter()
+                .find(|o| {
+                    if roll < o.weight {
+                        true
+                    } else {
+                        roll -= o.weight;
+                        false
+                    }
+                })
+                .ok_or("randomSource")?
+        };
+        if let Some(rolled) = outcome.hammer_refine {
+            hammer_attempts += 1;
+            hammer_counts[rolled as usize] += 1;
+            if outcome.success {
+                hammer_success += 1;
+            } else if rolled < state.refine {
+                hammer_down += 1;
+            } else {
+                hammer_other += 1;
+            }
+            if outcome.next == plan.goal {
+                final_refine = rolled;
+            }
+        } else {
+            let count = counts.entry(state).or_default();
+            count.0 += 1;
+            if outcome.success {
+                count.1 += 1;
+            }
         }
-        if roll < step.rule.weight {
-            count.1 += 1;
-            state = step.rule.success;
-            continue;
-        }
-        if step.rule.failure == Failure::Replace {
+        if outcome.destroyed {
             copies = copies.checked_add(1).ok_or("overflow")?;
         }
-        state = step.failure.ok_or("invalidRule")?;
+        state = outcome.next;
     }
-    let actions = counts
+    let mut actions: Vec<_> = counts
         .into_iter()
-        .map(|(from, (attempts, successes))| StepCount {
-            from,
-            method: plan.steps[&from].rule.method.clone(),
-            attempts: attempts.to_string(),
-            successes: successes.to_string(),
-            failures: (attempts - successes).to_string(),
-            failure: plan.steps[&from].rule.failure,
-            weight: plan.steps[&from].rule.weight,
-            range: plan.steps[&from].rule.range,
+        .map(|(from, (attempts, successes))| {
+            let step = &plan.steps[&from];
+            StepCount {
+                from,
+                method: step.method.clone(),
+                attempts: attempts.to_string(),
+                successes: successes.to_string(),
+                failures: (attempts - successes).to_string(),
+                failure: step.failure,
+                weight: step.weight,
+                range: step.range,
+            }
         })
         .collect();
+    let hammer = hammer.map(|h| {
+        actions.insert(
+            0,
+            StepCount {
+                from: plan.initial,
+                method: "hammer".into(),
+                attempts: hammer_attempts.to_string(),
+                successes: hammer_success.to_string(),
+                failures: (hammer_attempts - hammer_success).to_string(),
+                failure: Failure::Stay,
+                weight: h.weight,
+                range: hammer::HAMMER_RANGE,
+            },
+        );
+        HammerSummary {
+            target_refine: h.threshold,
+            outcomes: hammer_counts.iter().map(ToString::to_string).collect(),
+            downgrades: hammer_down.to_string(),
+            other_failures: hammer_other.to_string(),
+            final_refine: Some(final_refine),
+        }
+    });
     Ok(RefinementResult {
         materials: materials
             .into_iter()
@@ -330,6 +496,7 @@ pub fn trial(
         actions,
         attempts: attempts.to_string(),
         base_equipment_count: copies.to_string(),
+        hammer,
     })
 }
 
@@ -453,6 +620,8 @@ pub struct RefineProfile {
     pub grade: bool,
     pub replacement_from: Option<u8>,
     stages: Vec<RefineStage>,
+    #[serde(default)]
+    pub early_stages: Vec<RefineStage>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -472,6 +641,8 @@ pub struct RefinementCatalog {
     blessing_item_id: u64,
     profiles: Vec<RefineProfile>,
     grade_steps: Vec<GradeStep>,
+    #[serde(default)]
+    shadow_hammers: Vec<HammerRule>,
 }
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -498,6 +669,8 @@ pub struct RefineRequest {
     pub selections: BTreeMap<u8, RefineSelection>,
     pub grade_at: [u8; 4],
     pub method: RefineMethod,
+    #[serde(default)]
+    pub hammer: Option<HammerRequest>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -506,6 +679,7 @@ pub struct RefineOptions {
     pub profiles: Vec<RefineProfile>,
     pub grade_steps: Vec<GradeStep>,
     pub material_names: BTreeMap<u64, String>,
+    pub shadow_hammers: Vec<HammerRule>,
 }
 
 impl RefinementCatalog {
@@ -532,7 +706,23 @@ impl RefinementCatalog {
             {
                 return Err("invalid refinement stage inventory".into());
             }
-            for stage in &profile.stages {
+            if !profile.early_stages.is_empty()
+                && (profile.grade
+                    || profile
+                        .early_stages
+                        .iter()
+                        .map(|s| s.from)
+                        .ne(0..profile.min_initial)
+                    || profile.early_stages.iter().any(|s| {
+                        s.rate != 100
+                            || s.blessing != 0
+                            || s.require_blessing
+                            || s.ores().any(|o| o.rate != 100)
+                    }))
+            {
+                return Err("invalid early refinement stage".into());
+            }
+            for stage in profile.stages.iter().chain(&profile.early_stages) {
                 let mut ores = BTreeSet::new();
                 for ore in stage.ores() {
                     if ore.rate == 0
@@ -567,6 +757,22 @@ impl RefinementCatalog {
         if (0..4).any(|g| !grade_rows.iter().any(|(grade, _)| *grade == g)) {
             return Err("incomplete grade inventory".into());
         }
+        let mut hammer_ids = BTreeSet::new();
+        for rule in &catalog.shadow_hammers {
+            if rule.item_id == 0
+                || !hammer_ids.insert(rule.item_id)
+                || rule.source.is_empty()
+                || rule.profiles.is_empty()
+                || !hammer::valid_weights(&rule.weights)
+                || rule.profiles.iter().any(|id| {
+                    !catalog.profiles.iter().any(|profile| {
+                        &profile.id == id && !profile.grade && profile.max_refine == 10
+                    })
+                })
+            {
+                return Err("invalid shadow hammer rule".into());
+            }
+        }
         Ok(catalog)
     }
     pub fn options(&self) -> RefineOptions {
@@ -575,17 +781,62 @@ impl RefinementCatalog {
             profiles: self.profiles.clone(),
             grade_steps: self.grade_steps.clone(),
             material_names: BTreeMap::new(),
+            shadow_hammers: self.shadow_hammers.clone(),
         }
     }
     pub fn material_ids(&self) -> BTreeSet<u64> {
         self.profiles
             .iter()
-            .flat_map(|p| p.stages.iter())
+            .flat_map(|p| p.stages.iter().chain(&p.early_stages))
             .flat_map(RefineStage::ores)
             .map(|ore| ore.item_id)
             .chain(self.grade_steps.iter().map(|step| step.item_id))
             .chain(std::iter::once(self.blessing_item_id))
+            .chain(self.shadow_hammers.iter().map(|rule| rule.item_id))
             .collect()
+    }
+    /// One entry point for both independent simulation methods; Host does
+    /// not make decisions about probability distributions or allowed items.
+    pub fn calculate(
+        &self,
+        request: &RefineRequest,
+        resolve: impl Fn(&str) -> Option<u64>,
+        label: impl Fn(u64) -> String,
+        draw: impl FnMut(u64) -> Result<u64, String>,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<RefinementResult, &'static str> {
+        let hammer = if let Some(selection) = request.hammer.as_ref() {
+            if request.initial_refine != 0 || request.initial_grade != 0 || request.goal_grade != 0
+            {
+                return Err("invalidHammer");
+            }
+            let rule = self
+                .shadow_hammers
+                .iter()
+                .find(|r| {
+                    r.item_id == selection.item_id && r.profiles.contains(&request.profile_id)
+                })
+                .ok_or("invalidHammer")?;
+            if resolve(&format!("npc-id:{}", rule.item_id)) != Some(rule.item_id) {
+                return Err("unknownMaterial");
+            }
+            Some(hammer::HammerPlan::new(
+                rule,
+                selection,
+                request.goal_refine,
+            )?)
+        } else {
+            None
+        };
+        let policy = self.policy(request)?;
+        match request.method {
+            RefineMethod::Mathematical => {
+                mathematical_with_hammer(&policy, resolve, label, hammer.as_ref())
+            }
+            RefineMethod::Simulation => {
+                trial_with_hammer(&policy, resolve, label, draw, cancelled, hammer.as_ref())
+            }
+        }
     }
     pub fn policy(&self, request: &RefineRequest) -> Result<RefinementPolicy, &'static str> {
         use crate::enchant_source::RecipeMaterial;
@@ -594,7 +845,8 @@ impl RefinementCatalog {
             .iter()
             .find(|p| p.id == request.profile_id)
             .ok_or("unknownProfile")?;
-        if request.initial_refine < profile.min_initial
+        let using_hammer = request.hammer.is_some();
+        if !using_hammer && request.initial_refine < profile.min_initial
             || request.initial_refine > profile.max_refine
             || request.goal_refine > profile.max_refine
             || request.initial_grade > request.goal_grade
@@ -602,7 +854,7 @@ impl RefinementCatalog {
             || !profile.grade
                 && (request.initial_grade != 0
                     || request.goal_grade != 0
-                    || request.initial_refine != profile.min_initial)
+                    || !using_hammer && request.initial_refine != profile.min_initial)
             || profile.grade && !(7..=10).contains(&request.blessing_from)
         {
             return Err("invalidRefinementRange");
@@ -611,6 +863,11 @@ impl RefinementCatalog {
             let stage = profile
                 .stages
                 .iter()
+                .chain(if using_hammer {
+                    profile.early_stages.iter()
+                } else {
+                    [].iter()
+                })
                 .find(|s| s.from == from)
                 .ok_or("invalidRefinementSelection")?;
             if !stage.ores().any(|ore| ore.item_id == selection.item_id)
@@ -623,9 +880,11 @@ impl RefinementCatalog {
         let base_refine = profile
             .replacement_from
             .filter(|&base| request.goal_refine > base);
-        let priced_base = base_refine.is_some();
+        let priced_base = using_hammer || base_refine.is_some();
         if let Some(base) = base_refine {
-            if request.initial_refine != base || request.initial_grade != request.goal_grade {
+            if !using_hammer
+                && (request.initial_refine != base || request.initial_grade != request.goal_grade)
+            {
                 return Err("refinementRequiresBase");
             }
         }
@@ -660,7 +919,15 @@ impl RefinementCatalog {
             for stage in profile
                 .stages
                 .iter()
-                .filter(|s| s.from < terminal && base_refine.is_none_or(|base| s.from >= base))
+                .chain(if using_hammer {
+                    profile.early_stages.iter()
+                } else {
+                    [].iter()
+                })
+                .filter(|s| {
+                    s.from < terminal
+                        && (using_hammer || base_refine.is_none_or(|base| s.from >= base))
+                })
             {
                 let selection = request.selections.get(&stage.from);
                 let ore = if let Some(selection) = selection {
@@ -765,6 +1032,7 @@ mod official_tests {
             selections: BTreeMap::new(),
             grade_at: [9, 10, 11, 11],
             method: RefineMethod::Mathematical,
+            hammer: None,
         }
     }
     fn catalog() -> RefinementCatalog {
@@ -862,6 +1130,119 @@ mod official_tests {
                 .attempts,
             "5.00"
         );
+    }
+    #[test]
+    fn shadow_hammer_switches_at_threshold_and_reenters_after_drop_or_break() {
+        let cat = catalog();
+        let mut r = request("shadowArmor", 0, 10);
+        r.hammer = Some(HammerRequest {
+            item_id: 23436,
+            target_refine: 8,
+        });
+        r.method = RefineMethod::Simulation;
+        let mut rolls = [97000, 99, 99000, 99, 0, 0].into_iter();
+        let result = cat
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| Ok(rolls.next().unwrap()),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(result.attempts, "6");
+        assert_eq!(amount(&result, Some("23436")), "2");
+        assert_eq!(result.base_equipment_count, "1");
+        let summary = result.hammer.unwrap();
+        assert_eq!(summary.outcomes[8], "1");
+        assert_eq!(summary.outcomes[9], "1");
+        assert_eq!(summary.final_refine, Some(10));
+        // Independent geometric check: the +9 threshold exits with +10,
+        // or with +9 followed by a 20% ordinary success. The failed
+        // ordinary attempt falls below the threshold and re-enters hammer.
+        r.hammer.as_mut().unwrap().target_refine = 9;
+        r.method = RefineMethod::Mathematical;
+        let hybrid = cat
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| panic!("math cannot draw"),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(amount(&hybrid, Some("23436")), "130.79");
+        assert_eq!(amount(&hybrid, Some("6241")), "1.43");
+        assert_eq!(hybrid.base_equipment_count, "1.00");
+        r.method = RefineMethod::Simulation;
+        // A destructive ordinary ore replaces the base at +0, so the
+        // next operation must be a fresh hammer, not a +4 refine.
+        r.hammer.as_mut().unwrap().target_refine = 9;
+        r.selections.insert(
+            9,
+            RefineSelection {
+                item_id: 985,
+                blessing: false,
+            },
+        );
+        let mut rolls = [99000, 99, 99999].into_iter();
+        let result = cat
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| Ok(rolls.next().unwrap()),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(result.base_equipment_count, "2");
+        assert_eq!(amount(&result, Some("23436")), "2");
+        assert_eq!(result.attempts, "3");
+        // Pure hammer is the same graph with no reachable ordinary stages.
+        r.goal_refine = 9;
+        r.selections.clear();
+        r.method = RefineMethod::Mathematical;
+        let math = cat
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| panic!("math cannot draw"),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(math.attempts, "61.01");
+        assert_eq!(math.actions[0].weight, 1639);
+        r.method = RefineMethod::Simulation;
+        let mut rolls = [40000, 5000, 99999].into_iter();
+        let result = cat
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| Ok(rolls.next().unwrap()),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(result.attempts, "3");
+        let summary = result.hammer.unwrap();
+        assert_eq!(summary.final_refine, Some(10));
+        assert_eq!(summary.downgrades, "1");
+        assert_eq!(summary.other_failures, "1");
+        r.goal_refine = 4;
+        r.hammer.as_mut().unwrap().target_refine = 2;
+        let mut rolls = [5000, 0, 0].into_iter();
+        let early = cat
+            .calculate(
+                &r,
+                resolve,
+                |id| id.to_string(),
+                |_| Ok(rolls.next().unwrap()),
+                || false,
+            )
+            .unwrap();
+        assert_eq!(early.attempts, "3");
+        assert_eq!(amount(&early, Some("985")), "2");
     }
     #[test]
     fn grade_reset_charges_only_the_protected_recipe() {

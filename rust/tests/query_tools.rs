@@ -276,6 +276,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
         table_id: "1".into(),
         grade: 0,
         method: Method::Direct,
+        include_current: true,
         slots: vec![BudgetTarget {
             socket: 3,
             initial_item_id: Some(goal.clone()),
@@ -383,6 +384,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
         table_id: "24".into(),
         grade: 0,
         method: Method::Direct,
+        include_current: true,
         slots: vec![BudgetTarget {
             socket: 3,
             initial_item_id: None,
@@ -453,6 +455,7 @@ fn actual_mixed_budget_uses_verified_per_socket_modes() {
         table_id: "24".into(),
         grade: 0,
         method: Method::Mathematical,
+        include_current: true,
         slots: vec![
             BudgetTarget {
                 socket: 3,
@@ -536,6 +539,17 @@ fn actual_mixed_budget_uses_verified_per_socket_modes() {
                 .into_iter()
                 .all(|n| n.parse::<u128>().is_ok())));
     }
+    request.include_current = false;
+    let mut draws = 0;
+    let only_blank = compare(&runtime, &request, |_| {
+        draws += 1;
+        Ok(0)
+    })
+    .unwrap();
+    assert_eq!(only_blank.cases.len(), 1);
+    assert_eq!(only_blank.cases[0].baseline, Baseline::Blank);
+    assert_eq!(draws, 1);
+    request.include_current = true;
     request.slots[1].mode = Some(Mode::Random);
     let unavailable = compare(&runtime, &request, |_| {
         panic!("unavailable mode must not draw")
@@ -568,6 +582,7 @@ fn jupiter_lt_three_level_three_goals_are_not_truncated_at_a_million() {
         table_id: "10002".into(),
         grade: 0,
         method: Method::Mathematical,
+        include_current: true,
         slots: [
             (3, "Neev_INT_3"),
             (2, "Nebula_Of_FS3"),
@@ -812,6 +827,7 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
             selections: Default::default(),
             grade_at: [9, 10, 11, 11],
             method: RefineMethod::Mathematical,
+            hammer: None,
         };
         let policy = runtime.refinement.policy(&request).unwrap();
         let resolve = |code: &str| {

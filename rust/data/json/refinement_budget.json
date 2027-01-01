@@ -1576,6 +1576,68 @@
             }
           ]
         }
+      ],
+      "early_stages": [
+        {
+          "from": 0,
+          "rate": 100,
+          "item_id": 985,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7619,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        },
+        {
+          "from": 1,
+          "rate": 100,
+          "item_id": 985,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7619,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        },
+        {
+          "from": 2,
+          "rate": 100,
+          "item_id": 985,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7619,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        },
+        {
+          "from": 3,
+          "rate": 100,
+          "item_id": 985,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7619,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        }
       ]
     },
     {
@@ -1690,6 +1752,68 @@
             }
           ]
         }
+      ],
+      "early_stages": [
+        {
+          "from": 0,
+          "rate": 100,
+          "item_id": 984,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7620,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        },
+        {
+          "from": 1,
+          "rate": 100,
+          "item_id": 984,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7620,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        },
+        {
+          "from": 2,
+          "rate": 100,
+          "item_id": 984,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7620,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        },
+        {
+          "from": 3,
+          "rate": 100,
+          "item_id": 984,
+          "drop": 0,
+          "blessing": 0,
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 7620,
+              "rate": 100,
+              "drop": 0
+            }
+          ]
+        }
       ]
     }
   ],
@@ -1749,6 +1873,29 @@
       "item_id": 1000328,
       "quantity": 10,
       "zeny": 2500000
+    }
+  ],
+  "shadow_hammers": [
+    {
+      "item_id": 23436,
+      "profiles": [
+        "shadowArmor",
+        "shadowWeapon"
+      ],
+      "weights": [
+        0,
+        4372,
+        8743,
+        17486,
+        34973,
+        17486,
+        8743,
+        4372,
+        2186,
+        1093,
+        546
+      ],
+      "source": "TWRO 機率表（使用者提供，0.001% 為單位）"
     }
   ]
 }

@@ -244,7 +244,7 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   assert.equal(calls.length,0);
   controls[1].value='100';controls[1].listeners.change();assert.equal(calls.length,0);
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,[{targetId:'42',tableId:'1',grade:4,method:'simulation',slots:[{socket:3,initialItemId:'100',mode:'random',goalItemId:'100'}]}]);
+  assert.deepEqual(calls,[{targetId:'42',tableId:'1',grade:4,method:'simulation',includeCurrent:true,slots:[{socket:3,initialItemId:'100',mode:'random',goalItemId:'100'}]}]);
   assert.equal(find(dialog,n=>n.tag==='h4').length,1);
   assert.equal(find(dialog,n=>n.class==='budget-price-grid').length,1);
   assert.equal(find(dialog,n=>n.text==='q.budgetTrialStats').length,1);
@@ -318,6 +318,19 @@ test('budget wildcard accepts any result and an unenchanting stop disables later
   find(goals[1],n=>n.text==='q.budgetAnyGoal')[0].onclick();assert.equal(goals[2].inert,false);
   find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls[0].slots.map(s=>[s.socket,s.mode,s.anyGoal??false,s.goalItemId]),[[3,'random',true,null],[2,'direct',true,null],[1,undefined,false,null]]);
+  assert.equal(calls[0].includeCurrent,false);
+  const switcher=find(dialog,n=>n.type==='checkbox'&&n['aria-label']==='q.budgetSetBaseline')[0];
+  assert.ok(switcher);assert.equal(switcher.checked,false);
+  const table=find(dialog,n=>n.class==='analysis-table enchant-budget-targets')[0];
+  assert.equal(table.children[0].children[0].children[1].hidden,true);
+  switcher.onchange({target:{checked:true}});assert.equal(table.children[0].children[0].children[1].hidden,false);
+  const start=find(table,n=>n.tag==='select')[0];start.value='100';start.listeners.change();
+  find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.at(-1).includeCurrent,true);assert.equal(calls.at(-1).slots[0].initialItemId,'100');
+  switcher.onchange({target:{checked:false}});assert.equal(table.children[0].children[0].children[1].hidden,true);
+  find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.at(-1).includeCurrent,false);assert.equal(calls.at(-1).slots[0].initialItemId,null);
+
  }finally{globalThis.document=previous;}
 });
 

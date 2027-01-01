@@ -260,7 +260,7 @@ pub async fn refinement_budget(
     request: ro_core::core::tools::refinement_budget::RefineRequest,
     run_id: Option<String>,
 ) -> Result<ro_core::core::tools::refinement_budget::RefinementResult, String> {
-    use ro_core::core::tools::refinement_budget::{mathematical, trial, RefineMethod};
+    use ro_core::core::tools::refinement_budget::RefineMethod;
     use ro_host_core::budget_trial::TrialPacer;
     refinement_window(&window)?;
     let permit = claim_budget_trial(
@@ -274,7 +274,6 @@ pub async fn refinement_budget(
         let runtime = lock(&state.persistence)?
             .runtime_snapshot()
             .ok_or("Select runtime catalog first")?;
-        let policy = runtime.refinement.policy(&request)?;
         let resolve = |code: &str| {
             ro_core::enchant_source::resolve_item_code(
                 &runtime.item_codes,
@@ -290,19 +289,16 @@ pub async fn refinement_budget(
                 .unwrap_or_else(|| format!("#{id}"))
         };
         let mut pacer = TrialPacer::default();
-        let result = match request.method {
-            RefineMethod::Mathematical => mathematical(&policy, resolve, label),
-            RefineMethod::Simulation => trial(
-                &policy,
-                resolve,
-                label,
-                |range| {
-                    pacer.checkpoint();
-                    ro_host_core::catalog::os_bounded(range)
-                },
-                || permit.as_ref().is_some_and(|p| p.cancelled()),
-            ),
-        };
+        let result = runtime.refinement.calculate(
+            &request,
+            resolve,
+            label,
+            |range| {
+                pacer.checkpoint();
+                ro_host_core::catalog::os_bounded(range)
+            },
+            || permit.as_ref().is_some_and(|p| p.cancelled()),
+        );
         result.map_err(str::to_owned)
     })
     .await

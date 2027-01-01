@@ -48,11 +48,22 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  }
  const grade=el('select',{'aria-label':t('grade')},['N','D','C','B','A'].map((label,i)=>el('option',{value:i,text:label})));
  const initial=context?.initialTargetId===targetId?context.budgetInitial:null;
+ const equipped=initial!=null;
+ let includeCurrent=equipped;
+ const baselineLabel=t(equipped?'q.budgetCurrent':'q.budgetCustom');
+ let targetTable,baselineHeader;
+ const baselineToggle=equipped?null:el('label',{class:'check budget-baseline-toggle'},[el('input',{type:'checkbox','aria-label':t('q.budgetSetBaseline'),checked:false,onchange:event=>{includeCurrent=event.target.checked;syncBaseline();changed();}}),el('span',{text:t('q.budgetSetBaseline')})]);
+ function syncBaseline(){
+  if(!targetTable)return;
+  targetTable.setAttribute('data-baseline',includeCurrent?'current':'blank');
+  baselineHeader.hidden=!includeCurrent;
+  fields.forEach(f=>{f.baselineCell.hidden=!includeCurrent;f.start.disabled=!includeCurrent;});
+ }
  grade.value=String(initial?.grade??0);
  surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('q.enchantBudgetTitle')}),...(hostContainer?[]:[close])]),el('div',{class:'budget-workspace'},[inputs,status,pricing,results]),el('div',{class:'skin-actions'},[...buttons,stop]));
  surface.node.addEventListener('close',()=>{closed=true;revision++;trial?.animation?.finish();void cancelTrial();priceEditor.dispose();surface.node.remove();},{once:true});
  surface.mount();surface.show();
- function planKey(){return JSON.stringify([context?.token??null,targetId,group,grade.value,fields.map(f=>[f.socket,f.start.value,f.goal.key(),f.mode.value()])]);}
+ function planKey(){return JSON.stringify([context?.token??null,targetId,group,grade.value,includeCurrent,fields.map(f=>[f.socket,includeCurrent?f.start.value:null,f.goal.key(),f.mode.value()])]);}
  function changed(){syncGoalOrder();revision++;saved.clear();previous.clear();results.replaceChildren();pricing.hidden=true;priceOutputs=[];status.textContent='';syncButtons();}
  grade.addEventListener('change',changed);
  function select(choices,placeholder){
@@ -127,7 +138,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
     if(row.fromItem?.id)choices.set(row.fromItem.id,row.fromItem);
     if(row.outputItem?.id){choices.set(row.outputItem.id,row.outputItem);goals.set(row.outputItem.id,row.outputItem);}
    }
-   const current=initial?.enchants?.[String(socket)]??(context?.initialTargetId===targetId&&context.socket===socket?context.selectedItemId:null);
+   const current=initial?.enchants?.[String(socket)]??(equipped&&context?.socket===socket?context.selectedItemId:null);
    if(current&&!choices.has(current))choices.set(current,{id:current,label:'#'+current});
    const start=select([...choices.values()],t('q.budgetBlank'));
    const goal=goalPicker([...goals.values()],index>0,route.label);
@@ -136,13 +147,17 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
    goal.set(index===0||index<options.findIndex(r=>r.id===selectedRoute)?'*':'');
    start.value=current??'';
    if(selectedRoute===route.id&&selectedRow?.outputItem?.id)goal.set(selectedRow.outputItem.id);
-   start.setAttribute('aria-label',route.label+' '+t('q.budgetCurrent'));
-   return {socket,start,goal,mode,label:route.label};
+   start.setAttribute('aria-label',route.label+' '+baselineLabel);
+   const baselineCell=el('td',{},[start]);
+   return {socket,start,goal,mode,label:route.label,baselineCell};
   });
-  inputs.append(el('div',{class:'budget-target-head'},[el('h3',{text:formatDisplayName(targetLabel,targetId)}),el('label',{class:'field'},[el('span',{text:t('grade')}),grade])]),el('div',{class:'analysis-table-wrap'},[el('table',{class:'analysis-table enchant-budget-targets'},[
-   el('thead',{},[el('tr',{},[t('q.enchantRoute'),t('q.budgetCurrent'),t('q.budgetGoal'),t('q.budgetMode')].map(x=>el('th',{text:x})))]),
-   el('tbody',{},fields.map(f=>el('tr',{},[el('td',{text:f.label}),el('td',{},[f.start]),el('td',{},[f.goal.node]),el('td',{},[f.mode.node])])))
-  ])]));
+  baselineHeader=el('th',{text:baselineLabel});
+  targetTable=el('table',{class:'analysis-table enchant-budget-targets'},[
+   el('thead',{},[el('tr',{},[el('th',{text:t('q.enchantRoute')}),baselineHeader,el('th',{text:t('q.budgetGoal')}),el('th',{text:t('q.budgetMode')})])]),
+   el('tbody',{},fields.map(f=>el('tr',{},[el('td',{text:f.label}),f.baselineCell,el('td',{},[f.goal.node]),el('td',{},[f.mode.node])])))
+  ]);
+  inputs.append(el('div',{class:'budget-target-head'},[el('h3',{text:formatDisplayName(targetLabel,targetId)}),el('label',{class:'field'},[el('span',{text:t('grade')}),grade])]),...(baselineToggle?[baselineToggle]:[]),el('div',{class:'analysis-table-wrap'},[targetTable]));
+  syncBaseline();
   changed();
   if(lastBudget?.key===planKey()){for(const [key,value] of lastBudget.saved)saved.set(key,value);for(const [key,value] of lastBudget.previous)previous.set(key,value);render();}
  }catch(error){if(!closed)status.textContent=String(error?.message??error);}
@@ -152,10 +167,10 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
  function renderPrices(){priceEditor.render([...saved.values()].flatMap(result=>result.cases));}
  function render(){
    results.replaceChildren();priceOutputs=[];
-   for(const base of ['current','blank']){
+   for(const base of includeCurrent?['current','blank']:['blank']){
     const cases=methods.flatMap(m=>saved.get(m)?.cases??[]).filter(c=>c.baseline===base);
     if(!cases.length)continue;
-    const section=el('section',{class:'enchant-budget-baseline'},[el('h3',{text:t(base==='current'?'q.budgetCurrent':'q.budgetWhite')})]);
+    const section=el('section',{class:'enchant-budget-baseline'},[el('h3',{text:base==='current'?baselineLabel:t('q.budgetWhite')})]);
     for(const c of cases){
      const prior=previous.get(c.method)?.cases.find(x=>x.baseline===base);
      const priorAmounts=new Map((prior?.materials??[]).map(m=>[m.itemId,m.quantity]));
@@ -206,7 +221,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
     run.id=await adapter.budgetBegin();
     if(closed||run.cancelled){await adapter.budgetCancel(run.id);if(!closed)status.textContent=t('q.budgetCancelled');return;}
    }
-   const request={targetId,tableId:group,grade:Number(grade.value),method,slots:fields.map(f=>({socket:f.socket,initialItemId:f.start.value||null,...(f.goal.active()&&f.mode.value()?{mode:f.mode.value()}:{}),...f.goal.request()}))};
+   const request={targetId,tableId:group,grade:Number(grade.value),method,includeCurrent,slots:fields.map(f=>({socket:f.socket,initialItemId:includeCurrent?f.start.value||null:null,...(f.goal.active()&&f.mode.value()?{mode:f.mode.value()}:{}),...f.goal.request()}))};
    const result=await adapter.budget(request,run?.id);
    if(closed||ticket!==revision)return;
    if(run?.cancelled){status.textContent=t('q.budgetCancelled');return;}

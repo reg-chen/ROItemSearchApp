@@ -13,13 +13,13 @@ test('priced equipment copies are separate from material IDs, including decimal 
 test('independent refinement tool uses only official stage choices and scoped trial receipts',async()=>{
  const data=JSON.parse(await readFile(new URL('../../data/json/refinement_budget.json',import.meta.url),'utf8'));
  const node=(tag,props={},children=[])=>{
-  const n={tag,...props,children:[...children],listeners:{},append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'');},addEventListener(name,fn){this.listeners[name]=fn;},setAttribute(){},dispatchEvent(){},remove(){}};
+  const n={tag,...props,children:[...children],listeners:{},append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'');},addEventListener(name,fn){this.listeners[name]=fn;},setAttribute(k,v){this[k]=String(v);},dispatchEvent(){},remove(){}};
   if(tag==='select'&&props.value==null)n.value=String(children[0]?.value??'');
   return n;
  };
  const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
  const root=node('root'),calls=[],opened=[];
- const adapter={options:async()=>({profiles:data.profiles,gradeSteps:data.grade_steps,materialNames:{1000332:'乙太神之金屬',1000334:'濃縮乙太神之金屬'}}),openItem:async id=>opened.push(id),budgetBegin:async()=>{calls.push(['begin']);return '1';},budgetCancel:async id=>calls.push(['cancel',id]),budget:async(request,id)=>{calls.push([request,id]);return {materials:[{name:'乙太神之金屬',itemId:'1000332',quantity:'7'}],actions:[{from:{grade:0,refine:7},method:'refine',attempts:'3',successes:'1',failures:'2',failure:{kind:'drop',refine:6},weight:40,range:100}],attempts:'3',baseEquipmentCount:'2'};}};
+ const adapter={options:async()=>({profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,materialNames:{1000332:'乙太神之金屬',1000334:'濃縮乙太神之金屬'}}),openItem:async id=>opened.push(id),budgetBegin:async()=>{calls.push(['begin']);return '1';},budgetCancel:async id=>calls.push(['cancel',id]),budget:async(request,id)=>{calls.push([request,id]);return {materials:[{name:'乙太神之金屬',itemId:'1000332',quantity:'7'}],actions:[{from:{grade:0,refine:7},method:'refine',attempts:'3',successes:'1',failures:'2',failure:{kind:'drop',refine:6},weight:40,range:100}],attempts:'3',baseEquipmentCount:'2'};}};
  await openRefinementTool({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter});
  assert.equal(find(root,n=>n.class==='budget-workspace').length,1);
  const get=key=>find(root,n=>(n.tag==='select'||n.type==='range')&&n['aria-label']===key)[0];
@@ -55,4 +55,21 @@ test('independent refinement tool uses only official stage choices and scoped tr
  find(root,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0].onclick();await new Promise(r=>setImmediate(r));
  assert.equal(find(root,n=>n.class?.includes('budget-action-luck')&&n.text==='🌚').length,1);
  assert.deepEqual(calls.slice(1,4).map(x=>typeof x[0]==='object'?[x[0].initialRefine,x[0].initialGrade,x[0].goalRefine,x[1]]:x),[['begin'],[14,2,16,'1'],['cancel','1']]);
+ set('refine.profile','shadowArmor');
+ const toggle=find(root,n=>n.type==='checkbox'&&n['aria-label']==='refine.useHammer')[0];
+ assert.equal(toggle.checked,false);assert.equal(toggle.disabled,false);
+ find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.at(-1)[0].initialRefine,4);assert.equal(calls.at(-1)[0].hammer,undefined);
+ toggle.checked=true;toggle.onchange();assert.equal(find(root,n=>n.class==='refinement-stage-row')[0].children[0].text,'+7 → +8');
+ find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.at(-1)[0].initialRefine,0);assert.deepEqual(calls.at(-1)[0].hammer,{itemId:23436,targetRefine:7});assert.equal(calls.at(-1)[0].goalRefine,10);
+ set('refine.goal',5);assert.equal(toggle.checked,false);assert.equal(toggle.disabled,true);
+ assert.equal(find(root,n=>n.class==='refinement-stage-row')[0].children[0].text,'+4 → +5');
+ find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.at(-1)[0].hammer,undefined);assert.equal(calls.at(-1)[0].initialRefine,4);
+ set('refine.goal',7);assert.equal(toggle.disabled,false);toggle.checked=true;toggle.onchange();
+ assert.equal(find(root,n=>n.class==='refinement-stage-row').length,0);
+ find(root,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(r=>setImmediate(r));
+ assert.deepEqual(calls.at(-1)[0].hammer,{itemId:23436,targetRefine:7});assert.equal(calls.at(-1)[0].goalRefine,7);
+
 });

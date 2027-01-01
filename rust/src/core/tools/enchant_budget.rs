@@ -14,7 +14,12 @@ pub struct BudgetRequest {
     pub table_id: String,
     pub grade: u8,
     pub method: Method,
+    #[serde(default = "include_current_default")]
+    pub include_current: bool,
     pub slots: Vec<BudgetTarget>,
+}
+fn include_current_default() -> bool {
+    true
 }
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1068,7 +1073,10 @@ pub fn compare_with_cancel(
     // per-slot mode choices, including previously guaranteed enchantments.
     let blank = plan(&graphs, order, Baseline::Blank);
     let method = request.method;
-    for baseline in [Baseline::Current, Baseline::Blank] {
+    for baseline in [Baseline::Current, Baseline::Blank]
+        .into_iter()
+        .filter(|b| request.include_current || *b == Baseline::Blank)
+    {
         if cancelled() {
             return Err("simulationCancelled".into());
         }
