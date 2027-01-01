@@ -15,7 +15,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 1,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1011,
+              "rate": 60,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 90,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 8,
@@ -23,7 +35,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 2,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1011,
+              "rate": 40,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 70,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 9,
@@ -31,7 +55,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 3,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1011,
+              "rate": 19,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 30,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 10,
@@ -39,7 +75,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 11,
@@ -47,7 +90,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 12,
@@ -55,7 +105,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 13,
@@ -63,7 +120,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 14,
@@ -128,7 +192,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 1,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1011,
+              "rate": 40,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 70,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 8,
@@ -136,7 +212,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 2,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1011,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 9,
@@ -144,7 +232,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 3,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1011,
+              "rate": 19,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 30,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 10,
@@ -152,7 +252,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 11,
@@ -160,7 +267,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 12,
@@ -168,7 +282,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 13,
@@ -176,7 +297,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 14,
@@ -241,7 +369,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 1,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 8,
@@ -249,7 +389,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 2,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 9,
@@ -257,7 +409,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 3,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 19,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 30,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 10,
@@ -265,7 +429,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 11,
@@ -273,7 +444,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 12,
@@ -281,7 +459,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 13,
@@ -289,7 +474,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 18,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 14,
@@ -354,7 +546,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 1,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 8,
@@ -362,7 +566,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 2,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 9,
@@ -370,7 +586,19 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 3,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 9,
+              "drop": null
+            },
+            {
+              "item_id": 6240,
+              "rate": 20,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 10,
@@ -378,7 +606,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 11,
@@ -386,7 +621,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 12,
@@ -394,7 +636,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 13,
@@ -402,7 +651,14 @@
           "item_id": 6224,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6226,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 14,
@@ -467,7 +723,19 @@
           "item_id": 7619,
           "drop": null,
           "blessing": 1,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6241,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 8,
@@ -475,7 +743,19 @@
           "item_id": 7619,
           "drop": null,
           "blessing": 2,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 6241,
+              "rate": 40,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 9,
@@ -483,7 +763,19 @@
           "item_id": 7619,
           "drop": null,
           "blessing": 3,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 9,
+              "drop": null
+            },
+            {
+              "item_id": 6241,
+              "rate": 20,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 10,
@@ -491,7 +783,14 @@
           "item_id": 6223,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6225,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 11,
@@ -499,7 +798,14 @@
           "item_id": 6223,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6225,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 12,
@@ -507,7 +813,14 @@
           "item_id": 6223,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6225,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 13,
@@ -515,7 +828,14 @@
           "item_id": 6223,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 6225,
+              "rate": 8,
+              "drop": 1
+            }
+          ]
         },
         {
           "from": 14,
@@ -604,7 +924,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 60,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 4,
@@ -612,7 +939,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 60,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 5,
@@ -620,7 +954,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 40,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 6,
@@ -628,7 +969,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 40,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 7,
@@ -636,7 +984,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 1,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 20,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 8,
@@ -644,7 +999,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 2,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 20,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 9,
@@ -652,7 +1014,14 @@
           "item_id": 1000333,
           "drop": 1,
           "blessing": 3,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000331,
+              "rate": 9,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 10,
@@ -660,7 +1029,14 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 11,
@@ -668,7 +1044,14 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 12,
@@ -676,7 +1059,14 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 13,
@@ -684,7 +1074,14 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 14,
@@ -692,7 +1089,14 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 15,
@@ -700,7 +1104,14 @@
           "item_id": 1000371,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 16,
@@ -708,7 +1119,14 @@
           "item_id": 1000371,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 17,
@@ -716,7 +1134,14 @@
           "item_id": 1000371,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 18,
@@ -724,7 +1149,14 @@
           "item_id": 1000371,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 5,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 19,
@@ -732,7 +1164,14 @@
           "item_id": 1000371,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000370,
+              "rate": 5,
+              "drop": null
+            }
+          ]
         }
       ],
       "replacement_from": 14
@@ -773,7 +1212,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 60,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 4,
@@ -781,7 +1227,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 60,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 5,
@@ -789,7 +1242,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 40,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 6,
@@ -797,7 +1257,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 40,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 7,
@@ -805,7 +1272,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 1,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 20,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 8,
@@ -813,7 +1287,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 2,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 20,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 9,
@@ -821,7 +1302,14 @@
           "item_id": 1000334,
           "drop": 1,
           "blessing": 3,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000332,
+              "rate": 9,
+              "drop": 3
+            }
+          ]
         },
         {
           "from": 10,
@@ -829,7 +1317,14 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 11,
@@ -837,7 +1332,14 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 12,
@@ -845,7 +1347,14 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 13,
@@ -853,7 +1362,14 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true
+          "require_blessing": true,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 8,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 14,
@@ -861,7 +1377,14 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 15,
@@ -869,7 +1392,14 @@
           "item_id": 1000369,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 16,
@@ -877,7 +1407,14 @@
           "item_id": 1000369,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 17,
@@ -885,7 +1422,14 @@
           "item_id": 1000369,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 7,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 18,
@@ -893,7 +1437,14 @@
           "item_id": 1000369,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 5,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 19,
@@ -901,7 +1452,14 @@
           "item_id": 1000369,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 1000368,
+              "rate": 5,
+              "drop": null
+            }
+          ]
         }
       ],
       "replacement_from": 14
@@ -919,7 +1477,14 @@
           "item_id": 7619,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 60,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 5,
@@ -927,7 +1492,14 @@
           "item_id": 7619,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 6,
@@ -935,7 +1507,14 @@
           "item_id": 7619,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 7,
@@ -943,7 +1522,19 @@
           "item_id": 6241,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 7619,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 8,
@@ -951,7 +1542,19 @@
           "item_id": 6241,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 7619,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 9,
@@ -959,7 +1562,19 @@
           "item_id": 6241,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 985,
+              "rate": 9,
+              "drop": null
+            },
+            {
+              "item_id": 7619,
+              "rate": 20,
+              "drop": null
+            }
+          ]
         }
       ]
     },
@@ -976,7 +1591,14 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 60,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 5,
@@ -984,7 +1606,14 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 6,
@@ -992,7 +1621,14 @@
           "item_id": 7620,
           "drop": null,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 7,
@@ -1000,7 +1636,19 @@
           "item_id": 6240,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 7620,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 8,
@@ -1008,7 +1656,19 @@
           "item_id": 6240,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 20,
+              "drop": null
+            },
+            {
+              "item_id": 7620,
+              "rate": 40,
+              "drop": null
+            }
+          ]
         },
         {
           "from": 9,
@@ -1016,7 +1676,19 @@
           "item_id": 6240,
           "drop": 1,
           "blessing": 0,
-          "require_blessing": false
+          "require_blessing": false,
+          "alternatives": [
+            {
+              "item_id": 984,
+              "rate": 9,
+              "drop": null
+            },
+            {
+              "item_id": 7620,
+              "rate": 20,
+              "drop": null
+            }
+          ]
         }
       ]
     }

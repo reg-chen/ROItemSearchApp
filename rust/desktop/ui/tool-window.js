@@ -61,7 +61,7 @@ if(typeof tauri?.core?.invoke==='function'){
     controller=openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
     break;
    }
-   case 'refinement':await openRefinementTool({...common,adapter:host.refinement});break;
+   case 'refinement':await openRefinementTool({...common,adapter:{...host.refinement,openItem:host.itemReference.open}});break;
    case 'enchant_budget':{
     let revision=0;
     const adapter=createQueryAdapter({...host.query,openItem:host.itemReference.open});

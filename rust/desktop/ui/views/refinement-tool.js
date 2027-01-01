@@ -1,23 +1,27 @@
 import {toolSurface} from './tool-surface.js';
 import {formatDisplayName} from '../state/display-names.js';
-import {budgetPriceEditor} from './budget-price-editor.js';
+import {itemReference} from './item-reference.js';
+import {budgetPriceEditor,budgetPriceInput} from './budget-price-editor.js';
+import {formatBudgetQuantity} from '../state/budget-prices.js';
+import {budgetSuccessCell} from './budget-result-cells.js';
 import {budgetLuck,luckIcons} from '../state/budget-results.js';
 import {createWaitAnimation} from '../presentation/startup-animation.js';
 
 const gradeNames=['N','D','C','B','A'];
-const limits=(min,max)=>Array.from({length:max-min+1},(_,i)=>min+i);
 export async function openRefinementTool({element:el,t,button,hostContainer,onClose,adapter}){
  const surface=toolSurface(el,{hostContainer,onClose,label:t('refine.title'),className:'analysis-dialog budget-tool refinement-tool'});
  const status=el('p',{role:'status',class:'muted',text:t('q.loading')});
  const form=el('div',{class:'budget-inputs refinement-form'}),resultNode=el('div',{class:'budget-results refinement-results'});
- const priceInput=()=>el('input',{type:'text',inputmode:'numeric',pattern:'[0-9]{1,39}',maxlength:39,placeholder:'—',oninput:()=>updateTotals()});
- const basePrice=priceInput();
+ let basePriceRaw='';
+ const basePrice=budgetPriceInput({element:el,label:t('refine.basePrice'),current:()=>basePriceRaw,onChange:value=>{basePriceRaw=value;updateTotals();}});
+ const clearBasePrice=()=>{basePriceRaw='';basePrice.value='';};
  let options=null,trial=null,busy=false,closed=false,results=new Map(),outputs=[];
- const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals});
+ const openError=error=>{status.textContent=String(error?.message??error);};
+ const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,openItem:adapter.openItem,onError:openError});
  const field=(label,node)=>el('label',{class:'field'},[el('span',{text:t(label)}),node]);
  const select=(values,label,change)=>el('select',{'aria-label':t(label),onchange:change},values.map(v=>el('option',{value:v.id,text:v.label})));
- let profile,initial,goal,initialGrade,goalGrade,blessing,gradeAt=[],baseRow,gradeRows,blessRow,initialGradeRow,goalGradeRow,normalSelection=null,wasHigh=false,baseGrade=null;
- const controls=()=>[profile,initial,goal,initialGrade,goalGrade,blessing,...gradeAt];
+ let profile,initial,goal,initialText,goalText,initialGrade,goalGrade,gradeAt=[],baseRow,gradeRows,stageRows,initialGradeRow,goalGradeRow,sliderTrack,normalSelection=null,wasHigh=false,baseGrade=null;
+ const selections=new Map();let stageKey="";
  const math=button(t('q.budgetMath'),()=>void calculate('mathematical'),true);
  const sim=button(t('q.budgetSimulation'),()=>void calculate('simulation'),true);
  const stop=button(t('q.budgetCancel'),()=>void cancel());stop.hidden=true;
@@ -33,59 +37,117 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   const high=highBase(),gradeEnabled=p.grade;
   if(high&&!wasHigh)normalSelection={refine:initial.value,grade:initialGrade.value};
   if(!high&&wasHigh&&normalSelection){initial.value=normalSelection.refine;initialGrade.value=normalSelection.grade;}
-  if(high&&baseGrade!==goalGrade.value){if(baseGrade!==null)basePrice.value='';baseGrade=goalGrade.value;}
+  if(high&&baseGrade!==goalGrade.value){if(baseGrade!==null)clearBasePrice();baseGrade=goalGrade.value;}
   wasHigh=high;
   initial.disabled=!gradeEnabled||high;
-  if(high)initial.value=String(p.replacement_from);
-  else if(gradeEnabled&&Number(initial.value)>Math.min(14,Number(goal.value)))initial.value=String(Math.min(14,Number(goal.value)));
-  else if(!gradeEnabled)initial.value=String(p.min_initial);
+  if(high){
+   initial.max=String(p.max_refine);initial.value=String(p.replacement_from);
+  }else if(gradeEnabled){
+   const cap=Number(initialGrade.value)===Number(goalGrade.value)?Math.min(14,Number(goal.value)):14;
+   initial.max=String(Number(initialGrade.value)===Number(goalGrade.value)?p.max_refine:Math.min(p.max_refine,14));
+   if(Number(initial.value)>cap)initial.value=String(cap);
+  }else initial.value=String(p.min_initial);
+  initialText.textContent='+'+initial.value;goalText.textContent='+'+goal.value;
   initialGrade.disabled=!gradeEnabled||high;goalGrade.disabled=!gradeEnabled;
   if(!gradeEnabled){initialGrade.value='0';goalGrade.value='0';}
   if(high)initialGrade.value=goalGrade.value;
   initialGradeRow.hidden=!gradeEnabled||high;goalGradeRow.hidden=!gradeEnabled;
-  baseRow.hidden=!high;blessRow.hidden=!gradeEnabled||high;gradeRows.hidden=!gradeEnabled||high;
-  gradeAt.forEach((node,i)=>{node.disabled=high||!gradeEnabled||i<Number(initialGrade.value)||i>=Number(goalGrade.value)||node.children.length===1;});
+  // One visible interval track for the fixed-start and same-grade cases.
+  // Different grades are separate coordinates because grade upgrades reset refine.
+  const layout=initial.disabled?'fixed':initialGrade.value===goalGrade.value?'dual':'split';
+  initial.hidden=initial.disabled;
+  sliderTrack.setAttribute('data-layout',layout);
+  const percent=value=>100*(Number(value)-p.min_initial)/(p.max_refine-p.min_initial);
+  sliderTrack.style?.setProperty('--refine-start',percent(initial.value)+'%');
+  sliderTrack.style?.setProperty('--refine-end',percent(goal.value)+'%');
+  baseRow.hidden=!high;
+  let showsGradeChoices=false;
+  gradeAt.forEach((choice,i)=>{
+   if(!choice.node)return;
+   const visible=!high&&gradeEnabled&&i>=Number(initialGrade.value)&&i<Number(goalGrade.value);
+   choice.node.hidden=!visible;choice.radios.forEach(input=>{input.disabled=!visible;});
+   showsGradeChoices||=visible;
+  });
+  gradeRows.hidden=!showsGradeChoices;
   const valid=Number(initialGrade.value)<Number(goalGrade.value)||
    Number(initialGrade.value)===Number(goalGrade.value)&&Number(initial.value)<=Number(goal.value);
   math.disabled=sim.disabled=busy||!valid;
+  syncStages(p,high,valid);
  }
  const changed=()=>{resetResults();sync();};
+ function labelFor(id){return formatDisplayName(options.materialNames?.[id]??'#'+id,String(id));}
+ function syncStages(p,high,valid){
+  const from=high?p.replacement_from:p.min_initial;
+  const thresholds=gradeAt.filter((_,i)=>i>=Number(initialGrade.value)&&i<Number(goalGrade.value)).map(v=>Number(v.value));
+  const terminal=Math.max(Number(goal.value),...thresholds);
+  const stages=valid?p.stages.filter(s=>s.from>=from&&s.from<terminal):[];
+  const key=p.id+':'+stages.map(s=>s.from).join(',');
+  if(key===stageKey)return;
+  stageKey=key;
+  stageRows.hidden=!stages.length;
+  const showBlessing=stages.some(s=>s.blessing>0);stageRows.setAttribute('data-blessing',showBlessing?'available':'none');
+  stageRows.replaceChildren(...stages.map(s=>{
+   const current=selections.get(s.from)??{itemId:s.item_id,blessing:s.blessing>0&&(s.require_blessing||s.from>=10)};
+   selections.set(s.from,current);
+   const ores=[s,...(s.alternatives??[])];
+   let linkCell;const ore=select(ores.map(o=>({id:o.item_id,label:labelFor(o.item_id)+' · '+o.rate+'%'})),'refine.ore',()=>{
+    current.itemId=Number(ore.value);resetResults();linkCell.replaceChildren(oreLink());
+   });ore.value=String(current.itemId);ore.disabled=ores.length===1;
+   const bless=el('input',{type:'checkbox',checked:current.blessing,disabled:!s.blessing||s.require_blessing,'aria-label':t('refine.blessing'),onchange:e=>{current.blessing=e.target.checked;resetResults();}});
+   const oreLink=()=>itemReference({element:el,t,id:String(current.itemId),content:el('span',{text:'↗'}),open:adapter.openItem,onError:openError});
+   linkCell=el('span',{class:'refinement-ore-link'},[oreLink()]);
+   return el('div',{class:'refinement-stage-row'},[el('span',{text:'+'+s.from+' → +'+(s.from+1)}),ore,linkCell,...(s.blessing?[el('label',{class:'refinement-blessing'},[bless,el('span',{text:t('refine.blessing')+' ×'+s.blessing})])]:showBlessing?[el('span',{})]:[])]);
+  }));
+ }
  function fillRange(node,min,max,value){
-  node.replaceChildren(...limits(min,max).map(n=>el('option',{value:n,text:'+'+n})));
+  node.min=String(min);node.max=String(max);node.step='1';
   node.value=String(Math.max(min,Math.min(max,value)));
  }
  function chooseProfile(){
   const p=profileValue();
   fillRange(initial,p.min_initial,p.max_refine,p.min_initial);
   fillRange(goal,p.min_initial,p.max_refine,Math.min(p.max_refine,12));
-  initialGrade.value=goalGrade.value='0';blessing.value='10';basePrice.value='';wasHigh=false;normalSelection=null;baseGrade=null;
+  initialGrade.value=goalGrade.value='0';selections.clear();stageKey='';clearBasePrice();wasHigh=false;normalSelection=null;baseGrade=null;
   changed();
  }
  function updateTotals(){
-  for(const {node,data} of outputs)node.textContent=priceEditor.total(data.materials,{quantity:data.baseEquipmentCount,price:basePrice.value});
+  for(const report of outputs)report.update();
  }
  function render(){
   resultNode.replaceChildren();outputs=[];
   for(const method of ['mathematical','simulation']){
    const data=results.get(method);if(!data)continue;
-   const total=el('output',{class:'budget-price-total',role:'status'});
-   outputs.push({node:total,data});
    const mathResult=method==='simulation'?results.get('mathematical'):null;
-   const qtyCell=(value,expected)=>{
+   const qtyCell=(value,expected,zeny=false)=>{
     const luck=expected==null?null:budgetLuck(value,expected);
-    return el('td',{},[el('span',{text:value}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:t('q.budgetLuck.'+luck)+' · '+expected,role:'img'})]:[])]);
+    return el('td',{},[el('span',{text:formatBudgetQuantity(value,zeny)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:t('q.budgetLuck.'+luck)+' · '+formatBudgetQuantity(expected,zeny),role:'img'})]:[])]);
    };
-   const rows=data.materials.map(m=>el('tr',{},[el('td',{text:formatDisplayName(m.name,m.itemId)}),qtyCell(m.quantity,mathResult?.materials.find(x=>x.itemId===m.itemId)?.quantity)]));
-   if(!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount))rows.push(el('tr',{},[el('td',{text:t('refine.baseCopies',{refine:profileValue().replacement_from})}),qtyCell(data.baseEquipmentCount,mathResult?.baseEquipmentCount)]));
-   const actionRows=data.actions.map(a=>el('tr',{},[el('td',{text:(profileValue().grade?gradeNames[a.from.grade]+' ':'')+'+'+a.from.refine}),el('td',{text:t('refine.action.'+a.method)}),el('td',{text:a.attempts}),el('td',{text:a.successes}),el('td',{text:a.failures})]));
+   const base=!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount)?{
+    label:t('refine.baseCopies',{refine:profileValue().replacement_from}),quantity:data.baseEquipmentCount,price:()=>basePriceRaw,
+    quantityCell:()=>qtyCell(data.baseEquipmentCount,mathResult?.baseEquipmentCount)
+   }:null;
+   const report=priceEditor.report({materials:data.materials,base,
+    materialCell:m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:openError})]),
+    quantityCell:m=>qtyCell(m.quantity,mathResult?.materials.find(x=>x.itemId===m.itemId)?.quantity,m.itemId===null)
+   });
+   outputs.push(report);
+   const outcomeColumns=['stay','drop','replace'];
+   const actionRows=data.actions.map(a=>el('tr',{},[el('td',{text:(profileValue().grade?gradeNames[a.from.grade]+' ':'')+'+'+a.from.refine}),el('td',{text:t('refine.action.'+a.method)}),el('td',{text:formatBudgetQuantity(a.attempts)}),budgetSuccessCell({element:el,t,action:a,simulation:method==='simulation'}),...outcomeColumns.map(kind=>el('td',{text:formatBudgetQuantity(a.failure?.kind===kind?a.failures:'0')}))]));
+   // Aggregate the same displayed counts with exact decimal arithmetic.
+   const sum=values=>{
+    let cent=0n;
+    for(const value of values){const [n,d='']=String(value).split('.');cent+=BigInt(n)*100n+BigInt(d.padEnd(2,'0'));}
+    return formatBudgetQuantity(method==='simulation'?(cent/100n).toString():String(cent/100n)+'.'+String(cent%100n).padStart(2,'0'));
+   };
+   const summary=el('tr',{},[el('td',{colspan:2,text:t('refine.statisticsTotal')}),el('td',{text:sum(data.actions.map(a=>a.attempts))}),el('td',{text:sum(data.actions.map(a=>a.successes))}),...outcomeColumns.map(kind=>el('td',{text:sum(data.actions.filter(a=>a.failure?.kind===kind).map(a=>a.failures))}))]);
    const table=(head,body,kind)=>el('table',{class:'analysis-table '+kind},[
-    el('thead',{},[el('tr',{},head.map(k=>el('th',{text:t(k)})))]),el('tbody',{},body)
+    el('thead',{},[el('tr',{},head.map(k=>el('th',{text:t(k)})))]),el('tbody',{},body),el('tfoot',{},[summary])
    ]);
    resultNode.append(el('section',{class:'enchant-budget-case'},[
-    el('h4',{class:'budget-case-title',text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')}),total,
+    el('h4',{class:'budget-case-title',text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')}),
     el('p',{class:'muted',text:t('refine.attempts',{count:data.attempts})}),
-    table(['q.material','q.quantity'],rows,'budget-material-table'),
-    el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','q.budgetFailures'],actionRows,'enchant-budget-actions')])
+    report.node,
+    el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','refine.failureStay','refine.failureDrop','refine.failureBreak'],actionRows,'enchant-budget-actions')])
    ]));
   }
   priceEditor.render([...results.values()]);updateTotals();
@@ -102,7 +164,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   trial=run;stop.hidden=!run;stop.disabled=false;run?.animation.start();
   try{
    if(run){run.id=await adapter.budgetBegin();if(run.cancelled||closed){await adapter.budgetCancel(run.id);if(!closed)status.textContent=t('q.budgetCancelled');return;}}
-   const request={profileId:profile.value,initialRefine:Number(initial.value),initialGrade:Number(initialGrade.value),goalRefine:Number(goal.value),goalGrade:Number(goalGrade.value),blessingFrom:Number(blessing.value),gradeAt:gradeAt.map(v=>Number(v.value)),method};
+   const request={profileId:profile.value,initialRefine:Number(initial.value),initialGrade:Number(initialGrade.value),goalRefine:Number(goal.value),goalGrade:Number(goalGrade.value),blessingFrom:10,selections:Object.fromEntries(selections),gradeAt:gradeAt.map(v=>Number(v.value)),method};
    const data=await adapter.budget(request,run?.id);
    if(closed)return;
    if(run?.cancelled){status.textContent=t('q.budgetCancelled');return;}
@@ -112,21 +174,41 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  }
  try{
   options=await adapter.options();if(closed)return;
-  profile=select(options.profiles.map(p=>({id:p.id,label:t('refine.profile.'+p.id)})),'refine.profile',chooseProfile);
-  initial=select([],'refine.initial',changed);goal=select([],'refine.goal',changed);
+  const groups={legacy:[],advanced:[],shadow:[]};
+  for(const p of options.profiles){
+   const group=p.id==='shadowArmor'||p.id==='shadowWeapon'?'shadow':p.grade?'advanced':'legacy';
+   groups[group].push(p);
+  }
+  profile=el('select',{'aria-label':t('refine.profile'),onchange:chooseProfile},Object.entries(groups).filter(([,items])=>items.length).map(([group,items])=>el('optgroup',{label:t('refine.group.'+group)},items.map(p=>el('option',{value:p.id,text:t('refine.profile.'+p.id)})))));
+  profile.value=Object.values(groups).find(items=>items.length)?.[0].id??'';
+  initial=el('input',{type:'range','aria-label':t('refine.initial'),oninput:changed});
+  goal=el('input',{type:'range','aria-label':t('refine.goal'),oninput:changed});
+  initialText=el('output',{class:'refinement-range-value'});goalText=el('output',{class:'refinement-range-value'});
+  const rangeLabel=(label,output)=>el('span',{class:'refinement-range-label'},[el('span',{text:t(label)}),output]);
+  sliderTrack=el('div',{class:'refinement-track',onpointerdown:event=>{
+   if(event.target!==sliderTrack||initial.disabled||initialGrade.value!==goalGrade.value)return;
+   const rect=sliderTrack.getBoundingClientRect();
+   const fraction=Math.max(0,Math.min(1,(event.clientX-rect.left-7)/Math.max(1,rect.width-14)));
+   const value=Math.round(Number(goal.min)+fraction*(Number(goal.max)-Number(goal.min)));
+   const input=Math.abs(value-Number(initial.value))<Math.abs(value-Number(goal.value))?initial:goal;
+   input.value=String(value);input.focus();changed();
+  }},[initial,goal]);
   const grades=gradeNames.map((label,i)=>({id:i,label}));
   initialGrade=select(grades,'refine.initialGrade',changed);
   goalGrade=select(grades,'refine.goalGrade',changed);
-  blessing=select(limits(7,10).map(n=>({id:n,label:'+'+n})),'refine.blessingFrom',changed);
   gradeAt=gradeNames.slice(1).map((_,i)=>{
    const steps=options.gradeSteps.filter(s=>s.grade===i);
-   const node=select(steps.map(s=>({id:s.refine,label:'+'+s.refine})),'refine.gradeAt.'+i,changed);
-   node.value=String(steps.at(-1).refine);return node;
+   const choice={value:String(steps.at(-1).refine),node:null,radios:[]};
+   if(steps.length>1){
+    choice.radios=steps.map(s=>el('input',{type:'radio',name:'refine-grade-'+i,value:s.refine,checked:choice.value===String(s.refine),'aria-label':t('refine.gradeAt.'+i)+' +'+s.refine,onchange:event=>{if(event.target.checked){choice.value=String(s.refine);changed();}}}));
+    choice.node=el('div',{class:'field refinement-grade-choice'},[el('span',{text:t('refine.gradeAt.'+i)}),el('div',{class:'refinement-grade-options'},choice.radios.map((radio,j)=>el('label',{class:'check'},[radio,el('span',{text:'+'+steps[j].refine})])))]);
+   }
+   return choice;
   });
-  gradeRows=el('div',{class:'refinement-grade-rows'},gradeAt.map((node,i)=>field('refine.gradeAt.'+i,node)));
-  baseRow=field('refine.basePrice',basePrice);blessRow=field('refine.blessingFrom',blessing);
+  gradeRows=el('div',{class:'refinement-grade-rows'},gradeAt.flatMap(choice=>choice.node?[choice.node]:[]));
+  baseRow=field('refine.basePrice',basePrice);stageRows=el('div',{class:'refinement-matrix'});
   initialGradeRow=field('refine.initialGrade',initialGrade);goalGradeRow=field('refine.goalGrade',goalGrade);
-  form.append(el('div',{class:'refinement-selection'},[field('refine.profile',profile),el('div',{class:'refinement-range'},[field('refine.initial',initial),initialGradeRow,field('refine.goal',goal),goalGradeRow])]),el('div',{class:'refinement-policy'},[blessRow,gradeRows,baseRow]),el('p',{class:'budget-note muted',text:t('refine.feeNote')}));
+  form.append(el('div',{class:'refinement-selection'},[field('refine.profile',profile),el('div',{class:'refinement-range'},[el('div',{class:'refinement-range-header'},[rangeLabel('refine.initial',initialText),rangeLabel('refine.goal',goalText)]),sliderTrack,el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow])])]),el('div',{class:'refinement-policy'},[gradeRows,baseRow]),stageRows);
   chooseProfile();status.textContent='';
  }catch(error){if(!closed)status.textContent=String(error?.message??error);}
 }

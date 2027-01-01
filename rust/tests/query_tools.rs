@@ -282,6 +282,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             goal_item_id: Some(goal),
             any_goal: false,
             goal_item_ids: vec![],
+            mode: None,
         }],
     };
     let direct = compare(&runtime, &request, |_| panic!("direct must not draw")).unwrap();
@@ -388,6 +389,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             goal_item_id: Some(id("Gear_ATK")),
             any_goal: false,
             goal_item_ids: vec![],
+            mode: None,
         }],
     };
     let d = compare(&runtime, &dual, |_| panic!("direct must not draw")).unwrap();
@@ -411,6 +413,7 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             goal_item_id: None,
             any_goal: false,
             goal_item_ids: vec![],
+            mode: None,
         },
         BudgetTarget {
             socket: 2,
@@ -418,11 +421,131 @@ fn actual_enchant_budget_uses_reset_costs_and_independent_methods() {
             goal_item_id: Some(id("Gear_ATK")),
             any_goal: false,
             goal_item_ids: vec![],
+            mode: None,
         },
     ];
     let later = compare(&runtime, &dual, |_| panic!("invalid route must not draw")).unwrap();
     assert!(later.cases.is_empty());
     assert!(later.unavailable.iter().all(|r| r.reason == "priorSlot"));
+}
+
+#[test]
+fn actual_mixed_budget_uses_verified_per_socket_modes() {
+    use ro_core::core::io::{runtime_catalog::RuntimeCatalog, source_snapshot::SourceSnapshot};
+    use ro_core::core::tools::enchant_budget::{
+        available_modes, compare, Baseline, BudgetRequest, BudgetTarget, Method, Mode,
+    };
+    use ro_core::enchant_source::resolve_item_code;
+    let source =
+        SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
+    let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    let id = |code| {
+        resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+            .unwrap()
+            .to_string()
+    };
+    let target = id("Solid_Claymore");
+    let modes = available_modes(&runtime, &target, "24").unwrap();
+    assert_eq!(modes[&0][&3], [Mode::Random, Mode::Direct]);
+    assert_eq!(modes[&0][&2], [Mode::Direct]);
+    let mut request = BudgetRequest {
+        target_id: target,
+        table_id: "24".into(),
+        grade: 0,
+        method: Method::Mathematical,
+        slots: vec![
+            BudgetTarget {
+                socket: 3,
+                initial_item_id: None,
+                goal_item_id: Some(id("Gear_ATK")),
+                any_goal: false,
+                goal_item_ids: vec![],
+                mode: Some(Mode::Random),
+            },
+            BudgetTarget {
+                socket: 2,
+                initial_item_id: None,
+                goal_item_id: Some(id("Gear_DN1")),
+                any_goal: false,
+                goal_item_ids: vec![],
+                mode: Some(Mode::Direct),
+            },
+        ],
+    };
+    let math = compare(&runtime, &request, |_| panic!("math must not draw")).unwrap();
+    let blank = math
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        blank
+            .steps
+            .iter()
+            .map(|s| (s.socket, s.mode))
+            .collect::<Vec<_>>(),
+        [(3, Mode::Random), (2, Mode::Direct)]
+    );
+    assert_eq!(
+        blank
+            .actions
+            .iter()
+            .find(|a| a.socket == Some(2))
+            .unwrap()
+            .attempts,
+        "1.00"
+    );
+    request.method = Method::Simulation;
+    let sim = compare(&runtime, &request, |range| {
+        assert_eq!(range, 100000);
+        Ok(0)
+    })
+    .unwrap();
+    let blank = sim
+        .cases
+        .iter()
+        .find(|c| c.baseline == Baseline::Blank)
+        .unwrap();
+    assert_eq!(
+        blank
+            .steps
+            .iter()
+            .map(|s| (s.socket, s.mode))
+            .collect::<Vec<_>>(),
+        [(3, Mode::Random), (2, Mode::Direct)]
+    );
+    assert_eq!(
+        blank
+            .actions
+            .iter()
+            .find(|a| a.socket == Some(2))
+            .unwrap()
+            .attempts,
+        "1"
+    );
+    assert_eq!(blank.simulation.as_ref().unwrap().enchant_attempts, 2);
+    for case in &sim.cases {
+        assert!(case
+            .materials
+            .iter()
+            .all(|m| m.quantity.parse::<u128>().is_ok()));
+        assert!(case
+            .actions
+            .iter()
+            .all(|a| [&a.attempts, &a.successes, &a.failures]
+                .into_iter()
+                .all(|n| n.parse::<u128>().is_ok())));
+    }
+    request.slots[1].mode = Some(Mode::Random);
+    let unavailable = compare(&runtime, &request, |_| {
+        panic!("unavailable mode must not draw")
+    })
+    .unwrap();
+    assert!(unavailable.cases.is_empty());
+    assert!(unavailable
+        .unavailable
+        .iter()
+        .all(|r| r.socket == 2 && r.reason == "noRoute"));
 }
 
 #[test]
@@ -459,6 +582,7 @@ fn jupiter_lt_three_level_three_goals_are_not_truncated_at_a_million() {
                 goal_item_id: Some(goal),
                 any_goal: false,
                 goal_item_ids: vec![],
+                mode: None,
             }
         })
         .collect(),
@@ -640,6 +764,18 @@ fn jupiter_lt_three_level_three_goals_are_not_truncated_at_a_million() {
         .unwrap();
     assert_eq!(count, 2);
     assert_eq!(blank.simulation.as_ref().unwrap().enchant_attempts, 2);
+    for case in &truncated.cases {
+        assert!(case
+            .materials
+            .iter()
+            .all(|m| m.quantity.parse::<u128>().is_ok()));
+        assert!(case
+            .actions
+            .iter()
+            .all(|a| [&a.attempts, &a.successes, &a.failures]
+                .into_iter()
+                .all(|n| n.parse::<u128>().is_ok())));
+    }
     assert_eq!(
         serde_json::to_value(blank.simulation.as_ref().unwrap()).unwrap()["enchantAttempts"],
         "2"
@@ -654,6 +790,12 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
     let source =
         SourceSnapshot::capture(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")).unwrap();
     let runtime = RuntimeCatalog::load_snapshot_with_embedded_profiles(&source).unwrap();
+    for id in runtime.refinement.material_ids() {
+        assert!(
+            runtime.items.get(id).is_some(),
+            "missing refinement material {id}"
+        );
+    }
     for profile in runtime.refinement.options().profiles {
         let target = if profile.grade {
             14
@@ -667,6 +809,7 @@ fn official_refinement_material_ids_resolve_in_the_live_twro_catalog() {
             goal_refine: target,
             goal_grade: if profile.grade { 4 } else { 0 },
             blessing_from: 10,
+            selections: Default::default(),
             grade_at: [9, 10, 11, 11],
             method: RefineMethod::Mathematical,
         };

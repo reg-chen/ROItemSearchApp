@@ -136,6 +136,7 @@ pub struct EnchantBudgetContext {
     routes: Vec<ro_core::core::tools::Route>,
     selected_route: String,
     selected_row: Option<ro_core::core::tools::Row>,
+    mode_options: ro_core::core::tools::enchant_budget::ModeOptions,
     context: Option<crate::query_windows::PublicContext>,
 }
 #[derive(Clone, Serialize)]
@@ -366,43 +367,51 @@ pub async fn enchant_budget_open(
     }
     let lookup_app = app.clone();
     let budget = crate::commands::worker(move || {
-        crate::commands::catalog::with_catalog(&lookup_app, |catalog| {
-            let target_label = catalog
-                .targets(QueryKind::Enchant, &target_id, false)?
-                .into_iter()
-                .find(|target| target.id == target_id)
-                .ok_or("unknown enchant host")?
-                .label;
-            let routes = catalog.routes(QueryKind::Enchant, &target_id, false)?;
-            let group = routes
-                .iter()
-                .find(|route| route.id == route_id)
-                .and_then(|route| route.group_id.clone())
-                .ok_or("unknown enchant route")?;
-            let routes = routes
-                .into_iter()
-                .filter(|route| route.group_id.as_deref() == Some(group.as_str()))
-                .collect();
-            let selected_row = if let Some(row_id) = row_id {
-                Some(
-                    catalog
-                        .detail(QueryKind::Enchant, &target_id, &route_id)?
-                        .rows
-                        .into_iter()
-                        .find(|row| row.id == row_id)
-                        .ok_or("unknown enchant row")?,
-                )
-            } else {
-                None
-            };
-            Ok(EnchantBudgetContext {
-                target_id,
-                target_label,
-                routes,
-                selected_route: route_id,
-                selected_row,
-                context,
-            })
+        let (target_label, routes, selected_row, group) =
+            crate::commands::catalog::with_catalog(&lookup_app, |catalog| {
+                let target_label = catalog
+                    .targets(QueryKind::Enchant, &target_id, false)?
+                    .into_iter()
+                    .find(|target| target.id == target_id)
+                    .ok_or("unknown enchant host")?
+                    .label;
+                let routes = catalog.routes(QueryKind::Enchant, &target_id, false)?;
+                let group = routes
+                    .iter()
+                    .find(|route| route.id == route_id)
+                    .and_then(|route| route.group_id.clone())
+                    .ok_or("unknown enchant route")?;
+                let routes = routes
+                    .into_iter()
+                    .filter(|route| route.group_id.as_deref() == Some(group.as_str()))
+                    .collect();
+                let selected_row = if let Some(row_id) = row_id {
+                    Some(
+                        catalog
+                            .detail(QueryKind::Enchant, &target_id, &route_id)?
+                            .rows
+                            .into_iter()
+                            .find(|row| row.id == row_id)
+                            .ok_or("unknown enchant row")?,
+                    )
+                } else {
+                    None
+                };
+                Ok((target_label, routes, selected_row, group))
+            })?;
+        let runtime = lock(&lookup_app.state::<HostState>().persistence)?
+            .runtime_snapshot()
+            .ok_or("Select runtime catalog first")?;
+        let mode_options =
+            ro_core::core::tools::enchant_budget::available_modes(&runtime, &target_id, &group)?;
+        Ok(EnchantBudgetContext {
+            target_id,
+            target_label,
+            routes,
+            selected_route: route_id,
+            selected_row,
+            mode_options,
+            context,
         })
     })
     .await?;

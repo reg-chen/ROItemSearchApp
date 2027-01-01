@@ -235,7 +235,21 @@ pub async fn refinement_options(
         let runtime = lock(&state.persistence)?
             .runtime_snapshot()
             .ok_or("Select runtime catalog first")?;
-        Ok(runtime.refinement.options())
+        let mut options = runtime.refinement.options();
+        options.material_names = runtime
+            .refinement
+            .material_ids()
+            .into_iter()
+            .map(|id| {
+                let name = runtime
+                    .items
+                    .get(id)
+                    .map(|item| item.display_name())
+                    .unwrap_or_else(|| format!("#{id}"));
+                (id, name)
+            })
+            .collect();
+        Ok(options)
     })
     .await
 }

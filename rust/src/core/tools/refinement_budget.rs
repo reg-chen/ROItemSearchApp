@@ -52,6 +52,9 @@ pub struct StepCount {
     pub attempts: String,
     pub successes: String,
     pub failures: String,
+    pub failure: Failure,
+    pub weight: u64,
+    pub range: u64,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -248,6 +251,9 @@ pub fn mathematical(
             attempts: format!("{count:.2}"),
             successes: format!("{success:.2}"),
             failures: format!("{failures:.2}"),
+            failure: step.rule.failure,
+            weight: step.rule.weight,
+            range: step.rule.range,
         });
     }
     if !attempts.is_finite() || !copies.is_finite() || materials.values().any(|v| !v.is_finite()) {
@@ -311,6 +317,9 @@ pub fn trial(
             attempts: attempts.to_string(),
             successes: successes.to_string(),
             failures: (attempts - successes).to_string(),
+            failure: plan.steps[&from].rule.failure,
+            weight: plan.steps[&from].rule.weight,
+            range: plan.steps[&from].rule.range,
         })
         .collect();
     Ok(RefinementResult {
@@ -415,6 +424,25 @@ pub struct RefineStage {
     drop: Option<u8>,
     blessing: u64,
     require_blessing: bool,
+    #[serde(default)]
+    alternatives: Vec<RefineOre>,
+}
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct RefineOre {
+    item_id: u64,
+    rate: u64,
+    drop: Option<u8>,
+}
+impl RefineStage {
+    fn ores(&self) -> impl Iterator<Item = RefineOre> + '_ {
+        std::iter::once(RefineOre {
+            item_id: self.item_id,
+            rate: self.rate,
+            drop: self.drop,
+        })
+        .chain(self.alternatives.iter().copied())
+    }
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -453,6 +481,12 @@ pub enum RefineMethod {
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RefineSelection {
+    pub item_id: u64,
+    pub blessing: bool,
+}
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RefineRequest {
     pub profile_id: String,
     pub initial_refine: u8,
@@ -460,6 +494,8 @@ pub struct RefineRequest {
     pub goal_refine: u8,
     pub goal_grade: u8,
     pub blessing_from: u8,
+    #[serde(default)]
+    pub selections: BTreeMap<u8, RefineSelection>,
     pub grade_at: [u8; 4],
     pub method: RefineMethod,
 }
@@ -469,6 +505,7 @@ pub struct RefineOptions {
     pub source: String,
     pub profiles: Vec<RefineProfile>,
     pub grade_steps: Vec<GradeStep>,
+    pub material_names: BTreeMap<u64, String>,
 }
 
 impl RefinementCatalog {
@@ -496,17 +533,21 @@ impl RefinementCatalog {
                 return Err("invalid refinement stage inventory".into());
             }
             for stage in &profile.stages {
-                if stage.rate == 0
-                    || stage.rate > 100
-                    || stage.item_id == 0
-                    || stage.require_blessing && stage.blessing == 0
-                    || stage.rate < 100
-                        && stage.drop.is_none()
-                        && !stage.require_blessing
-                        && !profile.replacement_from.is_some_and(|r| stage.from >= r)
-                    || stage.drop.is_some_and(|d| d > stage.from)
-                {
-                    return Err("invalid refinement stage rule".into());
+                let mut ores = BTreeSet::new();
+                for ore in stage.ores() {
+                    if ore.rate == 0
+                        || ore.rate > 100
+                        || ore.item_id == 0
+                        || !ores.insert(ore.item_id)
+                        || stage.require_blessing && stage.blessing == 0
+                        || ore.rate < 100
+                            && ore.drop.is_none()
+                            && !stage.require_blessing
+                            && !profile.replacement_from.is_some_and(|r| stage.from >= r)
+                        || ore.drop.is_some_and(|d| d > stage.from)
+                    {
+                        return Err("invalid refinement stage rule".into());
+                    }
                 }
             }
         }
@@ -533,7 +574,18 @@ impl RefinementCatalog {
             source: self.source.clone(),
             profiles: self.profiles.clone(),
             grade_steps: self.grade_steps.clone(),
+            material_names: BTreeMap::new(),
         }
+    }
+    pub fn material_ids(&self) -> BTreeSet<u64> {
+        self.profiles
+            .iter()
+            .flat_map(|p| p.stages.iter())
+            .flat_map(RefineStage::ores)
+            .map(|ore| ore.item_id)
+            .chain(self.grade_steps.iter().map(|step| step.item_id))
+            .chain(std::iter::once(self.blessing_item_id))
+            .collect()
     }
     pub fn policy(&self, request: &RefineRequest) -> Result<RefinementPolicy, &'static str> {
         use crate::enchant_source::RecipeMaterial;
@@ -554,6 +606,19 @@ impl RefinementCatalog {
             || profile.grade && !(7..=10).contains(&request.blessing_from)
         {
             return Err("invalidRefinementRange");
+        }
+        for (&from, selection) in &request.selections {
+            let stage = profile
+                .stages
+                .iter()
+                .find(|s| s.from == from)
+                .ok_or("invalidRefinementSelection")?;
+            if !stage.ores().any(|ore| ore.item_id == selection.item_id)
+                || selection.blessing && stage.blessing == 0
+                || stage.require_blessing && !selection.blessing
+            {
+                return Err("invalidRefinementSelection");
+            }
         }
         let base_refine = profile
             .replacement_from
@@ -597,17 +662,28 @@ impl RefinementCatalog {
                 .iter()
                 .filter(|s| s.from < terminal && base_refine.is_none_or(|base| s.from >= base))
             {
-                let use_blessing =
-                    stage.blessing > 0 && (!profile.grade || stage.from >= request.blessing_from);
+                let selection = request.selections.get(&stage.from);
+                let ore = if let Some(selection) = selection {
+                    stage
+                        .ores()
+                        .find(|ore| ore.item_id == selection.item_id)
+                        .ok_or("invalidRefinementSelection")?
+                } else {
+                    stage.ores().next().ok_or("invalidRefinementSelection")?
+                };
+                let use_blessing = selection.map_or(
+                    stage.blessing > 0 && (!profile.grade || stage.from >= request.blessing_from),
+                    |selected| selected.blessing,
+                );
                 if stage.require_blessing && !use_blessing {
                     return Err("unsafeRefinement");
                 }
-                let failure = if use_blessing || stage.rate == 100 {
+                let failure = if use_blessing || ore.rate == 100 {
                     Failure::Stay
-                } else if priced_base && stage.drop.is_none() {
+                } else if priced_base && ore.drop.is_none() {
                     Failure::Replace
                 } else {
-                    let drop = stage.drop.ok_or("unsafeRefinement")?;
+                    let drop = ore.drop.ok_or("unsafeRefinement")?;
                     Failure::Drop {
                         refine: stage
                             .from
@@ -615,7 +691,7 @@ impl RefinementCatalog {
                             .ok_or("invalidRefinementRange")?,
                     }
                 };
-                let mut materials = vec![material(stage.item_id, 1)];
+                let mut materials = vec![material(ore.item_id, 1)];
                 if use_blessing {
                     materials.push(material(self.blessing_item_id, stage.blessing));
                 }
@@ -634,7 +710,7 @@ impl RefinementCatalog {
                         "refine"
                     }
                     .into(),
-                    weight: stage.rate,
+                    weight: ore.rate,
                     range: 100,
                     failure,
                     cost: Cost { zeny: 0, materials },
@@ -686,6 +762,7 @@ mod official_tests {
             initial_grade: 0,
             goal_grade: 0,
             blessing_from: 10,
+            selections: BTreeMap::new(),
             grade_at: [9, 10, 11, 11],
             method: RefineMethod::Mathematical,
         }
@@ -731,6 +808,62 @@ mod official_tests {
             .any(|m| m.item_id.as_deref() == Some("6635")));
     }
     #[test]
+    fn per_stage_ores_and_blessing_use_verified_graph() {
+        let cat = catalog();
+        let mut r = request("weapon5", 7, 9);
+        r.selections.insert(
+            7,
+            RefineSelection {
+                item_id: 1000332,
+                blessing: true,
+            },
+        );
+        r.selections.insert(
+            8,
+            RefineSelection {
+                item_id: 1000334,
+                blessing: false,
+            },
+        );
+        let p = cat.policy(&r).unwrap();
+        let from7 = p.rules.iter().find(|x| x.from.refine == 7).unwrap();
+        assert_eq!(from7.weight, 20);
+        assert_eq!(from7.failure, Failure::Stay);
+        assert_eq!(from7.cost.materials[0].code, "npc-id:1000332");
+        let from8 = p.rules.iter().find(|x| x.from.refine == 8).unwrap();
+        assert_eq!(from8.weight, 40);
+        assert_eq!(from8.failure, Failure::Drop { refine: 7 });
+        assert_eq!(from8.cost.materials.len(), 1);
+        let m = mathematical(&p, resolve, |id| id.to_string()).unwrap();
+        assert_eq!(amount(&m, Some("1000332")), "12.50");
+        assert_eq!(amount(&m, Some("1000334")), "2.50");
+        r.selections.insert(
+            7,
+            RefineSelection {
+                item_id: 9999,
+                blessing: true,
+            },
+        );
+        assert!(cat.policy(&r).is_err());
+        let mut legacy = request("weapon4", 7, 8);
+        legacy.selections.insert(
+            7,
+            RefineSelection {
+                item_id: 984,
+                blessing: false,
+            },
+        );
+        assert!(cat.policy(&legacy).is_err());
+        legacy.selections.get_mut(&7).unwrap().blessing = true;
+        let p = cat.policy(&legacy).unwrap();
+        assert_eq!(
+            mathematical(&p, resolve, |id| id.to_string())
+                .unwrap()
+                .attempts,
+            "5.00"
+        );
+    }
+    #[test]
     fn grade_reset_charges_only_the_protected_recipe() {
         let cat = catalog();
         let mut r = request("weapon5", 9, 0);
@@ -765,6 +898,18 @@ mod official_tests {
         )
         .unwrap();
         assert_eq!(a.base_equipment_count, "3");
+        assert_eq!((a.actions[0].weight, a.actions[0].range), (10, 100));
+        assert!(a
+            .materials
+            .iter()
+            .all(|m| m.quantity.parse::<u128>().is_ok()));
+        assert!(a
+            .actions
+            .iter()
+            .all(|a| [&a.attempts, &a.successes, &a.failures]
+                .into_iter()
+                .all(|n| n.parse::<u128>().is_ok())));
+        assert!(a.attempts.parse::<u128>().is_ok());
         let mut shadow = request("shadowArmor", 4, 5);
         shadow.blessing_from = 7;
         let p = cat.policy(&shadow).unwrap();

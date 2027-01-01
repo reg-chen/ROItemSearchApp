@@ -193,6 +193,7 @@ test('enchant, reform and rune views open actual referenced item IDs through one
 });
 
 import {openEnchantBudget,budgetLuck} from '../ui/views/enchant-budget.js';
+import {budgetActionLuck} from '../ui/state/budget-results.js';
 test('luck is assessed per material with an inclusive two percent deadband',()=>{
  assert.equal(budgetLuck('103','100.00'),'unlucky');
  assert.equal(budgetLuck('97','100.00'),'lucky');
@@ -203,6 +204,22 @@ test('luck is assessed per material with an inclusive two percent deadband',()=>
  assert.equal(budgetLuck('0','0.01'),'lucky');
  assert.equal(budgetLuck('900719925474099300','900719925474099300.00'),'neutral');
  assert.equal(budgetLuck('1','?'),null);
+});
+test('per-action luck compares observed rate exactly and ignores extra visits',()=>{
+ const luck=(attempts,successes,weight=50,range=100)=>budgetActionLuck({attempts,successes,weight,range});
+ assert.equal(luck('100','50'),'neutral');
+ assert.equal(luck('100','51'),'neutral');
+ assert.equal(luck('100','49'),'neutral');
+ assert.equal(luck('100','52'),'lucky');
+ assert.equal(luck('100','48'),'unlucky');
+ assert.equal(luck('100000000000000000000','50000000000000000000'),'neutral');
+ assert.equal(luck('3','1',80000,100000),'unlucky');
+ assert.equal(luck('1','1',50000,100000),'lucky');
+ assert.equal(luck('1','0',5,100),'unlucky');
+ assert.equal(luck('1','1',100,100),null);
+ assert.equal(luck('0','0'),null);
+ assert.equal(luck('1','2'),null);
+ assert.equal(luck('1.00','1'),null);
 });
 test('enchant budget uses current baseline inputs, compares only native available cases, and runs on explicit click',async()=>{
  const previous=globalThis.document;
@@ -215,23 +232,25 @@ test('enchant budget uses current baseline inputs, compares only native availabl
  const calls=[];
  const adapter={
    loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'},fromItem:{id:'99',label:'initial'}},{outputItem:{id:'101',label:'alternative'}}]}),
-   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2'}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null}],unavailable:[]};}
+   budget:async request=>{calls.push(request);return {cases:[{baseline:'current',method:request.method,materials:[{itemId:'22',name:'Material',quantity:'7'}],steps:[],actions:request.method==='direct'?[]:[{socket:null,attempts:'3',successes:'1',failures:'2',weight:80000,range:100000}],simulation:request.method==='simulation'?{enchantAttempts:1,wrongEnchants:0,resetAttempts:0,successfulResets:0}:null}],unavailable:[]};}
  };
  try{
   await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),adapter,
     targetId:'42',targetLabel:'Equipment',routes:[{id:'1:3',groupId:'1',label:'Fourth socket'}],
-    context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
+    modeOptions:{4:{3:['random','direct']}},context:{initialTargetId:'42',budgetInitial:{grade:4,enchants:{3:'99'}}},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:3'});
   const dialog=globalThis.document.body.children[0];const run=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0];
   assert.equal(find(dialog,n=>n.tag==='table'&&n.class?.split(' ').includes('enchant-budget-targets')).length,1);
-  const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');const picker=find(dialog,n=>n.class==='budget-goal-picker')[0];const checks=find(picker,n=>n.type==='checkbox');assert.equal(checks[0].checked,true);assert.equal(checks[1].checked,false);
+  const controls=find(dialog,n=>n.tag==='select');assert.equal(controls[0].value,'4');assert.equal(controls[1].value,'99');const picker=find(dialog,n=>n.class==='budget-goal-picker')[0];const radios=find(dialog,n=>n.type==='radio');assert.equal(radios.length,2);assert.equal(radios[0].checked,true);assert.equal(radios[1].checked,false);const checks=find(picker,n=>n.type==='checkbox');assert.equal(checks[0].checked,true);assert.equal(checks[1].checked,false);
   assert.equal(calls.length,0);
   controls[1].value='100';controls[1].listeners.change();assert.equal(calls.length,0);
   run.onclick();await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,[{targetId:'42',tableId:'1',grade:4,method:'simulation',slots:[{socket:3,initialItemId:'100',goalItemId:'100'}]}]);
+  assert.deepEqual(calls,[{targetId:'42',tableId:'1',grade:4,method:'simulation',slots:[{socket:3,initialItemId:'100',mode:'random',goalItemId:'100'}]}]);
   assert.equal(find(dialog,n=>n.tag==='h4').length,1);
+  assert.equal(find(dialog,n=>n.class==='budget-price-grid').length,1);
   assert.equal(find(dialog,n=>n.text==='q.budgetTrialStats').length,1);
   assert.equal(find(dialog,n=>n.text==='q.budgetResetAction').length,1);
   assert.equal(find(dialog,n=>n.text==='q.budgetActions').length,1);
+  assert.equal(find(dialog,n=>n.class?.includes('budget-action-luck')&&n.text==='🌚').length,1);
   const math=find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0];
   math.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical']);
@@ -241,7 +260,12 @@ test('enchant budget uses current baseline inputs, compares only native availabl
   assert.deepEqual(calls.map(c=>c.method),['simulation','mathematical','simulation']);
   assert.equal(find(dialog,n=>n.text==='q.budgetPrevious').length,1);
   checks[1].onchange({target:{checked:true}});assert.equal(calls.length,3);assert.equal(find(dialog,n=>n.tag==='h4').length,0);
-  math.onclick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls.at(-1).slots,[{socket:3,initialItemId:'100',goalItemId:null,goalItemIds:['100','101']}]);
+  assert.equal(picker.children[0].textContent,'goal, alternative');assert.equal(picker.children[0].title,'goal, alternative');
+  math.onclick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls.at(-1).slots,[{socket:3,initialItemId:'100',mode:'random',goalItemId:null,goalItemIds:['100','101']}]);
+  radios[1].onchange({target:{checked:true}});assert.equal(find(dialog,n=>n.tag==='h4').length,0);assert.equal(radios[1].checked,true);
+  math.onclick();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.at(-1).slots[0].mode,'direct');
+  run.onclick();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.at(-1).slots[0].mode,'direct');
+  assert.equal(find(dialog,n=>n.text==='q.budgetDirect').length,0);
  }finally{globalThis.document=previous;}
 });
 
@@ -249,8 +273,27 @@ test('unit prices multiply exact native decimal quantities without JS number los
  const {budgetPriceTotal}=await import('../ui/state/budget-prices.js');
  const prices=new Map([['1','9007199254740993'],['2','0']]);
  const materials=[{itemId:'1',quantity:'2.50'},{itemId:null,quantity:'12.34'},{itemId:'2',quantity:'100000000000000000000'},{itemId:'3',quantity:'1'},{itemId:'4',quantity:'0.00'}];
- assert.deepEqual(budgetPriceTotal(materials,prices),{amount:'22,517,998,136,852,494.84',missing:1});
+ assert.deepEqual(budgetPriceTotal(materials,prices),{amount:'22,517,998,136,852,495',missing:1});
  assert.equal(budgetPriceTotal([{itemId:'5',quantity:'?'}],prices),null);
+});
+
+test('budget price inputs group exact integer digits and preserve raw value',async()=>{
+ const {normalizeBudgetPrice,formatBudgetPrice}=await import('../ui/state/budget-prices.js');
+ const {budgetPriceInput}=await import('../ui/views/budget-price-editor.js');
+ assert.equal(normalizeBudgetPrice('884,000'),'884000');
+ assert.equal(normalizeBudgetPrice(' 884, 000 '),'884000');
+ assert.equal(formatBudgetPrice('884000'),'884,000');
+ assert.equal(formatBudgetPrice('123456789012345678901234567890123456789'),'123,456,789,012,345,678,901,234,567,890,123,456,789');
+ assert.equal(normalizeBudgetPrice('1e8'),null);
+ assert.equal(normalizeBudgetPrice('1'.repeat(40)),null);
+ let raw='';
+ const field=budgetPriceInput({element:(tag,props)=>({tag,...props,setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end;}}),label:'Price',current:()=>raw,onChange:v=>{raw=v;}});
+ field.value='884000';field.selectionStart=6;field.oninput({target:field});
+ assert.equal(field.value,'884,000');assert.equal(raw,'884000');assert.equal(field.selectionStart,7);
+ field.value=' 884, 000 ';field.selectionStart=10;field.oninput({target:field});assert.equal(raw,'884000');assert.equal(field.value,'884,000');
+ field.value='88,4000';field.selectionStart=3;field.oninput({target:field});assert.equal(field.value,'884,000');assert.equal(field.selectionStart,2);
+ field.value='x';field.selectionStart=1;field.oninput({target:field});assert.equal(raw,'884000');assert.equal(field.value,'884,000');
+ field.value='';field.selectionStart=0;field.oninput({target:field});assert.equal(raw,'');assert.equal(field.value,'');
 });
 
 test('budget wildcard accepts any result and an unenchanting stop disables later holes',async()=>{
@@ -265,13 +308,22 @@ test('budget wildcard accepts any result and an unenchanting stop disables later
   await openEnchantBudget({element:node,t:key=>key,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),
    adapter:{loadDetail:async()=>({rows:[{outputItem:{id:'100',label:'goal'}}]}),budget:async request=>{calls.push(request);return {cases:[],unavailable:[]};}},
    targetId:'42',targetLabel:'Equipment',routes:[1,2,3].map(i=>({id:'1:'+i,groupId:'1',label:'Socket '+i})),
-   context:{},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:1'});
+   modeOptions:{0:{3:['random'],2:['direct'],1:['random','direct']}},context:{},selectedRow:{outputItem:{id:'100'}},selectedRoute:'1:1'});
   const dialog=globalThis.document.body.children[0],goals=find(dialog,n=>n.class==='budget-goal-picker');
   assert.deepEqual(goals.slice(0,2).map(g=>g.children[0].textContent),['q.budgetAnyGoal','q.budgetAnyGoal']);assert.equal(find(goals[2],n=>n.type==='checkbox')[0].checked,true);
+  const modeFields=find(dialog,n=>n.class==='budget-mode-options');
+  assert.equal(find(modeFields[0],n=>n.type==='radio').length,0);assert.equal(find(modeFields[1],n=>n.type==='radio').length,0);assert.equal(find(modeFields[2],n=>n.type==='radio').length,2);
   assert.ok(!find(goals[0],n=>n.text==='q.budgetNoGoal').length);
   find(goals[1],n=>n.text==='q.budgetNoGoal')[0].onclick();assert.equal(goals[2].inert,true);assert.equal(goals[2].children[0].textContent,'q.budgetNoGoal');
   find(goals[1],n=>n.text==='q.budgetAnyGoal')[0].onclick();assert.equal(goals[2].inert,false);
   find(dialog,n=>n.tag==='button'&&n.text==='q.budgetMath')[0].onclick();await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls[0].slots.map(s=>[s.socket,s.anyGoal??false,s.goalItemId]),[[3,true,null],[2,true,null],[1,false,null]]);
+  assert.deepEqual(calls[0].slots.map(s=>[s.socket,s.mode,s.anyGoal??false,s.goalItemId]),[[3,'random',true,null],[2,'direct',true,null],[1,undefined,false,null]]);
  }finally{globalThis.document=previous;}
+});
+
+test('integer Zeny line totals and footer agree, including exact integer simulation',async()=>{
+ const {budgetPriceBreakdown}=await import('../ui/state/budget-prices.js');
+ const r=budgetPriceBreakdown([{itemId:'1',quantity:'2.50'},{itemId:null,quantity:'1.49'},{itemId:'2',quantity:'0'},{itemId:'3',quantity:'1'}],new Map([['1','3']]),{quantity:'1.50',price:'11'});
+ assert.deepEqual(r,{lines:[{quantity:'2.50',unitPrice:'3',total:'8'},{quantity:'1',unitPrice:'1',total:'1'},{quantity:'0',unitPrice:'—',total:'0'},{quantity:'1',unitPrice:'—',total:'—'},{quantity:'1.50',unitPrice:'11',total:'17'}],amount:'26',missing:1});
+ assert.deepEqual(budgetPriceBreakdown([{itemId:'1',quantity:'7'}],new Map([['1','884000']])),{lines:[{quantity:'7',unitPrice:'884,000',total:'6,188,000'}],amount:'6,188,000',missing:0});
 });

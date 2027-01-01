@@ -1,7 +1,7 @@
 //! Read-only material planning over the exact official enchant occurrences.
 //! Never uses translated names as identities or treats a listed-only result
 //! as a recipe. Failed random outcomes reset the entire equipment before retry.
-use super::enchant::{candidates, roll_range, Cost, EnchantKind, Reset, Slot};
+use super::enchant::{candidates, roll_range, Cost, EnchantKind, EnchantTable, Reset, Slot};
 use crate::core::io::runtime_catalog::RuntimeCatalog;
 use crate::enchant_source::resolve_item_code;
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,8 @@ pub struct BudgetTarget {
     pub any_goal: bool,
     #[serde(default)]
     pub goal_item_ids: Vec<String>,
+    #[serde(default)]
+    pub mode: Option<Mode>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +36,7 @@ pub enum Method {
     Mathematical,
     Simulation,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     Direct,
@@ -64,6 +66,7 @@ struct Edge {
 #[serde(rename_all = "camelCase")]
 pub struct BudgetStep {
     pub socket: u8,
+    pub mode: Mode,
     pub from_item_id: Option<String>,
     pub to_item_id: Option<String>,
     pub label: String,
@@ -88,11 +91,14 @@ pub struct BudgetCase {
 #[serde(rename_all = "camelCase")]
 pub struct BudgetAction {
     pub socket: Option<u8>,
+    pub mode: Option<Mode>,
     pub from_label: Option<String>,
     pub to_label: Option<String>,
     pub attempts: String,
     pub successes: String,
     pub failures: String,
+    pub weight: u64,
+    pub range: u64,
 }
 struct CaseOutcome {
     materials: Vec<BudgetMaterial>,
@@ -252,6 +258,76 @@ fn edges(
     }
     Ok(result)
 }
+fn matching_occurrences<'a>(
+    runtime: &'a RuntimeCatalog,
+    host: u64,
+    table: u64,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> Result<Vec<&'a EnchantTable>, String> {
+    let occurrences: Vec<_> = runtime
+        .enchant_occurrences
+        .iter()
+        .filter(|t| t.id == table && t.targets.iter().any(|code| resolve(code) == Some(host)))
+        .collect();
+    if occurrences.is_empty() {
+        return Err("enchant table is not valid for this item".into());
+    }
+    Ok(occurrences)
+}
+
+fn slot_edges(
+    occurrences: &[&EnchantTable],
+    socket: u8,
+    grade: u8,
+    resolve: &impl Fn(&str) -> Option<u64>,
+) -> Result<Vec<Edge>, String> {
+    let mut rows = Vec::new();
+    for slot in occurrences.iter().filter_map(|t| t.slots.get(&socket)) {
+        for edge in edges(slot, grade, resolve)? {
+            if !rows.contains(&edge) {
+                rows.push(edge);
+            }
+        }
+    }
+    Ok(rows)
+}
+
+/// Read-only mode projection for the renderer, keyed by grade, then socket.
+/// Uses the same exact source occurrences and verified edges as calculation;
+/// this reports supported recipe kinds, not a guarantee of every goal path.
+pub type ModeOptions = BTreeMap<u8, BTreeMap<u8, Vec<Mode>>>;
+pub fn available_modes(
+    runtime: &RuntimeCatalog,
+    target_id: &str,
+    table_id: &str,
+) -> Result<ModeOptions, String> {
+    let resolve = |code: &str| {
+        resolve_item_code(&runtime.item_codes, runtime.items.legacy_name_index(), code)
+    };
+    let occurrences =
+        matching_occurrences(runtime, official(target_id)?, official(table_id)?, &resolve)?;
+    let sockets: BTreeSet<_> = occurrences
+        .iter()
+        .flat_map(|t| t.slots.keys().copied())
+        .collect();
+    (0..=4)
+        .map(|grade| {
+            let options = sockets
+                .iter()
+                .map(|&socket| {
+                    let rows = slot_edges(&occurrences, socket, grade, &resolve)?;
+                    let modes = [Mode::Random, Mode::Direct]
+                        .into_iter()
+                        .filter(|mode| rows.iter().any(|edge| edge.mode == *mode))
+                        .collect();
+                    Ok((socket, modes))
+                })
+                .collect::<Result<BTreeMap<_, _>, String>>()?;
+            Ok((grade, options))
+        })
+        .collect()
+}
+
 /// Find a minimal-step legal chain, not a cheapest-money path. Different
 /// equally short routes can trade materials; no arbitrary winner is chosen.
 fn path(
@@ -297,22 +373,31 @@ fn path(
 }
 use super::budget_cost::{material_lines, MaterialKey};
 // Material and action counts follow the same expected-state/restart
-// calculation. An action is identified by its stable socket and item IDs.
+// calculation. Distinct success probabilities must never merge even when
+// the same socket and target IDs recur in a different route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum ActionKey {
     Enchant {
         socket: u8,
+        mode: Mode,
         from: Option<u64>,
         to: Option<u64>,
+        weight: u64,
+        range: u64,
     },
-    Reset,
+    Reset {
+        weight: u64,
+    },
 }
 impl ActionKey {
     fn enchant(socket: u8, edge: &Edge) -> Self {
         Self::Enchant {
             socket,
+            mode: edge.mode,
             from: edge.from,
             to: edge.to,
+            weight: edge.weight,
+            range: edge.range,
         }
     }
 }
@@ -332,6 +417,7 @@ enum Goal {
 }
 struct SlotGraph {
     initial: Option<u64>,
+    mode: Mode,
     goal: Goal,
     edges: Vec<Edge>,
 }
@@ -499,12 +585,7 @@ fn paths_for_goals(
     }
     Ok(paths.remove(0))
 }
-fn plan(
-    graphs: &SlotGraphs,
-    order: &[u8],
-    baseline: Baseline,
-    mode: Mode,
-) -> Result<Plan, (u8, &'static str)> {
+fn plan(graphs: &SlotGraphs, order: &[u8], baseline: Baseline) -> Result<Plan, (u8, &'static str)> {
     let mut result = Vec::new();
     let mut prior_filled = true;
     for &socket in order {
@@ -527,8 +608,10 @@ fn plan(
         let steps = match &graph.goal {
             Goal::Skip => unreachable!(),
             Goal::Any if initial.is_some() => vec![],
-            Goal::Any => vec![any_edge(&graph.edges, mode).map_err(|reason| (socket, reason))?],
-            Goal::Items(goals) => paths_for_goals(&graph.edges, initial, goals, mode)
+            Goal::Any => {
+                vec![any_edge(&graph.edges, graph.mode).map_err(|reason| (socket, reason))?]
+            }
+            Goal::Items(goals) => paths_for_goals(&graph.edges, initial, goals, graph.mode)
                 .map_err(|reason| (socket, reason))?,
         };
         for edge in steps {
@@ -605,9 +688,12 @@ fn expected(
         (1.0 - q) * RESET_RANGE as f64 / reset.rate as f64,
         resolve,
     )?;
-    *repeat.entry(Metric::Attempt(ActionKey::Reset)).or_default() +=
-        (1.0 - q) * RESET_RANGE as f64 / reset.rate as f64;
-    *repeat.entry(Metric::Success(ActionKey::Reset)).or_default() += 1.0 - q;
+    *repeat
+        .entry(Metric::Attempt(ActionKey::Reset { weight: reset.rate }))
+        .or_default() += (1.0 - q) * RESET_RANGE as f64 / reset.rate as f64;
+    *repeat
+        .entry(Metric::Success(ActionKey::Reset { weight: reset.rate }))
+        .or_default() += 1.0 - q;
     for v in repeat.values_mut() {
         *v /= q;
         if !v.is_finite() {
@@ -621,9 +707,12 @@ fn expected(
         (1.0 - p) * RESET_RANGE as f64 / reset.rate as f64,
         resolve,
     )?;
-    *cost.entry(Metric::Attempt(ActionKey::Reset)).or_default() +=
-        (1.0 - p) * RESET_RANGE as f64 / reset.rate as f64;
-    *cost.entry(Metric::Success(ActionKey::Reset)).or_default() += 1.0 - p;
+    *cost
+        .entry(Metric::Attempt(ActionKey::Reset { weight: reset.rate }))
+        .or_default() += (1.0 - p) * RESET_RANGE as f64 / reset.rate as f64;
+    *cost
+        .entry(Metric::Success(ActionKey::Reset { weight: reset.rate }))
+        .or_default() += 1.0 - p;
     for (id, v) in repeat {
         let entry = cost.entry(id).or_default();
         *entry += (1.0 - p) * v;
@@ -634,6 +723,7 @@ fn expected(
     Ok(cost)
 }
 struct PreparedEdge {
+    mode: Mode,
     weight: u64,
     range: u64,
     action: ActionKey,
@@ -646,6 +736,7 @@ fn prepare_edge(
     resolve: &impl Fn(&str) -> Option<u64>,
 ) -> Result<PreparedEdge, &'static str> {
     Ok(PreparedEdge {
+        mode: edge.mode,
         weight: edge.weight,
         range: edge.range,
         action: ActionKey::enchant(socket, edge),
@@ -678,7 +769,11 @@ fn roll_prepared(
         add_materials(totals, &edge.materials)?;
         stats.enchant_attempts = stats.enchant_attempts.checked_add(1).ok_or("overflow")?;
         *totals.entry(Metric::Attempt(edge.action)).or_default() += 1;
-        let mut roll = draw(edge.range).map_err(|_| "randomSource")?;
+        let mut roll = if edge.mode == Mode::Direct {
+            0
+        } else {
+            draw(edge.range).map_err(|_| "randomSource")?
+        };
         if roll >= edge.range {
             return Err("randomSource");
         }
@@ -739,7 +834,9 @@ fn simulate(
                 reset_materials.as_deref().ok_or("resetUnavailable")?,
             )?;
             stats.reset_attempts = stats.reset_attempts.checked_add(1).ok_or("overflow")?;
-            *totals.entry(Metric::Attempt(ActionKey::Reset)).or_default() += 1;
+            *totals
+                .entry(Metric::Attempt(ActionKey::Reset { weight: reset.rate }))
+                .or_default() += 1;
             let roll = draw(RESET_RANGE).map_err(|_| "randomSource")?;
             if roll >= RESET_RANGE {
                 return Err("randomSource");
@@ -747,7 +844,9 @@ fn simulate(
             if roll < reset.rate {
                 stats.successful_resets =
                     stats.successful_resets.checked_add(1).ok_or("overflow")?;
-                *totals.entry(Metric::Success(ActionKey::Reset)).or_default() += 1;
+                *totals
+                    .entry(Metric::Success(ActionKey::Reset { weight: reset.rate }))
+                    .or_default() += 1;
                 break;
             }
         }
@@ -762,9 +861,17 @@ fn action_view(
     label: &impl Fn(u64) -> String,
     alternatives: &BTreeMap<ActionKey, BTreeSet<u64>>,
 ) -> BudgetAction {
-    let (socket, from_label, to_label) = match key {
-        ActionKey::Enchant { socket, from, to } => (
+    let (socket, mode, from_label, to_label, weight, range) = match key {
+        ActionKey::Enchant {
+            socket,
+            mode,
+            from,
+            to,
+            weight,
+            range,
+        } => (
             Some(socket),
+            Some(mode),
             from.map(label),
             to.map(label).or_else(|| {
                 alternatives.get(&key).map(|ids| {
@@ -774,16 +881,21 @@ fn action_view(
                         .join(" / ")
                 })
             }),
+            weight,
+            range,
         ),
-        ActionKey::Reset => (None, None, None),
+        ActionKey::Reset { weight } => (None, None, None, None, weight, RESET_RANGE),
     };
     BudgetAction {
         socket,
+        mode,
         from_label,
         to_label,
         attempts,
         successes,
         failures,
+        weight,
+        range,
     }
 }
 fn exact_actions(
@@ -867,14 +979,7 @@ pub fn compare_with_cancel(
             .map(|x| x.display_name())
             .unwrap_or_else(|| format!("#{id}"))
     };
-    let occurrences: Vec<_> = runtime
-        .enchant_occurrences
-        .iter()
-        .filter(|t| t.id == table && t.targets.iter().any(|code| resolve(code) == Some(host)))
-        .collect();
-    if occurrences.is_empty() {
-        return Err("enchant table is not valid for this item".into());
-    }
+    let occurrences = matching_occurrences(runtime, host, table, &resolve)?;
     let orders: BTreeSet<_> = occurrences.iter().map(|t| t.slot_order.clone()).collect();
     if orders.len() != 1 {
         return Err("ambiguous enchant slot order".into());
@@ -891,16 +996,14 @@ pub fn compare_with_cancel(
         {
             return Err("invalid or duplicate enchant socket".into());
         }
-        let mut rows = Vec::new();
-        for slot in occurrences
-            .iter()
-            .filter_map(|t| t.slots.get(&target.socket))
-        {
-            for edge in edges(slot, request.grade, &resolve)? {
-                if !rows.contains(&edge) {
-                    rows.push(edge);
-                }
-            }
+        let rows = slot_edges(&occurrences, target.socket, request.grade, &resolve)?;
+        let mode = target.mode.unwrap_or(if request.method == Method::Direct {
+            Mode::Direct
+        } else {
+            Mode::Random
+        });
+        if request.method == Method::Direct && mode != Mode::Direct {
+            return Err("random mode conflicts with direct estimate".into());
         }
         if rows.is_empty()
             && !occurrences
@@ -930,6 +1033,7 @@ pub fn compare_with_cancel(
         graphs.insert(
             target.socket,
             SlotGraph {
+                mode,
                 initial: target
                     .initial_item_id
                     .as_deref()
@@ -960,18 +1064,15 @@ pub fn compare_with_cancel(
                 && r.rate <= RESET_RANGE
                 && occurrences.iter().all(|t| t.reset.as_ref() == Some(*r))
         });
-    let blank = plan(&graphs, order, Baseline::Blank, Mode::Random);
+    // A reset wipes all previous slots; the restart uses exactly the same
+    // per-slot mode choices, including previously guaranteed enchantments.
+    let blank = plan(&graphs, order, Baseline::Blank);
     let method = request.method;
-    let mode = if method == Method::Direct {
-        Mode::Direct
-    } else {
-        Mode::Random
-    };
     for baseline in [Baseline::Current, Baseline::Blank] {
         if cancelled() {
             return Err("simulationCancelled".into());
         }
-        let route = match plan(&graphs, order, baseline, mode) {
+        let route = match plan(&graphs, order, baseline) {
             Ok(route) => route,
             Err((socket, reason)) => {
                 result.unavailable.push(Unavailable {
@@ -1092,6 +1193,7 @@ pub fn compare_with_cancel(
         ) {
             steps.push(BudgetStep {
                 socket,
+                mode: edge.mode,
                 from_item_id: edge.from.map(|v| v.to_string()),
                 to_item_id: edge.to.map(|id| id.to_string()),
                 label: if edge.accepted.is_empty() {
@@ -1281,6 +1383,109 @@ mod tests {
         assert!(pooled[0].branches.is_empty());
     }
     #[test]
+    fn mixed_plan_reapplies_guaranteed_slot_after_random_failure() {
+        let direct = Edge {
+            from: None,
+            to: Some(1),
+            mode: Mode::Direct,
+            cost: Cost {
+                zeny: 10,
+                materials: vec![],
+            },
+            weight: 1,
+            range: 1,
+            accepted: vec![],
+            branches: vec![],
+        };
+        let random = Edge {
+            from: None,
+            to: Some(2),
+            mode: Mode::Random,
+            cost: Cost {
+                zeny: 20,
+                materials: vec![],
+            },
+            weight: 50000,
+            range: 100000,
+            accepted: vec![],
+            branches: vec![],
+        };
+        let graphs = BTreeMap::from([
+            (
+                3,
+                SlotGraph {
+                    initial: Some(1),
+                    mode: Mode::Direct,
+                    goal: Goal::Items(BTreeSet::from([1])),
+                    edges: vec![direct],
+                },
+            ),
+            (
+                2,
+                SlotGraph {
+                    initial: None,
+                    mode: Mode::Random,
+                    goal: Goal::Items(BTreeSet::from([2])),
+                    edges: vec![random],
+                },
+            ),
+        ]);
+        let initial = plan(&graphs, &[3, 2], Baseline::Current).unwrap();
+        let blank = plan(&graphs, &[3, 2], Baseline::Blank).unwrap();
+        assert_eq!(initial.len(), 1);
+        assert_eq!(
+            blank
+                .iter()
+                .map(|(socket, edge)| (*socket, edge.mode))
+                .collect::<Vec<_>>(),
+            [(3, Mode::Direct), (2, Mode::Random)]
+        );
+        let reset = Reset {
+            enabled: true,
+            rate: 80000,
+            cost: Cost {
+                zeny: 5,
+                materials: vec![],
+            },
+        };
+        let math_blank = expected(&blank, &blank, Some(&reset), &resolve).unwrap();
+        let math_current = expected(&initial, &blank, Some(&reset), &resolve).unwrap();
+        // Blank: (30 + 0.5*6.25)/0.5, current: 20+0.5*(6.25+66.25).
+        assert_eq!(math_blank[&Metric::Material(None)], 66.25);
+        assert_eq!(math_current[&Metric::Material(None)], 56.25);
+        let direct_action = ActionKey::enchant(3, &blank[0].1);
+        assert_eq!(math_blank[&Metric::Attempt(direct_action)], 2.0);
+        assert_eq!(math_current[&Metric::Attempt(direct_action)], 1.0);
+        // A misses random; two failed resets and one success; direct is
+        // paid again and consumes no RNG draw.
+        let mut rolls = [99999, 99999, 80000, 0, 0].into_iter();
+        let (cost, stats) = simulate(
+            &initial,
+            &blank,
+            Some(&reset),
+            &resolve,
+            &mut |range| {
+                assert_eq!(range, 100000);
+                Ok(rolls.next().unwrap())
+            },
+            &|| false,
+        )
+        .unwrap();
+        assert!(rolls.next().is_none());
+        assert_eq!(cost[&Metric::Material(None)], 65);
+        assert_eq!(cost[&Metric::Attempt(direct_action)], 1);
+        assert_eq!(cost[&Metric::Success(direct_action)], 1);
+        assert_eq!(
+            (
+                stats.enchant_attempts,
+                stats.reset_attempts,
+                stats.successful_resets
+            ),
+            (3, 3, 1)
+        );
+    }
+
+    #[test]
     fn failed_enchant_resets_until_success_and_restarts_all_slots() {
         let edge = |to, weight, zeny| Edge {
             from: None,
@@ -1331,12 +1536,43 @@ mod tests {
         assert_eq!(expected_blank[&Metric::Material(None)], 98.75);
         let expected_initial = expected(&initial, &blank, Some(&reset), &resolve).unwrap();
         assert_eq!(expected_initial[&Metric::Material(None)], 72.5);
-        assert_eq!(cost[&Metric::Attempt(ActionKey::Reset)], 3);
-        assert_eq!(cost[&Metric::Success(ActionKey::Reset)], 1);
-        assert_eq!(expected_blank[&Metric::Attempt(ActionKey::Reset)], 3.75);
-        assert_eq!(expected_blank[&Metric::Success(ActionKey::Reset)], 3.0);
-        assert_eq!(expected_initial[&Metric::Attempt(ActionKey::Reset)], 2.5);
-        assert_eq!(expected_initial[&Metric::Success(ActionKey::Reset)], 2.0);
+        assert_eq!(
+            cost[&Metric::Attempt(ActionKey::Reset { weight: reset.rate })],
+            3
+        );
+        assert_eq!(
+            cost[&Metric::Success(ActionKey::Reset { weight: reset.rate })],
+            1
+        );
+        assert_eq!(
+            expected_blank[&Metric::Attempt(ActionKey::Reset { weight: reset.rate })],
+            3.75
+        );
+        assert_eq!(
+            expected_blank[&Metric::Success(ActionKey::Reset { weight: reset.rate })],
+            3.0
+        );
+        assert_eq!(
+            expected_initial[&Metric::Attempt(ActionKey::Reset { weight: reset.rate })],
+            2.5
+        );
+        assert_eq!(
+            expected_initial[&Metric::Success(ActionKey::Reset { weight: reset.rate })],
+            2.0
+        );
+        let action_rows = exact_actions(&cost, &|id| id.to_string(), &BTreeMap::new());
+        let reset_row = action_rows.iter().find(|a| a.socket.is_none()).unwrap();
+        assert_eq!((reset_row.weight, reset_row.range), (80000, RESET_RANGE));
+        assert_eq!(
+            (reset_row.attempts.as_str(), reset_row.successes.as_str()),
+            ("3", "1")
+        );
+        let mut other_edge = blank[0].1.clone();
+        other_edge.weight = 25000;
+        assert_ne!(
+            ActionKey::enchant(3, &other_edge),
+            ActionKey::enchant(3, &blank[0].1)
+        );
         let slot3 = ActionKey::enchant(3, &blank[0].1);
         let slot2 = ActionKey::enchant(2, &blank[1].1);
         assert_eq!(expected_blank[&Metric::Attempt(slot3)], 4.0);

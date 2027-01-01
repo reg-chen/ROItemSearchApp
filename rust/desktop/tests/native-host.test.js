@@ -105,7 +105,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'diagnostic-tool':[],
     'project-image-tool':[],
     'preferences-tool':['divine-pride-preferences','divine-pride-config'],
-    'pet-tool':['pet-catalog','item-reference-open'],'refinement-tool':['refinement-options','refinement-budget','budget-trial-begin','budget-trial-cancel'],
+    'pet-tool':['pet-catalog','item-reference-open'],'refinement-tool':['refinement-options','refinement-budget','budget-trial-begin','budget-trial-cancel','item-reference-open'],
     'enchant-budget-tool':['catalog-detail','catalog-enchant-budget','budget-trial-begin','budget-trial-cancel','item-reference-open']
   };
   for(const cap of toolCaps){
