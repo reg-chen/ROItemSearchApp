@@ -43,6 +43,7 @@ pub struct Gap {
 pub struct RuntimeCatalog {
     source_fingerprint: String,
     pub items: ItemInfoCatalog,
+    pub(crate) pet_relations: Result<crate::core::tools::pet::PetRelations, String>,
     pub programs: LoadoutCatalog,
     pub placements: OfficialPlacements,
     pub jobs: JobCatalog,
@@ -61,6 +62,7 @@ pub struct RuntimeCatalog {
         crate::io::adapters::legacy_attachment_evidence::LegacyAttachmentEvidence,
     pub combat_tables: CombatTables,
     pub skill_timing: Result<SkillTimingCatalog, String>,
+    pub skill_costs: Result<crate::io::skill_cost_source::SkillCostCatalog, String>,
     pub monsters: Vec<crate::monster::Preset>,
     pub monster_navigation: Result<super::monster_navigation::Navigation, String>,
     monster_snapshots: BTreeMap<u32, Result<crate::monster::Monster, String>>,

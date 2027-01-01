@@ -19,11 +19,15 @@ fn skill_id(index: &SkillIndex, code: &str) -> u32 {
 #[test]
 fn migrated_skill_triggers_preserve_every_field_and_effect_ast() {
     let old = Catalog::parse(include_str!("../../data/USER_SkillTriggers.lua")).unwrap();
-    let new: Value =
-        serde_json::from_str(include_str!("../data/json/skill_triggers.json")).unwrap();
+    let new: Value = serde_json::from_str(include_str!(
+        "../fixtures/migrated_catalogs/skill_triggers.json"
+    ))
+    .unwrap();
     let index = SkillIndex::read(include_bytes!("../../data/skillneme.csv")).unwrap();
-    let buffs: Value =
-        serde_json::from_str(include_str!("../data/json/buff_entries.json")).unwrap();
+    let buffs: Value = serde_json::from_str(include_str!(
+        "../fixtures/migrated_catalogs/buff_entries.json"
+    ))
+    .unwrap();
     let buff_entries: HashMap<_, _> = buffs["entries"]
         .as_array()
         .unwrap()
@@ -105,8 +109,10 @@ fn migrated_skill_triggers_preserve_every_field_and_effect_ast() {
 #[test]
 fn static_equipment_json_preserves_original_positional_metadata() {
     let old = parse_blocks(include_str!("../../data/USER_EquipmentProperties.lua")).unwrap();
-    let new: Value =
-        serde_json::from_str(include_str!("../data/json/equipment_overrides.json")).unwrap();
+    let new: Value = serde_json::from_str(include_str!(
+        "../fixtures/migrated_catalogs/equipment_overrides.json"
+    ))
+    .unwrap();
     let mut covered = HashSet::new();
     for row in new["items"].as_array().unwrap() {
         let id = row["item_id"].as_u64().unwrap();
@@ -150,10 +156,8 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
         "combat_tables",
         "jobs",
         "job_status",
-        "skill_triggers",
         "buff_entries",
-        "attack_triggers",
-        "equipment_overrides",
+        "pet_relations",
         "monster_aliases",
         "skill_tree_profile",
         "placement_profiles",
@@ -182,8 +186,10 @@ fn ruleset_selects_existing_catalog_data_without_fallback() {
 
 #[test]
 fn attack_records_have_stable_explicit_ids_and_ordered_effects() {
-    let new: Value =
-        serde_json::from_str(include_str!("../data/json/attack_triggers.json")).unwrap();
+    let new: Value = serde_json::from_str(include_str!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     let mut ids = HashSet::new();
     let mut count = 0;
     let mut effects = 0;
@@ -285,4 +291,56 @@ fn external_ruleset_replacement_uses_manifest_and_keeps_snapshot_immutable() {
         .remove("monster_aliases");
     fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
     assert!(RulesetAssets::load(&dir).is_ok());
+}
+
+#[test]
+#[ignore = "one-time source migration equivalence audit; author-edited rules are versioned independently"]
+fn canonical_lua_catalogs_normalize_to_exact_frozen_values() {
+    use ro_core::core::io::custom_catalogs;
+    let index = SkillIndex::read(include_bytes!("../../data/skillneme.csv")).unwrap();
+    let expected = |source: &[u8]| serde_json::from_slice::<Value>(source).unwrap();
+    assert_eq!(
+        custom_catalogs::skill_triggers(
+            include_str!("../data/lua/custom/skill_triggers.lua"),
+            &index
+        )
+        .unwrap(),
+        expected(include_bytes!(
+            "../fixtures/migrated_catalogs/skill_triggers.json"
+        ))
+    );
+    assert_eq!(
+        custom_catalogs::attack_triggers(include_str!("../data/lua/custom/attack_triggers.lua"))
+            .unwrap(),
+        expected(include_bytes!(
+            "../fixtures/migrated_catalogs/attack_triggers.json"
+        ))
+    );
+    assert_eq!(
+        custom_catalogs::buff_entries(
+            include_bytes!("../data/json/buff_entries.json"),
+            include_str!("../data/lua/custom/skill_buffs.lua")
+        )
+        .unwrap(),
+        expected(include_bytes!(
+            "../fixtures/migrated_catalogs/buff_entries.json"
+        ))
+    );
+}
+
+#[test]
+fn custom_lua_literal_reader_rejects_ambiguous_or_executable_data() {
+    use ro_core::core::io::custom_catalogs;
+    for malicious in [
+        "UserAttackTriggers = {} UserAttackTriggers = {}",
+        "UserAttackTriggers = {}; print(1)",
+        "UserAttackTriggers = {{Item=1, Item=2}}",
+        "UserAttackTriggers = {{Item=os.execute}}",
+        "UserAttackTriggers = {{Item=1, Unknown=2}}",
+    ] {
+        assert!(
+            custom_catalogs::attack_triggers(malicious).is_err(),
+            "{malicious}"
+        );
+    }
 }

@@ -75,7 +75,15 @@ impl LoadoutCatalog {
         Ok(Self { sets, programs })
     }
 
-    /// Preferred data boundary: official Lua and the versioned custom
+    /// Format-v2 source: custom equipment follows the same Item/Combiitem
+    /// declarations and OnStartEquip program syntax as official data.
+    pub fn read_with_lua(official: &str, custom: &str) -> Result<Self, String> {
+        let mut blocks = parse_blocks(official)?;
+        blocks.extend(parse_unique_blocks(custom)?);
+        Self::read(&blocks)
+    }
+
+    /// Legacy v1 ruleset boundary: official Lua and the versioned custom
     /// overrides split into declarative metadata and retained Lua. The legacy
     /// USER_EquipmentProperties table must not be passed to this loader.
     pub fn read_with_overrides(
@@ -239,8 +247,8 @@ mod override_tests {
         .unwrap();
         let new = LoadoutCatalog::read_with_overrides(
             official,
-            include_bytes!("../../../data/json/equipment_overrides.json"),
-            include_str!("../../../data/lua/custom/equipment_overrides.lua"),
+            include_bytes!("../../../fixtures/migrated_catalogs/equipment_overrides.json"),
+            include_str!("../../../fixtures/migrated_catalogs/equipment_overrides.lua"),
         )
         .unwrap();
         assert_eq!(old.sets, new.sets);
@@ -272,6 +280,27 @@ mod override_tests {
             "All {} item/combo programs equivalent; {structured} structured overrides",
             old.programs.len()
         );
+    }
+
+    #[test]
+    #[ignore = "one-time Lua source migration equivalence audit"]
+    fn canonical_equipment_lua_preserves_all_original_programs() {
+        let official = include_str!("../../../../data/EquipmentProperties.lua");
+        let old = LoadoutCatalog::read(
+            &twro_blocks(
+                official,
+                include_str!("../../../../data/USER_EquipmentProperties.lua"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let canonical = LoadoutCatalog::read_with_lua(
+            official,
+            include_str!("../../../data/lua/custom/equipment_overrides.lua"),
+        )
+        .unwrap();
+        assert_eq!(old.sets, canonical.sets);
+        assert_eq!(old.programs, canonical.programs);
     }
 
     #[test]

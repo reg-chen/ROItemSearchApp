@@ -26,12 +26,14 @@ static DATA: LazyLock<Data> = LazyLock::new(|| {
     let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap();
     let items =
         ItemInfoCatalog::read(&read("iteminfo_new.lua"), &read("USER_iteminfo_new.lua")).unwrap();
-    let attacks =
-        AttackTriggerCatalog::read(include_bytes!("../data/json/attack_triggers.json")).unwrap();
+    let attacks = AttackTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     let programs = LoadoutCatalog::read_with_overrides(
         &read("EquipmentProperties.lua"),
-        include_bytes!("../data/json/equipment_overrides.json"),
-        include_str!("../data/lua/custom/equipment_overrides.lua"),
+        include_bytes!("../fixtures/migrated_catalogs/equipment_overrides.json"),
+        include_str!("../fixtures/migrated_catalogs/equipment_overrides.lua"),
     )
     .unwrap()
     .with_trigger_attachments(&attacks, |id| items.get(id).is_some());

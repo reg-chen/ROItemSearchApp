@@ -2,7 +2,10 @@
 pub mod buff_order;
 pub mod enchant;
 pub mod lapine;
+pub mod monster_drops;
+pub mod pet;
 pub mod reform;
+pub mod related;
 pub mod replay;
 pub mod rune;
 use crate::core::io::adapters::names::NameIndex;
@@ -46,6 +49,8 @@ pub struct Row {
     pub can_apply: bool,
     pub materials: Vec<Material>,
     pub item_id: Option<u64>,
+    pub from_item: Option<Target>,
+    pub output_item: Option<Target>,
     pub slot_id: Option<u8>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,6 +63,7 @@ pub struct Material {
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
     pub title: String,
+    pub title_item_id: Option<u64>,
     pub summary: String,
     pub rows: Vec<Row>,
     pub materials: Vec<Material>,
@@ -82,6 +88,7 @@ pub struct Catalog {
     enchant_index: BTreeMap<String, Vec<usize>>,
     lapine_index: BTreeMap<String, Vec<usize>>,
     reform_index: BTreeMap<String, Vec<usize>>,
+    related: Result<related::RelatedIndex, String>,
 }
 impl Catalog {
     pub fn load(data: &Path) -> Result<Self, String> {
@@ -148,6 +155,7 @@ impl Catalog {
             enchant_index: BTreeMap::new(),
             lapine_index: BTreeMap::new(),
             reform_index: BTreeMap::new(),
+            related: Ok(related::RelatedIndex::default()),
         };
         for (code, ids) in &c.db {
             for id in ids {
@@ -196,6 +204,7 @@ impl Catalog {
                 .insert(r.base.clone());
             c.reform_index.entry(id).or_default().push(i);
         }
+        c.related = related::RelatedIndex::build(&c);
         Ok(c)
     }
     fn item_id(&self, code: &str) -> Option<u64> {
@@ -447,6 +456,7 @@ impl Catalog {
     fn rune_detail(&self, s: &Stone) -> Detail {
         let mut detail = Detail {
             title: s.name.clone(),
+            title_item_id: Some(s.item_id),
             summary: format!("{}｜{}", s.item_id, s.tag_id),
             can_reload: true,
             ..Default::default()
@@ -464,6 +474,8 @@ impl Catalog {
                     can_apply: false,
                     materials: vec![],
                     item_id: Some(m.item_id),
+                    from_item: None,
+                    output_item: None,
                     slot_id: None,
                 });
             }
@@ -492,6 +504,7 @@ impl Catalog {
         }
         let mut d = Detail {
             title: self.name_key(target),
+            title_item_id: target.parse::<u64>().ok(),
             ..Default::default()
         };
         let row = |id: String, cells: Vec<String>| Row {
@@ -500,6 +513,8 @@ impl Catalog {
             can_apply: false,
             materials: vec![],
             item_id: None,
+            from_item: None,
+            output_item: None,
             slot_id: None,
         };
         match kind {
@@ -551,6 +566,15 @@ impl Catalog {
                     });
                     let mut r = row(i.to_string(), vec![label.into(), name, rate]);
                     r.item_id = self.item_id(&e.output);
+                    let reference = |code: &str| Target {
+                        id: self
+                            .item_id(code)
+                            .map(|id| id.to_string())
+                            .unwrap_or_default(),
+                        label: self.name_code(code),
+                    };
+                    r.from_item = e.from.as_deref().map(reference);
+                    r.output_item = Some(reference(&e.output));
                     r.slot_id = Some(sid);
                     r.can_apply = r.item_id.is_some();
                     r.materials = self.materials(&e.cost);
@@ -564,6 +588,7 @@ impl Catalog {
                     .find(|r| r.id.to_string() == route)
                     .unwrap();
                 d.title = format!("改造成 ➜ {}", self.name_code(&r.result));
+                d.title_item_id = self.item_id(&r.result);
                 d.rows = vec![
                     row(
                         "refine".into(),
@@ -587,6 +612,7 @@ impl Catalog {
                 let key = if let Some(key) = route.strip_prefix("lapine:") {
                     let b = self.lapine.iter().find(|b| b.key == key).unwrap();
                     d.title = self.names.display_name(b.item_id).unwrap_or(&b.key).into();
+                    d.title_item_id = Some(b.item_id);
                     d.description = format!(
                         "精煉範圍：{} ~ {}\n附加能力數量：{}\n不可有卡片／附魔：{}\n{}",
                         b.min_refine,
@@ -600,6 +626,7 @@ impl Catalog {
                     let id = route.strip_prefix("reform:").unwrap();
                     let r = self.reform.iter().find(|r| r.id.to_string() == id).unwrap();
                     d.title = format!("改造成 ➜ {}", self.name_code(&r.result));
+                    d.title_item_id = self.item_id(&r.result);
                     d.description = r.information.join("\n");
                     d.materials = self.materials(&Cost {
                         zeny: 0,

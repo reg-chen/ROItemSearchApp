@@ -169,7 +169,20 @@ pub struct StatBreakdown {
     pub base_equip: StatVector,
     pub job_equip: StatVector,
     pub total: StatVector,
+    /// Concentration-eligible stats, not all equipment/buff bonuses.
+    /// Base + job + intrinsic equipment, with verified eligible passives.
     pub focus: StatVector,
+}
+
+/// Concentration-specific inputs for ROC and other consumers. Intrinsic
+/// equipment is intentionally separate from passive/reward contributions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ConcentrationStatBasis {
+    pub base: i128,
+    pub job: i128,
+    pub intrinsic_equipment: i128,
+    pub eligible_permanent_effects: i128,
+    pub total: i128,
 }
 
 impl StatBreakdown {
@@ -186,18 +199,83 @@ impl StatBreakdown {
             base_equip,
             job_equip: job.checked_add(equip)?,
             total: base.checked_add(job)?.checked_add(equip)?,
+            // Frozen rule: skill_focus = base + job + base_equip.
+            // Keep this as the initial snapshot, then add reviewed permanent
+            // sources before executing concentration (confirmed TWRO RRF).
             focus: base.checked_add(job)?.checked_add(base_equip)?,
+        })
+    }
+
+    /// AGI/DEX only. External projections can read the intrinsic equipment
+    /// value directly without subtracting ordinary buffs from total stats.
+    pub fn concentration_basis(self, stat: Stat) -> Option<ConcentrationStatBasis> {
+        if !matches!(stat, Stat::Agi | Stat::Dex) {
+            return None;
+        }
+        let base = self.base.get(stat);
+        let job = self.job.get(stat);
+        let intrinsic_equipment = self.base_equip.get(stat);
+        let total = self.focus.get(stat);
+        let static_total = base.checked_add(job)?.checked_add(intrinsic_equipment)?;
+        Some(ConcentrationStatBasis {
+            base,
+            job,
+            intrinsic_equipment,
+            eligible_permanent_effects: total.checked_sub(static_total)?,
+            total,
         })
     }
 
     /// Recompute after each equipment or buff aggregation stage.
     pub fn with_effects(self, effects: &AggregatedEffects) -> Result<Self, String> {
-        Self::new(
+        let mut next = Self::new(
             self.base,
             self.job,
             self.base_equip,
             equipment_stats(effects)?,
-        )
+        )?;
+        next.focus = self.focus;
+        Ok(next)
+    }
+
+    /// Concentration uses a narrow, reviewed source policy. The actual
+    /// effects of Owl's Eye (43) and the permanent no-death reward are
+    /// eligible. The reward is selected explicitly because RRF has no
+    /// reliable status icon for it. Never use all equipment or Buff stats.
+    ///
+    /// Consume executed reports, not a second copy of either source formula.
+    pub(crate) fn with_focus_sources<'a>(
+        mut self,
+        reports: impl IntoIterator<Item = &'a crate::execute::Report>,
+    ) -> Result<Self, String> {
+        // Stable ID of the existing no-death reward in buff_entries.json.
+        // This is a source classification, not a stat amount or build exception.
+        const NO_DEATH_REWARD: u128 = 0x44bd6bcd20d05c3e82408bc5c4d91a05;
+        let eligible = crate::execute::Report {
+            events: reports
+                .into_iter()
+                .flat_map(|report| &report.events)
+                .filter(|event| {
+                    let EvaluatedAction::Modify(modifier) = &event.action else {
+                        return false;
+                    };
+                    match event.source.origin {
+                        EffectOrigin::PassiveSkill(43) => {
+                            modifier.metric == Metric::Parameter(Stat::Dex.parameter_id())
+                        }
+                        EffectOrigin::Buff(NO_DEATH_REWARD) => [Stat::Agi, Stat::Dex]
+                            .iter()
+                            .any(|stat| modifier.metric == Metric::Parameter(stat.parameter_id())),
+                        _ => false,
+                    }
+                })
+                .cloned()
+                .collect(),
+            ..Default::default()
+        };
+        let bonus = equipment_stats(&crate::aggregation::aggregate(&[eligible])?)?;
+        self.focus = self.focus.checked_add(bonus)?;
+        Ok(self)
     }
 
     pub fn sync(&self, context: &mut Context) {

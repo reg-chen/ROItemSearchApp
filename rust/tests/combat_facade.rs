@@ -323,7 +323,7 @@ fn verify_combat_cases(cases: &[Case]) {
         ] {
             compare(
                 &value,
-                &expected[key],
+                &case.expected[key],
                 &format!("{}.{key}", case.name),
                 false,
             );
@@ -621,6 +621,9 @@ fn official_target_uses_same_numeric_path_and_checks_id() {
         monster_c_matk: Some(0),
         monster_base_matk: None,
         luck: (t.luk * 10.0) as i64,
+        raw_luck: None,
+        agility: None,
+        flee: None,
     };
     build.target = monster.id();
     let mut request = case.request(&build, &skills);
@@ -891,6 +894,38 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             .calculate_project(&project, None, &RUNTIME.skill_rules, true)
             .unwrap_or_else(|e| panic!("{}: {e}", case.name));
         assert_eq!(result.target_source, ProjectTargetSource::Manual);
+        // Legacy monster_luk is not sufficient evidence of raw target LUK.
+        assert!(result.calculation.critical_probability.is_err());
+        if case.name == FIXTURE.cases[0].name {
+            let mut with_evidence = project.clone();
+            with_evidence.combat.insert("enemy_flee".into(), json!(210));
+            with_evidence
+                .combat
+                .insert("enemy_required_cri".into(), json!(125));
+            let updated = RUNTIME
+                .calculate_project(&with_evidence, None, &RUNTIME.skill_rules, true)
+                .unwrap();
+            assert_eq!(
+                updated.calculation.normal_hit.as_ref().unwrap().flee,
+                Some(210.0)
+            );
+            assert_eq!(
+                updated
+                    .calculation
+                    .critical_probability
+                    .as_ref()
+                    .unwrap()
+                    .required_cri,
+                125.0
+            );
+            assert_eq!(
+                updated.calculation.skills[0].damage,
+                result.calculation.skills[0].damage
+            );
+            assert_eq!(updated.complete(), result.complete());
+            let reread = NativeProject::decode(&with_evidence.encode().unwrap()).unwrap();
+            assert_eq!(reread.combat["enemy_flee"], json!(210));
+        }
         let k = &result.calculation.skills[0];
         for (key, value) in [
             ("inputs", json!(k.inputs)),
@@ -933,7 +968,7 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             // default-level selection and explicit multi-skill paths. A request
             // formula override alone cannot manufacture an authoritative max.
             let mut incomplete = project.clone();
-            for skill in [116_u32, 2278, 2215] {
+            for skill in [116_u32, 2310, 2215] {
                 let id = SkillId(Id::Official(NonZeroU32::new(skill).unwrap()));
                 incomplete.details.attack_skill = Some(StoredId::Official(skill.into()));
                 incomplete.details.attack_level = None;
@@ -1329,6 +1364,9 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
                 monster_c_matk: Some(0),
                 monster_base_matk: None,
                 luck: (target.luk * 10.0) as i64,
+                raw_luck: None,
+                agility: None,
+                flee: None,
             };
             let actual = RUNTIME
                 .calculate_project(&resolved, Some(&monster), &RUNTIME.skill_rules, false)
@@ -1353,4 +1391,131 @@ fn native_project_adapter_uses_verified_combat_pipeline() {
             );
         }
     }
+}
+
+#[test]
+fn mixed_segments_and_optional_accuracy_have_independent_request_state() {
+    use ro_core::combat::{CombatScenario, ResolvedBattleTarget, ResolvedCombatRequest};
+    use ro_core::core::calculation::accuracy::{
+        EnemyCriticalRequirement, EnemyFlee, HitUnavailable,
+    };
+    use ro_core::damage::AttackKind;
+    use ro_core::skill_rules::ComboRuleSpec;
+    let case = &FIXTURE.cases[0];
+    let build = case.build();
+    let original = case.skill();
+    let mut spec = RUNTIME
+        .skill_rules
+        .get(&original.id)
+        .unwrap()
+        .spec()
+        .clone();
+    spec.kind = AttackKind::Physical;
+    spec.formula = "100".into();
+    spec.hits = "2".into();
+    spec.combo = Some(ComboRuleSpec {
+        kind: Some(AttackKind::Magic),
+        ranged: Some(false),
+        critical_formula: None,
+        special_atk_formula: None,
+        formula: "200".into(),
+        hits: "-3".into(),
+        element: Some(3),
+        special_formula: None,
+    });
+    let id = SkillId(Id::Custom(981));
+    let rules = RUNTIME.skill_rules.with_rule(id.clone(), spec).unwrap();
+    let mixed = || SkillUse {
+        id: id.clone(),
+        level: 1,
+        element_override: Some(0),
+        formula_override: None,
+        weights: SkillWeights::default(),
+    };
+    let snapshot = RUNTIME.calculation_catalog();
+    let evaluate = |skills, scenario: &CombatScenario| {
+        let input = case.request(&build, skills);
+        let target = input.custom_target.unwrap();
+        snapshot
+            .calculate_resolved_combat_with_scenario(
+                ResolvedCombatRequest {
+                    character: input.character,
+                    target: ResolvedBattleTarget {
+                        id: build.target.clone(),
+                        battle: target.battle,
+                        mdefc: target.mdefc,
+                    },
+                    skills,
+                    modifiers: input.modifiers,
+                },
+                &Default::default(),
+                &rules,
+                scenario,
+            )
+            .unwrap()
+    };
+    let scenario = CombatScenario {
+        enemy_flee: Some(EnemyFlee::Explicit { flee: 300. }),
+        enemy_critical_requirement: Some(EnemyCriticalRequirement::Explicit { required_cri: 130. }),
+        ..Default::default()
+    };
+    let a = [mixed()];
+    let one = evaluate(&a, &scenario);
+    let b = [case.skill(), mixed()];
+    let batch = evaluate(&b, &scenario);
+    assert_eq!(one.skills[0].damage, batch.skills[1].damage);
+    assert_eq!(one.skills[0].damage.raw_segments.len(), 3);
+    assert_eq!(one.skills[0].damage.display_indices, vec![0, 1, 2]);
+    assert_eq!(one.skills[0].damage.raw_segments[2].times, 3);
+    assert!(one.normal_hit.is_ok());
+    assert_eq!(
+        one.critical_probability.as_ref().unwrap().required_cri,
+        130.
+    );
+    let absent = evaluate(&a, &CombatScenario::default());
+    assert_eq!(absent.skills[0].damage, one.skills[0].damage);
+    assert_eq!(absent.normal_hit, Err(HitUnavailable::MissingEnemyFlee));
+    assert_eq!(
+        absent.critical_probability,
+        Err(HitUnavailable::MissingEnemyCriticalRequirement)
+    );
+    assert_eq!(absent.raw_cri, one.raw_cri);
+    assert_eq!(
+        one.skills[0].segment_critical_probability,
+        batch.skills[1].segment_critical_probability
+    );
+
+    // Official selected-skill probabilities are separate from the damage
+    // critical coefficient and independent of the other skills in the batch.
+    let sharp = || SkillUse {
+        id: SkillId(Id::Official(NonZeroU32::new(382).unwrap())),
+        level: 1,
+        element_override: Some(0),
+        formula_override: None,
+        weights: SkillWeights::default(),
+    };
+    let sharp_selections = [sharp()];
+    let mixed_selections = [mixed(), sharp()];
+    let sharp_only = evaluate(&sharp_selections, &scenario);
+    let sharp_batch = evaluate(&mixed_selections, &scenario);
+    let sharp_rate = &sharp_only.skills[0].segment_critical_probability;
+    assert_eq!(
+        sharp_rate,
+        &sharp_batch.skills[1].segment_critical_probability
+    );
+    assert_eq!(sharp_only.skills[0].damage, sharp_batch.skills[1].damage);
+    assert_eq!(
+        sharp_rate[0].as_ref().unwrap().probability.required_cri,
+        80.
+    );
+    let sharp_unknown = evaluate(&sharp_selections, &CombatScenario::default());
+    assert_eq!(sharp_unknown.skills[0].damage, sharp_only.skills[0].damage);
+    assert_eq!(
+        sharp_unknown.skills[0].segment_critical_probability[0],
+        Err(HitUnavailable::MissingEnemyCriticalRequirement)
+    );
+    assert!(absent
+        .capability_issues()
+        .iter()
+        .any(|issue| issue.code == "missing_enemy_flee" && !issue.blocks_completion()));
 }

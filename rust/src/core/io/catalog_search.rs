@@ -24,6 +24,102 @@ pub enum SearchKind {
     Pet,
     Unknown,
 }
+/// Browse-only categories, separate from equipment legality.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReferenceCategory {
+    Equipment,
+    Weapon,
+    Armor,
+    Costume,
+    Shadow,
+    Card,
+    Enchant,
+    Pet,
+    Consumable,
+    Unknown,
+}
+impl ReferenceCategory {
+    fn source_kind(self) -> SearchKind {
+        match self {
+            Self::Equipment | Self::Weapon | Self::Armor | Self::Costume | Self::Shadow => {
+                SearchKind::Equipment
+            }
+            Self::Card => SearchKind::Card,
+            Self::Enchant => SearchKind::Enchant,
+            Self::Pet => SearchKind::Pet,
+            Self::Consumable | Self::Unknown => SearchKind::Unknown,
+        }
+    }
+}
+/// A reference-only filter. Numeric IDs remain real equipment slots; named
+/// combinations describe the exact set of compatible/occupied parts, never a
+/// new equipment slot or a change to character placement rules.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum ReferencePart {
+    Slot(u16),
+    Group(ReferencePartGroup),
+}
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReferencePartGroup {
+    UpperMiddle,
+    MiddleLower,
+    UpperLower,
+    UpperMiddleLower,
+    AccessoryAll,
+}
+impl ReferencePart {
+    fn allowed(self, category: Option<ReferenceCategory>) -> bool {
+        use ReferenceCategory as C;
+        use ReferencePartGroup as G;
+        match self {
+            Self::Slot(slot) => match category {
+                Some(C::Armor) => [2, 3, 5, 6, 7, 8, 10, 11, 12].contains(&slot),
+                Some(C::Weapon) => slot == 110,
+                Some(C::Card) => [2, 3, 4, 5, 6, 7, 8, 10, 11, 12].contains(&slot),
+                Some(C::Costume) => [41, 42, 43, 44].contains(&slot),
+                Some(C::Shadow) => [30, 31, 32, 33, 34, 35].contains(&slot),
+                _ => false,
+            },
+            Self::Group(G::AccessoryAll) => {
+                matches!(category, Some(C::Armor | C::Card | C::Shadow))
+            }
+            Self::Group(_) => matches!(category, Some(C::Armor | C::Costume | C::Card)),
+        }
+    }
+
+    fn matches(self, category: ReferenceCategory, slots: &BTreeSet<u16>) -> bool {
+        use ReferenceCategory as C;
+        use ReferencePartGroup as G;
+        let head = if category == C::Costume {
+            [41, 42, 43]
+        } else {
+            [10, 11, 12]
+        };
+        let accessory = if category == C::Shadow {
+            [34, 35]
+        } else {
+            [7, 8]
+        };
+        let exact = |family: &[u16], wanted: &[u16]| {
+            family
+                .iter()
+                .all(|slot| slots.contains(slot) == wanted.contains(slot))
+        };
+        match self {
+            Self::Slot(slot) if head.contains(&slot) => exact(&head, &[slot]),
+            Self::Slot(slot) if accessory.contains(&slot) => exact(&accessory, &[slot]),
+            Self::Slot(slot) => slots.contains(&slot),
+            Self::Group(G::UpperMiddle) => exact(&head, &head[..2]),
+            Self::Group(G::MiddleLower) => exact(&head, &head[1..]),
+            Self::Group(G::UpperLower) => exact(&head, &[head[0], head[2]]),
+            Self::Group(G::UpperMiddleLower) => exact(&head, &head),
+            Self::Group(G::AccessoryAll) => exact(&accessory, &accessory),
+        }
+    }
+}
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchPlayer {
@@ -90,14 +186,111 @@ fn eligibility(result: Result<(), crate::legality::Violation>) -> (Option<bool>,
 }
 impl RuntimeCatalog {
     pub fn search(&self, request: &SearchRequest) -> Result<SearchPage, String> {
-        self.search_impl(request, false)
+        self.search_impl(request, false, None, false, None, None)
     }
     /// Compact complete match list for the original equipment dropdown.
     /// Uses the same native eligibility predicates as paged search; omits large descriptions.
     pub fn search_choices(&self, request: &SearchRequest) -> Result<SearchPage, String> {
-        self.search_impl(request, true)
+        self.search_impl(request, true, None, false, None, None)
     }
-    fn search_impl(&self, request: &SearchRequest, compact: bool) -> Result<SearchPage, String> {
+    /// Read-only item reference: categories originate from typed item placement
+    /// sources, and filter the complete match set before paging. Unknown means
+    /// no known equipment/card/enchant/pet source, not a name-based heuristic.
+    pub fn item_reference_search(
+        &self,
+        query: String,
+        offset: u32,
+        category: Option<ReferenceCategory>,
+        slot: Option<u16>,
+        weapon_class: Option<u32>,
+    ) -> Result<SearchPage, String> {
+        self.item_reference_search_part(
+            query,
+            offset,
+            category,
+            slot.map(ReferencePart::Slot),
+            weapon_class,
+        )
+    }
+
+    pub fn item_reference_search_part(
+        &self,
+        query: String,
+        offset: u32,
+        category: Option<ReferenceCategory>,
+        part: Option<ReferencePart>,
+        weapon_class: Option<u32>,
+    ) -> Result<SearchPage, String> {
+        if part.is_some_and(|p| !p.allowed(category))
+            || weapon_class.is_some_and(|c| {
+                category != Some(ReferenceCategory::Weapon)
+                    || part.is_some()
+                    || !(1..=23).contains(&c)
+            })
+        {
+            return Err("invalid item reference subtype".into());
+        }
+        self.search_impl(
+            &SearchRequest {
+                kind: category
+                    .map(ReferenceCategory::source_kind)
+                    .unwrap_or(SearchKind::Equipment),
+                all_items: true,
+                eligible_only: false,
+                query,
+                slot: None,
+                socket: None,
+                host_id: None,
+                player: None,
+                offset: Some(offset),
+                limit: Some(100),
+            },
+            false,
+            category,
+            true,
+            weapon_class,
+            part,
+        )
+    }
+
+    fn reference_category(&self, id: u64, source: SearchKind) -> ReferenceCategory {
+        use ReferenceCategory as C;
+        let slots = self.placements.reference_slots.get(&id);
+        let has =
+            |predicate: fn(u16) -> bool| slots.is_some_and(|ss| ss.iter().copied().any(predicate));
+        if self.is_reference_pet(id) {
+            return C::Pet;
+        }
+        match source {
+            SearchKind::Pet => C::Unknown,
+            SearchKind::Card => C::Card,
+            SearchKind::Enchant => C::Enchant,
+            SearchKind::Equipment if has(|s| (41..=44).contains(&s)) => C::Costume,
+            SearchKind::Equipment if has(|s| (30..=35).contains(&s)) => C::Shadow,
+            SearchKind::Equipment if has(|s| matches!(s, 4 | 110)) => C::Weapon,
+            SearchKind::Equipment if slots.is_some() => C::Armor,
+            SearchKind::Equipment => C::Equipment,
+            _ if self.placements.consumable_references.contains(&id)
+                || self
+                    .buffs
+                    .selection_presets()
+                    .iter()
+                    .any(|p| p.item_id == id) =>
+            {
+                C::Consumable
+            }
+            _ => C::Unknown,
+        }
+    }
+    fn search_impl(
+        &self,
+        request: &SearchRequest,
+        compact: bool,
+        category: Option<ReferenceCategory>,
+        reference_mode: bool,
+        weapon_class: Option<u32>,
+        reference_part: Option<ReferencePart>,
+    ) -> Result<SearchPage, String> {
         if request.query.len() > 512 || request.offset.unwrap_or(0) > 100_000 {
             return Err("search input exceeds bounds".into());
         }
@@ -347,7 +540,34 @@ impl RuntimeCatalog {
                             .or_else(|| all_kinds.iter().find(|(_, source)| known(*source)))
                             .map(|(k, _)| *k)
                             .unwrap_or(SearchKind::Unknown);
-                        candidates.push((id, info, candidate));
+                        let candidate = if reference_mode && self.is_reference_pet(id) {
+                            SearchKind::Pet
+                        } else {
+                            candidate
+                        };
+                        if reference_mode {
+                            use ReferenceCategory as C;
+                            let actual = self.reference_category(id, candidate);
+                            let category_matches = category.is_none_or(|wanted| {
+                                wanted == actual
+                                    || wanted == C::Equipment
+                                        && matches!(actual, C::Weapon | C::Armor)
+                            });
+                            let slot_matches = reference_part.is_none_or(|part| {
+                                self.placements
+                                    .reference_slots
+                                    .get(&id)
+                                    .is_some_and(|slots| part.matches(actual, slots))
+                            });
+                            let weapon_matches = weapon_class.is_none_or(|class| self.programs.item_metadata(id)
+                                .ok().and_then(|m| m.value(crate::core::entities::item_metadata::ItemField::WeaponClass))
+                                == Some(i128::from(class)));
+                            if category_matches && slot_matches && weapon_matches {
+                                candidates.push((id, info, candidate));
+                            }
+                        } else {
+                            candidates.push((id, info, candidate));
+                        }
                     }
                 } else {
                     for (id, kinds) in &self.placements.search_kinds {

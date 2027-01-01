@@ -1,0 +1,13 @@
+{
+  "5": {"percent_per_level": 5},
+  "136": {"percent": 90, "requires_learned": 1003},
+  "271": {"ignore_flee": true},
+  "490": {"ignore_flee": true},
+  "2002": {"unknown": true},
+  "2008": {"ignore_flee": true},
+  "2261": {"ignore_flee": true},
+  "2284": {"flat_by_level": [-30, -25, -20, -15, -10, 0, 5, 10, 15, 20]},
+  "2308": {"flat_per_level": 3},
+  "2477": {"ignore_flee": true},
+  "3006": {"ignore_flee": true}
+}

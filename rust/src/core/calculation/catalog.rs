@@ -19,6 +19,9 @@ use std::collections::BTreeMap;
 /// localized names, read files, fetch data or mutate shared user state.
 pub trait LoadedCalculationSources: Sync {
     fn skill_allocation(&self, job_id: u32) -> Result<&SkillAllocationTree, &str>;
+    fn skill_sp_cost(&self, _id: u32, _level: u16) -> Result<Option<u32>, &str> {
+        Err("skill SP cost source unavailable")
+    }
     fn skill_timing(&self, id: u32) -> Result<Option<SkillTimingBase<'_>>, &str>;
     fn confirmed_record(&self, slot: u16, socket: u8, host: u64, item: u64)
         -> Option<(&str, bool)>;

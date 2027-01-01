@@ -75,7 +75,10 @@
     "case": "case-007.json",
     "frozen": "calculated",
     "report": {
-      "state": "match",
+      "complete": true,
+      "first": "stats.DEX.equip: 36 != 35",
+      "roc_first": "roc.Equip[0].effectlist[3].EffectNumber: 36 != 35",
+      "state": "difference",
       "verified_legacy_grants": [
         {
           "granted": 1,
@@ -670,7 +673,10 @@
     "case": "case-043.json",
     "frozen": "calculated",
     "report": {
-      "state": "match",
+      "complete": true,
+      "first": "stats.DEX.equip: 36 != 35",
+      "roc_first": "roc.Equip[0].effectlist[3].EffectNumber: 36 != 35",
+      "state": "difference",
       "verified_legacy_grants": [
         {
           "granted": 1,
@@ -691,7 +697,10 @@
     "case": "case-045.json",
     "frozen": "calculated",
     "report": {
-      "state": "match",
+      "complete": true,
+      "first": "stats.DEX.equip: 70 != 69",
+      "roc_first": "roc.Equip[0].effectlist[4].EffectNumber: 70 != 69",
+      "state": "difference",
       "verified_legacy_grants": [
         {
           "granted": 5,

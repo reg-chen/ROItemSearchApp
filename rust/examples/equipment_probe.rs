@@ -193,9 +193,8 @@ fn probe(catalog: &LoadoutCatalog, case: Case) -> Result<Json, String> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let catalog = LoadoutCatalog::read_with_overrides(
+    let catalog = LoadoutCatalog::read_with_lua(
         include_str!("../../data/EquipmentProperties.lua"),
-        include_bytes!("../data/json/equipment_overrides.json"),
         include_str!("../data/lua/custom/equipment_overrides.lua"),
     )?;
     let input = io::stdin();

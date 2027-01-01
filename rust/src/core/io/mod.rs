@@ -1,5 +1,6 @@
 //! External data formats and wire adapters; domain computation lives outside.
 pub mod adapters;
+pub mod custom_catalogs;
 mod domain_loaders;
 pub mod equipment_json;
 pub mod legacy_json;
@@ -79,6 +80,7 @@ mod tests {
     }
 }
 pub(crate) mod query_tables;
+pub mod skill_cost_source;
 pub mod skill_timing_source;
 
 pub mod monster_navigation;

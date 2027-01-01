@@ -23,14 +23,14 @@ fn read(file: &str) -> String {
 fn programs() -> LoadoutCatalog {
     LoadoutCatalog::read_with_overrides(
         &read("EquipmentProperties.lua"),
-        include_bytes!("../data/json/equipment_overrides.json"),
-        include_str!("../data/lua/custom/equipment_overrides.lua"),
+        include_bytes!("../fixtures/migrated_catalogs/equipment_overrides.json"),
+        include_str!("../fixtures/migrated_catalogs/equipment_overrides.lua"),
     )
     .unwrap()
 }
 fn buffs() -> BuffCatalog {
     BuffCatalog::read(
-        include_bytes!("../data/json/buff_entries.json"),
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
         &read("skillbuff.lua"),
     )
     .unwrap()

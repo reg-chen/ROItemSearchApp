@@ -12,7 +12,7 @@ sys.path.insert(0, str(root))
 import ro_core as core
 
 runtime = core.build_production_core_runtime(root / "data")
-converted = json.loads((HERE / "data" / "json" / "buff_entries.json").read_text(encoding="utf8"))
+converted = json.loads((HERE / "fixtures" / "migrated_catalogs" / "buff_entries.json").read_text(encoding="utf8"))
 entries = runtime.data.skill_entries
 assert len(converted["entries"]) == len(entries)
 for row, (name, source) in zip(converted["entries"], entries.items()):

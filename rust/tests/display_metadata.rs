@@ -2,7 +2,7 @@ use ro_core::{buffs::BuffCatalog, trigger_rules::AttackTriggerCatalog};
 #[test]
 fn real_source_labels_keep_typed_identity() {
     let buffs = BuffCatalog::read(
-        include_bytes!("../data/json/buff_entries.json"),
+        include_bytes!("../fixtures/migrated_catalogs/buff_entries.json"),
         include_str!("../../data/skillbuff.lua"),
     )
     .unwrap();
@@ -14,8 +14,10 @@ fn real_source_labels_keep_typed_identity() {
         rows.iter().map(|r| r.id).collect::<Vec<_>>(),
         buffs.selected_ids().collect::<Vec<_>>()
     );
-    let attack =
-        AttackTriggerCatalog::read(include_bytes!("../data/json/attack_triggers.json")).unwrap();
+    let attack = AttackTriggerCatalog::read(include_bytes!(
+        "../fixtures/migrated_catalogs/attack_triggers.json"
+    ))
+    .unwrap();
     let ids = attack.rule_ids().collect::<Vec<_>>();
     let row = attack.display(ids[0]).unwrap();
     assert_eq!(row.id, ids[0]);

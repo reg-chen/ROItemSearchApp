@@ -5,8 +5,11 @@ use serde_json::{json, Value};
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const KEY: &[u8] = b"ROItemSearchProject";
+const SKILL_KEY: &[u8] = b"ROItemSearchSkillAllocation";
 const MAX_CHUNK: usize = 64 * 1024 * 1024;
 const MAX_PROJECT: usize = 16 * 1024 * 1024;
+// Private ancillary chunk, unsafe to copy after changes to the raster.
+const COVER_CHUNK: &[u8; 4] = b"roCV";
 
 const fn crc_table() -> [u32; 256] {
     let mut table = [0; 256];
@@ -40,7 +43,9 @@ fn crc32(bytes: &[u8]) -> u32 {
 struct Inspection<'a> {
     insert_at: usize,
     project: Option<&'a [u8]>,
+    skill_allocation: Option<&'a [u8]>,
     project_chunk: Option<std::ops::Range<usize>>,
+    original_cover: Option<&'a [u8]>,
 }
 
 fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
@@ -50,7 +55,9 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
     let mut offset = SIGNATURE.len();
     let mut insert_at = None;
     let mut project = None;
+    let mut skill_allocation = None;
     let mut project_chunk = None;
+    let mut original_cover = None;
     let mut saw_idat = false;
     loop {
         let header = bytes
@@ -88,24 +95,39 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
         if kind == b"IDAT" {
             saw_idat = true;
         }
+        if kind == COVER_CHUNK {
+            if original_cover.is_some() || length > MAX_PROJECT {
+                return Err("duplicate or oversized original cover".into());
+            }
+            original_cover = Some(data);
+        }
         if kind == b"iTXt" {
             if let Some((keyword, tail)) = split_zero(data) {
-                if keyword == KEY {
-                    if project.is_some() {
-                        return Err("duplicate project metadata".into());
+                if keyword == KEY || keyword == SKILL_KEY {
+                    let (target, maximum) = if keyword == KEY {
+                        (&mut project, MAX_PROJECT)
+                    } else {
+                        (
+                            &mut skill_allocation,
+                            super::skill_allocation_json::MAX_BYTES,
+                        )
+                    };
+                    if target.is_some() {
+                        return Err("duplicate RO PNG metadata".into());
                     }
-                    // PNG iTXt contains two raw compression bytes, then two
-                    // NUL-terminated fields (language and translated keyword).
+                    // Same standard, uncompressed iTXt container for both schemas.
                     let rest = tail
                         .strip_prefix(&[0, 0])
-                        .ok_or("unsupported compressed project metadata")?;
+                        .ok_or("unsupported compressed RO PNG metadata")?;
                     let (_, rest) = split_zero(rest).ok_or("invalid iTXt language field")?;
                     let (_, payload) = split_zero(rest).ok_or("invalid iTXt translated keyword")?;
-                    if payload.len() > MAX_PROJECT {
-                        return Err("project metadata exceeds 16 MiB".into());
+                    if payload.len() > maximum {
+                        return Err("RO PNG metadata exceeds size limit".into());
                     }
-                    project = Some(payload);
-                    project_chunk = Some(offset..end);
+                    *target = Some(payload);
+                    if keyword == KEY {
+                        project_chunk = Some(offset..end);
+                    }
                 }
             }
         }
@@ -113,10 +135,15 @@ fn inspect(bytes: &[u8]) -> Result<Inspection<'_>, String> {
             if length != 0 || !saw_idat || end != bytes.len() {
                 return Err("invalid PNG IEND or trailing data".into());
             }
+            if skill_allocation.is_some() && (project.is_some() || original_cover.is_some()) {
+                return Err("mixed RO PNG metadata schemas".into());
+            }
             return Ok(Inspection {
                 insert_at: insert_at.unwrap(),
                 project,
+                skill_allocation,
                 project_chunk,
+                original_cover,
             });
         }
         offset = end;
@@ -156,8 +183,82 @@ pub fn embed_project_png_with_cover(
     project: &Value,
     custom: bool,
 ) -> Result<Vec<u8>, String> {
+    embed_project_png_image(cover, project, custom, None)
+}
+
+/// Preserve a separate original image in a private ancillary chunk. Legacy
+/// readers still obtain the same version-1 project envelope.
+pub fn embed_project_png_combined(
+    rendered: &[u8],
+    project: &Value,
+    original: &[u8],
+) -> Result<Vec<u8>, String> {
+    if original.len() > MAX_PROJECT {
+        return Err("original cover exceeds 16 MiB".into());
+    }
+    let original_info = inspect(original)?;
+    if original_info.project.is_some()
+        || original_info.skill_allocation.is_some()
+        || original_info.original_cover.is_some()
+    {
+        return Err("original cover contains project data".into());
+    }
+    embed_project_png_image(rendered, project, false, Some(original))
+}
+
+/// Embed the same independently versioned skill-allocation JSON as the
+/// standalone file, never a complete Build or renderer-supplied metadata.
+pub fn embed_skill_allocation_png(
+    image: &[u8],
+    file: &super::skill_allocation_json::SkillAllocationFile,
+) -> Result<Vec<u8>, String> {
+    let info = inspect(image)?;
+    if info.project.is_some() || info.skill_allocation.is_some() || info.original_cover.is_some() {
+        return Err("image already contains RO metadata".into());
+    }
+    let payload = file.encode()?;
+    if payload.len() > super::skill_allocation_json::MAX_BYTES {
+        return Err("skill allocation exceeds size limit".into());
+    }
+    let mut metadata = SKILL_KEY.to_vec();
+    metadata.extend_from_slice(&[0; 5]);
+    metadata.extend_from_slice(&payload);
+    let mut output = Vec::with_capacity(image.len() + metadata.len() + 12);
+    output.extend_from_slice(&image[..info.insert_at]);
+    append_chunk(&mut output, b"iTXt", &metadata)?;
+    output.extend_from_slice(&image[info.insert_at..]);
+    Ok(output)
+}
+
+pub fn read_skill_allocation_png(
+    bytes: &[u8],
+) -> Result<super::skill_allocation_json::SkillAllocationFile, String> {
+    let info = inspect(bytes)?;
+    let payload = info
+        .skill_allocation
+        .ok_or("PNG contains no RO skill allocation")?;
+    super::skill_allocation_json::SkillAllocationFile::decode(payload)
+}
+
+fn append_chunk(output: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) -> Result<(), String> {
+    let length = u32::try_from(data.len()).map_err(|_| "invalid PNG chunk length")?;
+    output.extend_from_slice(&length.to_be_bytes());
+    let checksum_start = output.len();
+    output.extend_from_slice(kind);
+    output.extend_from_slice(data);
+    let checksum = crc32(&output[checksum_start..]);
+    output.extend_from_slice(&checksum.to_be_bytes());
+    Ok(())
+}
+
+fn embed_project_png_image(
+    cover: &[u8],
+    project: &Value,
+    custom: bool,
+    original: Option<&[u8]>,
+) -> Result<Vec<u8>, String> {
     let info = inspect(cover)?;
-    if info.project.is_some() {
+    if info.project.is_some() || info.skill_allocation.is_some() || info.original_cover.is_some() {
         return Err("cover already contains project metadata".into());
     }
     if !project.is_object() {
@@ -166,6 +267,8 @@ pub fn embed_project_png_with_cover(
     let mut envelope = json!({"version": 1, "project": project});
     if custom {
         envelope["cover"] = json!("custom");
+    } else if original.is_some() {
+        envelope["cover"] = json!("combined");
     }
     let payload = serde_json::to_vec(&envelope).map_err(|e| e.to_string())?;
     if payload.len() > MAX_PROJECT {
@@ -174,15 +277,14 @@ pub fn embed_project_png_with_cover(
     let mut metadata = KEY.to_vec();
     metadata.extend_from_slice(&[0; 5]);
     metadata.extend_from_slice(&payload);
-    let mut output = Vec::with_capacity(cover.len() + metadata.len() + 12);
+    let mut output = Vec::with_capacity(
+        cover.len() + metadata.len() + original.map_or(0, |b| b.len() + 12) + 12,
+    );
     output.extend_from_slice(&cover[..info.insert_at]);
-    let length = u32::try_from(metadata.len()).map_err(|_| "invalid metadata length")?;
-    output.extend_from_slice(&length.to_be_bytes());
-    let checksum_start = output.len();
-    output.extend_from_slice(b"iTXt");
-    output.extend_from_slice(&metadata);
-    let checksum = crc32(&output[checksum_start..]);
-    output.extend_from_slice(&checksum.to_be_bytes());
+    append_chunk(&mut output, b"iTXt", &metadata)?;
+    if let Some(original) = original {
+        append_chunk(&mut output, COVER_CHUNK, original)?;
+    }
     output.extend_from_slice(&cover[info.insert_at..]);
     Ok(output)
 }
@@ -196,10 +298,24 @@ pub fn custom_project_cover(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
         return Ok(None);
     };
     let envelope: Value = serde_json::from_slice(payload).map_err(|e| e.to_string())?;
-    if envelope.get("version").and_then(Value::as_u64) != Some(1)
-        || envelope.get("cover").and_then(Value::as_str) != Some("custom")
-    {
+    if envelope.get("version").and_then(Value::as_u64) != Some(1) {
         return Ok(None);
+    }
+    match envelope.get("cover").and_then(Value::as_str) {
+        Some("combined") => {
+            let original = info.original_cover.ok_or("missing original cover")?;
+            let nested = inspect(original)?;
+            if nested.project.is_some()
+                || nested.skill_allocation.is_some()
+                || nested.original_cover.is_some()
+            {
+                return Err("original cover contains project data".into());
+            }
+            return Ok(Some(original.to_vec()));
+        }
+        Some("custom") if info.original_cover.is_none() => {}
+        Some("custom") => return Err("unexpected original cover chunk".into()),
+        _ => return Ok(None),
     }
     let range = info
         .project_chunk
@@ -247,6 +363,50 @@ mod tests {
         let custom = embed_project_png_with_cover(&image, &project, true).unwrap();
         assert_eq!(read_project_png(&custom).unwrap(), project);
         assert_eq!(custom_project_cover(&custom).unwrap(), Some(image));
+    }
+
+    #[test]
+    fn combined_report_restores_only_original_cover() {
+        let report = cover();
+        let original = cover();
+        let project = json!({"build": 1});
+        let combined = embed_project_png_combined(&report, &project, &original).unwrap();
+        assert_eq!(read_project_png(&combined).unwrap(), project);
+        assert_eq!(
+            custom_project_cover(&combined).unwrap(),
+            Some(original.clone())
+        );
+        assert!(embed_project_png_combined(&report, &project, &combined).is_err());
+        let reopened = custom_project_cover(&combined).unwrap().unwrap();
+        let resaved = embed_project_png_combined(&report, &project, &reopened).unwrap();
+        assert_eq!(resaved, combined);
+        let plain = embed_project_png(&report, &project).unwrap();
+        assert_eq!(custom_project_cover(&plain).unwrap(), None);
+    }
+
+    #[test]
+    fn skill_allocation_png_is_separate_and_preserves_raster() {
+        use super::super::skill_allocation_json::SkillAllocationFile;
+        use crate::skill_allocation::LearnedSkill;
+        let image = cover();
+        let levels = vec![LearnedSkill { id: 5460, level: 3 }];
+        let file = SkillAllocationFile::new(42, levels.clone());
+        let encoded = embed_skill_allocation_png(&image, &file).unwrap();
+        assert_eq!(read_skill_allocation_png(&encoded).unwrap().skills, levels);
+        let at = inspect(&image).unwrap().insert_at;
+        let extra = encoded.len() - image.len();
+        assert_eq!(&encoded[at + extra..], &image[at..]);
+        assert!(read_project_png(&encoded).is_err());
+        assert!(embed_project_png(&encoded, &json!({"x":1})).is_err());
+        assert!(
+            read_skill_allocation_png(&embed_project_png(&image, &json!({"x":1})).unwrap())
+                .is_err()
+        );
+        assert!(embed_skill_allocation_png(&encoded, &file).is_err());
+        let mut corrupt = encoded;
+        let end = corrupt.len() - 1;
+        corrupt[end] ^= 1;
+        assert!(read_skill_allocation_png(&corrupt).is_err());
     }
 
     #[test]

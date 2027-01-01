@@ -4,7 +4,7 @@ use super::{
     CharacterStatResult, ExtraAttachment, LoadoutCatalog, LoadoutResult,
 };
 use crate::aggregation::{aggregate, aggregate_reports};
-use crate::buffs::{BuffCatalog, BuffResult};
+use crate::buffs::{BuffCatalog, BuffResult, SelectedPhase};
 use crate::effects::Flag;
 use crate::eval::{Context, ContextInputs, GradeInput, Value};
 use crate::rune_rules::{RuneSelection, ValidatedRune};
@@ -290,8 +290,12 @@ impl LoadoutCatalog {
         )?;
         let after_equipment = initial.with_effects(&equipment)?;
         after_equipment.sync(context);
-        buffs.selected =
-            catalog.run_selected(request.selected_buffs, Some(false), context, request.traced);
+        let mut selected = catalog.run_selected_indexed(
+            request.selected_buffs,
+            Some(SelectedPhase::Ordinary),
+            context,
+            request.traced,
+        );
         // Frozen passive stage uses the last scalar grade from an equipment
         // invocation, not the grade map used for sets.
         let legacy_grade = prepared
@@ -300,7 +304,27 @@ impl LoadoutCatalog {
             .map_or(0, |slot| context.slot_grades[&u32::from(*slot)]);
         context.grade = GradeInput::Scalar(legacy_grade);
         buffs.passive = catalog.run_passive(context, request.traced);
-        let before_deferred = initial.with_effects(&aggregate_reports(
+        // Focus is a distinct eligible-stat snapshot, not the entire equipment
+        // aggregate. The reviewed permanent sources affect it; unrelated
+        // equipment scripts/cards and ordinary Buffs do not.
+        let focus_snapshot = after_equipment.with_focus_sources(
+            selected
+                .iter()
+                .map(|(_, report)| report)
+                .chain(&buffs.passive),
+        )?;
+        focus_snapshot.sync(context);
+        selected.extend(catalog.run_selected_indexed(
+            request.selected_buffs,
+            Some(SelectedPhase::Focus),
+            context,
+            request.traced,
+        ));
+        // Preserve original catalog aggregation order even though focus has a
+        // dependency on passive results.
+        selected.sort_by_key(|(index, _)| *index);
+        buffs.selected = selected.into_iter().map(|(_, report)| report).collect();
+        let before_deferred = focus_snapshot.with_effects(&aggregate_reports(
             auxiliary
                 .equipment_reports(&loadout)
                 .chain(&auxiliary.skill_reports)
@@ -308,8 +332,12 @@ impl LoadoutCatalog {
                 .chain(&buffs.passive),
         )?)?;
         before_deferred.sync(context);
-        buffs.deferred =
-            catalog.run_selected(request.selected_buffs, Some(true), context, request.traced);
+        buffs.deferred = catalog.run_selected(
+            request.selected_buffs,
+            Some(SelectedPhase::Deferred),
+            context,
+            request.traced,
+        );
         let effects = aggregate_reports(
             auxiliary
                 .equipment_reports(&loadout)
@@ -318,7 +346,7 @@ impl LoadoutCatalog {
                 .chain(&buffs.passive)
                 .chain(&buffs.deferred),
         )?;
-        let final_stats = initial.with_effects(&effects)?;
+        let final_stats = focus_snapshot.with_effects(&effects)?;
         final_stats.sync(context);
         Ok(CharacterEffectResult {
             character: CharacterStatResult {

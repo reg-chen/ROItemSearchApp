@@ -73,6 +73,15 @@ pub struct ResolvedCombatRequest<'a> {
     pub skills: &'a [SkillUse<'a>],
     pub modifiers: DamageModifiers,
 }
+/// Request-local conditions; callers must explicitly supply enemy flee evidence.
+#[derive(Clone, Debug, Default)]
+pub struct CombatScenario {
+    pub enemy_flee: Option<crate::core::calculation::accuracy::EnemyFlee>,
+    pub enemy_critical_requirement:
+        Option<crate::core::calculation::accuracy::EnemyCriticalRequirement>,
+    pub target_conditions: Vec<crate::skill_rules::TargetCondition>,
+}
+
 #[derive(Clone, Debug)]
 pub struct ResolvedBattleTarget {
     pub id: Option<crate::MonsterId>,
@@ -135,7 +144,9 @@ impl CombatError {
         Self::Skill {
             id: id.clone(),
             kind,
-            reason: reason.into(),
+            reason: rules
+                .reviewed_coverage(id)
+                .map_or_else(|| reason.into(), |coverage| coverage.detail.clone()),
         }
     }
 }
@@ -158,18 +169,141 @@ pub struct SkillCalculation {
     pub plan: SkillPlan,
     pub damage: SkillDamage,
     pub timing: Result<SkillTiming, TimingUnavailable>,
+    pub reviewed_coverage: Option<crate::skill_rules::ReviewedSkillCoverage>,
+    pub sp_cost: Result<
+        crate::core::calculation::resources::SkillSpCost,
+        crate::core::calculation::resources::SpCostUnavailable,
+    >,
+    /// One result for each actual planned segment, including mixed attacks.
+    pub segment_critical_probability: Vec<
+        Result<
+            crate::core::calculation::accuracy::SkillCriticalProbability,
+            crate::core::calculation::accuracy::HitUnavailable,
+        >,
+    >,
+    pub physical_hit: Result<
+        crate::core::calculation::accuracy::PhysicalHitRate,
+        crate::core::calculation::accuracy::HitUnavailable,
+    >,
 }
 
 #[derive(Debug)]
 pub struct CombatCalculation {
     pub character: CharacterCalculation,
     pub skills: Vec<SkillCalculation>,
+    pub accuracy: crate::core::calculation::accuracy::AccuracyProfile,
+    pub raw_cri: f64,
+    pub cri_weapon_multiplier: f64,
+    pub critical_probability: Result<
+        crate::core::calculation::accuracy::CriticalProbability,
+        crate::core::calculation::accuracy::HitUnavailable,
+    >,
+    pub normal_hit: Result<
+        crate::core::calculation::accuracy::PhysicalHitRate,
+        crate::core::calculation::accuracy::HitUnavailable,
+    >,
+    pub double_hit: Result<
+        crate::core::calculation::accuracy::PhysicalHitRate,
+        crate::core::calculation::accuracy::HitUnavailable,
+    >,
 }
 
 impl CombatCalculation {
     /// Missing optional timing is not incomplete damage/character coverage.
     pub fn complete(&self) -> bool {
         self.character.complete()
+    }
+    /// Optional capability issues are separate from legacy damage/effect
+    /// completeness, so adding an optional accuracy source does not alter
+    /// the frozen oracle or old ROC/export admission.
+    pub fn capability_issues(&self) -> Vec<crate::core::calculation::diagnostics::Issue> {
+        use crate::core::calculation::diagnostics::{skill_id, Impact, Issue, Severity};
+        use crate::core::calculation::{
+            accuracy::HitUnavailable as H, resources::SpCostUnavailable as S,
+        };
+        let mut issues = Vec::new();
+        let mut append = |code, field, skill: Option<&SkillId>, message: Option<String>| {
+            let mut issue = Issue::new(code, Severity::Warning, Impact::Unavailable, field);
+            issue.location.skill_id = skill.map(skill_id);
+            issue.message = message;
+            issues.push(issue);
+        };
+        if let Err(reason) = &self.normal_hit {
+            append(reason.code(), "enemy_flee", None, None);
+        }
+        if let Err(reason) = &self.critical_probability {
+            append(reason.code(), "enemy_critical_requirement", None, None);
+        }
+        for skill in &self.skills {
+            if let Err(reason) = &skill.physical_hit {
+                if !matches!(reason, H::NotPhysical | H::MissingEnemyFlee) {
+                    append(reason.code(), "physical_hit", Some(&skill.id), None);
+                }
+            }
+            // Multiple repeated hits must not duplicate the same warning.
+            let mut critical_issues = Vec::new();
+            for reason in skill
+                .segment_critical_probability
+                .iter()
+                .filter_map(|r| r.as_ref().err())
+            {
+                if !matches!(reason, H::NotCritical | H::MissingEnemyCriticalRequirement)
+                    && !critical_issues.contains(reason)
+                {
+                    critical_issues.push(*reason);
+                    append(
+                        reason.code(),
+                        "skill_critical_probability",
+                        Some(&skill.id),
+                        None,
+                    );
+                }
+            }
+            if let Err(reason) = &skill.sp_cost {
+                let code = match reason {
+                    S::CustomSkill => "custom_skill_sp_cost_unavailable",
+                    S::MissingLevel => "missing_skill_sp_cost_level",
+                    S::Source(_) => "skill_sp_cost_source_unavailable",
+                    S::DynamicConsumption => "dynamic_skill_sp_consumption",
+                    S::InvalidNumeric => "invalid_skill_sp_cost",
+                };
+                append(
+                    code,
+                    "sp_cost",
+                    Some(&skill.id),
+                    if let S::Source(detail) = reason {
+                        Some(detail.clone())
+                    } else {
+                        None
+                    },
+                );
+            }
+            if let Some(coverage) = &skill.reviewed_coverage {
+                use crate::skill_rules::ReviewedSkillStatus::*;
+                match coverage.status {
+                    ReferenceSupported | ConfirmedCorrection => {}
+                    PartialRule => append(
+                        "partial_skill_rule",
+                        "skill_rule",
+                        Some(&skill.id),
+                        Some(coverage.detail.clone()),
+                    ),
+                    SourceConflict => append(
+                        "skill_rule_source_conflict",
+                        "skill_rule",
+                        Some(&skill.id),
+                        Some(coverage.detail.clone()),
+                    ),
+                    FormulaUnconfirmed => append(
+                        "unconfirmed_skill_formula",
+                        "skill_rule",
+                        Some(&skill.id),
+                        Some(coverage.detail.clone()),
+                    ),
+                }
+            }
+        }
+        issues
     }
     pub fn issues(&self) -> Vec<crate::core::calculation::diagnostics::Issue> {
         let mut issues = self.character.issues();
@@ -251,6 +385,21 @@ impl CalculationCatalog<'_> {
         extras: &CharacterExtras,
         rules: &SkillRuleCatalog,
     ) -> Result<CombatCalculation, CombatError> {
+        self.calculate_resolved_combat_with_scenario(
+            request,
+            extras,
+            rules,
+            &CombatScenario::default(),
+        )
+    }
+
+    pub fn calculate_resolved_combat_with_scenario(
+        &self,
+        request: ResolvedCombatRequest<'_>,
+        extras: &CharacterExtras,
+        rules: &SkillRuleCatalog,
+        scenario: &CombatScenario,
+    ) -> Result<CombatCalculation, CombatError> {
         if request.character.target.is_some() || request.character.build.target != request.target.id
         {
             return Err(CombatError::Input(InputFault::new(
@@ -259,7 +408,7 @@ impl CalculationCatalog<'_> {
                 "unresolved or mismatched combat target ID",
             )));
         }
-        self.calculate_combat_resolved(
+        self.calculate_combat_scenario(
             CombatRequest {
                 character: request.character,
                 custom_target: None,
@@ -270,6 +419,7 @@ impl CalculationCatalog<'_> {
             rules,
             request.target.battle,
             request.target.mdefc,
+            scenario,
         )
     }
 
@@ -283,6 +433,44 @@ impl CalculationCatalog<'_> {
         target: BattleTarget,
         mdefc: f64,
     ) -> Result<CombatCalculation, CombatError> {
+        let scenario = request
+            .character
+            .target
+            .map_or_else(CombatScenario::default, |monster| {
+                use crate::core::calculation::accuracy::{EnemyCriticalRequirement, EnemyFlee};
+                CombatScenario {
+                    enemy_flee: monster
+                        .flee
+                        .map(|flee| EnemyFlee::Explicit {
+                            flee: f64::from(flee),
+                        })
+                        .or_else(|| {
+                            Some(EnemyFlee::MonsterStats {
+                                level: u32::try_from(monster.level).ok()?,
+                                agility: monster.agility?,
+                            })
+                        }),
+                    enemy_critical_requirement: monster.raw_luck.map(|luck| {
+                        EnemyCriticalRequirement::MonsterLuck {
+                            luck: f64::from(luck),
+                        }
+                    }),
+                    target_conditions: Vec::new(),
+                }
+            });
+        self.calculate_combat_scenario(request, extras, rules, target, mdefc, &scenario)
+    }
+
+    fn calculate_combat_scenario(
+        &self,
+        request: CombatRequest<'_>,
+        extras: &CharacterExtras,
+        rules: &SkillRuleCatalog,
+        target: BattleTarget,
+        mdefc: f64,
+        scenario: &CombatScenario,
+    ) -> Result<CombatCalculation, CombatError> {
+        use crate::core::calculation::{accuracy, resources};
         use CombatError as E;
         let build = request.character.build;
         let modifiers = request.modifiers;
@@ -318,6 +506,21 @@ impl CalculationCatalog<'_> {
             .map_err(E::Character)?;
         let effects = &character.effects.effects;
         let stats = character.effects.character.final_stats;
+        let accuracy = accuracy::AccuracyProfile::from_character(
+            base_level,
+            stats.total,
+            effects,
+            character.right_weapon.class,
+            &character.enabled_skills,
+        );
+
+        let critical = crate::attack::critical_factors(
+            base_level,
+            stats.total,
+            character.right_weapon.class,
+            target,
+            effects,
+        );
 
         let metadata = |slot| -> Result<Option<&ItemMetadata>, E> {
             let Some(piece) = build.equipment.iter().find(|p| p.slot == slot) else {
@@ -427,12 +630,13 @@ impl CalculationCatalog<'_> {
                 .transpose()
                 .map_err(|e| error(SkillFailure::Formula, e))?;
             let plan = rule
-                .plan(
+                .plan_with_target_conditions(
                     &skill.id,
                     &ctx,
                     target.race,
                     attack_element,
                     formula.as_ref(),
+                    &scenario.target_conditions,
                 )
                 .map_err(|e| error(SkillFailure::Plan, e))?;
             let damage = plan
@@ -470,6 +674,56 @@ impl CalculationCatalog<'_> {
                         .map_err(TimingUnavailable::Calculation)
                     }),
             };
+            let sp_cost = match skill.id.0 {
+                Id::Custom(_) => Err(resources::SpCostUnavailable::CustomSkill),
+                Id::Official(id) => self
+                    .source
+                    .skill_sp_cost(id.get(), skill.level)
+                    .map_err(|e| resources::SpCostUnavailable::Source(e.to_owned()))
+                    .and_then(|base| base.ok_or(resources::SpCostUnavailable::MissingLevel))
+                    .and_then(|base| resources::calculate_skill_sp_cost(effects, id.get(), base)),
+            };
+            let physical_hit = if plan
+                .segments
+                .iter()
+                .any(|segment| segment.input.kind != crate::damage::AttackKind::Magic)
+            {
+                match skill.id.0 {
+                    Id::Official(id) => accuracy.resolve(
+                        scenario.enemy_flee,
+                        accuracy::skill_adjustment_with_support(
+                            id.get(),
+                            skill.level,
+                            &character.enabled_skills,
+                        ),
+                    ),
+                    Id::Custom(_) => Err(accuracy::HitUnavailable::UnknownSkillCorrection),
+                }
+            } else {
+                Err(accuracy::HitUnavailable::NotPhysical)
+            };
+            let segment_critical_probability = plan
+                .segments
+                .iter()
+                .map(|segment| {
+                    if segment.input.kind != crate::damage::AttackKind::Physical
+                        || segment.input.critical_hit <= 0.0
+                    {
+                        return Err(accuracy::HitUnavailable::NotCritical);
+                    }
+                    let adjustment = match skill.id.0 {
+                        Id::Official(id) => accuracy::skill_critical_adjustment(id.get()),
+                        Id::Custom(_) => None,
+                    }
+                    .ok_or(accuracy::HitUnavailable::UnknownSkillCriticalCorrection)?;
+                    accuracy::skill_critical_probability(
+                        critical.raw(),
+                        critical.weapon_multiplier,
+                        scenario.enemy_critical_requirement,
+                        adjustment,
+                    )
+                })
+                .collect();
             skills.push(SkillCalculation {
                 id: skill.id.clone(),
                 level: skill.level,
@@ -478,8 +732,31 @@ impl CalculationCatalog<'_> {
                 plan,
                 damage,
                 timing,
+                reviewed_coverage: rules.reviewed_coverage(&skill.id).cloned(),
+                sp_cost,
+                segment_critical_probability,
+                physical_hit,
             });
         }
-        Ok(CombatCalculation { character, skills })
+
+        // Accuracy metadata is optional. The legacy attack trace retains
+        // its original LUK behavior; never infer the new probability from
+        // a possibly-placeholder LUK when the caller did not resolve it.
+        let critical_probability = scenario
+            .enemy_critical_requirement
+            .ok_or(accuracy::HitUnavailable::MissingEnemyCriticalRequirement)
+            .and_then(|enemy| {
+                accuracy::critical_probability(critical.raw(), critical.weapon_multiplier, enemy)
+            });
+        Ok(CombatCalculation {
+            character,
+            skills,
+            accuracy,
+            raw_cri: critical.raw(),
+            cri_weapon_multiplier: critical.weapon_multiplier,
+            critical_probability,
+            normal_hit: accuracy.normal(scenario.enemy_flee),
+            double_hit: accuracy.double(scenario.enemy_flee),
+        })
     }
 }

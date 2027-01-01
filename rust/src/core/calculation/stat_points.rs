@@ -44,6 +44,15 @@ pub fn stat_used(value: i64) -> i128 {
     let r = n % 5;
     low + 16 * n + 4 * (5 * q * (q - 1) / 2 + q * r)
 }
+/// Marginal allocation cost for one additional ordinary base stat point.
+/// Uses the same frozen cumulative rule as the total allocation.
+pub fn next_stat_cost(value: i64) -> Option<i128> {
+    if value < 0 {
+        return None;
+    }
+    let next = value.checked_add(1)?;
+    stat_used(next).checked_sub(stat_used(value))
+}
 pub fn trait_total(level: u16) -> i128 {
     if level < 200 {
         return 0;

@@ -896,8 +896,11 @@ mod tests {
         selected_buffs: &[BuffId],
         job_id: u32,
     ) -> MovementReport {
-        let buff_catalog =
-            BuffCatalog::read(include_bytes!("../../../data/json/buff_entries.json"), "").unwrap();
+        let buff_catalog = BuffCatalog::read(
+            include_bytes!("../../../fixtures/migrated_catalogs/buff_entries.json"),
+            "",
+        )
+        .unwrap();
         calculate_movement(MovementRequest {
             region: "TWRO",
             state,
@@ -914,8 +917,11 @@ mod tests {
     }
     #[test]
     fn shared_movement_buff_rules_use_measured_levels_and_job() {
-        let catalog =
-            BuffCatalog::read(include_bytes!("../../../data/json/buff_entries.json"), "").unwrap();
+        let catalog = BuffCatalog::read(
+            include_bytes!("../../../fixtures/migrated_catalogs/buff_entries.json"),
+            "",
+        )
+        .unwrap();
         let lif = catalog
             .displays()
             .find(|r| {

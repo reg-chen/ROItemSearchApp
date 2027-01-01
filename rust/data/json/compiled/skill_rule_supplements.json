@@ -1,0 +1,278 @@
+{
+  "2005": {
+    "max_level": 5,
+    "kind": "physical",
+    "formula": "(WPon(3)250:0+WPon(4|5)400:0+WPon(3|4|5)0:300)*Sklv*BLV/100",
+    "element": 0,
+    "hits": "WPon(3)2:1",
+    "special_ranged_weapons": [
+      4,
+      5
+    ],
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official weapon-specific multipliers/hits; external BLV divisor."
+    },
+    "code": "RK_WINDCUTTER"
+  },
+  "2017": {
+    "max_level": 1,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Official description lacks damage coefficients; rune and critical behavior unverified."
+    },
+    "code": "RK_STORMBLAST"
+  },
+  "400": {
+    "max_level": 5,
+    "kind": "magic",
+    "formula": "70*Sklv*BLV/100",
+    "element": 8,
+    "hits": "Sklv",
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official ghost damage, level-dependent hits and BaseLv scaling."
+    },
+    "code": "HW_NAPALMVULCAN"
+  },
+  "2204": {
+    "max_level": 5,
+    "kind": "magic",
+    "formula": "(1000+Sklv*300)*BLV/100",
+    "element": 2,
+    "hits": "-5",
+    "special_formula": "(1200+Sklv*600)*BLV/100",
+    "special_target_conditions": [
+      "frost"
+    ],
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official frost (not frozen) target state; five display splits from reference."
+    },
+    "code": "WL_JACKFROST"
+  },
+  "5214": {
+    "max_level": 5,
+    "kind": "magic",
+    "formula": "(Sklv*2800+total_SPL*5)*BLV/100",
+    "element": 9,
+    "hits": "1",
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official 2800% per level, undead magic, BLV and SPL; SPL coefficient from reference."
+    },
+    "code": "AG_DEADLY_PROJECTION"
+  },
+  "2278": {
+    "max_level": 5,
+    "required_weapon_classes": [
+      6,
+      7
+    ],
+    "ranged": true,
+    "coverage": {
+      "status": "source_conflict",
+      "detail": "Only existing formula retained; official 200/240/280/320/360 differs from reference. Ranged and axe requirement corroborated."
+    },
+    "code": "NC_AXEBOOMERANG"
+  },
+  "2310": {
+    "max_level": 10,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Shield requirement, STR, VIT, weight, refine known; placement of special VIT*refine damage stage unverified."
+    },
+    "code": "LG_SHIELDPRESS"
+  },
+  "2454": {
+    "max_level": 10,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Reference fixes both learned passives at level 5; current official description differs in passive wording; exact coefficients unconfirmed."
+    },
+    "code": "SO_VARETYR_SPEAR"
+  },
+  "2446": {
+    "max_level": 5,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "External formula constant conflicts with its own Earth Endow note; variable level scaling unknown."
+    },
+    "code": "SO_EARTHGRAVE"
+  },
+  "2450": {
+    "max_level": 5,
+    "kind": "magic",
+    "formula": "(Sklv*40+3*total_INT)*BLV/100",
+    "element": 5,
+    "hits": "1",
+    "coverage": {
+      "status": "partial_rule",
+      "detail": "Single periodic tick only; interval, duration and cloud-poison resistance changes not inferred."
+    },
+    "code": "SO_CLOUD_KILL"
+  },
+  "2448": {
+    "max_level": 5,
+    "kind": "magic",
+    "formula": "(1000+Sklv*300+total_INT)*BLV/100",
+    "element": 5,
+    "hits": "1",
+    "special_formula": "(1000+Sklv*500+total_INT)*BLV/100",
+    "special_target_conditions": [
+      "cloud_poison"
+    ],
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official normal and cloud-poison progression; INT coefficient and BLV divisor from reference."
+    },
+    "code": "SO_POISON_BUSTER"
+  },
+  "2445": {
+    "max_level": 10,
+    "coverage": {
+      "status": "partial_rule",
+      "detail": "Existing formula retained, assumes level 10 bolt. Bolt identity/level/element and repeated SP cost not modeled."
+    },
+    "code": "SO_SPELLFIST"
+  },
+  "271": {
+    "max_level": 5,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Remaining SP, special ATK, sphere and defense behavior not safely expressible in current formula."
+    },
+    "code": "MO_EXTREMITYFIST"
+  },
+  "2518": {
+    "max_level": 5,
+    "kind": "physical",
+    "formula": "(40+WPon(12)50:0)*Sklv*BLV/100",
+    "element": 0,
+    "hits": "Sklv",
+    "ranged": true,
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official knuckle-specific coefficients and level-dependent hit count; BLV scaling."
+    },
+    "code": "SR_RIDEINLIGHTNING"
+  },
+  "2476": {
+    "max_level": 10,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "External formula hardcodes max skill, cart remodeling V and cart-weight dependency; lower levels unverified."
+    },
+    "code": "GN_CART_TORNADO"
+  },
+  "2483": {
+    "max_level": 10,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Per-plant damage known in reference, target overlap and display hit count not verified."
+    },
+    "code": "GN_CRAZYWEED"
+  },
+  "2481": {
+    "max_level": 10,
+    "kind": "physical",
+    "formula": "(400+Sklv*200+total_INT)*BLV/100",
+    "element": 0,
+    "hits": "-2",
+    "ranged": true,
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official normal base, BLV/INT and ranged; external split count. Post-hit vulnerability is not applied to the triggering hit."
+    },
+    "code": "GN_SPORE_EXPLOSION"
+  },
+  "490": {
+    "max_level": 10,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Target VIT and player-target reduction missing; no default invented."
+    },
+    "code": "CR_ACIDDEMONSTRATION"
+  },
+  "542": {
+    "max_level": 5,
+    "kind": "magic",
+    "formula": "100+Sklv*100",
+    "element": 3,
+    "hits": "1",
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official per-level magic multiplier and wind element."
+    },
+    "code": "NJ_KAMAITACHI"
+  },
+  "2566": {
+    "max_level": 10,
+    "kind": "physical",
+    "formula": "(500+200*Sklv)*BLV/100",
+    "element": 0,
+    "hits": "1",
+    "ranged": true,
+    "special_formula": "(500+200*Sklv)*BLV/50",
+    "special_target_conditions": [
+      "crimson_marker"
+    ],
+    "required_weapon_classes": [
+      21
+    ],
+    "coverage": {
+      "status": "source_conflict",
+      "detail": "Use official 700\u20132500 progression and doubled marker damage; external reference 250*level differs below max. BLV divisor from reference."
+    },
+    "code": "RL_D_TAIL"
+  },
+  "2554": {
+    "max_level": 10,
+    "kind": "physical",
+    "formula": "(1000+Sklv*200)*BLV/120",
+    "element": 0,
+    "hits": "1",
+    "ranged": true,
+    "required_weapon_classes": [
+      20
+    ],
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official base progression and shotgun requirement; reference BLV/120 denominator not independently measured."
+    },
+    "code": "RL_BANISHING_BUSTER"
+  },
+  "421": {
+    "max_level": 7,
+    "kind": "physical",
+    "formula": "30+Sklv*10",
+    "element": 0,
+    "hits": "-3",
+    "ranged": true,
+    "coverage": {
+      "status": "partial_rule",
+      "detail": "Official ranged baseline; running, tumbling and power-state bonus not modeled."
+    },
+    "code": "TK_JUMPKICK"
+  },
+  "2579": {
+    "max_level": 7,
+    "kind": "physical",
+    "formula": "600+Sklv*100+floor(Sklv/4)*100",
+    "element": 0,
+    "hits": "1",
+    "coverage": {
+      "status": "reference_supported",
+      "detail": "Official level progression with increase at level 4."
+    },
+    "code": "SJ_NEWMOONKICK"
+  },
+  "5033": {
+    "max_level": 5,
+    "coverage": {
+      "status": "formula_unconfirmed",
+      "detail": "Official below-half-HP double and repeated proc; reference unexplained 2.2 multiplier; proc chance/segment contract uncertain."
+    },
+    "code": "SU_PICKYPECK"
+  }
+}

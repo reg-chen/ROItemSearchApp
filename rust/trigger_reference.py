@@ -17,9 +17,9 @@ from evaluation_reference import instrument, Trace
 runtime = core.build_production_core_runtime(root / "data")
 data = runtime.data
 legacy_skills = data.skill_buffs
-skill_rows = json.loads((HERE / "data/json/skill_triggers.json").read_text(encoding="utf8"))
-attack_rows = json.loads((HERE / "data/json/attack_triggers.json").read_text(encoding="utf8"))
-buffs = json.loads((HERE / "data/json/buff_entries.json").read_text(encoding="utf8"))
+skill_rows = json.loads((HERE / "fixtures/migrated_catalogs/skill_triggers.json").read_text(encoding="utf8"))
+attack_rows = json.loads((HERE / "fixtures/migrated_catalogs/attack_triggers.json").read_text(encoding="utf8"))
+buffs = json.loads((HERE / "fixtures/migrated_catalogs/buff_entries.json").read_text(encoding="utf8"))
 buff_ids = {e["legacy_label"]: e["id"] for e in buffs["entries"]}
 raw_attacks = core.read_attack_triggers((root / "data/USER_AttackTriggers.lua").read_text(encoding="utf-8-sig"))
 assert len(skill_rows["rules"]) == len(legacy_skills.rules) == 83

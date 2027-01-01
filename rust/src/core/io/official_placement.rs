@@ -122,6 +122,7 @@ pub struct ItemFacts {
     pub costume_targets: HashSet<u16>,
     pub excluded_ordinary_card: bool,
     pub pet: bool,
+    pub consumable_reference: bool,
 }
 
 pub struct SourceRules {
@@ -527,6 +528,26 @@ impl SourceRules {
             && !(["服飾", "의상"].iter().any(|p| series.starts_with(p))
                 && kind == SourceKind::Equipment
                 && !slots.is_empty());
+        // Iteminfo omits a universal consumable enum on TWRO. Only clear
+        // description evidence is used for display-only categorization.
+        let consumable_reference = kind == SourceKind::Unknown
+            && !pet
+            && lines.iter().any(|line| {
+                let t = line.trim();
+                (t.starts_with("使用後") || t.starts_with("使用時"))
+                    && (t.contains("消耗")
+                        || t.contains("消失")
+                        || t.contains("恢復HP")
+                        || t.contains("恢復SP")
+                        || t.contains("HP恢復")
+                        || t.contains("SP恢復"))
+                    || t.starts_with("食用後")
+                    || t.starts_with("飲用後")
+                    || t.contains("體力恢復劑")
+                    || t.contains("精神恢復劑")
+                    || t.contains("治療劑") && t.contains("治療")
+                    || t.contains("食用後") && (t.contains("HP") || t.contains("SP"))
+            });
         ItemFacts {
             kind,
             slots,
@@ -537,6 +558,7 @@ impl SourceRules {
             // The broad egg-name pattern must not override an explicit costume
             // equipment descriptor (e.g. 驚奇魔物蛋籃).
             pet,
+            consumable_reference,
         }
     }
 
@@ -774,6 +796,9 @@ pub struct OfficialPlacements {
     pub(crate) pets: BTreeMap<u64, Requirements>,
     /// Source categories captured during the same item classification pass.
     pub search_kinds: BTreeMap<u64, BTreeSet<SourceKind>>,
+    /// Read-only placement evidence, including items without executable effects.
+    pub(crate) reference_slots: BTreeMap<u64, BTreeSet<u16>>,
+    pub(crate) consumable_references: BTreeSet<u64>,
 }
 
 impl OfficialPlacements {
@@ -812,9 +837,17 @@ impl OfficialPlacements {
         let mut pets = BTreeMap::new();
         let mut hosts = HashMap::new();
         let mut attachments = HashMap::new();
+        let mut reference_slots = BTreeMap::new();
+        let mut consumable_references = BTreeSet::new();
         let mut search_kinds: BTreeMap<u64, BTreeSet<SourceKind>> = BTreeMap::new();
         for item in items.iter() {
             let facts = rules.facts(item);
+            if !facts.slots.is_empty() {
+                reference_slots.insert(item.id, facts.slots.iter().copied().collect());
+            }
+            if facts.consumable_reference {
+                consumable_references.insert(item.id);
+            }
             if facts.pet {
                 search_kinds
                     .entry(item.id)
@@ -986,6 +1019,8 @@ impl OfficialPlacements {
             audit,
             pets,
             search_kinds,
+            reference_slots,
+            consumable_references,
         })
     }
 }

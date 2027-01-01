@@ -45,3 +45,61 @@ fn frozen_rotation_events_and_summary() {
     assert_eq!(aspd_interval_ms(194), 140);
     assert_eq!(aspd_interval_ms(-1), 4000);
 }
+
+#[test]
+fn repeated_skill_frequency_matches_the_frozen_scheduler() {
+    use ro_core::{
+        aggregation::AggregatedEffects,
+        rotation::{repeated_skill_frequency, timing_ms, RotationOptions, RotationSkill},
+        timing::{calculate_skill_timing, SkillTimingBase},
+    };
+    for (cast, gcd, cooldown, aspd, expected) in [
+        (0, 85, 300, 193, 300),
+        (0, 85, 0, 193, 140),
+        (100, 500, 200, 193, 600),
+        (200, 100, 700, 190, 900),
+    ] {
+        let timing = calculate_skill_timing(
+            &AggregatedEffects::default(),
+            2214,
+            1,
+            SkillTimingBase {
+                fixed_ms: &[cast],
+                variable_ms: &[0],
+                global_post_ms: &[gcd],
+                cooldown_ms: &[cooldown],
+            },
+            0.0,
+            0.0,
+        )
+        .unwrap();
+        let rate = repeated_skill_frequency(&timing, aspd).unwrap();
+        assert_eq!(rate.interval_ms, expected);
+        assert!((rate.casts_per_second - 1000.0 / expected as f64).abs() < 1e-12);
+        let skill = RotationSkill {
+            entry_id: 1,
+            skill_id: fixture::id(&serde_json::json!(2214)),
+            level: 1,
+            cast_ms: timing_ms(timing.cast_total_ms).unwrap(),
+            gcd_ms: timing_ms(timing.delays.global_post_ms).unwrap(),
+            cooldown_ms: timing_ms(timing.delays.cooldown_ms).unwrap(),
+            damage: 1.0,
+            min_damage: 1.0,
+            enabled: true,
+            uses_aspd: true,
+            auto_cast_target: None,
+            auto_only: false,
+            motion_ms: None,
+        };
+        let result =
+            simulate_rotation(&[skill], RotationOptions::default(), aspd_interval_ms(aspd))
+                .unwrap();
+        assert!(result.events.len() >= 2);
+        assert_eq!(
+            result.events[1].start_ms - result.events[0].start_ms,
+            expected
+        );
+    }
+    assert_eq!(timing_ms(85.9), Some(85));
+    assert_eq!(timing_ms(f64::NAN), None);
+}

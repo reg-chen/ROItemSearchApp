@@ -62,7 +62,7 @@ fn valid_digest(value: &str) -> bool {
 impl RulesetRegistry {
     pub fn read(text: &str) -> Result<Self, String> {
         let registry: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        if registry.schema_version != 1 || registry.profiles.is_empty() {
+        if !matches!(registry.schema_version, 1 | 2) || registry.profiles.is_empty() {
             return Err("unsupported or empty ruleset registry".into());
         }
         let mut ids = BTreeSet::new();
@@ -74,18 +74,29 @@ impl RulesetRegistry {
             {
                 return Err(format!("invalid or duplicate profile: {}", profile.id));
             }
-            for key in [
-                "combat_tables",
-                "jobs",
-                "job_status",
-                "skill_triggers",
-                "buff_entries",
-                "attack_triggers",
-                "equipment_overrides",
-            ] {
+            for key in ["combat_tables", "jobs", "job_status", "buff_entries"] {
                 if !profile.catalogs.contains_key(key) {
                     return Err(format!("profile {} lacks {key}", profile.id));
                 }
+            }
+            let legacy_keys = ["skill_triggers", "attack_triggers", "equipment_overrides"];
+            let lua_paths: BTreeSet<&str> = profile
+                .custom_lua
+                .iter()
+                .map(|asset| asset.path.as_str())
+                .collect();
+            let expected_paths: BTreeSet<&str> = if registry.schema_version == 1 {
+                [super::custom_catalogs::FILES[0]].into_iter().collect()
+            } else {
+                super::custom_catalogs::FILES.into_iter().collect()
+            };
+            if lua_paths != expected_paths
+                || lua_paths.len() != profile.custom_lua.len()
+                || legacy_keys.iter().any(|key| {
+                    profile.catalogs.contains_key(*key) != (registry.schema_version == 1)
+                })
+            {
+                return Err("mixed or unsupported custom catalog inventory".into());
             }
             for (key, asset) in &profile.catalogs {
                 if !valid_key(key)
@@ -149,7 +160,7 @@ impl RulesetProfile {
 /// bytes with all consumers. A partial update is an explicit error.
 pub struct RulesetAssets {
     catalogs: BTreeMap<String, Vec<u8>>,
-    custom_lua: String,
+    custom_lua: BTreeMap<String, String>,
 }
 
 impl RulesetAssets {
@@ -234,12 +245,12 @@ impl RulesetAssets {
             }
             catalogs.insert(name, bytes);
         }
-        let lua = profile.custom_lua.as_slice();
-        if lua.len() != 1 || lua[0].path != "lua/custom/equipment_overrides.lua" {
-            return Err("unsupported custom Lua inventory".into());
+        let mut custom_lua = BTreeMap::new();
+        for asset in &profile.custom_lua {
+            let source = String::from_utf8(verified(&asset.path, &asset.sha256)?)
+                .map_err(|error| error.to_string())?;
+            custom_lua.insert(asset.path.clone(), source);
         }
-        let custom_lua = String::from_utf8(verified(&lua[0].path, &lua[0].sha256)?)
-            .map_err(|e| e.to_string())?;
         Ok(Self {
             catalogs,
             custom_lua,
@@ -252,6 +263,9 @@ impl RulesetAssets {
             .ok_or_else(|| format!("missing ruleset catalog {name}"))
     }
     pub fn custom_lua(&self) -> &str {
+        &self.custom_lua[super::custom_catalogs::FILES[0]]
+    }
+    pub fn custom_sources(&self) -> &BTreeMap<String, String> {
         &self.custom_lua
     }
 }

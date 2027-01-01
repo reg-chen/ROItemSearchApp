@@ -1,0 +1,4579 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "custom:f8c9321a9fd8599188c58f3dff24128d",
+      "legacy_label": "掉寶呆(本次)1208-1222",
+      "category": "food",
+      "buff_ids": [
+        1597
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "itemsugar"
+      ],
+      "effect_lines": [
+        "RaceSubDamage(9999, 70)",
+        "SubMdamage_Race(9999, 70)",
+        "SubDamage_Property(1, 10, 70)",
+        "SubMDamage_Property(1, 10, 70)",
+        "SubDamage_Size(1, 0, 70)",
+        "SubDamage_Size(1, 1, 70)",
+        "SubDamage_Size(1, 2, 70)",
+        "SubMDamage_Size(1, 0, 70)",
+        "SubMDamage_Size(1, 1, 70)",
+        "SubMDamage_Size(1, 2, 70)",
+        "SubRaceTolerace(9999, 30)",
+        "AddDamage_Property(0, 10,30)",
+        "AddMDamage_Property(0, 10,30)",
+        "AddDamage_Size(0, 0 ,30)",
+        "AddDamage_Size(0, 1 ,30)",
+        "AddDamage_Size(0, 2 ,30)",
+        "AddMDamage_Size(0, 0 ,30)",
+        "AddMDamage_Size(0, 1 ,30)",
+        "AddMDamage_Size(0, 2 ,30)"
+      ]
+    },
+    {
+      "id": "custom:1bfdc44341d7533cb62d7e515c48f4ba",
+      "legacy_label": "掉寶呆(上次)1013-1027",
+      "category": "food",
+      "buff_ids": [
+        1597
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "itemsugar"
+      ],
+      "effect_lines": [
+        "RaceSubDamage(9999, 70)",
+        "SubDamage_Property(1, 10, 70)",
+        "ClassSubDamage(0, 1, 70)",
+        "ClassSubDamage(1, 1, 70)",
+        "SubMdamage_Race(9999, 70)",
+        "SubMDamage_Property(1, 10, 70)",
+        "SubMdamage_Class(0, 70)",
+        "SubMdamage_Class(1, 70)",
+        "SubExtParam(1, 111, 50)",
+        "SubExtParam(1, 112, 50)",
+        "SubDamage_Size(1, 0, 70)",
+        "SubDamage_Size(1, 1, 70)",
+        "SubDamage_Size(1, 2, 70)",
+        "SubMDamage_Size(1, 0, 70)",
+        "SubMDamage_Size(1, 1, 70)",
+        "SubMDamage_Size(1, 2, 70)"
+      ]
+    },
+    {
+      "id": "custom:a08994a235015da59ad698ab3d6e65d6",
+      "legacy_label": "波利蛋糕",
+      "category": "food",
+      "buff_ids": [
+        1480
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 103, 15)",
+        "AddExtParam(1, 104, 15)",
+        "AddExtParam(1, 105, 15)",
+        "AddExtParam(1, 106, 15)",
+        "AddExtParam(1, 107, 15)",
+        "AddExtParam(1, 108, 15)",
+        "AddExtParam(1, 234, 15)",
+        "AddExtParam(1, 235, 15)",
+        "AddExtParam(1, 236, 15)",
+        "AddExtParam(1, 237, 15)",
+        "AddExtParam(1, 238, 15)",
+        "AddExtParam(1, 239, 15)",
+        "AddDamage_Property(1, 10, 12)",
+        "AddMDamage_Property(1, 10, 12)"
+      ]
+    },
+    {
+      "id": "custom:793775c4c8225cd28fa55f9ad8a013b2",
+      "legacy_label": "力量料理",
+      "category": "food",
+      "buff_ids": [
+        241
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_str"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,103,10)"
+      ]
+    },
+    {
+      "id": "custom:600aea3c92175303ad94b8cd3935223b",
+      "legacy_label": "敏捷料理",
+      "category": "food",
+      "buff_ids": [
+        242
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_agi"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,104,10)"
+      ]
+    },
+    {
+      "id": "custom:591aebc344fa5d6a98f735530f113d83",
+      "legacy_label": "體力料理",
+      "category": "food",
+      "buff_ids": [
+        243
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_vit"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,105,10)"
+      ]
+    },
+    {
+      "id": "custom:41e9bff881a354a184c230545a23076d",
+      "legacy_label": "智慧料理",
+      "category": "food",
+      "buff_ids": [
+        244
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_int"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,106,10)"
+      ]
+    },
+    {
+      "id": "custom:7637e64b04e95b74853458f12db96c77",
+      "legacy_label": "靈巧料理",
+      "category": "food",
+      "buff_ids": [
+        245
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_dex"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,107,10)"
+      ]
+    },
+    {
+      "id": "custom:bb9b99f898065d93a1b4f9f16822a718",
+      "legacy_label": "幸運料理",
+      "category": "food",
+      "buff_ids": [
+        246
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_luk"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,108,10)"
+      ]
+    },
+    {
+      "id": "custom:2d69467e53385de0b910cd9abfe13230",
+      "legacy_label": "終極料理",
+      "category": "food",
+      "buff_ids": [
+        1034
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "atkmatk30",
+        "food_str",
+        "food_agi",
+        "food_vit",
+        "food_int",
+        "food_dex",
+        "food_luk"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 30)",
+        "AddExtParam(1, 200, 30)",
+        "AddExtParam(1, 103, 10)",
+        "AddExtParam(1, 104, 10)",
+        "AddExtParam(1, 105, 10)",
+        "AddExtParam(1, 106, 10)",
+        "AddExtParam(1, 107, 10)",
+        "AddExtParam(1, 108, 10)"
+      ]
+    },
+    {
+      "id": "custom:09b5ec0830555a2b8c6b6d561befefb8",
+      "legacy_label": "萬能年糕",
+      "category": "food",
+      "buff_ids": [
+        685
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "atkmatk30",
+        "food_str",
+        "food_agi",
+        "food_vit",
+        "food_int",
+        "food_dex",
+        "food_luk"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 30)",
+        "AddExtParam(1, 200, 30)",
+        "AddExtParam(1, 103, 10)",
+        "AddExtParam(1, 104, 10)",
+        "AddExtParam(1, 105, 10)",
+        "AddExtParam(1, 106, 10)",
+        "AddExtParam(1, 107, 10)",
+        "AddExtParam(1, 108, 10)"
+      ]
+    },
+    {
+      "id": "custom:7154c80fb0e75292bd5033febe9f4320",
+      "legacy_label": "活力激發劑",
+      "category": "food",
+      "buff_ids": [
+        1641
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_str",
+        "food_agi",
+        "food_vit",
+        "food_int",
+        "food_dex",
+        "food_luk"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,103,20)",
+        "AddExtParam(0,104,20)",
+        "AddExtParam(0,105,20)",
+        "AddExtParam(0,106,20)",
+        "AddExtParam(0,107,20)",
+        "AddExtParam(0,108,20)"
+      ]
+    },
+    {
+      "id": "custom:d97893c145e15b6b9f4e7a868e1e0daf",
+      "legacy_label": "力量棒棒條",
+      "category": "food",
+      "buff_ids": [
+        271
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_str"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,103,15)"
+      ]
+    },
+    {
+      "id": "custom:89ccbba591fe5287b190a40492d00da0",
+      "legacy_label": "敏捷棒棒條",
+      "category": "food",
+      "buff_ids": [
+        272
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_agi"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,104,15)"
+      ]
+    },
+    {
+      "id": "custom:78b442f409d95f3996545561daad27a8",
+      "legacy_label": "體力棒棒條",
+      "category": "food",
+      "buff_ids": [
+        273
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_vit"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,105,15)"
+      ]
+    },
+    {
+      "id": "custom:6c25080b8e0151a0a223e233a49037f9",
+      "legacy_label": "智慧棒棒條",
+      "category": "food",
+      "buff_ids": [
+        274
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_int"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,106,15)"
+      ]
+    },
+    {
+      "id": "custom:9274223fbff15ac3aadb1cbb6ef7c139",
+      "legacy_label": "靈巧棒棒條",
+      "category": "food",
+      "buff_ids": [
+        275
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_dex"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,107,15)"
+      ]
+    },
+    {
+      "id": "custom:f32adc9b02eb56728fd659c0227c57f3",
+      "legacy_label": "幸運棒棒條",
+      "category": "food",
+      "buff_ids": [
+        276
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "food_luk"
+      ],
+      "effect_lines": [
+        "AddExtParam(0,108,15)"
+      ]
+    },
+    {
+      "id": "custom:d7f69088ed575cea946372581093ae2b",
+      "legacy_label": "特性增強藥劑",
+      "category": "food",
+      "buff_ids": [
+        1509
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 234, 5)",
+        "AddExtParam(1, 235, 5)",
+        "AddExtParam(1, 236, 5)",
+        "AddExtParam(1, 238, 5)",
+        "AddExtParam(1, 237, 5)",
+        "AddExtParam(1, 239, 5)",
+        "AddExtParam(1, 242, 10)",
+        "AddExtParam(1, 243, 10)"
+      ]
+    },
+    {
+      "id": "custom:9a08190dff195c09a7afa177e777b90b",
+      "legacy_label": "烤野豬",
+      "category": "food",
+      "buff_ids": [
+        491
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,103,20)"
+      ]
+    },
+    {
+      "id": "custom:3c101a17f5645de89af2186af4e71486",
+      "legacy_label": "捕蟲藥草煎",
+      "category": "food",
+      "buff_ids": [
+        495
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,104,20)"
+      ]
+    },
+    {
+      "id": "custom:e60f09e15494543b9b6ac2d86132925f",
+      "legacy_label": "米洛斯燒肉",
+      "category": "food",
+      "buff_ids": [
+        493
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,105,20)"
+      ]
+    },
+    {
+      "id": "custom:6de65821e6e85f1898bd781d4ddc0a56",
+      "legacy_label": "狼血雞尾酒",
+      "category": "food",
+      "buff_ids": [
+        492
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,106,20)"
+      ]
+    },
+    {
+      "id": "custom:8f3a90aec19754bcaf4b56ac5e92ae2f",
+      "legacy_label": "小雪獸冰茶",
+      "category": "food",
+      "buff_ids": [
+        494
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,107,20)"
+      ]
+    },
+    {
+      "id": "custom:d59dc9fa59b056f6869e32f2a06aa0e6",
+      "legacy_label": "畢帝特龍尾麵",
+      "category": "food",
+      "buff_ids": [
+        496
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,108,20)"
+      ]
+    },
+    {
+      "id": "custom:c7782f1791e257d08512112798aed0c6",
+      "legacy_label": "力量防護卷軸",
+      "category": "food",
+      "buff_ids": [
+        996
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 45, 500)",
+        "AddExtParam(1, 47, 200)"
+      ]
+    },
+    {
+      "id": "custom:a2f5c1233e6156c1bb620707e1bff091",
+      "legacy_label": "蒙布朗蛋糕",
+      "category": "food",
+      "buff_ids": [
+        1469
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Size(1, 0, 10)",
+        "AddMDamage_Size(1, 1, 10)",
+        "AddMDamage_Size(1, 2, 10)",
+        "AddDamage_Size(1, 0, 10)",
+        "AddDamage_Size(1, 1, 10)",
+        "AddDamage_Size(1, 2, 10)"
+      ]
+    },
+    {
+      "id": "custom:11a96f868d84589eacfd0797b7fd09b6",
+      "legacy_label": "櫻花年糕",
+      "category": "food",
+      "buff_ids": [
+        1470
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Property(1, 10, 10)",
+        "AddDamage_Property(1, 10, 10)"
+      ]
+    },
+    {
+      "id": "custom:fd8ea52dea6259fa97d61d4feaef012c",
+      "legacy_label": "甜甜可麗餅",
+      "category": "food",
+      "buff_ids": [
+        1471
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 10)",
+        "AddExtParam(1, 112, 10)"
+      ]
+    },
+    {
+      "id": "custom:efe4f66fa3b55817b488d25e61c44ff6",
+      "legacy_label": "豐滿花樹枝",
+      "category": "food",
+      "buff_ids": [
+        1472
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(10, 10)",
+        "AddRangeAttackDamage(1, 10)",
+        "AddMeleeAttackDamage(1, 10)"
+      ]
+    },
+    {
+      "id": "custom:ebaa9a73ccc455d1848336c31cc5a7a4",
+      "legacy_label": "夏季韓式宴會麵",
+      "category": "food",
+      "buff_ids": [
+        1473
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Property(1, 10, 10)",
+        "AddDamage_Property(1, 10, 10)"
+      ]
+    },
+    {
+      "id": "custom:0d3e33d7d1575d068d668811407702a7",
+      "legacy_label": "香料烤魷魚",
+      "category": "food",
+      "buff_ids": [
+        1474
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Size(1, 0, 10)",
+        "AddMDamage_Size(1, 1, 10)",
+        "AddMDamage_Size(1, 2, 10)",
+        "AddDamage_Size(1, 0, 10)",
+        "AddDamage_Size(1, 1, 10)",
+        "AddDamage_Size(1, 2, 10)"
+      ]
+    },
+    {
+      "id": "custom:3111efb0b7c75c408c49d556784651f6",
+      "legacy_label": "甜甜西瓜布丁",
+      "category": "food",
+      "buff_ids": [
+        1475
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMeleeAttackDamage(1, 10)",
+        "AddRangeAttackDamage(1, 10)",
+        "AddSkillMDamage(10, 10)"
+      ]
+    },
+    {
+      "id": "custom:0e324721084b5fad89f93e59feb7b07b",
+      "legacy_label": "冰涼西瓜汁",
+      "category": "food",
+      "buff_ids": [
+        1476
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 207, 15)",
+        "AddExtParam(1, 140, 15)"
+      ]
+    },
+    {
+      "id": "custom:833a082895a959b18845101e3a3c9f21",
+      "legacy_label": "冰涼紅豆剉冰",
+      "category": "food",
+      "buff_ids": [
+        1477
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 10)",
+        "AddExtParam(1, 112, 10)"
+      ]
+    },
+    {
+      "id": "custom:724f73f97a04581e91feac1bf08b3828",
+      "legacy_label": "鹹奶油爆米花",
+      "category": "food",
+      "buff_ids": [
+        1478
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SubSpellCastTime(10)",
+        "AddExtParam(1, 54, 2)"
+      ]
+    },
+    {
+      "id": "custom:023ae16ffeeb5832bc032c80895d2a7c",
+      "legacy_label": "學術節米餅",
+      "category": "food",
+      "buff_ids": [
+        1485
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Size(1, 0, 10)",
+        "AddMDamage_Size(1, 1, 10)",
+        "AddMDamage_Size(1, 2, 10)",
+        "AddDamage_Size(1, 0, 10)",
+        "AddDamage_Size(1, 1, 10)",
+        "AddDamage_Size(1, 2, 10)",
+        "AddExtParam(1, 239, 15)"
+      ]
+    },
+    {
+      "id": "custom:872ddf2bfc02507e8b48dc7073b7ec68",
+      "legacy_label": "學術節餅乾",
+      "category": "food",
+      "buff_ids": [
+        1486
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMeleeAttackDamage(1, 12)",
+        "AddRangeAttackDamage(1,  12)",
+        "AddSkillMDamage(10, 12)",
+        "AddExtParam(1, 50, 30)"
+      ]
+    },
+    {
+      "id": "custom:80a6c11b5e355a50a6847e682759af38",
+      "legacy_label": "學術節即溶咖啡",
+      "category": "food",
+      "buff_ids": [
+        1487
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 207, 15)",
+        "AddExtParam(1, 140, 15)",
+        "SubSpellCastTime(10)"
+      ]
+    },
+    {
+      "id": "custom:739953962be35f478955ef23b7c995e5",
+      "legacy_label": "祕密文件",
+      "category": "food",
+      "buff_ids": [
+        1454
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 49, 0)",
+        "AddMDamage_Property(1, 10, 10)",
+        "AddDamage_Property(1, 10, 10)"
+      ]
+    },
+    {
+      "id": "custom:2f44e671e6a25e31a7773d617a253731",
+      "legacy_label": "肉量加倍三明治",
+      "category": "food",
+      "buff_ids": [
+        1489
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Size(1, 0, 15)",
+        "AddMDamage_Size(1, 1, 15)",
+        "AddMDamage_Size(1, 2, 15)",
+        "AddMDamage_Property(1, 10, 10)",
+        "AddDamage_Size(1, 0, 15)",
+        "AddDamage_Size(1, 1, 15)",
+        "AddDamage_Size(1, 2, 15)",
+        "AddDamage_Property(1, 10, 10)"
+      ]
+    },
+    {
+      "id": "custom:51f3cc9b379a54a2b04d65ffd4c7fc37",
+      "legacy_label": "暖胃香料紅酒",
+      "category": "food",
+      "buff_ids": [
+        1490
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 207, 10)",
+        "AddExtParam(1, 140, 10)",
+        "AddMeleeAttackDamage(1, 10)",
+        "AddRangeAttackDamage(1, 10)",
+        "AddSkillMDamage(10, 10)"
+      ]
+    },
+    {
+      "id": "custom:4e7889860d64550c8f2379f0ea2ea133",
+      "legacy_label": "暖心蛋酒",
+      "category": "food",
+      "buff_ids": [
+        1491
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 10)",
+        "AddExtParam(1, 112, 10)",
+        "SubSpellCastTime(10)"
+      ]
+    },
+    {
+      "id": "custom:81e94b82048c5c5e985ef1a25d95dc92",
+      "legacy_label": "集中藥水",
+      "category": "food",
+      "buff_ids": [
+        37
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "ASPD_1"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 301, 10)"
+      ]
+    },
+    {
+      "id": "custom:adc0835eb86b55e3a18f355674c3a8cd",
+      "legacy_label": "覺醒藥水",
+      "category": "food",
+      "buff_ids": [
+        38
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "ASPD_1"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 301, 15)"
+      ]
+    },
+    {
+      "id": "custom:2d3862dd04ab518e986ab6c843456138",
+      "legacy_label": "菠色克藥水",
+      "category": "food",
+      "buff_ids": [
+        39
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "ASPD_1"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 301, 20)"
+      ]
+    },
+    {
+      "id": "custom:ec7d9a1b0292510b8f28006fee3c0c5d",
+      "legacy_label": "毒藥瓶",
+      "category": "food",
+      "buff_ids": [
+        10391
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 301, 20)"
+      ]
+    },
+    {
+      "id": "custom:269e633f74b45b0c9eb6704249222a25",
+      "legacy_label": "高級戰鬥藥",
+      "category": "food",
+      "buff_ids": [
+        663
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "ClassAddDamage(0, 1, 10)",
+        "ClassAddDamage(1, 1, 10)",
+        "AddExtParam(1, 140, 10)",
+        "SubExtParam(1, 111, 5)",
+        "SubExtParam(1, 112, 5)"
+      ]
+    },
+    {
+      "id": "custom:9b7e24cf816a54008d5ac02e1fa549d4",
+      "legacy_label": "揮擊藥水",
+      "category": "food",
+      "buff_ids": [
+        487
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)"
+      ]
+    },
+    {
+      "id": "custom:4dc8e9deb805509081598b6b47e46cef",
+      "legacy_label": "魔力藥水",
+      "category": "food",
+      "buff_ids": [
+        487
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 200, 50)"
+      ]
+    },
+    {
+      "id": "custom:1840dfdf2dfe5827ba76443993f18123",
+      "legacy_label": "紅色藥草活化液",
+      "category": "food",
+      "buff_ids": [
+        1170
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMeleeAttackDamage(1, 15)",
+        "AddRangeAttackDamage(1, 15)"
+      ]
+    },
+    {
+      "id": "custom:eee20b7bb20f59d4a14495384003b4c2",
+      "legacy_label": "藍色藥草活化液",
+      "category": "food",
+      "buff_ids": [
+        1171
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(10, 15)"
+      ]
+    },
+    {
+      "id": "custom:ad79da120c9254b0b8b1c484f3edbf6e",
+      "legacy_label": "戰神蒂爾之祝福",
+      "category": "food",
+      "buff_ids": [
+        796
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 20)",
+        "AddExtParam(1, 200, 20)",
+        "AddExtParam(1, 49, 30)",
+        "AddExtParam(1, 50, 30)"
+      ]
+    },
+    {
+      "id": "custom:fb3943eb2d0e51618c01ddbdea14afa4",
+      "legacy_label": "魔幻香水",
+      "category": "food",
+      "buff_ids": [
+        867
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 30)",
+        "AddExtParam(1, 200, 30)",
+        "AddExtParam(1, 207, 1)",
+        "AddExtParam(1, 140, 1)",
+        "AddExtParam(1, 54, 1)",
+        "AddExtParam(1, 49, 30)",
+        "AddExtParam(1, 50, 30)",
+        "SubSPconsumption(5)",
+        "SubSFCTEquipPermill(300, 0)"
+      ]
+    },
+    {
+      "id": "custom:6ba4053c7cbb504ba6b156ce99bae671",
+      "legacy_label": "極限藥水",
+      "category": "food",
+      "buff_ids": [
+        1065
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 5)",
+        "AddExtParam(1, 112, 5)",
+        "AddRangeAttackDamage(1, 5)",
+        "AddDamage_CRI(1, 5)",
+        "AddSkillMDamage(10, 5)",
+        "NoDispell(1)"
+      ]
+    },
+    {
+      "id": "custom:6601562b744d5f51b60a1f029c8a8980",
+      "legacy_label": "研磨劑",
+      "category": "food",
+      "buff_ids": [
+        295
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 52, 30)"
+      ]
+    },
+    {
+      "id": "custom:fa73ac15782753d5b368a6335fd04705",
+      "legacy_label": "紅色狂暴藥水",
+      "category": "food",
+      "buff_ids": [
+        664
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 30)",
+        "AddExtParam(1, 200, 30)",
+        "AddExtParam(1, 167, 5)",
+        "SubSpellCastTime(5)",
+        "SubExtParam(1, 111, 10)",
+        "SubExtParam(1, 112, 10)"
+      ]
+    },
+    {
+      "id": "custom:0ffb044ea3ff5b18925d1fc6ffda707f",
+      "legacy_label": "變身卷軸(幽靈弓箭手/森林妖精)",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "Transformation"
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 25)"
+      ]
+    },
+    {
+      "id": "custom:2870250ce50851ce89ec5503d2753399",
+      "legacy_label": "變身卷軸(蓋俄斯提/犬妖弓箭手)",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "Transformation"
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 30)"
+      ]
+    },
+    {
+      "id": "custom:913b50edfe5456eb912551de245834f8",
+      "legacy_label": "變身卷軸(馬爾杜克/惡耗女妖)",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "Transformation"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 200, 25)"
+      ]
+    },
+    {
+      "id": "custom:1436dce0357653adb1543dd21492ad98",
+      "legacy_label": "變身卷軸(行妖術者/風魔巫師)",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "Transformation"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 200, 50)"
+      ]
+    },
+    {
+      "id": "custom:30e490f107c251859a97a9502c6f79d0",
+      "legacy_label": "怒爆",
+      "category": "skill",
+      "buff_ids": [
+        131
+      ],
+      "skill_ids": [
+        7
+      ],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(7)"
+      ]
+    },
+    {
+      "id": "custom:e5c6fd1faa4554828bc3106eea0ebd8d",
+      "legacy_label": "天龍光環",
+      "category": "skill",
+      "buff_ids": [
+        1176
+      ],
+      "skill_ids": [
+        5210
+      ],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5210)",
+        "temp = GetSkillLevel(5210)",
+        "AddDamage_SKID(1, 2008, temp * 10)",
+        "AddDamage_SKID(1, 5004, temp * 10)"
+      ]
+    },
+    {
+      "id": "custom:74e9f551670b55af9d12760da59f5eb3",
+      "legacy_label": "盧恩石1",
+      "category": "skill",
+      "buff_ids": [
+        318
+      ],
+      "skill_ids": [],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 103, 30)",
+        "AddMeleeAttackDamage(1, 30)"
+      ]
+    },
+    {
+      "id": "custom:1ed22d4d9f1a5a9bb9ab30f202ab5d20",
+      "legacy_label": "盧恩石5",
+      "category": "skill",
+      "buff_ids": [
+        322
+      ],
+      "skill_ids": [],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(2010)",
+        "AddExtParam(0,302,temp / 10 * 4)",
+        "AddExtParam(1, 41, temp * 7)"
+      ]
+    },
+    {
+      "id": "custom:fd9369039008581eb13c425ebb0f601d",
+      "legacy_label": "盧恩石10",
+      "category": "skill",
+      "buff_ids": [
+        1154
+      ],
+      "skill_ids": [],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 30)",
+        "AddExtParam(1, 112, 30)",
+        "AddDamage_Size(1, 0, 30)",
+        "AddDamage_Size(1, 1, 30)",
+        "AddDamage_Size(1, 2, 30)",
+        "AddDamage_CRI(1, 30)",
+        "AddMeleeAttackDamage(1, 30)",
+        "AddRangeAttackDamage(1, 30)"
+      ]
+    },
+    {
+      "id": "custom:5df63868b79354d1b8492604e71dc2ee",
+      "legacy_label": "集中攻擊",
+      "category": "skill",
+      "buff_ids": [
+        105
+      ],
+      "skill_ids": [
+        357
+      ],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(357)",
+        "AddExtParam(1, 207, (temp * 2) + 5)"
+      ]
+    },
+    {
+      "id": "custom:350e572439525c429a619e404472a6bc",
+      "legacy_label": "靈氣劍",
+      "category": "skill",
+      "buff_ids": [
+        103
+      ],
+      "skill_ids": [
+        355
+      ],
+      "job_ids": [
+        4252
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(355)"
+      ]
+    },
+    {
+      "id": "custom:b0b145b27edd518e92de24b61b9d5616",
+      "legacy_label": "盾咒LV3",
+      "category": "skill",
+      "buff_ids": [
+        1316
+      ],
+      "skill_ids": [
+        2315
+      ],
+      "job_ids": [
+        4258
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 150)",
+        "AddExtParam(1, 200, 150)"
+      ]
+    },
+    {
+      "id": "custom:4d86321fd4325c2487113336fd5419c7",
+      "legacy_label": "靈感",
+      "category": "skill",
+      "buff_ids": [
+        407
+      ],
+      "skill_ids": [
+        2325
+      ],
+      "job_ids": [
+        4258
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(2325)",
+        "temp = GetSkillLevel(2325)",
+        "AddExtParam(1, 49, 12 * temp)",
+        "AddExtParam(1, 103, 6 * temp)",
+        "AddExtParam(1, 104, 6 * temp)",
+        "AddExtParam(1, 105, 6 * temp)",
+        "AddExtParam(1, 106, 6 * temp)",
+        "AddExtParam(1, 107, 6 * temp)",
+        "AddExtParam(1, 108, 6 * temp)",
+        "AddExtParam(1, 111, 4 * temp)",
+        "AddExtParam(1, 41, 40 * temp)",
+        "AddExtParam(1, 200, 40 * temp)"
+      ]
+    },
+    {
+      "id": "custom:d1506db34e895ddaa9973686d732adac",
+      "legacy_label": "抗性聖盾",
+      "category": "skill",
+      "buff_ids": [
+        1220
+      ],
+      "skill_ids": [
+        5262
+      ],
+      "job_ids": [
+        4258
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5262)",
+        "temp = GetSkillLevel(5262)",
+        "AddSkillMDamage(6, temp * 3)"
+      ]
+    },
+    {
+      "id": "custom:15b133d1ebda5004bb63fbfc8792166b",
+      "legacy_label": "末日審判",
+      "category": "skill",
+      "buff_ids": [
+        1222
+      ],
+      "skill_ids": [
+        5263
+      ],
+      "job_ids": [
+        4258
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5263)"
+      ]
+    },
+    {
+      "id": "custom:b5b30962a3975115b1c328b9c6fb0501",
+      "legacy_label": "攻擊架式",
+      "category": "skill",
+      "buff_ids": [
+        1203
+      ],
+      "skill_ids": [
+        5260
+      ],
+      "job_ids": [
+        4258
+      ],
+      "exclusive_groups": [
+        "Frame"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(5260)",
+        "AddExtParam(1, 242, temp * 3)",
+        "AddExtParam(1, 243, temp * 3)",
+        "SubExtParam(1, 45, temp * 40)"
+      ]
+    },
+    {
+      "id": "custom:7ddae784af3c5775b53edaee370ce41e",
+      "legacy_label": "防禦架式",
+      "category": "skill",
+      "buff_ids": [
+        1202
+      ],
+      "skill_ids": [
+        5255
+      ],
+      "job_ids": [
+        4258
+      ],
+      "exclusive_groups": [
+        "Frame"
+      ],
+      "effect_lines": [
+        "UseSkill(5255)",
+        "temp = GetSkillLevel(5255)",
+        "AddExtParam(1, 45, 50 + (temp * 50))",
+        "SubExtParam(1, 41, temp * 50)"
+      ]
+    },
+    {
+      "id": "custom:cf470707824b5d3a9f72f7f3b66569b3",
+      "legacy_label": "神威祈福",
+      "category": "skill",
+      "buff_ids": [
+        15
+      ],
+      "skill_ids": [
+        66
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 200, 25)",
+        "Kamui_SpecialATK(25)"
+      ]
+    },
+    {
+      "id": "custom:b7feb9c47b245e509323507a1512781c",
+      "legacy_label": "慈悲術",
+      "category": "skill",
+      "buff_ids": [
+        10
+      ],
+      "skill_ids": [
+        2041
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = 70 / 10",
+        "AddExtParam(0,103,10 + math.floor(temp))",
+        "AddExtParam(0,106,10 + math.floor(temp))",
+        "AddExtParam(0,107,10 + math.floor(temp))",
+        "AddExtParam(0,49,20)"
+      ]
+    },
+    {
+      "id": "custom:30504f138fd8504c8347b4b5429831bc",
+      "legacy_label": "天使之賜福",
+      "category": "skill",
+      "buff_ids": [
+        10010
+      ],
+      "skill_ids": [
+        34
+      ],
+      "job_ids": [
+        4256,
+        4307,
+        4262
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,103,10)",
+        "AddExtParam(0,106,10)",
+        "AddExtParam(0,107,10)",
+        "AddExtParam(0,49,20)"
+      ]
+    },
+    {
+      "id": "custom:6f0fd10149f85ecea14d6bde51a81920",
+      "legacy_label": "純白百合花",
+      "category": "skill",
+      "buff_ids": [
+        12
+      ],
+      "skill_ids": [
+        2042
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = 70 / 10",
+        "AddExtParam(0,104,12 + math.floor(temp))",
+        "AddExtParam(0,167,10 + math.floor(temp))"
+      ]
+    },
+    {
+      "id": "custom:da0fb2bc26a95c73a7b4262b5c4cc21a",
+      "legacy_label": "加速術",
+      "category": "skill",
+      "buff_ids": [
+        10012
+      ],
+      "skill_ids": [
+        29
+      ],
+      "job_ids": [
+        4256,
+        4307,
+        4262
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0,104,12)",
+        "AddExtParam(0,167,10)"
+      ]
+    },
+    {
+      "id": "custom:38d88c3bcdae5054b14eb3c590710d5b",
+      "legacy_label": "天使之障壁",
+      "category": "skill",
+      "buff_ids": [
+        9
+      ],
+      "skill_ids": [
+        33
+      ],
+      "job_ids": [
+        4256,
+        4307,
+        4262
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 109, 500)"
+      ]
+    },
+    {
+      "id": "custom:73cdfec3d7cb527784fa0a948c0c30b5",
+      "legacy_label": "神聖權能",
+      "category": "skill",
+      "buff_ids": [
+        1201
+      ],
+      "skill_ids": [
+        5278
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 242, 50)",
+        "AddExtParam(1, 243, 50)"
+      ]
+    },
+    {
+      "id": "custom:51ea2532f95c57fdaa83b6d11f8f5b03",
+      "legacy_label": "全心奉獻",
+      "category": "skill",
+      "buff_ids": [
+        1227
+      ],
+      "skill_ids": [
+        5281
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [
+        "STA.WIS.SPL"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 235, 10)",
+        "AddExtParam(1, 236, 10)",
+        "AddExtParam(1, 237, 10)"
+      ]
+    },
+    {
+      "id": "custom:d6fb5252c4b6579d94a2773edcd9b3e0",
+      "legacy_label": "祝福讚歌",
+      "category": "skill",
+      "buff_ids": [
+        1228
+      ],
+      "skill_ids": [
+        5282
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [
+        "POW.CON.CRT"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 234, 10)",
+        "AddExtParam(1, 238, 10)",
+        "AddExtParam(1, 239, 10)"
+      ]
+    },
+    {
+      "id": "custom:fcbdeb73066f5ddb9b35d4f53113f692",
+      "legacy_label": "神聖防護",
+      "category": "skill",
+      "buff_ids": [
+        1199
+      ],
+      "skill_ids": [
+        5272
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddIgnore_RES_RacePercent(9999, 25)"
+      ]
+    },
+    {
+      "id": "custom:43172b7ec25a5983921ac414daf5ff34",
+      "legacy_label": "光耀天命",
+      "category": "skill",
+      "buff_ids": [
+        1198
+      ],
+      "skill_ids": [
+        5271
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddIgnore_MRES_RacePercent(9999, 25)"
+      ]
+    },
+    {
+      "id": "custom:7748a538053a563082ada2ca8df0903a",
+      "legacy_label": "爆裂聖光",
+      "category": "skill",
+      "buff_ids": [
+        1200
+      ],
+      "skill_ids": [
+        5275
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 253, 10)"
+      ]
+    },
+    {
+      "id": "custom:dee0d6ee52615832b8ab0201640b1ca7",
+      "legacy_label": "贖罪",
+      "category": "skill",
+      "buff_ids": [
+        340
+      ],
+      "skill_ids": [
+        2053
+      ],
+      "job_ids": [
+        4256
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SetIgnoreDefRace_Percent(9999, 25)",
+        "SetIgnoreMdefRace(9999, 25)"
+      ]
+    },
+    {
+      "id": "custom:819924485b87500ba28a31b392fbf2b8",
+      "legacy_label": "點穴-球",
+      "category": "skill",
+      "buff_ids": [
+        425
+      ],
+      "skill_ids": [
+        2346
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(2346)",
+        "AddDamage_SKID(1, 273, 50)",
+        "AddDamage_SKID(1, 372, 50)",
+        "AddDamage_SKID(1, 371, 50)"
+      ]
+    },
+    {
+      "id": "custom:b967196f8abd514b8a70fd514b91b7cc",
+      "legacy_label": "點穴-反",
+      "category": "skill",
+      "buff_ids": [
+        426
+      ],
+      "skill_ids": [
+        2347
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [
+        "GENTLETOUCH"
+      ],
+      "effect_lines": [
+        "UseSkill(2347)",
+        "temp = GetSkillLevel(2347)",
+        "temp_AGI = total_AGI",
+        "AddExtParam(1, 41, temp * 8)",
+        "AddExtParam(1, 207, temp)",
+        "AddExtParam(1, 167, (temp_AGI * temp) / 60)",
+        "AddDamage_SKID(1, 2332, 30)",
+        "AddDamage_SKID(1, 2336, 30)"
+      ]
+    },
+    {
+      "id": "custom:e5e25d3e259a507baaf41c6d95a5adfc",
+      "legacy_label": "點穴-活",
+      "category": "skill",
+      "buff_ids": [
+        427
+      ],
+      "skill_ids": [
+        2348
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [
+        "GENTLETOUCH"
+      ],
+      "effect_lines": [
+        "UseSkill(2348)",
+        "temp = GetSkillLevel(2348)",
+        "AddExtParam(1, 45, temp*2)",
+        "AddExtParam(1, 111, temp*2)",
+        "AddDamage_SKID(1, 2330, 30)",
+        "AddDamage_SKID(1, 2343, 30)"
+      ]
+    },
+    {
+      "id": "custom:5a8126b49efe5fe38d0419d7972f3abe",
+      "legacy_label": "堅毅信念",
+      "category": "skill",
+      "buff_ids": [
+        1160
+      ],
+      "skill_ids": [
+        5238
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [
+        "FAITH"
+      ],
+      "effect_lines": [
+        "UseSkill(5238)",
+        "temp = GetSkillLevel(5238)",
+        "AddExtParam(1, 41, 5 + temp * 5)",
+        "AddExtParam(1, 242, 5 + temp * 2)"
+      ]
+    },
+    {
+      "id": "custom:752cdddc54bb5fbda3b47fa1a3f6e467",
+      "legacy_label": "堅定信念",
+      "category": "skill",
+      "buff_ids": [
+        1162
+      ],
+      "skill_ids": [
+        5239
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [
+        "FAITH"
+      ],
+      "effect_lines": [
+        "UseSkill(5239)",
+        "temp = GetSkillLevel(5239)",
+        "AddExtParam(1, 111, 2 * temp)"
+      ]
+    },
+    {
+      "id": "custom:9db85d605c605bee934acc30b8ffb54d",
+      "legacy_label": "真誠信念",
+      "category": "skill",
+      "buff_ids": [
+        1161
+      ],
+      "skill_ids": [
+        5242
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [
+        "FAITH"
+      ],
+      "effect_lines": [
+        "UseSkill(5242)",
+        "temp = GetSkillLevel(5242)",
+        "AddGuideAttack(4 * temp)",
+        "AddExtParam(1, 54, temp)"
+      ]
+    },
+    {
+      "id": "custom:74a307a43695520481f2794bb15837a0",
+      "legacy_label": "焰魔散彈",
+      "category": "skill",
+      "buff_ids": [
+        1326
+      ],
+      "skill_ids": [
+        5243
+      ],
+      "job_ids": [
+        4262
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5243)"
+      ]
+    },
+    {
+      "id": "custom:57c172752ab553ddb8fa0667f948052e",
+      "legacy_label": "致命塗毒",
+      "category": "skill",
+      "buff_ids": [
+        114
+      ],
+      "skill_ids": [
+        378
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(378)"
+      ]
+    },
+    {
+      "id": "custom:6fb5d804909d50afa62a51c9e6eba302",
+      "legacy_label": "強效毒液",
+      "category": "skill",
+      "buff_ids": [
+        1194
+      ],
+      "skill_ids": [
+        5290
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddIgnore_RES_RacePercent(9999, 20)"
+      ]
+    },
+    {
+      "id": "custom:3c3e9183d79f5dd9a55fdd3273fa79c7",
+      "legacy_label": "魅影強化",
+      "category": "skill",
+      "buff_ids": [
+        192
+      ],
+      "skill_ids": [
+        5285
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5285)"
+      ]
+    },
+    {
+      "id": "custom:574c5d05ba3052ddaf191c0d8a630c2b",
+      "legacy_label": "偽裝強化",
+      "category": "skill",
+      "buff_ids": [
+        333
+      ],
+      "skill_ids": [
+        2033
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(2033)"
+      ]
+    },
+    {
+      "id": "custom:62bdc0b5f06256ceb4c4a4a643910324",
+      "legacy_label": "劇毒武器",
+      "category": "skill",
+      "buff_ids": [
+        341
+      ],
+      "skill_ids": [
+        2027
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMeleeAttackDamage(1, 10)"
+      ]
+    },
+    {
+      "id": "custom:0419aa9fb0065e1f8c9fc74fe2c7579e",
+      "legacy_label": "劇毒武器:熱病",
+      "category": "skill",
+      "buff_ids": [
+        103411
+      ],
+      "skill_ids": [
+        2027
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddDamage_CRI(1, 15)"
+      ]
+    },
+    {
+      "id": "custom:d071b133e2cd58de82a79d4980d0136e",
+      "legacy_label": "劇毒武器:狂笑",
+      "category": "skill",
+      "buff_ids": [
+        103412
+      ],
+      "skill_ids": [
+        2027
+      ],
+      "job_ids": [
+        4254
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SubSpellDelay(10)"
+      ]
+    },
+    {
+      "id": "custom:99068ccd83e65732b26e11f5d9a71e25",
+      "legacy_label": "五行符",
+      "category": "skill",
+      "buff_ids": [
+        1359
+      ],
+      "skill_ids": [
+        5423
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMDamage_Property(1, 0, 20)",
+        "AddMDamage_Property(1, 1, 20)",
+        "AddMDamage_Property(1,2, 20)",
+        "AddMDamage_Property(1, 3, 20)",
+        "AddMDamage_Property(1, 4, 20)",
+        "AddDamage_Property(1, 0, 20)",
+        "AddDamage_Property(1, 1, 20)",
+        "AddDamage_Property(1,2, 20)",
+        "AddDamage_Property(1, 3, 20)",
+        "AddDamage_Property(1, 4, 20)"
+      ]
+    },
+    {
+      "id": "custom:e4d09d3ed3e551f1862b6e53682ceaaf",
+      "legacy_label": "武士符",
+      "category": "skill",
+      "buff_ids": [
+        1357
+      ],
+      "skill_ids": [
+        5419
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 242, 10)"
+      ]
+    },
+    {
+      "id": "custom:308c564af8cf52aeb1afc3cfac7dbfab",
+      "legacy_label": "隼鷹靈魂",
+      "category": "skill",
+      "buff_ids": [
+        1058
+      ],
+      "skill_ids": [
+        2598
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 50)"
+      ]
+    },
+    {
+      "id": "custom:40b387a72efc5ad39cd05b04f2e9b177",
+      "legacy_label": "法師符",
+      "category": "skill",
+      "buff_ids": [
+        1358
+      ],
+      "skill_ids": [
+        5420
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 243, 10)"
+      ]
+    },
+    {
+      "id": "custom:e137b6eee1215a8a9dac68fb0676fb0f",
+      "legacy_label": "精靈靈魂",
+      "category": "skill",
+      "buff_ids": [
+        1057
+      ],
+      "skill_ids": [
+        2599
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 200, 50)"
+      ]
+    },
+    {
+      "id": "custom:45a8c9d5c2b55c16a461b4febc39082a",
+      "legacy_label": "天地神靈",
+      "category": "skill",
+      "buff_ids": [
+        1365
+      ],
+      "skill_ids": [
+        5432
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddMeleeAttackDamage(1, 25)",
+        "AddRangeAttackDamage(1, 25)",
+        "AddSkillMDamage(10, 25)"
+      ]
+    },
+    {
+      "id": "custom:d8cbe790572958e5ae3e7e28f0f96b12",
+      "legacy_label": "四方五行的保佑",
+      "category": "skill",
+      "buff_ids": [
+        1364
+      ],
+      "skill_ids": [
+        5431
+      ],
+      "job_ids": [
+        4303
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5431)",
+        "AddExtParam(1, 243, 25)"
+      ]
+    },
+    {
+      "id": "custom:3d126485aefb507e9253259c5b4d93aa",
+      "legacy_label": "心神凝聚",
+      "category": "skill",
+      "buff_ids": [
+        3
+      ],
+      "skill_ids": [
+        45
+      ],
+      "job_ids": [
+        4257,
+        4307
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = 2 + GetSkillLevel(45)",
+        "tempAGI = skill_focus_AGI",
+        "tempDEX = skill_focus_DEX",
+        "AddExtParam(1, 104, tempAGI * temp/100)",
+        "AddExtParam(1, 107, tempDEX * temp/100)"
+      ]
+    },
+    {
+      "id": "custom:9ff9ef79576e5e1c8b6341179213f4bf",
+      "legacy_label": "狙殺瞄準",
+      "category": "skill",
+      "buff_ids": [
+        115
+      ],
+      "skill_ids": [
+        380
+      ],
+      "job_ids": [
+        4257
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(380)",
+        "AddExtParam(1, 52, 100)",
+        "AddExtParam(1, 49, 30)",
+        "AddExtParam(1, 103, 5)",
+        "AddExtParam(1, 104, 5)",
+        "AddExtParam(1, 105, 5)",
+        "AddExtParam(1, 106, 5)",
+        "AddExtParam(1, 107, 5)",
+        "AddExtParam(1, 108, 5)"
+      ]
+    },
+    {
+      "id": "custom:b1204ba8f7695c43ab7204979ed3714d",
+      "legacy_label": "精英狙擊",
+      "category": "skill",
+      "buff_ids": [
+        722
+      ],
+      "skill_ids": [
+        5002
+      ],
+      "job_ids": [
+        4257
+      ],
+      "exclusive_groups": [
+        "sniper_group"
+      ],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 350)"
+      ]
+    },
+    {
+      "id": "custom:2eb5241f410051a29125459f54c0b012",
+      "legacy_label": "憤怒暴風",
+      "category": "skill",
+      "buff_ids": [
+        1252
+      ],
+      "skill_ids": [
+        5328
+      ],
+      "job_ids": [
+        4257
+      ],
+      "exclusive_groups": [
+        "sniper_group"
+      ],
+      "effect_lines": [
+        "UseSkill(5328)",
+        "AddRangeAttackDamage(1, 350)",
+        "AddDamage_SKID(1, 5334, 20)"
+      ]
+    },
+    {
+      "id": "custom:9cf41b9e48a05c7885421af942507313",
+      "legacy_label": "布萊奇之詩",
+      "category": "skill",
+      "buff_ids": [
+        72
+      ],
+      "skill_ids": [
+        321
+      ],
+      "job_ids": [
+        4263
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SubSpellDelay(30)"
+      ]
+    },
+    {
+      "id": "custom:17ad224df3845be68cd074954e21d101",
+      "legacy_label": "朝風車突擊",
+      "category": "skill",
+      "buff_ids": [
+        442
+      ],
+      "skill_ids": [
+        2381
+      ],
+      "job_ids": [
+        4263
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 20 + 2 * 10)"
+      ]
+    },
+    {
+      "id": "custom:e0de86e991465f3faee0d754fa9d17a8",
+      "legacy_label": "伊登的蘋果",
+      "category": "skill",
+      "buff_ids": [
+        73
+      ],
+      "skill_ids": [
+        322
+      ],
+      "job_ids": [
+        4263
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 20)"
+      ]
+    },
+    {
+      "id": "custom:fde8620524d75c099e8517984996e198",
+      "legacy_label": "女神之吻",
+      "category": "skill",
+      "buff_ids": [
+        76
+      ],
+      "skill_ids": [
+        329
+      ],
+      "job_ids": [
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 52, 1 * 10)",
+        "AddDamage_CRI(1, 2 * 10)"
+      ]
+    },
+    {
+      "id": "custom:9dde22557636520dbd036d3545f1a336",
+      "legacy_label": "月光小夜曲",
+      "category": "skill",
+      "buff_ids": [
+        447
+      ],
+      "skill_ids": [
+        2352
+      ],
+      "job_ids": [
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 200, 20 + 2 * 10)"
+      ]
+    },
+    {
+      "id": "custom:d7bdadea61ed559f95690267943bad33",
+      "legacy_label": "搖擺舞",
+      "category": "skill",
+      "buff_ids": [
+        429
+      ],
+      "skill_ids": [
+        2350
+      ],
+      "job_ids": [
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 167, 25)"
+      ]
+    },
+    {
+      "id": "custom:4315dc4cd98d5dd1b01b479c15edc6c1",
+      "legacy_label": "神秘交響曲",
+      "category": "skill",
+      "buff_ids": [
+        1256
+      ],
+      "skill_ids": [
+        5351
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5351)",
+        "AddDamage_SKID(1, 5355, 100)",
+        "AddDamage_SKID(1, 5353, 100)",
+        "AddDamage_SKID(1, 5357, 100)",
+        "AddMdamage_Race(7, 50)",
+        "AddMdamage_Race(5, 50)",
+        "RaceAddDamage(7, 50)",
+        "RaceAddDamage(5, 50)"
+      ]
+    },
+    {
+      "id": "custom:bb99a96016605ccf9e97e96cc4d58008",
+      "legacy_label": "戰鼓震天",
+      "category": "skill",
+      "buff_ids": [
+        80
+      ],
+      "skill_ids": [
+        309
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 40)"
+      ]
+    },
+    {
+      "id": "custom:fc6b566959e65a94a47d1a77a58e316b",
+      "legacy_label": "豐年頌",
+      "category": "skill",
+      "buff_ids": [
+        715
+      ],
+      "skill_ids": [
+        5007
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 25)"
+      ]
+    },
+    {
+      "id": "custom:04d765d46bb35e73b0370770c508c8fe",
+      "legacy_label": "雷拉多露水",
+      "category": "skill",
+      "buff_ids": [
+        451
+      ],
+      "skill_ids": [
+        2431
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 111, 20)"
+      ]
+    },
+    {
+      "id": "custom:eea85ce6af285e83a44eb6a450d1c061",
+      "legacy_label": "無限哼唱聲",
+      "category": "skill",
+      "buff_ids": [
+        454
+      ],
+      "skill_ids": [
+        2434
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(10, 20)"
+      ]
+    },
+    {
+      "id": "custom:839cb4b8c6485e84932945ce7f9d73f9",
+      "legacy_label": "與狼共舞",
+      "category": "skill",
+      "buff_ids": [
+        441
+      ],
+      "skill_ids": [
+        2428
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddRangeAttackDamage(1, 5)",
+        "AddExtParam(1, 167, 25)"
+      ]
+    },
+    {
+      "id": "custom:047ebdedf1675b13a8d2bd680998e203",
+      "legacy_label": "普隆德拉進行曲",
+      "category": "skill",
+      "buff_ids": [
+        1263
+      ],
+      "skill_ids": [
+        5364
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 242, 22)"
+      ]
+    },
+    {
+      "id": "custom:b14e21b2874c51a183ae06181da59224",
+      "legacy_label": "暮色小夜曲",
+      "category": "skill",
+      "buff_ids": [
+        1262
+      ],
+      "skill_ids": [
+        5362
+      ],
+      "job_ids": [
+        4263,
+        4264
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 243, 22)"
+      ]
+    },
+    {
+      "id": "custom:8a0a0ae69994533390c02a4af8d2ad31",
+      "legacy_label": "追跡狀態",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        5315,
+        6513,
+        6514,
+        5316
+      ],
+      "job_ids": [
+        4260
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5315)",
+        "UseSkill(6513)",
+        "UseSkill(6514)",
+        "UseSkill(5316)"
+      ]
+    },
+    {
+      "id": "custom:b8cc96b710635672ac9d5d19d790dd75",
+      "legacy_label": "靠近狀態",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        5321
+      ],
+      "job_ids": [
+        4260
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5321)"
+      ]
+    },
+    {
+      "id": "custom:8ecffd409d6550e9b44e16e4f2cd0c28",
+      "legacy_label": "深淵殺手",
+      "category": "skill",
+      "buff_ids": [
+        1245
+      ],
+      "skill_ids": [
+        5318
+      ],
+      "job_ids": [
+        4260
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(5318)",
+        "AddExtParam(1, 242, temp * 2 + 10)",
+        "AddExtParam(1, 243, temp * 2 + 10)",
+        "AddExtParam(1, 49, temp * 20 + 100)"
+      ]
+    },
+    {
+      "id": "custom:dde1e6bb18045cd59e33e4f84de97ce3",
+      "legacy_label": "自動魅影念咒",
+      "category": "skill",
+      "buff_ids": [
+        393
+      ],
+      "skill_ids": [
+        2286
+      ],
+      "job_ids": [
+        4260
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(2286)",
+        "AddExtParam(1, 200, temp * 5)"
+      ]
+    },
+    {
+      "id": "custom:7f5bdcc96b31590db0a35eeaf348c43d",
+      "legacy_label": "魔力拳",
+      "category": "skill",
+      "buff_ids": [
+        432
+      ],
+      "skill_ids": [
+        2445
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(2445)",
+        "if GUSklv(2456) == 0 then",
+        "temp1 = GetSkillLevel(19)",
+        "temp = GetSkillLevel(14)",
+        "temp2 = GetSkillLevel(20)",
+        "temp2445 = GetSkillLevel(2445)",
+        "AddDamage_passive_SKID(1, 19, -100+(100*temp1)+(20*temp2445))",
+        "AddDamage_passive_SKID(1, 14, -100+(100*temp)+(20*temp2445))",
+        "AddDamage_passive_SKID(1, 20, -100+(100*temp2)+(20*temp2445))",
+        "end"
+      ]
+    },
+    {
+      "id": "custom:a77d27d4926d5e16ab1d337af8e46ed6",
+      "legacy_label": "精靈控制Lv.1",
+      "category": "skill",
+      "buff_ids": [
+        202456
+      ],
+      "skill_ids": [
+        2456
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(2456)",
+        "temp2445 = 0",
+        "if GUSklv(2445) == 1 then",
+        "temp2445 = GetSkillLevel(2445)",
+        "end",
+        "if GUSklv(5375) == 1 then",
+        "temp1 = GetSkillLevel(19)",
+        "AddDamage_passive_SKID(1, 19, -100+(100*temp1)+(20*temp2445))",
+        "end",
+        "if GUSklv(5376) == 1 then",
+        "temp = GetSkillLevel(14)",
+        "AddDamage_passive_SKID(1, 14, -100+(100*temp)+(20*temp2445))",
+        "end",
+        "if GUSklv(5377) == 1 then",
+        "temp2 = GetSkillLevel(20)",
+        "AddDamage_passive_SKID(1, 20, -100+(100*temp2)+(20*temp2445))",
+        "end"
+      ]
+    },
+    {
+      "id": "custom:a9d167a574c65c6a865b9940a8e8f716",
+      "legacy_label": "召喚元素:阿爾多雷 火",
+      "category": "skill",
+      "buff_ids": [
+        205375
+      ],
+      "skill_ids": [
+        5375
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [
+        "4ht_elves"
+      ],
+      "effect_lines": [
+        "UseSkill(5375)",
+        "AddDamage_SKID(1, 5372, 30)",
+        "AddSkillMDamage(3, 10)"
+      ]
+    },
+    {
+      "id": "custom:c5c6ac1d729351b59ca3b7d8e1a788fa",
+      "legacy_label": "召喚元素:迪盧比奧 水",
+      "category": "skill",
+      "buff_ids": [
+        205376
+      ],
+      "skill_ids": [
+        5376
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [
+        "4ht_elves"
+      ],
+      "effect_lines": [
+        "UseSkill(5376)",
+        "AddDamage_SKID(1, 5369, 30)",
+        "AddSkillMDamage(1, 10)"
+      ]
+    },
+    {
+      "id": "custom:73d8a4753b8f5be3be5e66e8a89bb9b9",
+      "legacy_label": "召喚元素:普羅賽拉 風",
+      "category": "skill",
+      "buff_ids": [
+        205377
+      ],
+      "skill_ids": [
+        5377
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [
+        "4ht_elves"
+      ],
+      "effect_lines": [
+        "UseSkill(5377)",
+        "AddDamage_SKID(1, 5370, 30)",
+        "AddSkillMDamage(4, 10)"
+      ]
+    },
+    {
+      "id": "custom:4adf36e896ee56eb8be8ae99e0d7a9ed",
+      "legacy_label": "召喚元素:泰雷莫圖斯 地",
+      "category": "skill",
+      "buff_ids": [
+        205378
+      ],
+      "skill_ids": [
+        5378
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [
+        "4ht_elves"
+      ],
+      "effect_lines": [
+        "UseSkill(5378)",
+        "AddDamage_SKID(1, 5373, 30)",
+        "AddSkillMDamage(2, 10)"
+      ]
+    },
+    {
+      "id": "custom:a98077ce97a0511fb2e39072a18ba630",
+      "legacy_label": "召喚元素:普羅賽拉 毒",
+      "category": "skill",
+      "buff_ids": [
+        205379
+      ],
+      "skill_ids": [
+        5379
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [
+        "4ht_elves"
+      ],
+      "effect_lines": [
+        "AddDamage_SKID(1, 5371, 30)",
+        "AddSkillMDamage(5, 10)"
+      ]
+    },
+    {
+      "id": "custom:d9d9c026e2265a5dad3c1373979d32c9",
+      "legacy_label": "火屬性領域",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        285
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(3, 20)"
+      ]
+    },
+    {
+      "id": "custom:166a7af7b3175f208edbb8da225154f3",
+      "legacy_label": "水屬性領域",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        286
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(1, 20)"
+      ]
+    },
+    {
+      "id": "custom:1868fd80b2f25492a14b8f401092e37b",
+      "legacy_label": "風屬性領域",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        287
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(4, 20)"
+      ]
+    },
+    {
+      "id": "custom:4530cf5b1d525be09c55fd64d523a20f",
+      "legacy_label": "火之紋章LV3",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        2465
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(4, 25)",
+        "AddExtParam(1, 200, 50)"
+      ]
+    },
+    {
+      "id": "custom:4b39c08bf33d51919c0bfe9c8698bbad",
+      "legacy_label": "風之紋章LV3",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        2467
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(4, 25)"
+      ]
+    },
+    {
+      "id": "custom:58fb0abc3dcd5e36b28e40941c294b35",
+      "legacy_label": "水之紋章LV3",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        2466
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(4, 25)"
+      ]
+    },
+    {
+      "id": "custom:b95b037814e5531397b242cccaf82beb",
+      "legacy_label": "地之紋章LV3",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        2468
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddSkillMDamage(4, 25)"
+      ]
+    },
+    {
+      "id": "custom:c6ea6fdb54fe584aa4d2f7c31206db97",
+      "legacy_label": "咒力賦予",
+      "category": "skill",
+      "buff_ids": [
+        1271
+      ],
+      "skill_ids": [
+        5366
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 243, 20)"
+      ]
+    },
+    {
+      "id": "custom:20764d3637025444af89ce85eeff2b28",
+      "legacy_label": "打擊強化",
+      "category": "skill",
+      "buff_ids": [
+        445
+      ],
+      "skill_ids": [
+        2451
+      ],
+      "job_ids": [
+        4261
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 100)",
+        "AddGuideAttack(70)"
+      ]
+    },
+    {
+      "id": "custom:d4fcac75f82b5529aded2c81e3638200",
+      "legacy_label": "大聲吶喊",
+      "category": "skill",
+      "buff_ids": [
+        30
+      ],
+      "skill_ids": [
+        155
+      ],
+      "job_ids": [
+        4259,
+        4253
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 103, 4)",
+        "AddExtParam(1, 41, 30)"
+      ]
+    },
+    {
+      "id": "custom:dc92ed715faf55038eac1356345b816c",
+      "legacy_label": "手推車加速",
+      "category": "skill",
+      "buff_ids": [
+        118
+      ],
+      "skill_ids": [
+        2478
+      ],
+      "job_ids": [
+        4259
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "WeaponMasteryATK(50)"
+      ]
+    },
+    {
+      "id": "custom:3aa289aaf7a051bcb9a10d0d22fb1002",
+      "legacy_label": "研究報告",
+      "category": "skill",
+      "buff_ids": [
+        1248
+      ],
+      "skill_ids": [
+        5347
+      ],
+      "job_ids": [
+        4259
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5347)"
+      ]
+    },
+    {
+      "id": "custom:c721be734583540fbae81baa99a97be2",
+      "legacy_label": "凶砍",
+      "category": "skill",
+      "buff_ids": [
+        25
+      ],
+      "skill_ids": [
+        113
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [
+        "BOVERTHRUST"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 207, 25)"
+      ]
+    },
+    {
+      "id": "custom:7caa58764eba5d03a9287e41c64a8cc9",
+      "legacy_label": "凶砍(隊友)",
+      "category": "skill",
+      "buff_ids": [
+        10025
+      ],
+      "skill_ids": [
+        113
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [
+        "BOVERTHRUST"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 207, 15)"
+      ]
+    },
+    {
+      "id": "custom:27067cf800235a4490fc7f829ec3052f",
+      "legacy_label": "凶砍最大值",
+      "category": "skill",
+      "buff_ids": [
+        188
+      ],
+      "skill_ids": [
+        486
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [
+        "BOVERTHRUST"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 207, 100)"
+      ]
+    },
+    {
+      "id": "custom:c4ace3437eb7526a9faf0fae7b4bac54",
+      "legacy_label": "速度激發",
+      "category": "skill",
+      "buff_ids": [
+        23
+      ],
+      "skill_ids": [
+        111
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp_wp = GetWeaponClass(4)",
+        "if temp_wp == 6 or temp_wp == 7 or temp_wp == 8 or temp_wp == 15 then",
+        "AddExtParam(1, 301, 30)",
+        "end"
+      ]
+    },
+    {
+      "id": "custom:515de31ed3e65daba475e8bfa5d795a5",
+      "legacy_label": "無視體型攻擊",
+      "category": "skill",
+      "buff_ids": [
+        24
+      ],
+      "skill_ids": [
+        112
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "PerfectDamage(1)"
+      ]
+    },
+    {
+      "id": "custom:a754ffd78b155e0195dd0e08016766c4",
+      "legacy_label": "武器值最大化",
+      "category": "skill",
+      "buff_ids": [
+        26
+      ],
+      "skill_ids": [
+        114
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(114)"
+      ]
+    },
+    {
+      "id": "custom:977d9b922cc95ea88911f13c702d3060",
+      "legacy_label": "戰斧踏滅狀態",
+      "category": "skill",
+      "buff_ids": [
+        1235
+      ],
+      "skill_ids": [
+        5295
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5295)"
+      ]
+    },
+    {
+      "id": "custom:5ff8f83762f45912b5845c9d13c79132",
+      "legacy_label": "騎乘魔導機甲",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        2255
+      ],
+      "job_ids": [
+        4253
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(2255)",
+        "WeaponMasteryATK(temp * 15)"
+      ]
+    },
+    {
+      "id": "custom:230d38135220556f8c921211fd35edb2",
+      "legacy_label": "終極念力",
+      "category": "skill",
+      "buff_ids": [
+        717
+      ],
+      "skill_ids": [
+        5012
+      ],
+      "job_ids": [
+        4255
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SubSpellCastTime(50)",
+        "AddDamage_passive_SKID(1, 13, 200)",
+        "AddDamage_passive_SKID(1, 11, 200)",
+        "AddDamage_passive_SKID(1, 400, 200)",
+        "AddDamage_passive_SKID(1, 2202, 200)",
+        "AddDamage_passive_SKID(1, 2201, 200)",
+        "AddDamage_passive_SKID(1, 5220, 200)"
+      ]
+    },
+    {
+      "id": "custom:47c7129db66b5acbaa967e4127fafe87",
+      "legacy_label": "魔力增幅",
+      "category": "skill",
+      "buff_ids": [
+        113
+      ],
+      "skill_ids": [
+        366
+      ],
+      "job_ids": [
+        4255
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(366)"
+      ]
+    },
+    {
+      "id": "custom:c3b1692e32ad55c69b11550603bfab17",
+      "legacy_label": "魔力巔峰Lv1(水晶波爆)",
+      "category": "skill",
+      "buff_ids": [
+        1184
+      ],
+      "skill_ids": [
+        5232
+      ],
+      "job_ids": [
+        4255
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5232)",
+        "AddExtParam(1, 45, 300)",
+        "AddExtParam(1, 47, 100)",
+        "addattrtolerace(1, 30)",
+        "AddSkillMDamage(1, 30)"
+      ]
+    },
+    {
+      "id": "custom:84177c51e0b2573d917b489bd83ca1fe",
+      "legacy_label": "魔力巔峰Lv3",
+      "category": "skill",
+      "buff_ids": [
+        1152
+      ],
+      "skill_ids": [
+        5232
+      ],
+      "job_ids": [
+        4255
+      ],
+      "exclusive_groups": [
+        "CLIMAX"
+      ],
+      "effect_lines": [
+        "UseSkill(5232)",
+        "AddDamage_SKID(1, 5222, 300)",
+        "AddDamage_SKID(1, 5218, 200)",
+        "AddDamage_SKID(1, 5215, 150)"
+      ]
+    },
+    {
+      "id": "custom:69306e32caf65ae58fc17bcd84352379",
+      "legacy_label": "魔力巔峰Lv4(毀滅颶風)",
+      "category": "skill",
+      "buff_ids": [
+        1151
+      ],
+      "skill_ids": [
+        5232
+      ],
+      "job_ids": [
+        4255
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5232)",
+        "AddSkillMDamage(4, 30)",
+        "AddExtParam(1, 200, 100)"
+      ]
+    },
+    {
+      "id": "custom:15414a5970ce582d87b4b9b47e6b3e4e",
+      "legacy_label": "魔法省悟",
+      "category": "skill",
+      "buff_ids": [
+        355
+      ],
+      "skill_ids": [
+        2206
+      ],
+      "job_ids": [
+        4255
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(2206)"
+      ]
+    },
+    {
+      "id": "custom:729685a79bcf502e9940a551fd792a3a",
+      "legacy_label": "突破極限",
+      "category": "skill",
+      "buff_ids": [
+        1383
+      ],
+      "skill_ids": [
+        5461
+      ],
+      "job_ids": [
+        4307
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5461)"
+      ]
+    },
+    {
+      "id": "custom:838fb12fc2005ecfb5a399460445f3b6",
+      "legacy_label": "突破規矩",
+      "category": "skill",
+      "buff_ids": [
+        1384
+      ],
+      "skill_ids": [
+        5462
+      ],
+      "job_ids": [
+        4307
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5462)"
+      ]
+    },
+    {
+      "id": "custom:1b2727bd4acd56f1aa98b157dbfa66b9",
+      "legacy_label": "征服危機",
+      "category": "skill",
+      "buff_ids": [
+        1671
+      ],
+      "skill_ids": [
+        5505
+      ],
+      "job_ids": [
+        4307
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(5505)",
+        "AddExtParam(1, 109, temp * 15000)",
+        "AddExtParam(1, 243, temp * 3)",
+        "AddExtParam(1, 242, temp * 3)"
+      ]
+    },
+    {
+      "id": "custom:44bd6bcd20d05c3e82408bc5c4d91a05",
+      "legacy_label": "無死亡獎勵",
+      "category": "skill",
+      "buff_ids": [
+        3043071
+      ],
+      "skill_ids": [],
+      "job_ids": [
+        4307
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 103, 10)",
+        "AddExtParam(1, 104, 10)",
+        "AddExtParam(1, 105, 10)",
+        "AddExtParam(1, 107, 10)",
+        "AddExtParam(1, 106, 10)",
+        "AddExtParam(1, 108, 10)"
+      ]
+    },
+    {
+      "id": "custom:7647e4ddaa0f5595b39d7ba3fb595e5c",
+      "legacy_label": "念",
+      "category": "skill",
+      "buff_ids": [
+        208
+      ],
+      "skill_ids": [
+        543
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(543)",
+        "AddExtParam(1, 103, 5)",
+        "AddExtParam(1, 106, 5)"
+      ]
+    },
+    {
+      "id": "custom:067b46481ac85b63a815b1d06035f6b7",
+      "legacy_label": "火符:炎天",
+      "category": "skill",
+      "buff_ids": [
+        203015
+      ],
+      "skill_ids": [
+        3015
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [
+        "KO_mark"
+      ],
+      "effect_lines": [
+        "UseSkill(3015)",
+        "AddDamage_Property(1, 2, 30)"
+      ]
+    },
+    {
+      "id": "custom:60bd71b663135c94ac85354e0f0b4f2b",
+      "legacy_label": "冰符:吹雪",
+      "category": "skill",
+      "buff_ids": [
+        203016
+      ],
+      "skill_ids": [
+        3016
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [
+        "KO_mark"
+      ],
+      "effect_lines": [
+        "UseSkill(3016)",
+        "AddDamage_Property(1, 3, 30)"
+      ]
+    },
+    {
+      "id": "custom:46a55b3ed6f950c58a280d63e61cef54",
+      "legacy_label": "風符:青嵐",
+      "category": "skill",
+      "buff_ids": [
+        203017
+      ],
+      "skill_ids": [
+        3017
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [
+        "KO_mark"
+      ],
+      "effect_lines": [
+        "UseSkill(3017)",
+        "AddDamage_Property(1, 1, 30)"
+      ]
+    },
+    {
+      "id": "custom:c6df1d9f332e5ddb8f5f67fb23155fec",
+      "legacy_label": "地符:剛塊",
+      "category": "skill",
+      "buff_ids": [
+        203018
+      ],
+      "skill_ids": [
+        3018
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [
+        "KO_mark"
+      ],
+      "effect_lines": [
+        "UseSkill(3018)",
+        "AddDamage_Property(1, 4, 30)"
+      ]
+    },
+    {
+      "id": "custom:ca783a94ab8a546eb579dd7e19c80cbd",
+      "legacy_label": "十六夜",
+      "category": "skill",
+      "buff_ids": [
+        652
+      ],
+      "skill_ids": [
+        3022
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(3022)",
+        "AddExtParam(1, 200, 150)"
+      ]
+    },
+    {
+      "id": "custom:ae0edb111c375e84b317fb3ebf07faef",
+      "legacy_label": "變形的上弦月",
+      "category": "skill",
+      "buff_ids": [
+        657
+      ],
+      "skill_ids": [
+        3026
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(3026)",
+        "AddExtParam(1, 41, get(11)/3+5*20)",
+        "AddExtParam(1, 200, get(11)/3+5*20)"
+      ]
+    },
+    {
+      "id": "custom:d705356a3bfc5bc8a55cab76a77cc9dc",
+      "legacy_label": "影子武士",
+      "category": "skill",
+      "buff_ids": [
+        656
+      ],
+      "skill_ids": [
+        3025
+      ],
+      "job_ids": [
+        4304
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(3025)",
+        "AddDamage_SKID(1, 3009, 20)",
+        "AddDamage_SKID(1, 3006, 20)",
+        "AddDamage_SKID(1, 3007, 20)",
+        "AddDamage_SKID(1, 3004, 20)"
+      ]
+    },
+    {
+      "id": "custom:0696a5760f94585e839cf294b18fef89",
+      "legacy_label": "四色符",
+      "category": "skill",
+      "buff_ids": [
+        1667,
+        1668,
+        1669,
+        1670
+      ],
+      "skill_ids": [
+        5499
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5499)"
+      ]
+    },
+    {
+      "id": "custom:19dd068cb6135bad8968a610360f7db6",
+      "legacy_label": "十字創傷狀態",
+      "category": "skill",
+      "buff_ids": [
+        645
+      ],
+      "skill_ids": [
+        3004
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(3004)"
+      ]
+    },
+    {
+      "id": "custom:90fdd0dd60875237be0480509f60196c",
+      "legacy_label": "噩夢狀態",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        5493,
+        5494,
+        5495
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5493)",
+        "UseSkill(5494)",
+        "UseSkill(5495)"
+      ]
+    },
+    {
+      "id": "custom:738c86954fa154219f4923a592c91ebe",
+      "legacy_label": "暗器狀態",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        5484
+      ],
+      "job_ids": [
+        4304,
+        4305
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5484)"
+      ]
+    },
+    {
+      "id": "custom:b5e4bccea97e5b3bae1a9f97beda6ecc",
+      "legacy_label": "王牌出手",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        5414
+      ],
+      "job_ids": [
+        4306
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(5414)",
+        "UseSkill(5414)",
+        "AddRangeAttackDamage(1, temp * 10)",
+        "AddExtParam(1, 242, temp * 3)"
+      ]
+    },
+    {
+      "id": "custom:92574accfa225fdaa94ba04267738015",
+      "legacy_label": "專注瞄準",
+      "category": "skill",
+      "buff_ids": [
+        1345
+      ],
+      "skill_ids": [
+        5403
+      ],
+      "job_ids": [
+        4306
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(1, 41, 150)",
+        "AddExtParam(1, 49, 250)",
+        "AddExtParam(1, 239, 30)"
+      ]
+    },
+    {
+      "id": "custom:f45882d956dd5be88fdd77dc09e8ac90",
+      "legacy_label": "格林狂熱",
+      "category": "skill",
+      "buff_ids": [
+        204
+      ],
+      "skill_ids": [
+        517
+      ],
+      "job_ids": [
+        4306
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "temp = GetSkillLevel(517)",
+        "AddExtParam(1, 41, temp * 10 + 20)"
+      ]
+    },
+    {
+      "id": "custom:da8ef18961275e0191013ebdf4910774",
+      "legacy_label": "瘋狂凱斯樂",
+      "category": "skill",
+      "buff_ids": [
+        203
+      ],
+      "skill_ids": [
+        504
+      ],
+      "job_ids": [
+        4306
+      ],
+      "exclusive_groups": [
+        "ALTER_MADNESSCANCEL"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 41, 100)"
+      ]
+    },
+    {
+      "id": "custom:63c77ffbbd8350a9b8032aed9c350335",
+      "legacy_label": "白金祭壇",
+      "category": "skill",
+      "buff_ids": [
+        758
+      ],
+      "skill_ids": [
+        2563
+      ],
+      "job_ids": [
+        4306
+      ],
+      "exclusive_groups": [
+        "ALTER_MADNESSCANCEL"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2563)",
+        "AddExtParam(1, 41, temp * 10 + 100)"
+      ]
+    },
+    {
+      "id": "custom:dcf5fe3fba2154af90980fde442a72f1",
+      "legacy_label": "蝦群",
+      "category": "skill",
+      "buff_ids": [
+        920
+      ],
+      "skill_ids": [
+        5040
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5040)",
+        "AddExtParam(1, 207, 10)",
+        "AddExtParam(1, 140, 10)"
+      ]
+    },
+    {
+      "id": "custom:b8cea874290d5405a3c90518b25616c0",
+      "legacy_label": "捲甲蟲暴衝",
+      "category": "skill",
+      "buff_ids": [
+        918
+      ],
+      "skill_ids": [
+        5035
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5035)",
+        "AddExtParam(1, 104, 40)",
+        "AddRangeAttackDamage(1, 10)"
+      ]
+    },
+    {
+      "id": "custom:87c88c6ad9aa554f88fd8ae7bd152ba9",
+      "legacy_label": "喵喵/喵喵不休",
+      "category": "skill",
+      "buff_ids": [
+        953
+      ],
+      "skill_ids": [
+        5055
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5055)",
+        "AddExtParam(1, 41, 100)",
+        "AddExtParam(1, 200, 100)"
+      ]
+    },
+    {
+      "id": "custom:d5644ce3e0cf59a3998118ebc132e956",
+      "legacy_label": "急速交流",
+      "category": "skill",
+      "buff_ids": [
+        1377
+      ],
+      "skill_ids": [
+        5447
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5447)",
+        "temp = GetSkillLevel(5447)",
+        "AddExtParam(1, 242, temp * 3)",
+        "AddExtParam(1, 243, temp * 3)",
+        "AddExtParam(1, 254, temp * 3)"
+      ]
+    },
+    {
+      "id": "custom:fe083b7b938a53169f1a153fcfd60a9c",
+      "legacy_label": "神龜沙雕節",
+      "category": "skill",
+      "buff_ids": [
+        1368
+      ],
+      "skill_ids": [
+        5441
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [
+        "STA.WIS.SPL"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 235, 10)",
+        "AddExtParam(1, 236, 10)",
+        "AddExtParam(1, 237, 10)"
+      ]
+    },
+    {
+      "id": "custom:c245395f60ce52a89a66daee787304bc",
+      "legacy_label": "神龜海洋慶典",
+      "category": "skill",
+      "buff_ids": [
+        1367
+      ],
+      "skill_ids": [
+        5440
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [
+        "POW.CON.CRT"
+      ],
+      "effect_lines": [
+        "AddExtParam(1, 234, 10)",
+        "AddExtParam(1, 238, 10)",
+        "AddExtParam(1, 239, 10)"
+      ]
+    },
+    {
+      "id": "custom:e4020a05c16b500f9a7ac2031b94d059",
+      "legacy_label": "玄鹿五色角",
+      "category": "skill",
+      "buff_ids": [
+        1376
+      ],
+      "skill_ids": [
+        5444
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5444)",
+        "temp = GetSkillLevel(5443)",
+        "AddDamage_SKID(1, 5028, temp * 50)"
+      ]
+    },
+    {
+      "id": "custom:30b485bbbc6b5de58495fc045949602b",
+      "legacy_label": "靈物祝福",
+      "category": "skill",
+      "buff_ids": [
+        1378
+      ],
+      "skill_ids": [
+        5448
+      ],
+      "job_ids": [
+        4308
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(5448)",
+        "AddExtParam(1, 242, 50)",
+        "AddExtParam(1, 243, 50)"
+      ]
+    },
+    {
+      "id": "custom:ab28c2ddfb175a1aaadeea05e2c99895",
+      "legacy_label": "溫暖的風",
+      "category": "skill",
+      "buff_ids": [
+        474
+      ],
+      "skill_ids": [
+        425
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(425)"
+      ]
+    },
+    {
+      "id": "custom:9e496838c4105f1eb1911984a9276690",
+      "legacy_label": "太陽英姿",
+      "category": "skill",
+      "buff_ids": [
+        1040
+      ],
+      "skill_ids": [
+        2591
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "posture"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2591)",
+        "AddExtParam(1, 207, 2 + temp)"
+      ]
+    },
+    {
+      "id": "custom:00a824664d2254a3b11265093927c482",
+      "legacy_label": "月亮英姿",
+      "category": "skill",
+      "buff_ids": [
+        1038
+      ],
+      "skill_ids": [
+        2575
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "posture"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2575)",
+        "AddExtParam(1, 109, 2 + temp)"
+      ]
+    },
+    {
+      "id": "custom:460ee2b38b6153e382559b4b3cbb26f6",
+      "legacy_label": "星星英姿",
+      "category": "skill",
+      "buff_ids": [
+        1043
+      ],
+      "skill_ids": [
+        2578
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "posture"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2578)",
+        "AddExtParam(1, 167, 4 + (temp * 2))"
+      ]
+    },
+    {
+      "id": "custom:828719e5b7c55714a603e0c803de9c7c",
+      "legacy_label": "宇宙英姿",
+      "category": "skill",
+      "buff_ids": [
+        1039
+      ],
+      "skill_ids": [
+        2583
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "posture"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2583)",
+        "AddExtParam(1, 103, 2 + temp)",
+        "AddExtParam(1, 104, 2 + temp)",
+        "AddExtParam(1, 105, 2 + temp)",
+        "AddExtParam(1, 106, 2 + temp)",
+        "AddExtParam(1, 107, 2 + temp)",
+        "AddExtParam(1, 108, 2 + temp)"
+      ]
+    },
+    {
+      "id": "custom:8e163ac2f9e859278731d432e4cc39cc",
+      "legacy_label": "太陽光輝",
+      "category": "skill",
+      "buff_ids": [
+        1036
+      ],
+      "skill_ids": [
+        2590
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "Glory"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2590)",
+        "AddDamage_SKID(1, 2592, temp * 5)"
+      ]
+    },
+    {
+      "id": "custom:f8872a4fad4a5e2f946e296200dc7010",
+      "legacy_label": "月亮光輝",
+      "category": "skill",
+      "buff_ids": [
+        1035
+      ],
+      "skill_ids": [
+        2574
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "Glory"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2574)",
+        "AddDamage_SKID(1, 2576, temp * 5)"
+      ]
+    },
+    {
+      "id": "custom:71aadbeb8c3d5760b8ea1bb972f24afd",
+      "legacy_label": "星星光輝",
+      "category": "skill",
+      "buff_ids": [
+        1037
+      ],
+      "skill_ids": [
+        2577
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "Glory"
+      ],
+      "effect_lines": [
+        "temp = GetSkillLevel(2577)",
+        "AddDamage_SKID(1, 2584, temp * 5)"
+      ]
+    },
+    {
+      "id": "custom:69aed917fa385e039b8322e11292a55a",
+      "legacy_label": "天氣正午",
+      "category": "skill",
+      "buff_ids": [
+        1386
+      ],
+      "skill_ids": [
+        5465
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "ENCHANTING_SKY"
+      ],
+      "effect_lines": [
+        "UseSkill(5465)"
+      ]
+    },
+    {
+      "id": "custom:8087d73540955b36a1d695721e6d60eb",
+      "legacy_label": "天氣午夜",
+      "category": "skill",
+      "buff_ids": [
+        1389
+      ],
+      "skill_ids": [
+        5468
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "ENCHANTING_SKY"
+      ],
+      "effect_lines": [
+        "UseSkill(5468)"
+      ]
+    },
+    {
+      "id": "custom:bfbee9df30f15f3abb9c6d0bd9c629e0",
+      "legacy_label": "天機合一",
+      "category": "skill",
+      "buff_ids": [
+        1392
+      ],
+      "skill_ids": [
+        5465,
+        5468
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [
+        "ENCHANTING_SKY"
+      ],
+      "effect_lines": [
+        "UseSkill(5465)",
+        "UseSkill(5468)"
+      ]
+    },
+    {
+      "id": "custom:d00c1b6f15fd553fa9e4a546911aed12",
+      "legacy_label": "太陽和月亮和星星的融合",
+      "category": "skill",
+      "buff_ids": [
+        20444
+      ],
+      "skill_ids": [
+        444
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(444)"
+      ]
+    },
+    {
+      "id": "custom:81b676e43bbf5ae8a1b0feeb7cd3193b",
+      "legacy_label": "太陽和月亮和星星的奇蹟/憎惡",
+      "category": "skill",
+      "buff_ids": [
+        160
+      ],
+      "skill_ids": [
+        434
+      ],
+      "job_ids": [
+        4302
+      ],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(434)"
+      ]
+    }
+  ],
+  "selection_presets": [
+    {
+      "item_id": 102128,
+      "label": "濃縮buff藥水",
+      "seconds": 3600,
+      "member_ids": [
+        "custom:c7782f1791e257d08512112798aed0c6",
+        "custom:fb3943eb2d0e51618c01ddbdea14afa4",
+        "custom:6ba4053c7cbb504ba6b156ce99bae671"
+      ],
+      "unmodeled_effects": [
+        {
+          "kind": "movement_speed",
+          "label": "移動速度上升",
+          "item_id": null,
+          "seconds": 600
+        }
+      ]
+    },
+    {
+      "item_id": 100906,
+      "label": "強化料理濃縮液",
+      "seconds": 3600,
+      "member_ids": [
+        "custom:c7782f1791e257d08512112798aed0c6",
+        "custom:fb3943eb2d0e51618c01ddbdea14afa4",
+        "custom:6ba4053c7cbb504ba6b156ce99bae671",
+        "custom:09b5ec0830555a2b8c6b6d561befefb8",
+        "custom:ad79da120c9254b0b8b1c484f3edbf6e"
+      ],
+      "unmodeled_effects": [
+        {
+          "kind": "periodic_hp_recovery",
+          "label": "小型生命水",
+          "item_id": 14534,
+          "seconds": 3600
+        },
+        {
+          "kind": "periodic_hp_recovery",
+          "label": "中型生命水",
+          "item_id": 14535,
+          "seconds": 3600
+        },
+        {
+          "kind": "periodic_hp_recovery",
+          "label": "神聖生命水",
+          "item_id": 12832,
+          "seconds": 3600
+        },
+        {
+          "kind": "periodic_sp_recovery",
+          "label": "小型魔力藥水",
+          "item_id": 23203,
+          "seconds": 3600
+        },
+        {
+          "kind": "movement_speed",
+          "label": "移動速度上升",
+          "item_id": null,
+          "seconds": 3600
+        }
+      ]
+    }
+  ],
+  "category_overrides": [
+    "custom:f8c9321a9fd8599188c58f3dff24128d",
+    "custom:1bfdc44341d7533cb62d7e515c48f4ba"
+  ],
+  "custom_entries": [
+    {
+      "id": "custom:af098cf8aaa25a138c1e377df5d12e14",
+      "legacy_label": "露那佛瑪的祝福(攻擊力)",
+      "category": "npc",
+      "buff_ids": [
+        1462
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "AddExtParam(0, 207, 10)",
+        "AddExtParam(0, 140, 10)"
+      ]
+    },
+    {
+      "id": "custom:f3dabf0e6dc051cf88d56bf306708cea",
+      "legacy_label": "露那佛瑪的祝福(速度)",
+      "category": "npc",
+      "buff_ids": [
+        1463
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "SubSpellCastTime(10)",
+        "AddExtParam(0, 167, 10)"
+      ]
+    },
+    {
+      "id": "custom:8f3626881f485685bb4670bcd14ef5bf",
+      "legacy_label": "露那佛瑪的祝福(龍/植物)",
+      "category": "npc",
+      "buff_ids": [
+        1464
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(9, 15)",
+        "AddMdamage_Race(9, 15)",
+        "RaceAddDamage(3, 15)",
+        "AddMdamage_Race(3, 15)"
+      ]
+    },
+    {
+      "id": "custom:5ea6b7b736045291bd01408d27196797",
+      "legacy_label": "露那佛瑪的祝福(惡魔/不死)",
+      "category": "npc",
+      "buff_ids": [
+        1465
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(6, 15)",
+        "AddMdamage_Race(6, 15)",
+        "RaceAddDamage(1, 15)",
+        "AddMdamage_Race(1, 15)"
+      ]
+    },
+    {
+      "id": "custom:c3b62e99cd135a029e5064e2c5399061",
+      "legacy_label": "露那佛瑪的祝福(無/魚貝)",
+      "category": "npc",
+      "buff_ids": [
+        1466
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(0, 15)",
+        "AddMdamage_Race(0, 15)",
+        "RaceAddDamage(5, 15)",
+        "AddMdamage_Race(5, 15)"
+      ]
+    },
+    {
+      "id": "custom:bc21bb8634dd5fafb0c1479f7f7520a8",
+      "legacy_label": "露那佛瑪的祝福(動物/天使)",
+      "category": "npc",
+      "buff_ids": [
+        1467
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(2, 15)",
+        "AddMdamage_Race(2, 15)",
+        "RaceAddDamage(8, 15)",
+        "AddMdamage_Race(8, 15)"
+      ]
+    },
+    {
+      "id": "custom:0b0c46576a305a5caff78e0c722d2814",
+      "legacy_label": "露那佛瑪的祝福(人類/昆蟲)",
+      "category": "npc",
+      "buff_ids": [
+        1468
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "RaceAddDamage(7, 15)",
+        "AddMdamage_Race(7, 15)",
+        "RaceAddDamage(4, 15)",
+        "AddMdamage_Race(4, 15)"
+      ]
+    },
+    {
+      "id": "custom:88623f19b6665fb8808296e1a498c006",
+      "legacy_label": "原鑽增益（Lv.260 地圖）",
+      "category": "npc",
+      "buff_ids": [
+        1483
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "target_monster_ids": [
+        22383,
+        22384,
+        22385,
+        22386,
+        22387,
+        22388,
+        22389,
+        22390,
+        22391,
+        22392,
+        22395,
+        22396,
+        22397,
+        22398,
+        22399,
+        22400,
+        22401,
+        22402,
+        22431,
+        22433,
+        22434,
+        22435,
+        22436,
+        22437,
+        22439,
+        22440,
+        22441,
+        22442
+      ],
+      "effect_lines": [
+        "MonsterAtkPercent(35)",
+        "MonsterMAtkPercent(20)"
+      ]
+    },
+    {
+      "id": "custom:fb63a550598b516091cc97192baa5c14",
+      "legacy_label": "金鑽增益（生物圈深層1樓）",
+      "category": "npc",
+      "buff_ids": [
+        1481
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "target_monster_ids": [
+        22140,
+        22141,
+        22142,
+        22143,
+        22144,
+        22145,
+        22146,
+        22147,
+        22148,
+        22149,
+        22150,
+        22151,
+        22152,
+        22153,
+        22154,
+        22155
+      ],
+      "effect_lines": [
+        "MonsterAtkPercent(35)",
+        "MonsterMAtkPercent(20)"
+      ]
+    },
+    {
+      "id": "custom:fc36bc7612835987ad8ef3d3aa5c1ffa",
+      "legacy_label": "黑鑽增益（被遺忘的時間1／2區）",
+      "category": "npc",
+      "buff_ids": [
+        1482
+      ],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "target_monster_ids": [
+        22192,
+        22193,
+        22194,
+        22195,
+        22196,
+        22197,
+        22198,
+        22199,
+        22200,
+        22201,
+        22202,
+        22203,
+        22204,
+        22205,
+        22206,
+        22207,
+        22216,
+        22217,
+        22218,
+        22219,
+        22220,
+        22221,
+        22222,
+        22223,
+        22224,
+        22225,
+        22226,
+        22227,
+        22228,
+        22229,
+        22230,
+        22231
+      ],
+      "effect_lines": [
+        "MonsterAtkPercent(35)",
+        "MonsterMAtkPercent(20)"
+      ]
+    },
+    {
+      "id": "custom:7d207112f20cd2fa44c6172b984cf4a0",
+      "legacy_label": "蒟蒻果凍",
+      "label_en": "Konjac Jelly",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:haste_potion"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "consumable",
+        "item_id": 12710,
+        "aliases": [
+          23636
+        ],
+        "seconds": 300,
+        "delay_reduction": 60,
+        "evidence": "rrf",
+        "source": "TWRO SP_SPEED observations, 2026-09-06; official item description: https://www.ptt.cc/bbs/RO/M.1788655059.A.918.html",
+        "unverified_cart_penalty": true
+      }
+    },
+    {
+      "id": "custom:e3d75f82ec65e4c99dc5807f3f4ac721",
+      "legacy_label": "移速變化藥水（加速）",
+      "label_en": "Speed Potion",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:haste_potion"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "consumable",
+        "item_id": 12016,
+        "aliases": [],
+        "seconds": 5,
+        "delay_reduction": 60,
+        "evidence": "player_report",
+        "source": "TWRO player report 2026-12-29: same movement effect as Konjac Jelly; https://www.divine-pride.net/database/item/12016",
+        "unverified_cart_penalty": true
+      }
+    },
+    {
+      "id": "custom:912ee2213f88ec334ffdb2bc62955dab",
+      "legacy_label": "馬牌",
+      "label_en": "Authoritative Badge",
+      "category": "food",
+      "buff_ids": [],
+      "skill_ids": [],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:hasty_horse"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "consumable",
+        "item_id": 662,
+        "aliases": [
+          12262
+        ],
+        "seconds": 180,
+        "delay_reduction": 25,
+        "evidence": "estimated",
+        "source": "TWRO player estimate: equivalent to Increase Agility. Paradise server RRF measured 112ms, supporting the estimate; standard TWRO not separately measured. https://www.pttweb.cc/bbs/RO/M.1788655059.A.918",
+        "unverified_cart_penalty": false
+      }
+    },
+    {
+      "id": "custom:51936079a1089e2d9801a378fc3749f4",
+      "legacy_label": "麗芙：輕捷移動 Lv.1",
+      "label_en": "Lif: Emergency Avoid Lv.1",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 1,
+        "seconds": 40,
+        "delay_reduction": 10,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:e1b70bfd484497bdeb2bb31f8a483c97",
+      "legacy_label": "麗芙：輕捷移動 Lv.2",
+      "label_en": "Lif: Emergency Avoid Lv.2",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 2,
+        "seconds": 35,
+        "delay_reduction": 20,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:71f148db7f2f722e19d4676e555fbf25",
+      "legacy_label": "麗芙：輕捷移動 Lv.3",
+      "label_en": "Lif: Emergency Avoid Lv.3",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 3,
+        "seconds": 30,
+        "delay_reduction": 30,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:ac909f78e5f28c75f574f6117e222dbe",
+      "legacy_label": "麗芙：輕捷移動 Lv.4",
+      "label_en": "Lif: Emergency Avoid Lv.4",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 4,
+        "seconds": 25,
+        "delay_reduction": 40,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:67d2fbf33a44455f7dcf70a7a5b20381",
+      "legacy_label": "麗芙：輕捷移動 Lv.5",
+      "label_en": "Lif: Emergency Avoid Lv.5",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        8002
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:lif"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "fixed_skill",
+        "skill_id": 8002,
+        "level": 5,
+        "seconds": 20,
+        "delay_reduction": 50,
+        "source": "Official HLIF_AVOID client description; TWRO SP_SPEED: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:7ead46cad574e6af316d3008e6427ba1",
+      "legacy_label": "跑步（啟用）",
+      "label_en": "Running (active)",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        411
+      ],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [],
+      "movement": {
+        "kind": "learned_skill",
+        "skill_id": 411,
+        "maximum": 10,
+        "delay_reductions": [
+          [
+            9,
+            55
+          ],
+          [
+            10,
+            55
+          ]
+        ],
+        "source": "TWRO RRF SP_SPEED Lv9/10: 67ms; lower levels unmeasured: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:e6b24707f3722516caa5e30403edfce9",
+      "legacy_label": "自由施法（詠唱中）",
+      "label_en": "Free Cast (casting)",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        278
+      ],
+      "job_ids": [],
+      "exclusive_groups": [
+        "movement:casting"
+      ],
+      "effect_lines": [],
+      "movement": {
+        "kind": "casting_skill",
+        "skill_id": 278,
+        "maximum": 10,
+        "documented_percentages": [
+          [
+            1,
+            30
+          ],
+          [
+            2,
+            35
+          ],
+          [
+            3,
+            40
+          ],
+          [
+            4,
+            45
+          ],
+          [
+            5,
+            50
+          ],
+          [
+            6,
+            55
+          ],
+          [
+            7,
+            60
+          ],
+          [
+            8,
+            65
+          ],
+          [
+            9,
+            70
+          ],
+          [
+            10,
+            75
+          ]
+        ],
+        "verified_delay_ms": [],
+        "source": "Official SA_FREECAST client description; TWRO Elemental measured 202ms but skill level not stated; Paradise Lv8 165ms is a different server: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+      }
+    },
+    {
+      "id": "custom:87aaadd110bd5aabbc75e383de320ffc",
+      "legacy_label": "聖母之頌歌",
+      "label_en": "Magnificat",
+      "category": "skill",
+      "buff_ids": [],
+      "skill_ids": [
+        74
+      ],
+      "job_ids": [],
+      "exclusive_groups": [],
+      "effect_lines": [
+        "UseSkill(74)"
+      ]
+    }
+  ],
+  "job_movement": [
+    {
+      "job_id": 4254,
+      "delay_reduction": 10,
+      "source": "TWRO Shadow Cross player observation 135ms; other Assassin job tiers unverified: https://www.pttweb.cc/bbs/RO/M.1788655059.A.918"
+    }
+  ]
+}

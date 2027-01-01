@@ -193,3 +193,158 @@ fn complete_original_context_selector_keeps_every_matching_equipment() {
         .all(|row| row.eligible == Some(true) && row.description.is_empty()));
     assert!(complete.rows.iter().any(|row| row.id == "460020"));
 }
+
+#[test]
+fn item_reference_categories_filter_before_paging_and_preserve_exact_ids() {
+    use ro_core::core::io::catalog_search::ReferenceCategory as C;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let catalog = RuntimeCatalog::load_with_embedded_profiles(&root.join("../data")).unwrap();
+    let all = catalog
+        .item_reference_search(String::new(), 0, None, None, None)
+        .unwrap();
+    for kind in [
+        C::Equipment,
+        C::Weapon,
+        C::Armor,
+        C::Costume,
+        C::Shadow,
+        C::Card,
+        C::Enchant,
+        C::Pet,
+        C::Consumable,
+        C::Unknown,
+    ] {
+        let first = catalog
+            .item_reference_search(String::new(), 0, Some(kind), None, None)
+            .unwrap();
+        assert!(first.total > 0, "{kind:?}");
+        assert!(first.total < all.total);
+        if first.truncated {
+            let second = catalog
+                .item_reference_search(String::new(), 100, Some(kind), None, None)
+                .unwrap();
+            assert_eq!(first.total, second.total);
+            assert_eq!(second.offset, 100);
+            assert!(!second
+                .rows
+                .iter()
+                .any(|row| first.rows.iter().any(|item| item.id == row.id)));
+        }
+    }
+    let find = |id: &str, cat: C, slot: Option<u16>, weapon: Option<u32>| {
+        catalog
+            .item_reference_search(id.into(), 0, Some(cat), slot, weapon)
+            .unwrap()
+            .rows
+            .iter()
+            .any(|r| r.id == id)
+    };
+    assert!(find("501", C::Consumable, None, None));
+    assert!(find("4058", C::Card, None, None));
+    assert!(find("4058", C::Card, Some(3), None));
+    assert!(!find("4058", C::Card, Some(2), None));
+    assert!(find("480096", C::Costume, Some(44), None));
+    assert!(!find("480096", C::Equipment, None, None));
+    assert!(find("24296", C::Shadow, Some(31), None));
+    assert!(!find("24296", C::Armor, None, None));
+    assert!(!find("4058", C::Pet, None, None));
+    assert!(find("400958", C::Armor, Some(10), None));
+    assert!(!find("400958", C::Armor, Some(2), None));
+    assert!(find("420523", C::Armor, Some(12), None));
+    use ro_core::core::io::catalog_search::{ReferencePart as P, ReferencePartGroup as G};
+    let by_part = |id: &str, cat: C, part: P| {
+        catalog
+            .item_reference_search_part(id.into(), 0, Some(cat), Some(part), None)
+            .unwrap()
+            .rows
+            .iter()
+            .any(|row| row.id == id)
+    };
+    // Real TW iteminfo examples: all four possible combined headgear patterns,
+    // their costume counterparts, three accessory types, and generic cards.
+    for (cat, id, group, other) in [
+        (C::Armor, "5502", G::UpperMiddle, 10),
+        (C::Armor, "5314", G::MiddleLower, 11),
+        (C::Armor, "5483", G::UpperLower, 12),
+        (C::Armor, "19217", G::UpperMiddleLower, 10),
+        (C::Costume, "430001", G::UpperMiddle, 41),
+        (C::Costume, "31505", G::MiddleLower, 42),
+        (C::Costume, "20217", G::UpperLower, 43),
+        (C::Costume, "20468", G::UpperMiddleLower, 41),
+    ] {
+        assert!(by_part(id, cat, P::Group(group)), "{id}: {group:?}");
+        assert!(!by_part(id, cat, P::Slot(other)), "{id}: single slot");
+        for alternate in [
+            G::UpperMiddle,
+            G::MiddleLower,
+            G::UpperLower,
+            G::UpperMiddleLower,
+        ] {
+            assert_eq!(
+                by_part(id, cat, P::Group(alternate)),
+                group == alternate,
+                "{id}: {alternate:?}"
+            );
+        }
+    }
+    for (cat, common, left, right) in [
+        (C::Armor, "16627", "28495", "32248"),
+        (C::Card, "4415", "27183", "300020"),
+    ] {
+        assert!(by_part(common, cat, P::Group(G::AccessoryAll)));
+        assert!(!by_part(common, cat, P::Slot(7)));
+        assert!(!by_part(common, cat, P::Slot(8)));
+        assert!(by_part(left, cat, P::Slot(8)));
+        assert!(by_part(right, cat, P::Slot(7)));
+        assert!(!by_part(left, cat, P::Group(G::AccessoryAll)));
+        assert!(!by_part(right, cat, P::Group(G::AccessoryAll)));
+    }
+    assert!(by_part("27124", C::Card, P::Group(G::UpperMiddleLower)));
+    assert!(!by_part("27124", C::Card, P::Slot(10)));
+    assert!(catalog
+        .item_reference_search_part(
+            String::new(),
+            0,
+            Some(C::Weapon),
+            Some(P::Group(G::UpperMiddle)),
+            None
+        )
+        .is_err());
+    assert!(catalog
+        .item_reference_search_part(
+            String::new(),
+            0,
+            Some(C::Armor),
+            Some(P::Group(G::AccessoryAll)),
+            Some(1)
+        )
+        .is_err());
+    // Do not confuse typed reference groups with synthetic character slot IDs.
+    assert_eq!(
+        serde_json::from_str::<P>(r#""upper_middle""#).unwrap(),
+        P::Group(G::UpperMiddle)
+    );
+    assert_eq!(serde_json::from_str::<P>("10").unwrap(), P::Slot(10));
+
+    assert!(catalog
+        .item_reference_search(String::new(), 0, Some(C::Pet), Some(10), None)
+        .is_err());
+    assert!(catalog
+        .item_reference_search(String::new(), 0, Some(C::Armor), None, Some(1))
+        .is_err());
+    let weapons = catalog
+        .item_reference_search(String::new(), 0, Some(C::Weapon), None, Some(1))
+        .unwrap();
+    assert!(weapons.total > 0);
+    for r in weapons.rows {
+        use ro_core::core::entities::item_metadata::ItemField;
+        assert_eq!(
+            catalog
+                .programs
+                .item_metadata(r.id.parse().unwrap())
+                .unwrap()
+                .value(ItemField::WeaponClass),
+            Some(1)
+        );
+    }
+}
