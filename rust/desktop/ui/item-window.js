@@ -31,8 +31,11 @@ if(typeof tauri?.core?.invoke==='function'){
   if(category===value)return;clearTimeout(timer);category=value;equipGroup=null;slot=null;weaponClass=null;paintCategory();void search(0);
  }}));
  const headGroups=['upper_middle','middle_lower','upper_lower','upper_middle_lower'];
- const slotGroups={armor:[10,11,12,...headGroups,2,3,5,6,'accessory_all',7,8],card:['upper_middle_lower',10,11,12,2,4,3,5,6,'accessory_all',7,8],costume:[41,42,43,...headGroups,44],shadow:[30,31,32,33,'accessory_all',34,35]};
- const partLabel=(active,id)=>typeof id==='number'?t('slot.'+id):t('itemLookup.part.'+(active==='card'&&id==='upper_middle_lower'?'headgear_all':active==='shadow'&&id==='accessory_all'?'shadow_accessory_all':id));
+ const slotGroups={armor:[10,11,12,...headGroups,2,3,5,6,'accessory_all',7,8],card:['upper_middle_lower',2,4,3,5,6,'accessory_all',7,8],costume:[41,42,43,...headGroups,44],shadow:[30,31,32,33,'accessory_all',34,35]};
+ // Costume browsing is already scoped to costumes; retain the qualified
+ // global slot labels for the main equipment editor.
+ const costumeLabels={41:'slot.10',42:'slot.11',43:'slot.12',44:'itemLookup.part.costume_garment'};
+ const partLabel=(active,id)=>typeof id==='number'?t(active==='costume'?(costumeLabels[id]??'slot.'+id):'slot.'+id):t('itemLookup.part.'+(active==='card'&&id==='upper_middle_lower'?'headgear_all':active==='shadow'&&id==='accessory_all'?'shadow_accessory_all':id));
  const weaponTypes=[1,2,3,4,5,6,7,8,10,23,11,12,13,14,15,16,17,18,19,20,21,22];
  const activeCategory=()=>category==='equipment'?(equipGroup??category):category;
  const paintCategory=()=>{

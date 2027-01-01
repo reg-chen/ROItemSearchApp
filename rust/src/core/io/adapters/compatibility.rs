@@ -1,9 +1,10 @@
 //! User-confirmed legacy editor compatibility. Active values still pass Core's
 //! normal eligibility. Non-applied source values are retained separately.
 use super::{
-    legacy_attachment_evidence::LegacyAttachmentEvidence,
+    legacy_attachment_evidence::{LegacyAttachmentEvidence, COSTUME_VISUAL_SOURCE},
     names::NameResult,
     plan::{inspect_names_with_choices, Catalogs, Scope, PARTS},
+    repair_slots::{repair_attachment_sockets, repair_equipment_slots},
 };
 use crate::io::{
     legacy_json::LegacyInput,
@@ -39,7 +40,7 @@ fn catalog_refs<'a>(c: &Catalogs<'a>) -> Catalogs<'a> {
         enchant_routes: c.enchant_routes,
     }
 }
-fn name<'a>(input: &'a LegacyInput, key: &str) -> Option<&'a str> {
+pub(super) fn name<'a>(input: &'a LegacyInput, key: &str) -> Option<&'a str> {
     input
         .fields
         .get(key)
@@ -47,7 +48,7 @@ fn name<'a>(input: &'a LegacyInput, key: &str) -> Option<&'a str> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
 }
-fn slot_label(slot: u16) -> Option<&'static str> {
+pub(super) fn slot_label(slot: u16) -> Option<&'static str> {
     PARTS.iter().find(|(id, _)| *id == slot).map(|(_, n)| *n)
 }
 fn ids(r: &NameResult) -> Vec<StoredId> {
@@ -59,42 +60,6 @@ fn ids(r: &NameResult) -> Vec<StoredId> {
 }
 fn singleton(ids: &[StoredId]) -> Option<StoredId> {
     (ids.len() == 1).then(|| ids[0].clone())
-}
-fn exchange(input: &mut LegacyInput, a: &str, b: &str) {
-    for suffix in [
-        "", "_equip", "_階級", "_note", "_card1", "_card2", "_card3", "_card4",
-    ] {
-        let ka = format!("{a}{suffix}");
-        let kb = format!("{b}{suffix}");
-        let va = input.fields.remove(&ka);
-        let vb = input.fields.remove(&kb);
-        if let Some(v) = va {
-            input.fields.insert(kb, v);
-        }
-        if let Some(v) = vb {
-            input.fields.insert(ka, v);
-        }
-    }
-}
-fn vacant(input: &LegacyInput, label: &str) -> bool {
-    ["_equip", "_note", "_card1", "_card2", "_card3", "_card4"]
-        .iter()
-        .all(|s| {
-            input
-                .fields
-                .get(&format!("{label}{s}"))
-                .is_none_or(|v| v.is_null() || v.as_str().is_some_and(|v| v.trim().is_empty()))
-        })
-        && input.fields.get(label).is_none_or(|v| {
-            v.is_null()
-                || v.as_u64() == Some(0)
-                || v.as_str()
-                    .is_some_and(|s| s.trim().is_empty() || s.trim() == "0")
-        })
-        && input
-            .fields
-            .get(&format!("{label}_階級"))
-            .is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| matches!(s.trim(), "" | "N")))
 }
 pub fn prepare(
     input: &LegacyInput,
@@ -123,89 +88,8 @@ pub fn prepare_with_confirmations(
         confirmed: vec![],
         shared_occupancy: vec![],
     };
-    // Reposition accessory only if uniquely identified and complete target mapping
-    // is positively eligible. The entire source row follows the item.
-    let a = slot_label(7).unwrap();
-    let b = slot_label(8).unwrap();
-    let row_id = |label: &str| {
-        name(&result.input, &format!("{label}_equip")).and_then(|n| {
-            if let NameResult::Unique(id) = catalogs.items.resolve(n, |_| true) {
-                Some(id)
-            } else {
-                None
-            }
-        })
-    };
-    let (right, left) = (row_id(a), row_id(b));
-    let fits = |slot, id| eligible(&Scope::Equipment { slot }, id);
-    let wrong_right = right.is_some_and(|id| !fits(7, id) && fits(8, id));
-    let wrong_left = left.is_some_and(|id| !fits(8, id) && fits(7, id));
-    if (wrong_right || wrong_left)
-        && right.map_or_else(|| vacant(&result.input, a), |id| fits(8, id))
-        && left.map_or_else(|| vacant(&result.input, b), |id| fits(7, id))
-    {
-        if let Some(id) = right {
-            result.corrections.push(MigrationCorrection {
-                field: "equipment.slot".into(),
-                from: format!("7:{id}"),
-                to: format!("8:{id}"),
-                reason: "verified_accessory_side".into(),
-            });
-        }
-        if let Some(id) = left {
-            result.corrections.push(MigrationCorrection {
-                field: "equipment.slot".into(),
-                from: format!("8:{id}"),
-                to: format!("7:{id}"),
-                reason: "verified_accessory_side".into(),
-            });
-        }
-        exchange(&mut result.input, a, b);
-    }
-    // Owner-confirmed M002: 24753 is the magical-spell shadow glove,
-    // not the distinct Warlock item or a shield. Correct only the exact
-    // positively eligible glove occurrence, never alias another item.
-    let glove = slot_label(31).unwrap();
-    let shield = slot_label(32).unwrap();
-    let shield_id = name(&result.input, &format!("{shield}_equip"))
-        .map(|n| catalogs.items.resolve(n, |_| true));
-    if shield_id == Some(NameResult::Unique(24753)) && fits(31, 24753) && !fits(32, 24753) {
-        let glove_id = name(&result.input, &format!("{glove}_equip"))
-            .map(|n| catalogs.items.resolve(n, |_| true));
-        let shield_child_free = ["_note", "_card1", "_card2", "_card3", "_card4"]
-            .iter()
-            .all(|suffix| {
-                result
-                    .input
-                    .fields
-                    .get(&format!("{shield}{suffix}"))
-                    .is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty()))
-            });
-        let same_controls = result.input.fields.get(glove) == result.input.fields.get(shield)
-            && result.input.fields.get(&format!("{glove}_階級"))
-                == result.input.fields.get(&format!("{shield}_階級"));
-        let reason = if vacant(&result.input, glove) {
-            exchange(&mut result.input, shield, glove);
-            Some("user_confirmed_wrong_shadow_glove_move")
-        } else if glove_id == Some(NameResult::Unique(24753)) && shield_child_free && same_controls
-        {
-            // One real glove already exists. The second legacy row carries
-            // no independent attachments or note; keep its requested controls
-            // as dormant empty-slot metadata rather than a second item.
-            result.input.fields.remove(&format!("{shield}_equip"));
-            Some("user_confirmed_wrong_shadow_glove_duplicate")
-        } else {
-            None
-        };
-        if let Some(reason) = reason {
-            result.corrections.push(MigrationCorrection {
-                field: "equipment.slot".into(),
-                from: "32:24753".into(),
-                to: "31:24753".into(),
-                reason: reason.into(),
-            });
-        }
-    }
+    repair_equipment_slots(&mut result, catalogs.items, &eligible);
+    repair_attachment_sockets(&mut result, &catalogs, &eligible);
     // Shared occupied costume positions in old UI rows may refer to the same
     // physical item. Only exact known reciprocal exclusivity and compatible
     // source controls permit canonicalization; child attachments keep their
@@ -417,6 +301,39 @@ pub fn prepare_with_confirmations(
             .map(StoredId::Official)
             .or_else(|| rejected.cloned().flatten())
             .or_else(|| shared_hosts.get(&slot).cloned());
+        // A positively identified fourth-slot costume effect is appearance
+        // evidence, independent of the particular host used in an old case.
+        // Keep the actual host association (including shared occupancy).
+        // Rejected or unknown hosts never obtain a generic placement grant.
+        if rejected.is_none() {
+            if let Some((visual, ledger_id)) = confirmed_profile.and_then(|profile| {
+                let StoredId::Official(_) = intended_host.as_ref()? else {
+                    return None;
+                };
+                let mut matches = candidates.iter().filter_map(|candidate| {
+                    let StoredId::Official(item) = candidate else {
+                        return None;
+                    };
+                    profile
+                        .visual_record(slot, socket, *item)
+                        .map(|ledger| (candidate, ledger))
+                });
+                let first = matches.next()?;
+                matches.next().is_none().then_some(first)
+            }) {
+                result.confirmed.push(StoredConfirmedAttachment {
+                    slot,
+                    socket,
+                    host: intended_host.clone().unwrap(),
+                    item: visual.clone(),
+                    ledger_id: ledger_id.into(),
+                    program_status: "missing".into(),
+                    source: COSTUME_VISUAL_SOURCE.into(),
+                });
+                result.input.fields.remove(&d.path);
+                continue;
+            }
+        }
         // When the legacy display name is ambiguous, only a unique exact
         // user-confirmed host/socket/item tuple can resolve that ambiguity.
         // Keep the original candidates if zero or multiple tuples match.
@@ -582,8 +499,11 @@ mod tests {
         assert_eq!(prepared.input.fields["飾品左"], "12");
         assert_eq!(prepared.input.fields["飾品右_equip"], "右飾品");
         assert_eq!(prepared.corrections.len(), 2);
-        let blocked =
-            import_json(r#"{"飾品右_equip":"左飾品","飾品左_equip":"左飾品"}"#.as_bytes()).unwrap();
+        let blocked = import_json(
+            r#"{"飾品右_equip":"左飾品","飾品左_equip":"左飾品","飾品右_note":"distinct"}"#
+                .as_bytes(),
+        )
+        .unwrap();
         let prepared = prepare(
             &blocked,
             catalog(&items, &skills, &jobs),
@@ -713,6 +633,83 @@ mod shadow_glove_correction_tests {
     use crate::io::{adapters::names::NameIndex, legacy_json::import_json};
     use serde_json::json;
     #[test]
+    fn arbitrary_legacy_equipment_moves_and_cycles_preserve_all_fields() {
+        let mut items = NameIndex::default();
+        for (id, label) in [
+            (101, "helmet"),
+            (102, "armor"),
+            (103, "shoes"),
+            (104, "ambiguous"),
+            (105, "stone"),
+        ] {
+            items.add_alias(id, label).unwrap();
+        }
+        let jobs = NameIndex::default();
+        let skills = NameIndex::default();
+        let catalog = || Catalogs {
+            items: &items,
+            jobs: &jobs,
+            skills: &skills,
+            enchant_routes: None,
+        };
+        let gate = |scope: &Scope, id| {
+            matches!(
+                (scope, id),
+                (Scope::Equipment { slot: 10 }, 101)
+                    | (Scope::Equipment { slot: 2 }, 102)
+                    | (Scope::Equipment { slot: 6 }, 103)
+                    | (Scope::Equipment { slot: 7 | 8 }, 104)
+                    | (
+                        Scope::Attachment {
+                            slot: 10,
+                            socket: 1,
+                            host: Some(101)
+                        },
+                        105
+                    )
+            )
+        };
+        let parse = |raw: Value| import_json(&serde_json::to_vec(&raw).unwrap()).unwrap();
+        let cyclic=prepare(&parse(json!({"頭上_equip":"armor","鎧甲_equip":"shoes","鞋子_equip":"helmet","鞋子":"12","鞋子_階級":"A","鞋子_note":"custom","鞋子_card2":"stone"})),catalog(),gate,&BTreeSet::new()).unwrap();
+        assert_eq!(cyclic.input.fields["頭上_equip"], "helmet");
+        assert_eq!(cyclic.input.fields["頭上"], "12");
+        assert_eq!(cyclic.input.fields["頭上_階級"], "A");
+        assert_eq!(cyclic.input.fields["頭上_note"], "custom");
+        assert_eq!(cyclic.input.fields["頭上_card2"], "stone");
+        assert_eq!(cyclic.input.fields["鎧甲_equip"], "armor");
+        assert_eq!(cyclic.input.fields["鞋子_equip"], "shoes");
+        assert_eq!(cyclic.corrections.len(), 3);
+        assert!(cyclic.unverified.is_empty());
+        let ambiguous = prepare(
+            &parse(json!({"鞋子_equip":"ambiguous"})),
+            catalog(),
+            gate,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert!(ambiguous.corrections.is_empty());
+        assert_eq!(ambiguous.unverified.len(), 1);
+        let occupied = prepare(
+            &parse(json!({"鞋子_equip":"helmet","頭上_card2":"stone"})),
+            catalog(),
+            gate,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert!(occupied.corrections.is_empty());
+        assert_eq!(occupied.unverified.len(), 1);
+        let competing = prepare(
+            &parse(json!({"鞋子_equip":"helmet","鎧甲_equip":"helmet"})),
+            catalog(),
+            gate,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert!(competing.corrections.is_empty());
+        assert_eq!(competing.unverified.len(), 2);
+    }
+
+    #[test]
     fn confirmed_shadow_glove_correction_preserves_distinct_conflicts() {
         let mut items = NameIndex::default();
         items.add_alias(24753, "影子咒術手套").unwrap();
@@ -738,7 +735,7 @@ mod shadow_glove_correction_tests {
         assert_eq!(prepared.input.fields["影子盾牌"], "9");
         assert_eq!(
             prepared.corrections[0].reason,
-            "user_confirmed_wrong_shadow_glove_duplicate"
+            "verified_duplicate_equipment_row"
         );
         assert!(prepared.unverified.is_empty());
         let move_case = json!({"影子盾牌_equip":"影子咒術手套","影子盾牌":"9","影子盾牌_階級":"N","影子盾牌_note":"note","影子盾牌_card4":"附魔"});
@@ -746,10 +743,7 @@ mod shadow_glove_correction_tests {
         assert_eq!(moved.input.fields["影子手套_equip"], "影子咒術手套");
         assert_eq!(moved.input.fields["影子手套_card4"], "附魔");
         assert_eq!(moved.input.fields["影子手套_note"], "note");
-        assert_eq!(
-            moved.corrections[0].reason,
-            "user_confirmed_wrong_shadow_glove_move"
-        );
+        assert_eq!(moved.corrections[0].reason, "verified_equipment_slot");
         let mut conflict = raw.clone();
         conflict["影子盾牌_card4"] = json!("附魔");
         let pending = prepare(&parse(conflict), catalog(), gate, &BTreeSet::new()).unwrap();

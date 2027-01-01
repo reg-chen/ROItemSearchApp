@@ -271,5 +271,162 @@
     820011,
     830015,
     840010
+  ],
+  "supplemental_costume_targets": {
+    "29056": [44],
+    "29358": [44]
+  },
+  "supplemental_enchant_routes": [
+    {
+      "hosts": [
+        19482
+      ],
+      "socket": 1,
+      "items": [
+        29074
+      ],
+      "evidence": "GNJOY notice 85036 + owner-confirmed legacy source; second-socket special enchant"
+    },
+    {
+      "hosts": [
+        19482
+      ],
+      "socket": 2,
+      "items": [
+        4712
+      ],
+      "evidence": "Owner-confirmed historical legal enchant; third-socket source observation"
+    },
+    {
+      "hosts": [
+        19482
+      ],
+      "socket": 3,
+      "items": [
+        4700
+      ],
+      "evidence": "Owner-confirmed M026 exact pure-stat fourth socket; executable Strength1"
+    },
+    {
+      "hosts": [
+        19484
+      ],
+      "socket": 1,
+      "items": [
+        29085
+      ],
+      "evidence": "GNJOY notice 85036 special second-socket group; owner-confirmed legal sharp enchant"
+    },
+    {
+      "hosts": [
+        19484
+      ],
+      "socket": 2,
+      "items": [
+        29689
+      ],
+      "evidence": "GNJOY notice 85036 LUK gem identity; unique remaining socket after second and confirmed fourth"
+    },
+    {
+      "hosts": [
+        19484
+      ],
+      "socket": 3,
+      "items": [
+        4750
+      ],
+      "evidence": "Owner-confirmed M042 exact pure-stat fourth socket; executable Luck1"
+    },
+    {
+      "hosts": [
+        490052
+      ],
+      "socket": 2,
+      "items": [
+        310197
+      ],
+      "evidence": "Owner-confirmed legal Satan accessory enchant; retained historical socket observation"
+    },
+    {
+      "hosts": [
+        490053
+      ],
+      "socket": 2,
+      "items": [
+        310207
+      ],
+      "evidence": "Owner-confirmed legal Satan accessory enchant; retained historical socket observation"
+    },
+    {
+      "hosts": [
+        490052,
+        490053
+      ],
+      "socket": 3,
+      "items": [
+        310246
+      ],
+      "evidence": "Owner-confirmed legal Satan accessory enchant; retained historical socket observation"
+    },
+    {
+      "hosts": [
+        640049
+      ],
+      "socket": 3,
+      "items": [
+        311933
+      ],
+      "evidence": "Owner-confirmed legal Dimension staff enchant; retained historical fourth socket observation"
+    },
+    {
+      "hosts": [
+        480651
+      ],
+      "socket": 2,
+      "items": [
+        4712
+      ],
+      "evidence": "Owner-confirmed legal enchant; client table 10037 fixes other two enchants to second and fourth, remaining non-card socket is third"
+    },
+    {
+      "hosts": [
+        2573
+      ],
+      "socket": 3,
+      "items": [
+        4813
+      ],
+      "evidence": "Owner-confirmed legal Eternal Wings enchant; retained historical fourth socket observation"
+    },
+    {
+      "hosts": [
+        400039
+      ],
+      "socket": 1,
+      "items": [
+        300066
+      ],
+      "evidence": "Owner-confirmed exact RRF observed battle-helmet enchant; GNJOY notice 3306 confirms NPC"
+    },
+    {
+      "hosts": [
+        400039
+      ],
+      "socket": 2,
+      "items": [
+        4751
+      ],
+      "evidence": "Owner-confirmed exact RRF observed battle-helmet enchant"
+    },
+    {
+      "hosts": [
+        400039
+      ],
+      "socket": 3,
+      "items": [
+        4710
+      ],
+      "evidence": "Owner-confirmed exact RRF observed battle-helmet enchant"
+    }
   ]
 }

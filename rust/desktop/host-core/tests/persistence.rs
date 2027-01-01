@@ -344,6 +344,122 @@ fn legacy_empty_rows_and_slot_only_stones_preserve_without_fake_host() {
 }
 
 #[test]
+fn real_legacy_builds_use_normal_numeric_attachment_routes() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime));
+    for case in 1..=55 {
+        let path = root.join(format!("rust/fixtures/real_builds/case-{case:03}.json"));
+        let opened = host.open_project(&path, None).unwrap();
+        assert!(
+            opened
+                .confirmed_legacy_attachments
+                .iter()
+                .all(|a| a.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER),
+            "numeric legacy tuple used in case {case}"
+        );
+        if case == 39 {
+            let bow = &opened.draft.equipment[&4];
+            assert_eq!(bow.cards[0].as_deref(), Some("300240"));
+            assert_eq!(bow.cards[1].as_deref(), Some("300240"));
+            assert_eq!(bow.enchants[2].as_deref(), Some("312011"));
+            assert_eq!(bow.enchants[3].as_deref(), Some("312008"));
+            let head = &opened.draft.equipment[&10];
+            assert_eq!(head.enchants[1].as_deref(), Some("29085"));
+            assert_eq!(head.enchants[2].as_deref(), Some("29689"));
+        }
+        if case == 41 {
+            let cape = &opened.draft.equipment[&5];
+            assert_eq!(cape.enchants[1].as_deref(), Some("310925"));
+            assert_eq!(cape.enchants[2].as_deref(), Some("4712"));
+            assert_eq!(cape.enchants[3].as_deref(), Some("4950"));
+        }
+        host.release(&opened.id);
+    }
+}
+
+#[test]
+fn same_name_costume_materials_resolve_to_executable_attachment_without_legacy_evidence() {
+    use ro_core::core::io::runtime_catalog::RuntimeCatalog;
+    use std::sync::Arc;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime =
+        Arc::new(RuntimeCatalog::load_with_embedded_profiles(&root.join("data")).unwrap());
+    let mut host = Persistence::new(Some(catalog()));
+    host.replace_runtime(Some(runtime.clone()));
+    let dir = Temp::new();
+    let file = dir.path("same-name.json");
+    // M099–109: the other exact-name identity is a consumable enchant
+    // material, not an executable attachment. No host-specific ledger or
+    // item ID suffix may be required to infer the actual embedded stone.
+    for (slot, socket, field, display, embedded, material) in [
+        (44, 0, "服飾斗篷_card1", "大主教石(披肩)", 29516, 25709),
+        (41, 0, "服飾頭上_card1", "大主教石(頭上)", 311356, 1000857),
+        (43, 0, "服飾頭下_card1", "大主教石(頭下)", 311358, 1000859),
+        (
+            44,
+            0,
+            "服飾斗篷_card1",
+            "十字斬首者石II(披肩)",
+            310188,
+            1000221,
+        ),
+        (44, 1, "服飾斗篷_card2", "集中攻擊石(雙重)", 311355, 1000856),
+        (
+            41,
+            0,
+            "服飾頭上_card1",
+            "十字刺客石II(頭上)",
+            310191,
+            1000222,
+        ),
+        (
+            43,
+            2,
+            "服飾頭下_card3",
+            "十字斬首者石(頭下)",
+            311435,
+            1000976,
+        ),
+        (42, 0, "服飾頭中_card1", "咒術士石(頭中)", 310885, 1000614),
+        (44, 0, "服飾斗篷_card1", "咒術士石II(披肩)", 310180, 1000213),
+        (
+            41,
+            0,
+            "服飾頭上_card1",
+            "超魔導師石II(頭上)",
+            310181,
+            1000214,
+        ),
+        (43, 0, "服飾頭下_card1", "咒術士石(頭下)", 310886, 1000615),
+    ] {
+        assert!(runtime.programs.item_metadata(embedded).is_ok());
+        assert!(runtime.programs.item_metadata(material).is_err());
+        let mut old = json!({"JOB":"禁咒魔導士","BaseLv":"250"});
+        old[field] = json!(display);
+        put(&file, &old);
+        let opened = host.open_project(&file, None).unwrap();
+        assert!(
+            opened.confirmed_legacy_attachments.is_empty(),
+            "{field} {display}"
+        );
+        assert!(opened.dormant_attachments.is_empty(), "{field} {display}");
+        assert_eq!(opened.preserved_slot_enchants.len(), 1, "{field} {display}");
+        let stone = &opened.preserved_slot_enchants[0];
+        assert_eq!(
+            (stone.slot, stone.socket, stone.item_id.as_str()),
+            (slot, socket, embedded.to_string().as_str()),
+            "{display}"
+        );
+        host.release(&opened.id);
+    }
+}
+
+#[test]
 fn confirmed_legacy_tuple_and_blank_draft_roundtrip() {
     use ro_core::core::io::runtime_catalog::RuntimeCatalog;
     use std::sync::Arc;
@@ -359,11 +475,12 @@ fn confirmed_legacy_tuple_and_blank_draft_roundtrip() {
     put(&path, &confirmed);
     let restored = service.open_project(&path, None).unwrap();
     assert_eq!(restored.draft.attack_skill.as_deref(), Some("2214"));
-    assert_eq!(restored.confirmed_legacy_attachments.len(), 1);
-    assert_eq!(restored.confirmed_legacy_attachments[0].ledger_id, "M027");
-    assert_eq!(restored.confirmed_legacy_attachments[0].item_id, "29074");
-    assert!(restored.draft.equipment[&10].enchants[1].is_none());
-    assert!(restored.requires_review);
+    assert!(restored.confirmed_legacy_attachments.is_empty());
+    assert_eq!(
+        restored.draft.equipment[&10].enchants[1].as_deref(),
+        Some("29074")
+    );
+    assert!(!restored.requires_review);
     assert_eq!(
         restored.dormant_attachments[0].item_id.as_deref(),
         Some("1773")
@@ -378,9 +495,25 @@ fn confirmed_legacy_tuple_and_blank_draft_roundtrip() {
         reopened.confirmed_legacy_attachments
     );
     assert_eq!(saved.dormant_attachments, reopened.dormant_attachments);
-    let mut forged = get(&out);
-    forged["details"]["confirmed_legacy_attachments"][0]["socket"] = json!(0);
-    put(&out, &forged);
+    // Historical V3 tuple remains readable, even after the source route is
+    // available normally. A forged old tuple still fails validation.
+    let mut historical = get(&out);
+    let piece = historical["equipment"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|p| p["slot"] == json!(10))
+        .unwrap();
+    piece["enchants"][1] = Value::Null;
+    historical["details"]["confirmed_legacy_attachments"] = json!([{
+      "slot":10,"socket":1,"host":19482,"item":29074,"ledger_id":"M027",
+      "program_status":"present","source":"user_confirmed_legacy"
+    }]);
+    put(&out, &historical);
+    let old = service.open_project(&out, None).unwrap();
+    assert_eq!(old.confirmed_legacy_attachments[0].ledger_id, "M027");
+    historical["details"]["confirmed_legacy_attachments"][0]["socket"] = json!(0);
+    put(&out, &historical);
     assert!(service.open_project(&out, None).is_err());
     let blank = json!({"JOB":"","BaseLv":"","頭上_equip":"","頭上_card1":"","skill_name":""});
     put(&path, &blank);
@@ -548,11 +681,11 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
     assert!(opened
         .confirmed_legacy_attachments
         .iter()
-        .any(|p| p.ledger_id == "M060" && p.slot == 41));
+        .any(|p| p.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER && p.slot == 41));
     assert!(opened
         .confirmed_legacy_attachments
         .iter()
-        .any(|p| p.ledger_id == "M070" && p.slot == 42));
+        .any(|p| p.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER && p.slot == 42));
     let saved = host
         .save_project(&output, Some(&opened.id), &opened.draft, None)
         .unwrap();
@@ -593,9 +726,95 @@ fn real_multislot_costume_has_one_anchor_and_distinct_slot_attachments() {
     assert!(special
         .legacy_attachments
         .iter()
-        .any(|a| a.selection.ledger_id == "M070"
-            && a.selection.item.get() == 300419
-            && a.state == ro_core::special::LegacyAttachmentState::VisualOnly));
+        .any(
+            |a| a.selection.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER
+                && a.selection.item.get() == 300419
+                && a.state == ro_core::special::LegacyAttachmentState::VisualOnly
+        ));
+    // Existing V3 files carrying exact historical provenance still decode.
+    let mut historical = get(&output);
+    for entry in historical["details"]["confirmed_legacy_attachments"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if entry["item"] == json!(300419) && matches!(entry["slot"].as_u64(), Some(41 | 42)) {
+            entry["source"] = json!("user_confirmed_legacy");
+            entry["ledger_id"] = if entry["slot"] == 41 {
+                json!("M060")
+            } else {
+                json!("M070")
+            };
+        }
+    }
+    let historic_path = temp.path("historic-v3.json");
+    put(&historic_path, &historical);
+    let historic = host.open_project(&historic_path, None).unwrap();
+    assert!(historic
+        .confirmed_legacy_attachments
+        .iter()
+        .any(|p| p.ledger_id == "M070"));
+
+    // A previously unseen costume/effect pair is preserved by the common
+    // fourth-slot rule, without adding another host/item ledger tuple.
+    let mut changed = get(&path);
+    changed["服飾頭上_card4"] = json!("縮小效果");
+    changed["服飾頭中_card4"] = json!("縮小效果");
+    let changed_path = temp.path("new-visual-pair.json");
+    put(&changed_path, &changed);
+    let changed = host.open_project(&changed_path, None).unwrap();
+    for slot in [41, 42] {
+        assert!(changed
+            .confirmed_legacy_attachments
+            .iter()
+            .any(|p| p.slot == slot
+                && p.socket == 3
+                && p.host_id == "430001"
+                && p.item_id == "29144"
+                && p.ledger_id == ro_core::special::COSTUME_VISUAL_LEDGER));
+    }
+    let changed_native = host
+        .resolve_draft(Some(&changed.id), &changed.draft)
+        .unwrap();
+    let changed_gear = changed_native
+        .equipment
+        .iter()
+        .map(Equipment::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let changed_extras =
+        ro_core::special::CharacterExtras::try_from(&changed_native.details).unwrap();
+    let changed_special = runtime
+        .inspect_special_inputs(
+            Player {
+                job_id: changed_native.job_id,
+                base_level: u16::try_from(changed_native.stats["base_level"]).unwrap(),
+            },
+            &changed_gear,
+            &changed_extras,
+        )
+        .unwrap();
+    assert_eq!(
+        changed_special
+            .legacy_attachments
+            .iter()
+            .filter(|a| a.selection.item.get() == 29144
+                && a.state == ro_core::special::LegacyAttachmentState::VisualOnly)
+            .count(),
+        2
+    );
+    let mut forged = serde_json::to_value(&changed_native).unwrap();
+    let visual = forged["details"]["confirmed_legacy_attachments"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["item"] == json!(29144))
+        .unwrap();
+    visual["socket"] = json!(1);
+    assert!(ro_core::io::project_json::NativeProject::decode(
+        &serde_json::to_vec(&forged).unwrap()
+    )
+    .is_err());
+
     assert_eq!(
         gear.iter()
             .filter(|p| p.item == ItemId(Id::Official(NonZeroU64::new(430001).unwrap())))
@@ -778,7 +997,7 @@ fn real_wrong_shadow_glove_rows_reduce_to_one_physical_item() {
             .iter()
             .any(|c| c.from == "32:24753"
                 && c.to == "31:24753"
-                && c.reason == "user_confirmed_wrong_shadow_glove_duplicate"));
+                && c.reason == "verified_duplicate_equipment_row"));
         let saved = host
             .save_project(&out, Some(&opened.id), &opened.draft, None)
             .unwrap();

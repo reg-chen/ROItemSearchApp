@@ -21,6 +21,12 @@
 - `io::adapters::names`, `plan`, `enchant_routes`, `migrate` and
   `compatibility` perform exact-name legacy translation with explicit candidates,
   contextual positive host/socket evidence and checked user choices.
+  Misplaced physical equipment rows are repaired only through positive unique
+  legal destinations, reciprocal swaps or unambiguous closed cycles; independent
+  row data is retained. Attachment sockets are normalized using the same
+  executable placement catalog and verified supplemental routes, never by fixture
+  ID. Identical historical copies without independent data may collapse to one
+  physical item. Previously saved V3 provenance remains readable.
   Ambiguous, missing, invalid and dormant observations stay distinguishable;
   no fake IDs, loose name inference or permissive eligibility fallback.
   Shield 460020, zero-based socket 3, resolves 310853 rather than 4950 only
@@ -33,6 +39,16 @@
   executable program evidence; an illegal real host never becomes a fake
   empty-slot attachment. Shared costume occupancy counts one physical host,
   retaining independent slot attachments without double execution.
+  Legacy JSON uses separate logical costume rows; earlier writers can put
+  a middle/lower stone in that row's first field. The import preserves those
+  row-relative observations and checks their actual logical part. ROC uses
+  physical sockets 1/2/3 for upper/middle/lower. For legacy fourth-socket
+  visual effects, a known visual ID and verified costume association now
+  preserve the observation without requiring an exact per-host M-ledger
+  entry. The generic provenance is `costume_visual_only` /
+  `costume_visual_effect`; historical V3 exact tuples remain readable.
+  Core still verifies that no executable effect, set or trigger exists.
+  Unknown IDs or unresolved hosts are not granted eligibility by socket number.
 - Explicit Save of a safely representable legacy JSON converts in place to
   V3; Save As writes a new file without changing its source. PNG export renders
   a local report raster (or an explicitly selected custom image), embeds the same
@@ -140,8 +156,16 @@ every external damage formula matches Rust. The previously flattened legacy
 projection is retained for compatibility verification, not the primary
 desktop export.
 
-For confirmed receiver omissions (e.g. independent attachments in occupied
-multi-part costume slots or unsupported shadow effects), the adapter
+For costume headgear, upper/middle/lower stones occupy sockets 1/2/3,
+while socket 4 carries the effect. For a multi-part costume, the adapter
+merges the occupied parts' stones into the single physical item; the
+receiver can then calculate both the original attachment and its set
+effects natively. The bundled official iteminfo identifies 430001 as
+upper/middle, 310665 as a middle stone and 300419 as the camellia visual
+effect; the receiver's [occupied-row handling](https://github.com/landgris/ROCalculator/blob/358c75f518c72950acf72f14dc09a6e8651de4e8/index.html#L18999)
+omits the occupied rows. Confirmed visual-only fourth socket IDs are preserved,
+with conflicting distinct fourth effects reported rather than overwritten.
+For remaining confirmed receiver omissions (e.g. unsupported shadow effects), the adapter
 translates the relevant already-executed occurrence into supported numeric
 effects at the appropriate destination, not a second effect interpreter.
 It uses Core's `concentration_basis()` for Concentration, translates known

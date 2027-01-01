@@ -46,11 +46,25 @@ struct Profile {
     refinable_accessories: HashSet<u64>,
     #[serde(default)]
     explicit_gradable_weapons: HashSet<u64>,
+    #[serde(default)]
+    supplemental_costume_targets: HashMap<u64, HashSet<u16>>,
+    #[serde(default)]
+    supplemental_enchant_routes: Vec<SupplementalEnchantRoute>,
     two_handed_weapon_classes: HashSet<u32>,
     one_handed_weapon_classes: HashSet<u32>,
     dual_wield_classes: HashMap<u32, HashSet<u32>>,
 }
 
+/// Versioned positive source evidence for enchant routes not shipped in the
+/// regular client table. Sockets are zero-based, scoped to exact hosts.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SupplementalEnchantRoute {
+    hosts: BTreeSet<u64>,
+    socket: u8,
+    items: BTreeSet<u64>,
+    evidence: String,
+}
 #[derive(Deserialize)]
 struct SlotPolicy {
     schema_version: u32,
@@ -275,6 +289,25 @@ impl SourceRules {
                     exact: rule.exact_names.clone(),
                 },
             );
+        }
+        if profile
+            .supplemental_costume_targets
+            .iter()
+            .any(|(id, slots)| {
+                *id == 0 || slots.is_empty() || slots.iter().any(|s| !costume.contains_key(s))
+            })
+        {
+            return Err("invalid supplemental costume attachment target".into());
+        }
+        if profile.supplemental_enchant_routes.iter().any(|r| {
+            r.hosts.is_empty()
+                || r.items.is_empty()
+                || r.hosts.contains(&0)
+                || r.items.contains(&0)
+                || usize::from(r.socket) >= PHYSICAL_SOCKETS
+                || r.evidence.trim().is_empty()
+        }) {
+            return Err("invalid supplemental enchant route".into());
         }
         let exclude = policy
             .field_policies
@@ -510,7 +543,7 @@ impl SourceRules {
         let excluded_ordinary_card = exclusion.enabled
             && (exclusion.exact_names.contains(&name)
                 || self.exclude.iter().any(|pattern| pattern.is_match(&name)));
-        let costume_targets = self
+        let mut costume_targets: HashSet<_> = self
             .costume
             .iter()
             .filter(|(_, rule)| {
@@ -524,6 +557,11 @@ impl SourceRules {
             })
             .map(|(&slot, _)| slot)
             .collect();
+        if costume_targets.is_empty() {
+            if let Some(targets) = self.profile.supplemental_costume_targets.get(&item.id) {
+                costume_targets.extend(targets.iter().copied());
+            }
+        }
         let pet = self.pet_pattern.is_match(&name)
             && !(["服飾", "의상"].iter().any(|p| series.starts_with(p))
                 && kind == SourceKind::Equipment
@@ -796,6 +834,9 @@ pub struct OfficialPlacements {
     pub(crate) pets: BTreeMap<u64, Requirements>,
     /// Source categories captured during the same item classification pass.
     pub search_kinds: BTreeMap<u64, BTreeSet<SourceKind>>,
+    /// One primary browse category per item, independent of the requested
+    /// search facet. Keep compatibility attachment candidates separate.
+    pub(crate) reference_kinds: BTreeMap<u64, SourceKind>,
     /// Read-only placement evidence, including items without executable effects.
     pub(crate) reference_slots: BTreeMap<u64, BTreeSet<u16>>,
     pub(crate) consumable_references: BTreeSet<u64>,
@@ -838,6 +879,7 @@ impl OfficialPlacements {
         let mut hosts = HashMap::new();
         let mut attachments = HashMap::new();
         let mut reference_slots = BTreeMap::new();
+        let mut reference_kinds = BTreeMap::new();
         let mut consumable_references = BTreeSet::new();
         let mut search_kinds: BTreeMap<u64, BTreeSet<SourceKind>> = BTreeMap::new();
         for item in items.iter() {
@@ -847,6 +889,32 @@ impl OfficialPlacements {
             }
             if facts.consumable_reference {
                 consumable_references.insert(item.id);
+            }
+            // Structured iteminfo kind is primary. The legacy costume keyword
+            // policy describes possible attachments, not the kind of the item.
+            // In particular, a wearable containing 貪婪 in its name is still
+            // equipment, not an enchantment. Unknown rows need positive evidence.
+            let reference_kind = if facts.pet {
+                SourceKind::Pet
+            } else if facts.kind == SourceKind::Card
+                && facts.excluded_ordinary_card
+                && !facts.costume_targets.is_empty()
+            {
+                SourceKind::Enchant
+            } else if facts.kind != SourceKind::Unknown {
+                facts.kind
+            } else if !facts.costume_targets.is_empty()
+                && item.description.iter().any(|line| {
+                    let text = clean(line);
+                    text.contains("服飾") && text.contains("欄位") && text.contains("賦予")
+                })
+            {
+                SourceKind::Enchant
+            } else {
+                SourceKind::Unknown
+            };
+            if reference_kind != SourceKind::Unknown {
+                reference_kinds.insert(item.id, reference_kind);
             }
             if facts.pet {
                 search_kinds
@@ -871,6 +939,16 @@ impl OfficialPlacements {
                     continue;
                 }
             };
+            if facts.kind == SourceKind::Unknown
+                && !facts.costume_targets.is_empty()
+                && meta.kind == ItemKind::Card
+            {
+                // A typed executable attachment plus its compatible costume
+                // target is positive evidence even without an iteminfo series.
+                reference_kinds
+                    .entry(item.id)
+                    .or_insert(SourceKind::Enchant);
+            }
             if facts.pet {
                 // Preserve the ordinary-placement exclusion for existing
                 // clients; separately register executable, typed pet inputs.
@@ -939,11 +1017,24 @@ impl OfficialPlacements {
                 audit.record(UnresolvedReason::MissingEnchantRoute, item.id);
             }
         }
-        let mut routes = HashSet::new();
-        let mut enchants = Vec::new();
+        // Browse the same official enchant result identities as the enchant
+        // tool, including those whose program or host placement is unavailable.
+        // Reference browsing alone does not authorize an executable placement.
+        for id in crate::enchant_source::reference_enchantment_ids(
+            tables,
+            codes,
+            items.legacy_name_index(),
+        ) {
+            if items.get(id).is_some() {
+                reference_kinds.entry(id).or_insert(SourceKind::Enchant);
+            }
+        }
+        // Resolve the official client table first, using exactly the same
+        // unique item-code resolver as the reference tools. Supplementary
+        // numeric routes then use the identical validation and registration.
+        let mut source_routes = Vec::new();
         let unique = |code: &str| -> Option<u64> {
-            let ids = codes.get(code)?;
-            (ids.len() == 1).then(|| *ids.first().unwrap())
+            crate::enchant_source::resolve_item_code(codes, items.legacy_name_index(), code)
         };
         for table in tables {
             for target in &table.targets {
@@ -951,9 +1042,9 @@ impl OfficialPlacements {
                     audit.unresolved_enchant_codes.insert(target.clone());
                     continue;
                 };
-                let Some(&holes) = hosts.get(&host) else {
+                if !hosts.contains_key(&host) {
                     continue;
-                };
+                }
                 for (&socket, slot) in &table.slots {
                     for code in slot
                         .rows
@@ -964,37 +1055,56 @@ impl OfficialPlacements {
                             audit.unresolved_enchant_codes.insert(code.clone());
                             continue;
                         };
-                        let Some(requirements) = attachments.get(&item) else {
-                            audit.rejected_route_count += 1;
-                            continue;
-                        };
-                        if socket < holes || usize::from(socket) >= PHYSICAL_SOCKETS {
-                            audit.rejected_route_count += 1;
-                            continue;
-                        }
-                        if routes.insert((host, socket, item)) {
-                            search_kinds
-                                .entry(item)
-                                .or_default()
-                                .insert(SourceKind::Enchant);
-                            enchants.push(EnchantRule {
-                                host: official(host),
-                                socket,
-                                item: official(item),
-                                requirements: requirements.clone(),
-                            });
-                            if let Some(ids) = audit
-                                .unresolved
-                                .get_mut(&UnresolvedReason::MissingEnchantRoute)
-                            {
-                                ids.remove(&item);
-                            }
-                            if let Some(ids) =
-                                audit.unresolved.get_mut(&UnresolvedReason::UnknownKind)
-                            {
-                                ids.remove(&item);
-                            }
-                        }
+                        source_routes.push((host, socket, item));
+                    }
+                }
+            }
+        }
+        let official_pairs: HashSet<_> = source_routes
+            .iter()
+            .map(|&(host, _, item)| (host, item))
+            .collect();
+        for supplement in &rules.profile.supplemental_enchant_routes {
+            for &host in &supplement.hosts {
+                for &item in &supplement.items {
+                    // A newly shipped client route takes precedence even if
+                    // its physical socket differs from historical evidence.
+                    if !official_pairs.contains(&(host, item)) {
+                        source_routes.push((host, supplement.socket, item));
+                    }
+                }
+            }
+        }
+        let mut routes = HashSet::new();
+        let mut enchants = Vec::new();
+        for (host, socket, item) in source_routes {
+            let (Some(&holes), Some(requirements)) = (hosts.get(&host), attachments.get(&item))
+            else {
+                audit.rejected_route_count += 1;
+                continue;
+            };
+            if socket < holes || usize::from(socket) >= PHYSICAL_SOCKETS {
+                audit.rejected_route_count += 1;
+                continue;
+            }
+            if routes.insert((host, socket, item)) {
+                reference_kinds.entry(item).or_insert(SourceKind::Enchant);
+                search_kinds
+                    .entry(item)
+                    .or_default()
+                    .insert(SourceKind::Enchant);
+                enchants.push(EnchantRule {
+                    host: official(host),
+                    socket,
+                    item: official(item),
+                    requirements: requirements.clone(),
+                });
+                for reason in [
+                    UnresolvedReason::UnknownKind,
+                    UnresolvedReason::MissingEnchantRoute,
+                ] {
+                    if let Some(ids) = audit.unresolved.get_mut(&reason) {
+                        ids.remove(&item);
                     }
                 }
             }
@@ -1019,6 +1129,7 @@ impl OfficialPlacements {
             audit,
             pets,
             search_kinds,
+            reference_kinds,
             reference_slots,
             consumable_references,
         })

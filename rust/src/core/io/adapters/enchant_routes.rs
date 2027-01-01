@@ -14,32 +14,46 @@ pub struct EnchantRoutes {
 
 impl EnchantRoutes {
     pub fn read(item_db_source: &str, enchant_list: &str) -> Result<Self, String> {
+        Self::read_with_names(item_db_source, enchant_list, &NameIndex::default())
+    }
+
+    pub fn read_with_names(
+        item_db_source: &str,
+        enchant_list: &str,
+        names: &NameIndex,
+    ) -> Result<Self, String> {
         let codes = item_db(item_db_source)?;
-        Ok(Self::from_parsed(
+        Ok(Self::from_parsed_with_names(
             &codes,
             &enchant::parse_occurrences(enchant_list)?,
+            names,
         ))
     }
 
     /// Reuse official occurrences and exact item codes already parsed by the runtime.
     pub fn from_parsed(codes: &BTreeMap<String, BTreeSet<u64>>, tables: &[EnchantTable]) -> Self {
+        Self::from_parsed_with_names(codes, tables, &NameIndex::default())
+    }
+
+    pub fn from_parsed_with_names(
+        codes: &BTreeMap<String, BTreeSet<u64>>,
+        tables: &[EnchantTable],
+        names: &NameIndex,
+    ) -> Self {
+        let resolve = |code: &str| crate::enchant_source::resolve_item_code(codes, names, code);
         let mut result = Self::default();
         for table in tables {
             let hosts: BTreeSet<u64> = table
                 .targets
                 .iter()
-                .filter_map(|code| codes.get(code))
-                .flatten()
-                .copied()
+                .filter_map(|code| resolve(code))
                 .collect();
             for (&socket, slot) in &table.slots {
                 let enchant_ids: BTreeSet<_> = slot
                     .rows
                     .iter()
                     .flat_map(|row| std::iter::once(&row.output).chain(row.from.iter()))
-                    .filter_map(|code| codes.get(code))
-                    .flatten()
-                    .copied()
+                    .filter_map(|code| resolve(code))
                     .collect();
                 for &host in &hosts {
                     result

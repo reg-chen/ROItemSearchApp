@@ -11,6 +11,8 @@ use crate::{
     execute::ResolvedTarget,
     io::project_json::{NativeProject, StoredId},
     io::runtime_catalog::RuntimeCatalog,
+    loadout::InvocationPosition,
+    special::LegacyAttachmentState,
     Id,
 };
 use serde::Deserialize;
@@ -257,10 +259,116 @@ fn manual_effect(key: &EffectKey, codes: &RocCodes, value: f64) -> Option<Value>
     Some(json!({"EffectNumber":amount,"EffectType":{"id":id},"Enable":true,"targetId":target}))
 }
 
-// The receiving calculator omits independent sockets on an occupied costume
-// sub-slot, as well as some explicitly identified equipment-granted skill
-// triggers. Use the already executed occurrence, not another Lua interpreter
-// or an aggregated character-wide correction.
+// Official costume head sockets correspond to upper/middle/lower (0/1/2);
+// socket 3 is the visual/effect socket. The receiver ignores occupied rows,
+// so one physical costume must carry the sockets of all its occupied parts.
+type MovedAttachments = BTreeSet<(u16, usize, u64)>;
+
+fn shared_costume_parts(
+    runtime: &RuntimeCatalog,
+    calculated: &ProjectCalculation,
+) -> BTreeMap<usize, usize> {
+    let player = crate::legality::Player {
+        job_id: calculated.job_id,
+        base_level: calculated.base_level,
+    };
+    let mut shared = BTreeMap::new();
+    // Use positive official occupancy, not only duplicated rows migrated
+    // from old saves. New projects may already store the physical item once.
+    for gear in &calculated.effective_equipment {
+        if !(41..=43).contains(&gear.slot) {
+            continue;
+        }
+        for occupied in 41..=43 {
+            if runtime
+                .placements
+                .catalog
+                .shared_costume_occupancy(player, gear.slot, occupied, &gear.item)
+            {
+                shared.insert(part(occupied).unwrap(), part(gear.slot).unwrap());
+            }
+        }
+    }
+    shared
+}
+
+fn merge_costume_head_sockets(
+    rows: &mut [Value],
+    shared: &BTreeMap<usize, usize>,
+    issues: &mut Vec<Issue>,
+) -> MovedAttachments {
+    let mut moved = BTreeSet::new();
+    // Normalize each physical row before merging anything into it, even
+    // when it was selected in a lower rather than the top occupied part.
+    let mut head_slots = [41, 42, 43];
+    head_slots.sort_by_key(|&slot| shared.contains_key(&part(slot).unwrap()));
+    for slot in head_slots {
+        let pi = part(slot).unwrap();
+        let anchor = shared.get(&pi).copied().unwrap_or(pi);
+        let Some(original) = rows[pi]["gameItem"]["slots"].as_array().cloned() else {
+            continue;
+        };
+        if anchor != pi && rows[anchor]["gameItem"]["id"].as_u64().unwrap_or(0) == 0 {
+            warn(
+                issues,
+                "equipment",
+                format!("ROC missing costume anchor for slot {slot}"),
+            );
+            continue;
+        }
+        // Old saves sometimes put a single stone into socket 0 regardless
+        // of its part. Normalize it without guessing based on item names.
+        let stones = original[..3]
+            .iter()
+            .filter(|v| v.as_u64().unwrap_or(0) != 0)
+            .count();
+        if stones > 1 {
+            warn(issues, "equipment", format!("ROC costume slot {slot} has multiple stones; retaining noncanonical sockets where possible."));
+        }
+        for (i, value) in original.iter().enumerate() {
+            let Some(id) = value.as_u64().filter(|&id| id != 0) else {
+                continue;
+            };
+            let dest = if i < 3 && stones == 1 {
+                usize::from(slot - 41)
+            } else {
+                i
+            };
+            if anchor == pi && dest == i {
+                continue;
+            }
+            let existing = rows[anchor]["gameItem"]["slots"][dest]
+                .as_u64()
+                .unwrap_or(0);
+            if existing == 0 {
+                rows[anchor]["gameItem"]["slots"][dest] = json!(id);
+            } else if !(i == 3 && existing == id) {
+                // Different effect stones cannot share the single fourth
+                // socket. Keep the anchor's effect, leave the ignored row
+                // for explicit warning/numeric fallback instead of replacing it.
+                warn(
+                    issues,
+                    "equipment",
+                    format!(
+                        "ROC costume slot {slot} socket {} conflicts with its anchor socket {}.",
+                        i + 1,
+                        dest + 1
+                    ),
+                );
+                continue;
+            }
+            rows[pi]["gameItem"]["slots"][i] = json!(0);
+            if anchor != pi {
+                moved.insert((slot, i, id));
+            }
+        }
+    }
+    moved
+}
+
+// Preserve the already executed contribution only when the receiver cannot
+// consume an attachment natively, or for an additional confirmed equipment
+// skill trigger. No separate interpreter or character-wide correction.
 fn append_occurrence(
     rows: &mut [Value],
     index: usize,
@@ -300,20 +408,15 @@ fn append_receiver_missing_occurrences(
     out: &mut Object,
     reference: &Contract,
     codes: &RocCodes,
-    native: &NativeProject,
+    costume: (&BTreeMap<usize, usize>, &MovedAttachments),
     runtime: &RuntimeCatalog,
     calculated: &ProjectCalculation,
     issues: &mut Vec<Issue>,
 ) -> Result<(), String> {
+    let (shared, moved) = costume;
     let rows = out["Equip"]
         .as_array_mut()
         .ok_or("ROC missing equipment rows")?;
-    let shared: BTreeMap<_, _> = native
-        .details
-        .shared_occupancy
-        .iter()
-        .filter_map(|s| Some((part(s.occupied_slot)?, part(s.anchor_slot)?)))
-        .collect();
     let mut suppressed = BTreeSet::new();
     let mut received = BTreeSet::new();
     for (i, row) in rows.iter().enumerate() {
@@ -362,6 +465,13 @@ fn append_receiver_missing_occurrences(
             continue;
         }
         if let Some(&anchor) = part(inv.slot).and_then(|pi| shared.get(&pi)) {
+            if let InvocationPosition::Card(socket) | InvocationPosition::Enchant(socket) =
+                inv.position
+            {
+                if moved.contains(&(inv.slot, socket, inv.item)) {
+                    continue;
+                }
+            }
             append_occurrence(
                 rows,
                 anchor,
@@ -420,6 +530,7 @@ fn append_manual_sources(
     calculated: &ProjectCalculation,
     unmatched: &BTreeSet<u128>,
     manual_passives: &BTreeSet<u32>,
+    shared: &BTreeMap<usize, usize>,
     issues: &mut Vec<Issue>,
 ) {
     let Some(rows) = out.get_mut("Equip").and_then(Value::as_array_mut) else {
@@ -432,7 +543,9 @@ fn append_manual_sources(
             let origin = contribution.event.source.origin;
             let index = match origin {
                 EffectOrigin::Buff(id) if unmatched.contains(&id) => 13,
-                EffectOrigin::SlotNote(slot) => part(slot).unwrap_or(27),
+                EffectOrigin::SlotNote(slot) => part(slot)
+                    .map(|pi| shared.get(&pi).copied().unwrap_or(pi))
+                    .unwrap_or(27),
                 EffectOrigin::PassiveSkill(id) if manual_passives.contains(&id) => 13,
                 _ => continue,
             };
@@ -692,6 +805,36 @@ pub fn export_native(
             );
         }
     }
+    // Visual-only fourth sockets are intentionally omitted by Core's
+    // effective calculation; preserve their validated identities in ROC.
+    for outcome in &chara.special_effects.legacy_attachments {
+        let a = &outcome.selection;
+        if outcome.state != LegacyAttachmentState::VisualOnly
+            || a.socket != 3
+            || !(41..=44).contains(&a.slot)
+        {
+            continue;
+        }
+        let pi = part(a.slot).unwrap();
+        if rows[pi]["gameItem"].is_null() {
+            rows[pi]["gameItem"] = game_item(0, 0, 0, [0; 4]);
+        }
+        let current = rows[pi]["gameItem"]["slots"][3].as_u64().unwrap_or(0);
+        if current == 0 || current == a.item.get() {
+            rows[pi]["gameItem"]["slots"][3] = json!(a.item.get());
+        } else {
+            warn(
+                &mut issues,
+                "equipment",
+                format!(
+                    "ROC costume slot {} has conflicting fourth socket effects.",
+                    a.slot
+                ),
+            );
+        }
+    }
+    let shared = shared_costume_parts(runtime, calculated);
+    let moved = merge_costume_head_sockets(&mut rows, &shared, &mut issues);
     if let Some(rune) = &native.details.rune {
         if let Some(id) = stored_id(&rune.item) {
             rows[29]["gameItem"] = game_item(id, rune.refine, 0, [0; 4]);
@@ -848,13 +991,14 @@ pub fn export_native(
         calculated,
         &unmatched,
         &reference.manual_passive_skills,
+        &shared,
         &mut issues,
     );
     append_receiver_missing_occurrences(
         &mut out,
         &reference,
         codes,
-        native,
+        (&shared, &moved),
         runtime,
         calculated,
         &mut issues,
@@ -883,4 +1027,80 @@ pub fn export_native(
         encoded: encode_roc(&out).map_err(|e| e.to_string())?,
         issues,
     })
+}
+
+#[cfg(test)]
+mod costume_tests {
+    use super::*;
+
+    #[test]
+    fn head_costume_positions_and_all_occupancy_combinations() {
+        for occupied in [
+            vec![41, 42],
+            vec![41, 43],
+            vec![42, 43],
+            vec![41, 42, 43],
+            vec![42, 41],
+            vec![43, 41, 42],
+        ] {
+            let anchor = part(occupied[0]).unwrap();
+            let shared: BTreeMap<_, _> = occupied
+                .iter()
+                .skip(1)
+                .map(|&slot| (part(slot).unwrap(), anchor))
+                .collect();
+            let mut rows: Vec<_> = PARTS.iter().map(|_| json!({"gameItem":null})).collect();
+            for slot in 41..=43 {
+                let pi = part(slot).unwrap();
+                // Historical single-stone saves use the first socket in
+                // every editor row; each shares an identical visual effect.
+                rows[pi]["gameItem"] = game_item(
+                    if shared.contains_key(&pi) {
+                        0
+                    } else {
+                        12345 + u64::from(slot)
+                    },
+                    0,
+                    0,
+                    [u64::from(slot), 0, 0, 999],
+                );
+            }
+            let moved = merge_costume_head_sockets(&mut rows, &shared, &mut vec![]);
+            let slots = rows[anchor]["gameItem"]["slots"].as_array().unwrap();
+            for slot in 41..=43 {
+                let idx = usize::from(slot - 41);
+                if occupied.contains(&slot) {
+                    assert_eq!(slots[idx], json!(slot));
+                    if slot != occupied[0] {
+                        assert!(moved.contains(&(slot, 0, u64::from(slot))));
+                        assert_eq!(
+                            rows[part(slot).unwrap()]["gameItem"]["slots"],
+                            json!([0, 0, 0, 0])
+                        );
+                    }
+                } else {
+                    assert_eq!(slots[idx], json!(0));
+                    assert_eq!(
+                        rows[part(slot).unwrap()]["gameItem"]["slots"][idx],
+                        json!(slot)
+                    );
+                }
+            }
+            assert_eq!(slots[3], json!(999));
+        }
+    }
+
+    #[test]
+    fn conflicting_fourth_effect_keeps_anchor_and_reports_loss() {
+        let mut rows: Vec<_> = PARTS.iter().map(|_| json!({"gameItem":null})).collect();
+        rows[11]["gameItem"] = game_item(123, 0, 0, [41, 0, 0, 100]);
+        rows[33]["gameItem"] = game_item(0, 0, 0, [0, 42, 0, 200]);
+        let mut issues = vec![];
+        let moved = merge_costume_head_sockets(&mut rows, &BTreeMap::from([(33, 11)]), &mut issues);
+        assert_eq!(rows[11]["gameItem"]["slots"], json!([41, 42, 0, 100]));
+        assert_eq!(rows[33]["gameItem"]["slots"], json!([0, 0, 0, 200]));
+        assert!(moved.contains(&(42, 1, 42)));
+        assert!(!moved.contains(&(42, 3, 200)));
+        assert_eq!(issues.len(), 1);
+    }
 }

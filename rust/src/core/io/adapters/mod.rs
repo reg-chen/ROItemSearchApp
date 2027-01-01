@@ -6,6 +6,7 @@ pub mod names;
 pub mod plan;
 
 pub mod compatibility;
+mod repair_slots;
 
 pub mod legacy_attachment_evidence;
 

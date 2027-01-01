@@ -326,8 +326,10 @@ fn native_preserves_occupied_costume_attachment_and_confirmed_skill_trigger() {
             .map(|e| e["EffectNumber"].as_f64().unwrap())
             .sum::<f64>()
     };
-    assert_eq!(magic(11), 3.0);
-    assert_eq!(magic(12), 2.0);
+    // Both the stone and the combo are now received natively, not as
+    // duplicate manual effects.
+    assert_eq!(magic(11), 0.0);
+    assert_eq!(magic(12), 0.0);
     assert!(d["Equip"][13]["effectlist"]
         .as_array()
         .unwrap()
@@ -340,7 +342,10 @@ fn native_preserves_occupied_costume_attachment_and_confirmed_skill_trigger() {
         .any(|e| e == "AC_OWL"));
     assert_eq!(magic(33), 0.0);
     assert_eq!(magic(34), 15.0);
-    assert_eq!(d["Equip"][33]["gameItem"]["slots"][1], json!(310665));
+    assert_eq!(d["Equip"][11]["gameItem"]["id"], json!(430001));
+    assert_eq!(d["Equip"][11]["gameItem"]["slots"][1], json!(310665));
+    assert_eq!(d["Equip"][11]["gameItem"]["slots"][3], json!(300419));
+    assert_eq!(d["Equip"][33]["gameItem"]["slots"], json!([0, 0, 0, 0]));
     assert_eq!(d["Equip"][34]["gameItem"]["slots"][2], json!(312405));
     fs::remove_dir_all(dir).unwrap();
 }

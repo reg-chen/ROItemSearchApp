@@ -267,20 +267,23 @@ impl PersistenceCatalogs {
             (
                 runtime.items.legacy_name_index().clone(),
                 skill_index,
-                EnchantRoutes::from_parsed(&runtime.item_codes, &runtime.enchant_occurrences),
+                EnchantRoutes::from_parsed_with_names(
+                    &runtime.item_codes,
+                    &runtime.enchant_occurrences,
+                    runtime.items.legacy_name_index(),
+                ),
             )
         } else {
-            (
-                NameIndex::from_iteminfo(
-                    source.text("iteminfo_new.lua")?,
-                    source.text("USER_iteminfo_new.lua")?,
-                )?,
-                skill_names(source.bytes("skillneme.csv")?)?,
-                EnchantRoutes::read(
-                    source.text("ItemDBNameTbl.lua")?,
-                    source.text("EnchantList.lua")?,
-                )?,
-            )
+            let items = NameIndex::from_iteminfo(
+                source.text("iteminfo_new.lua")?,
+                source.text("USER_iteminfo_new.lua")?,
+            )?;
+            let routes = EnchantRoutes::read_with_names(
+                source.text("ItemDBNameTbl.lua")?,
+                source.text("EnchantList.lua")?,
+                &items,
+            )?;
+            (items, skill_names(source.bytes("skillneme.csv")?)?, routes)
         };
         Ok(Self {
             items,
