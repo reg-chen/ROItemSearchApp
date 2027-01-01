@@ -1,4 +1,4 @@
-import {manualTarget,OPTIONAL_TARGET_FIELDS,TARGET_CONDITIONS,validManualTarget,lookupTargetDraft,lookupTargetSubmission,TARGET_CATEGORIES} from './state/monster-window.js';
+import {manualTarget,OPTIONAL_TARGET_FIELDS,validManualTarget,lookupTargetDraft,lookupTargetSubmission,TARGET_CATEGORIES} from './state/monster-window.js';
 import {confirmMessage} from './presentation/confirmation.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {itemReference} from './views/item-reference.js';
@@ -207,12 +207,11 @@ if(typeof tauri?.core?.invoke==='function'){
  cached.addEventListener('change',()=>{if(cached.value)void selectHit({kind:'monster',id:cached.value,name:cached.selectedOptions[0].text});});
  const row=(...children)=>el('div',{class:'monster-controls'},children);
  // Keep one real native window with two tabs instead of a nested fake window.
- const inputs=new Map(),conditionInputs=new Map();
+ const inputs=new Map();
  const editorIdentity=el('strong',{text:t('monster.manual')});
  const editorApply=button(t('monster.windowApply'),()=>{
    const values=Object.fromEntries([...inputs].filter(([k,n])=>!(OPTIONAL_TARGET_FIELDS.includes(k)||k==='monster_luk')||n.value.trim()!=='').map(([k,n])=>[k,n.value.trim()===''?NaN:Number(n.value)]));
    values.monster_luk=values.enemy_luck??editorLegacyLuck;
-   values.target_conditions=[...conditionInputs].filter(([,node])=>node.checked).map(([key])=>key);
    if(!validManualTarget(values)||[...inputs.values()].some(n=>!n.validity.valid)){status.textContent=t('monster.editorInvalid');return;}
    void submit(editorCandidate,values,editorDetach);
  });
@@ -240,16 +239,11 @@ if(typeof tauri?.core?.invoke==='function'){
      control('monster_attack_element','workspace.monster_attack_element'),
      control('enemy_flee','monster.optionalFlee'),control('enemy_luck','monster.rawLuck'),control('enemy_required_cri','monster.requiredCri')
    ]),
-   group('monster.targetConditions',TARGET_CONDITIONS.map(key=>{
-     const input=el('input',{type:'checkbox'});conditionInputs.set(key,input);
-     return el('label',{class:'field'},[input,el('span',{text:t('monster.condition.'+key)})]);
-   })),
    row(button(t('monster.editorReset'),()=>restoreEditor()),editorApply)
  ]);
  function fillEditor(values,name,candidate=null,detach=false){
    editorCandidate=candidate;editorDetach=detach;editorLegacyLuck=values.monster_luk??null;editorIdentity.textContent=name;
    for(const [key,input] of inputs)input.value=String(values[key]??'');
-   for(const [key,input] of conditionInputs)input.checked=(values.target_conditions??[]).includes(key);
  }
  function restoreEditor(){
    const scope=context?.scope;if(!scope)return;

@@ -3,10 +3,10 @@ export const SPECIAL_DAMAGE_KEYS=['wanzih','poison_weak','magic_poison','attribu
 export const WEIGHT_FIELDS={weapon:'WeaponWeight',shield:'ShieldWeight',cart:'CartWeight'};
 const sourceKeys={size:'size_id',element:'element_id',race:'race_id',class:'class_id',element_lv:'element_lv',defc:'def_before',def:'def_after',mdefc:'mdef_before',mdef:'mdef_after',res:'res',mres:'mres'};
 // Typed local snapshot from Core. Replacing the monster also replaces every
-// target-specific input; failed/missing sources never inherit a prior target.
+// monster-specific evidence; Buff scenario selections remain independent.
 export function clearMonster(draft){
  const c=draft.combatSettings??={};
- for(const key of [...Object.keys(sourceKeys),'monster_luk','enemy_luck','enemy_flee','enemy_required_cri','target_conditions','monster','betelgeuse_def','betelgeuse_soul','betelgeuse_reduction_percent'])delete c[key];
+ for(const key of [...Object.keys(sourceKeys),'monster_luk','enemy_luck','enemy_flee','enemy_required_cri','monster','betelgeuse_def','betelgeuse_soul','betelgeuse_reduction_percent'])delete c[key];
  draft.targetId=null;
 }
 export function applyMonsterSnapshot(draft,id,snapshot){

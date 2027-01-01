@@ -110,20 +110,24 @@ test('inline lookup edits preserve verified source and only submit complete manu
  assert.equal(lookupTargetSubmission(complete),null);
 });
 
-test('optional raw enemy evidence and target conditions remain scoped; legacy LUK is not evidence',()=>{
- const p={id:1,draft:{targetId:null,combatSettings:{monster_luk:13}}};
+test('optional enemy evidence and profession Buff conditions have independent scopes',()=>{
+ const p={id:1,draft:{targetId:null,combatSettings:{monster_luk:13,target_conditions:['below_half_hp','frost']}}};
  const manual=manualTarget(p.draft.combatSettings);
  assert.equal(manual.enemy_luck,undefined);
+ assert.equal(manual.target_conditions,undefined);
  assert.ok(validManualTarget(manual));
- const edit={...manual,enemy_flee:210,enemy_luck:0,enemy_required_cri:120,target_conditions:['frost']};
+ const scope=monsterScope(p,'damage','edit');
+ p.draft.combatSettings.target_conditions=['frost','crimson_marker'];
+ assert.ok(monsterScopeMatches(p,scope));
+ const edit={...manual,enemy_flee:210,enemy_luck:0,enemy_required_cri:120};
  assert.ok(validManualTarget(edit));
  assert.ok(!validManualTarget({...edit,enemy_required_cri:99}));
- assert.ok(!validManualTarget({...edit,target_conditions:['unknown']}));
+ assert.ok(!validManualTarget({...edit,target_conditions:['frost']}));
  applyMonsterWindowPatch(p.draft,{manual:edit,monster:null,detach:false});
  assert.equal(p.draft.combatSettings.enemy_luck,0);
  assert.equal(p.draft.combatSettings.enemy_flee,210);
- assert.deepEqual(p.draft.combatSettings.target_conditions,['frost']);
+ assert.deepEqual(p.draft.combatSettings.target_conditions,['frost','crimson_marker']);
  applyMonsterWindowPatch(p.draft,{monster:null});
  assert.equal(p.draft.combatSettings.enemy_flee,undefined);
- assert.equal(p.draft.combatSettings.target_conditions,undefined);
+ assert.deepEqual(p.draft.combatSettings.target_conditions,['frost','crimson_marker']);
 });

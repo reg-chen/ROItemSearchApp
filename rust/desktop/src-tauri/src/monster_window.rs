@@ -54,8 +54,6 @@ pub struct ManualTarget {
     enemy_required_cri: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     enemy_luck: Option<f64>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    target_conditions: Vec<ro_core::skill_rules::TargetCondition>,
 }
 impl ManualTarget {
     fn valid(&self) -> bool {
@@ -79,7 +77,6 @@ impl ManualTarget {
             && self
                 .enemy_luck
                 .is_none_or(|n| (0.0..=1_000_000.0).contains(&n))
-            && self.target_conditions.len() <= 4
             && self
                 .enemy_required_cri
                 .is_none_or(|n| (100.0..=1_000_000.0).contains(&n))
@@ -737,7 +734,6 @@ mod tests {
         optional.as_object_mut().unwrap().remove("monster_luk");
         optional["enemy_flee"] = 210.into();
         optional["enemy_required_cri"] = 125.into();
-        optional["target_conditions"] = serde_json::json!(["frost"]);
         assert!(serde_json::from_value::<ManualTarget>(optional)
             .unwrap()
             .valid());
@@ -748,6 +744,9 @@ mod tests {
             .valid());
         let mut invalid = base.clone();
         invalid["def"] = (-1).into();
+        assert!(serde_json::from_value::<ManualTarget>(invalid).is_err());
+        let mut invalid = base.clone();
+        invalid["target_conditions"] = serde_json::json!(["frost"]);
         assert!(serde_json::from_value::<ManualTarget>(invalid).is_err());
         let mut invalid = base;
         invalid["target_id"] = 1234.into();
