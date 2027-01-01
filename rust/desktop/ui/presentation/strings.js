@@ -10,7 +10,10 @@ import {monsterWindowZhTW,monsterWindowEnUS} from "./locales/monster-window.js";
 import {effectTooltipZhTW,effectTooltipEnUS} from "./locales/effect-tooltip.js";
 import {comparisonZhTW,comparisonEnUS} from "./locales/comparison.js";
 import {skillRuleFormZhTW,skillRuleFormEnUS} from './locales/skill-rule-form.js';
-const zhTW={...baseZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW,...comparisonZhTW,...skillRuleFormZhTW},enUS={...baseEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS,...comparisonEnUS,...skillRuleFormEnUS};
+import {characterStatsZhTW,characterStatsEnUS} from './locales/character-stats.js';
+import {itemWindowZhTW,itemWindowEnUS} from './locales/item-window.js';
+import {petZhTW,petEnUS} from './locales/pet.js';
+const zhTW={...petZhTW,...itemWindowZhTW,...baseZhTW,...characterStatsZhTW,...replayZhTW,...workspaceZhTW,...functionEditorZhTW,...lapineProbabilityZhTW,...calculationZhTW,...skillTreeZhTW,...monsterWindowZhTW,...effectTooltipZhTW,...comparisonZhTW,...skillRuleFormZhTW},enUS={...petEnUS,...itemWindowEnUS,...baseEnUS,...characterStatsEnUS,...replayEnUS,...workspaceEnUS,...functionEditorEnUS,...lapineProbabilityEnUS,...calculationEnUS,...skillTreeEnUS,...monsterWindowEnUS,...effectTooltipEnUS,...comparisonEnUS,...skillRuleFormEnUS};
 
 // Register additional locales here; UI routing, numeric IDs and data contracts
 // never use translated strings as keys.

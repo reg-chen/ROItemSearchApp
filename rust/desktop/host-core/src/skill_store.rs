@@ -100,7 +100,10 @@ fn id(s: &str) -> Result<SkillId, String> {
 impl SkillStore {
     pub fn load(data: &Path, path: PathBuf) -> Result<Self, String> {
         let raw = read_regular_bounded(&data.join("skillneme.csv"), 64 * 1024 * 1024)?;
-        let official = SkillRuleCatalog::read_csv(&raw)?;
+        let index = ro_core::skills::SkillIndex::read(&raw)?;
+        let official = SkillRuleCatalog::read_csv(&raw)?
+            .with_reviewed_supplements(&index)?
+            .with_reviewed_corrections(&index)?;
         let mut reader = csv::ReaderBuilder::new()
             .flexible(true)
             .from_reader(raw.as_slice());
@@ -364,21 +367,25 @@ mod tests {
         opened.restore(&key).unwrap();
         opened.remove(custom).unwrap();
         assert!(opened.rows().iter().all(|r| r.id != custom));
-        // Real incomplete official row remains named/editable but non-executable.
-        let key = "2278";
+        // Reviewed partial level recovery is executable, but an actual
+        // missing formula remains named/editable and non-executable.
+        assert!(opened.official("2278").is_ok());
+        assert!(opened.official("2445").is_ok());
+        let key = "2017";
         let skill = id(key).unwrap();
         let row = opened.rows().into_iter().find(|r| r.id == key).unwrap();
         assert_eq!(row.source, "incomplete");
         assert!(row.spec.is_none());
-        assert!(row.source_gap.unwrap().missing_max_level);
+        assert!(row.source_gap.unwrap().missing_main_formula);
         assert!(opened.official(key).is_err());
         let mut spec = row.source_draft.unwrap();
-        assert_eq!(spec.max_level, 0);
+        assert!(spec.formula.trim().is_empty());
         assert!(opened
             .set(key.into(), "ignored".into(), spec.clone())
             .is_err());
         spec.max_level = 5;
         spec.formula = "100".into();
+        spec.hits = "1".into();
         opened.set(key.into(), "ignored".into(), spec).unwrap();
         assert_eq!(opened.rules().get(&skill).unwrap().spec().max_level, 5);
         let mut reopened = SkillStore::load(&data, dir.join("rules.json")).unwrap();

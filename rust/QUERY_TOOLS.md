@@ -62,3 +62,21 @@ all game's rules are represented by the client tables.
 The native tools and replay viewer are connected to these services. The updater
 and some optional replay viewer integrations remain unimplemented; actual Windows
 visual and lifecycle acceptance is separate from portable UI/host tests.
+
+## 物品與寵物查詢
+
+物品查詢獨立於當前裝備部位、角色配裝與計算。採 Core iteminfo 全物品索引，支援 ID、名稱、說明、類別及分頁，並保留原始富文字說明。已確認的附魔結果、升階前後道具、改造結果、材料、符文啟用與強化材料，以及寵物認養／進化關聯，一律經過共用的真實 Item ID 連結開啟該物品查詢視窗。
+
+「相關事項」由已載入的官方查詢 Catalog 及寵物關聯生成唯讀反向索引，按 Item ID 取得合法目標及路線，再以原生 IPC 驗證後開啟對應的獨立工具（不具配裝修改權限）。共用材料與大量裝備路線採分組索引而非物化所有組合；結果分頁、輸入長度及索引容量有上限，無法產生索引時只阻擋相關事項，不影響原查詢或 Core 計算。無真實 ID 的歧義項不建立關聯。外部資料庫連結只有使用者點擊時開啟，查詢和反向索引本身完全離線。任務資料與全站掉落反向索引不在這個版本範圍；單怪物掉落物採按需查詢。
+
+寵物資料來源及更新方式見 [UPDATER.md](UPDATER.md)。
+
+物品查詢主分類為裝備、服飾、影子、卡片、附魔、寵物、消耗品與其他。裝備再分武器／防具，依官方部位及已解析武器類型細分；卡片按官方適用部位，服飾／影子按其實際部位。頭部區分單一部位及上中、中下、上下、上中下；飾品區分專屬左、專屬右、左右皆可。頭具通用卡片是適用範圍而非同時佔用三槽。這些查詢分類以既有部位集合判斷，並不新增裝備槽或影響配裝合法性。先過濾完整資料，再分頁；不因缺少效果程式或職業限制而隱藏可查詢的物品。消耗品沒有完整官方型別表，僅採明確的官方使用／恢復劑說明與已知組合料理 ID，尚無證據的仍屬其他。寵物兌換券不視為寵物蛋；保留一般物品查詢。官方物品說明直接顯示；寵物關聯的來源紀錄保留在資料與維護文件，不在查詢版面重複顯示。
+
+### 單怪物掉落物
+
+怪物查詢視窗的「取得掉落物」只讀選定 Monster ID 的本機快取或既有 `data/monster/<ID>.json`；若沒有相關欄位才向目前偏好設定的 API 發出一次請求。刷新需要使用者操作，與一般怪物查詢共用原生金鑰、每秒限制及 429 backoff，不掃描 ID、不背景下載，也不將 API 結果加入 Git 或發行套件。結果依 **普通／MVP／地圖限定** 分別保留實際 Item ID、數量及來源提供的機率；沒有資料顯示未知，已知空列表與未提供列表區分。物品名稱優先使用本機官方 Catalog，點擊開啟物品查詢視窗；來源按鈕可開啟對應資料庫頁面。
+
+- Divine Pride：[API 文件](https://divine-pride.net/tools/api-doc)，`probability` 為小數比例（以 [22155 的 Deep Earth Energy](https://www.divine-pride.net/database/monster/22155) 0.05 → 5% 對照）。本機既有 JSON 含 `drops`、`mvpDrops`、`mapSpecificDrops`；缺失機率不視為 0。
+- RagnaPlace：[公開 API](https://ragnaplace.com/en/api)、[OpenAPI](https://api.ragnaplace.com/v1/openapi.json) 的 `MobDrop`，`chance` 單位為萬分之一，`item.id`、`map.id` 為明確引用。使用者金鑰留在原生宿主，快取延續原本 24 小時策略，顯示 RagnaPlace 及回連。
+- 原生快取與官方資料、專案分離，寫入前驗證怪物 ID／台服區域、欄位、長度及機率；不保存原始 API URL、憑證或整份回應。一般怪物統計資料存檔時，不丟失原有掉落資訊。缺漏的欄位、區域不符或網路失敗都不覆寫有效快取。

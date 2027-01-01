@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pet-tool",
+  "description": "Read-only pet catalog and scoped opening of the shared item reference tool.",
+  "windows": ["tool-pet"],
+  "permissions": ["allow-tool-window-context", "allow-tool-window-ready", "allow-tool-window-close", "allow-pet-catalog", "allow-item-reference-open", "core:event:allow-listen", "core:event:allow-unlisten"]
+}

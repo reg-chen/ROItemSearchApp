@@ -4,7 +4,7 @@ import {translate} from './strings.js';
 // The browser's modal top layer makes the underlying controls inert and traps
 // focus without disabling or creating another native window.
 let pending=null;
-export function showConfirmation({title,message,confirmLabel,cancelLabel,inform=false,anchor=null,highlight=false}){
+export function showConfirmation({title,message,confirmLabel,cancelLabel,inform=false,anchor=null,highlight=false,alternateLabel=null,selectFields=[]}){
  if(pending)return Promise.resolve(false);
  const previous=document.activeElement;
  if(anchor===document.body||anchor===document.documentElement)anchor=null;
@@ -17,10 +17,27 @@ export function showConfirmation({title,message,confirmLabel,cancelLabel,inform=
  const body=make('p','confirmation-message',message);body.id='confirmation-message';
  const actions=make('footer','confirmation-actions');
  const ok=make('button','button-primary',confirmLabel);ok.type='button';
+ const alternate=alternateLabel?make('button','',alternateLabel):null;
+ if(alternate)alternate.type='button';
  const cancel=inform?null:make('button','',cancelLabel);
  if(cancel){cancel.type='button';cancel.autofocus=true;actions.append(cancel);}
  else ok.autofocus=true;
- actions.append(ok);card.append(heading,body,actions);modal.append(card);
+ if(alternate)actions.append(alternate);
+ actions.append(ok);card.append(heading,body);
+ const selected={};
+ if(selectFields.length){
+  const fields=make('div','confirmation-fields');
+  for(const field of selectFields){
+   const label=make('label','confirmation-field'),caption=make('span','',field.label),select=make('select','');
+   for(const [value,text] of field.options){const option=make('option','',text);option.value=value;select.append(option);}
+   select.value=field.options[0][0];selected[field.key]=select;
+   label.append(caption,select);fields.append(label);
+  }
+  const update=()=>{for(const field of selectFields)selected[field.key].disabled=!!field.disabledWhen?.(selected);};
+  for(const select of Object.values(selected))select.addEventListener('change',update);
+  update();card.append(fields);
+ }
+ card.append(actions);modal.append(card);
  const badge=highlight&&anchor?.isConnected?make('div','confirmation-anchor',anchor.textContent.trim()):null;
  if(badge){badge.setAttribute('aria-hidden','true');modal.append(badge);}
  function place(){
@@ -51,7 +68,8 @@ export function showConfirmation({title,message,confirmLabel,cancelLabel,inform=
    resolve(accepted);
   }
   pending=modal;
-  ok.addEventListener('click',()=>finish(true));
+  ok.addEventListener('click',()=>finish(selectFields.length?Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,v.value])):true));
+  alternate?.addEventListener('click',()=>finish('alternate'));
   cancel?.addEventListener('click',()=>finish(false));
   modal.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
   modal.addEventListener('close',()=>finish(false));
@@ -83,4 +101,28 @@ export function workspacePrompt(kind,locale,options={}){
   ...options,title:t(title),inform:kind==='baseline_saved',
   ...(kind==='rrf_review'?{confirmLabel:t('workspace.rrfReviewAccept'),cancelLabel:t('workspace.rrfReviewLater')}:{}),
  });
+}
+
+// The same themed modal used for confirmations, with a genuinely cancellable
+// third choice. No new native window or file path is created on cancellation.
+export async function choosePngReportStyle(locale,hasCover=false){
+ const t=key=>translate(locale,key);
+ const styles=[['classic',t('workspace.pngClassic')],['compact',t('workspace.pngCompact')],['wide',t('workspace.pngWide')]];
+ if(hasCover){
+  const answer=await showConfirmation({
+   title:t('workspace.pngStyle'),message:t('workspace.pngStyleExplain'),
+   confirmLabel:t('prompt.ok'),cancelLabel:t('prompt.cancel'),anchor:null,
+   selectFields:[
+    {key:'mode',label:t('workspace.pngContent'),options:[['report',t('workspace.pngReportOnly')],['combined',t('workspace.pngReportCover')],['custom',t('workspace.pngCoverOnly')]]},
+    {key:'style',label:t('workspace.pngStyle'),options:styles,disabledWhen:fields=>fields.mode.value==='custom'}
+   ]
+  });
+  return answer||null;
+ }
+ const answer=await showConfirmation({
+  title:t('workspace.pngStyle'),message:t('workspace.pngStyleExplain'),
+  confirmLabel:t('workspace.pngClassic'),alternateLabel:t('workspace.pngCompact'),
+  cancelLabel:t('prompt.cancel'),anchor:null
+ });
+ return answer?.style??null;
 }

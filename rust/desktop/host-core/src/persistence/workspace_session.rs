@@ -21,6 +21,31 @@ pub struct WorkspaceDraft {
     pub draft: Draft,
     pub past: Vec<Draft>,
     pub future: Vec<Draft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<WorkspaceCover>,
+}
+
+/// Presentation-only recovery, not part of the Build or source project.
+/// Absent means inherit the native PNG cover; Removed forbids resurrection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WorkspaceCover {
+    Removed,
+    Image { mime: String, base64: String },
+}
+impl WorkspaceCover {
+    fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Removed => Ok(()),
+            Self::Image { mime, base64 } => validate_cover_preview(mime, base64),
+        }
+    }
+    fn encoded_len(&self) -> usize {
+        match self {
+            Self::Removed => 0,
+            Self::Image { base64, .. } => base64.len(),
+        }
+    }
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,6 +63,8 @@ struct StoredWorkspaceProject {
     draft: Draft,
     past: Vec<Draft>,
     future: Vec<Draft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover: Option<WorkspaceCover>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,6 +89,8 @@ pub struct RestoredProject {
     pub draft: Draft,
     pub past: Vec<Draft>,
     pub future: Vec<Draft>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<WorkspaceCover>,
 }
 
 fn shape(active: usize, count: usize) -> Result<(), String> {
@@ -140,7 +169,15 @@ impl Persistence {
     pub fn save_workspace(&self, path: &Path, request: WorkspaceRequest) -> Result<(), String> {
         shape(request.active, request.projects.len())?;
         let mut projects = Vec::with_capacity(request.projects.len());
+        let mut cover_size = 0usize;
         for item in request.projects {
+            if let Some(cover) = &item.cover {
+                cover.validate()?;
+                cover_size = cover_size.saturating_add(cover.encoded_len());
+                if cover_size > SESSION_LIMIT {
+                    return Err("workspace images exceed recovery size limit".into());
+                }
+            }
             history(&item.name, &item.draft, &item.past, &item.future)?;
             let snapshot = item
                 .native_id
@@ -159,6 +196,7 @@ impl Persistence {
                 draft: item.draft,
                 past: item.past,
                 future: item.future,
+                cover: item.cover,
             });
         }
         let data = serde_json::to_vec(&WorkspaceFile {
@@ -198,6 +236,9 @@ impl Persistence {
         let mut prepared = Vec::with_capacity(file.projects.len());
         for item in file.projects {
             history(&item.name, &item.draft, &item.past, &item.future)?;
+            if let Some(cover) = &item.cover {
+                cover.validate()?;
+            }
             if item.original.is_none() && item.source.is_some() {
                 return Err("workspace source without an original project".into());
             }
@@ -215,10 +256,17 @@ impl Persistence {
                     })
                 })
                 .transpose()?;
-            prepared.push((item.name, item.draft, item.past, item.future, snapshot));
+            prepared.push((
+                item.name,
+                item.draft,
+                item.past,
+                item.future,
+                item.cover,
+                snapshot,
+            ));
         }
         let mut projects = Vec::with_capacity(prepared.len());
-        for (name, draft, past, future, snapshot) in prepared {
+        for (name, draft, past, future, cover, snapshot) in prepared {
             let session = match snapshot {
                 Some(snapshot) => self.insert(snapshot),
                 None => self.new_project()?,
@@ -229,6 +277,7 @@ impl Persistence {
                 draft,
                 past,
                 future,
+                cover,
             });
         }
         Ok(Some(WorkspaceRestored {

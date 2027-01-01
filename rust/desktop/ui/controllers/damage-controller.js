@@ -1,10 +1,10 @@
 // Damage/defense controls, skill choices and existing comparison workflow.
-import {monsterScope} from '../state/monster-window.js';
+import {monsterScope,manualTarget,TARGET_CATEGORIES} from '../state/monster-window.js';
 import {compareVisible,maximizeComparison} from '../state/damage-comparison.js';
 import {damageReport,defenseReport} from '../views/calculation.js';
 import {visibleDefenseComparison} from '../state/defense-comparison.js';
 import {REPORT_MODE_KEY} from './workspace-state.js';
-import {SPECIAL_DAMAGE_KEYS,betelgeuseVisible,selectDamageSkill,setBetelgeuse,setTargetValue,skillMetadata,targetValue,visibleWeights} from '../state/damage-inputs.js';
+import {SPECIAL_DAMAGE_KEYS,betelgeuseVisible,selectDamageSkill,setBetelgeuse,skillMetadata,visibleWeights} from '../state/damage-inputs.js';
 import {filterSkillChoices,skillChoices} from '../state/skill-choices.js';
 import {current} from '../state/workspace.js';
 import {tabColumn} from '../state/layout.js';
@@ -140,21 +140,21 @@ export function createDamageController({state,ui,controllers}){
    const select=ui.element('select',{'data-damage-skill':'1','aria-label':ui.t('skills.damageSelect'),onchange:e=>{const [id,level,group]=e.target.value?JSON.parse(e.target.value):[null,null,null];const project=current(state.workspace);if(group)state.projection.damageGroups.set(project.id,group);else state.projection.damageGroups.delete(project.id);controllers.workspace.commit(draft=>selectDamageSkill(draft,id,level,skillMetadata(state.catalog.customSkillRows,id)),true);}});
    return [select];
   }
-  const targetCodes={size:['small','medium','large'],element:['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'],race:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class:['normal','boss']};
-  function combatPatch(key,value,monster=false,rerender=false){
-   controllers.workspace.commit(x=>{if(monster)setTargetValue(x,key,value);else{x.combatSettings??={};x.combatSettings[key]=value;}},rerender);
+  const targetCodes=TARGET_CATEGORIES;
+  function combatPatch(key,value,rerender=false){
+   controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings[key]=value;},rerender);
   }
   function damageField(key,control){return ui.element('label',{class:'field'},[ui.element('span',{text:ui.t(key)}),control]);}
-  function targetControls(defense=false){
-   const d=current(state.workspace).draft,combat=d.combatSettings??{};
-   const control=(key,list,monsterField=true)=>{const select=ui.element('select',{'aria-label':ui.t('workspace.'+key),onchange:e=>combatPatch(key,Number(e.target.value),monsterField,true)},list.map((name,id)=>ui.element('option',{value:id,text:ui.t('target.'+name)})));select.value=String(monsterField?targetValue(combat,key):combat[key]??0);return damageField('workspace.'+key,select);};
-   const attrs=[control('size',targetCodes.size),control('element',targetCodes.element),...(!defense?[ui.numberField(ui.t('workspace.elementLevel'),targetValue(combat,'element_lv'),v=>{if(v!==null)combatPatch('element_lv',v,true,true);},1,4)]:[]),control('race',targetCodes.race),control('class',targetCodes.class)];
-   if(defense)return [ui.element('div',{class:'damage-target-attributes'},[...attrs,control('monster_attack_element',targetCodes.element,false)])];
-   const stat=(key,label=key)=>ui.numberField(ui.t('workspace.'+label),targetValue(combat,key),v=>{if(v!==null)combatPatch(key,v,true,true);},0,1000000);
-   const spec=skillMetadata(state.catalog.customSkillRows,d.attackSkill);
-   const physical=spec&&!['magic'].includes(spec.kind),magical=!spec||spec.kind==='magic';
-   const columns=[...(physical||!spec?['defc','def','res']:[]),...(magical?['mdefc','mdef','mres']:[]),'monster_luk'];
-   return [ui.element('div',{class:'damage-target-attributes'},attrs),ui.element('div',{class:'damage-target-stats'},columns.map(key=>stat(key,key==='monster_luk'?'luk':key)))];
+  function targetBar(project,key){
+   const d=project.draft,combat=d.combatSettings??{},target=manualTarget(combat);
+   const label=d.targetId?(state.catalog.monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId):ui.t('monster.manual');
+   const category=k=>ui.t('target.'+TARGET_CATEGORIES[k][target[k]]);
+   const text=[label,category('size'),category('element')+' '+target.element_lv,category('race'),category('class')].join(' · ');
+   const open=mode=>state.host.client?.monsterWindow?.open(monsterScope(project,key==='defense'?'defense':'damage',mode)).catch(error=>{state.host.message=error.message??String(error);controllers.workspace.renderStatus();});
+   const edit=ui.button(ui.t('monster.editor'),()=>open('edit'));
+   const lookup=ui.button(ui.t('workspace.monsterSearch'),()=>open('lookup'));
+   lookup.classList.add('damage-monster-button');if(d.targetId)lookup.dataset.monsterId=String(d.targetId);
+   return ui.element('div',{class:'target-editor-bar'},[ui.element('span',{class:'target-editor-summary',text,title:text}),edit,lookup]);
   }
   function calculationDisplaySelect(kind){
    const select=ui.element('select',{'aria-label':ui.t('calc.displayMode'),onchange:e=>{
@@ -168,15 +168,14 @@ export function createDamageController({state,ui,controllers}){
   function calculationOutput(kind){return ui.element('div',{class:'native-textbox results-text',id:'calculation-'+kind,role:'status',text:ui.t('calc.waiting')});}
   function damageReductionSelect(){
    const d=current(state.workspace).draft,c=d.combatSettings??{};
-   const select=ui.element('select',{'aria-label':ui.t('workspace.reduction'),onchange:e=>combatPatch('damage_multiplier_percent',Number(e.target.value),false,true)},[100,10,1,0.1].map(v=>ui.element('option',{value:v,text:v+'%'})));
+   const select=ui.element('select',{'aria-label':ui.t('workspace.reduction'),onchange:e=>combatPatch('damage_multiplier_percent',Number(e.target.value),true)},[100,10,1,0.1].map(v=>ui.element('option',{value:v,text:v+'%'})));
    select.value=String(c.damage_multiplier_percent??100);return select;
   }
   function results(key){
    const d=current(state.workspace).draft,controls=[];
    if(key==='damage'||key==='defense'){
      const project=current(state.workspace),combat=d.combatSettings??{};
-     const monsterButton=ui.button(ui.t('workspace.monsterSearch')+(d.targetId?' ('+(state.catalog.monsterNames.get(d.targetId)??combat.monster?.name??'#'+d.targetId)+')':''),()=>state.host.client?.monsterWindow?.open(monsterScope(project,key==='defense'?'defense':'damage')).catch(error=>{state.host.message=error.message??String(error);controllers.workspace.renderStatus();}));
-     monsterButton.classList.add('damage-monster-button');if(d.targetId)monsterButton.dataset.monsterId=String(d.targetId);
+     const enemyBar=targetBar(project,key);
      if(key==='defense'){
        const c=state.defenseComparison,available=!!state.host.client?.defenseBaseline;
        const summary=ui.element('aside',{id:'survival-summary',class:'survival-summary native-textbox','data-selectable-output':'true'});
@@ -184,7 +183,7 @@ export function createDamageController({state,ui,controllers}){
          ui.element('summary',{text:ui.t('workspace.defenseDetails')}),
          ui.element('div',{class:'survival-detail-content'},[
            ui.element('div',{class:'native-inline defense-detail-mode'},[calculationDisplaySelect('defense')]),
-           ...targetControls(true),calculationOutput('defense'),
+           calculationOutput('defense'),
            ui.element('div',{class:'damage-tools damage-separator'},[
              ui.button(ui.t('workspace.saveCompare'),()=>saveDefenseComparison(project),!available||c.busy),
              ui.check(ui.t('workspace.continuousCompare'),c.continuous,v=>continuousDefenseComparison(project,v),!available||!c.baseline||c.busy),
@@ -192,7 +191,7 @@ export function createDamageController({state,ui,controllers}){
            ])
          ])
        ]);
-       return [ui.element('div',{class:'native-inline defense-header'},[monsterButton]),summary,details];
+       return [enemyBar,summary,details];
      }
      const spec=skillMetadata(state.catalog.customSkillRows,d.attackSkill),formulaText=d.formulaOverride??spec?.formula??'';
      const filter=ui.element('input',{type:'search','aria-label':ui.t('workspace.skillFilter'),value:state.projection.damageFilters.get(project.id)??'',oninput:e=>{state.projection.damageFilters.set(project.id,e.target.value);paintDamageChoices();}});
@@ -219,7 +218,6 @@ export function createDamageController({state,ui,controllers}){
        ui.button(ui.t('workspace.editSkill'),controllers.tools.openFormulaEditor)
      ]));
      controls.push(ui.element('div',{class:'damage-special damage-separator'},SPECIAL_DAMAGE_KEYS.map(k=>ui.check(ui.t('workspace.special.'+k),combat.special?.[k]===true,v=>controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings.special??={};x.combatSettings.special[k]=v;})))));
-     controls.push(...targetControls());
      if(betelgeuseVisible(combat)){
        const choose=(key,max)=>{const select=ui.element('select',{'aria-label':ui.t('workspace.'+key),disabled:!state.host.client?.betelgeuseReduction,onchange:async e=>{
          const value=Number(e.target.value),serial=controllers.projection.projectionKey(project);
@@ -229,7 +227,7 @@ export function createDamageController({state,ui,controllers}){
        }},Array.from({length:max+1},(_,i)=>ui.element('option',{value:i,text:i})));select.value=String(combat[key]??0);return damageField('workspace.'+key,select);};
        controls.push(ui.element('div',{class:'damage-target-attributes'},[choose('betelgeuse_def',5),choose('betelgeuse_soul',10),damageField('workspace.betelgeuse_reduction',ui.element('output',{text:String(combat.betelgeuse_reduction_percent??0)+'%'}))]));
      }
-     controls.push(monsterButton,ui.element('div',{class:'damage-actions'},[addWorkspaceIcon(ui.button(ui.t('workspace.openRotation'),()=>controllers.tools.openTool('tool.rotation')),'damage'),ui.button(ui.t('workspace.calculate'),()=>{state.projection.character.delete(project.id);controllers.projection.updateCharacterProjection();})]));
+     controls.push(enemyBar,ui.element('div',{class:'damage-actions'},[addWorkspaceIcon(ui.button(ui.t('workspace.openRotation'),()=>controllers.tools.openTool('tool.rotation')),'damage'),ui.button(ui.t('workspace.calculate'),()=>{state.projection.character.delete(project.id);controllers.projection.updateCharacterProjection();})]));
      return controls;
    }
 

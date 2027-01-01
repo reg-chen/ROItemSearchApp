@@ -34,10 +34,12 @@
   empty-slot attachment. Shared costume occupancy counts one physical host,
   retaining independent slot attachments without double execution.
 - Explicit Save of a safely representable legacy JSON converts in place to
-  V3; Save As writes a new file without changing its source. PNG Save As uses
-  a completed Core result to render a local report raster and embed the same
-  canonical V3 snapshot; explicit Save Current preserves PNG format only
-  after verifying the original bytes. Duplicated sessions require Save As.
+  V3; Save As writes a new file without changing its source. PNG export renders
+  a local report raster (or an explicitly selected custom image), embeds the same
+  canonical V3 snapshot, and does not change the current save destination or
+  dirty state. An incomplete calculation is marked as such in the report.
+  Ctrl+S preserves JSON or PNG according to the opened source and verifies the
+  original bytes before replacement. Duplicated sessions require Save As.
   Native IO owns safe replacement and file dialogs. Preset naming, migration and scope are described in
   [EQUIPMENT_PRESETS.md](EQUIPMENT_PRESETS.md).
 
@@ -115,13 +117,36 @@ independent .roc file, never overwriting the original project.
 <fixture> --check` verifies the generated fixed 40-build ROC oracle (frozen
 global assignments and exporter AST, no repeated character/damage evaluation).
 The formal calculation audit compares every mapped field and checks actual
-V3 reload projection. 37/40 match; the three first differences are recorded
+V3 reload projection. 34/40 match in the updated gap ledger; six first differences are recorded
 separately from damage parity in the gap ledger. Case 018: 40 vs 41 small
 monster magical damage, because frozen skill 5312 executes at learned Lv.0
 when the right weapon class is 1 (Lua `or`/ `and` precedence); general positive
 learned-level validation prevents that phantom effect in Rust. This is not
 the stale cannonball ATK issue. Cases 042/054 preserve only effective weapon
-grade/refine, not empty-slot editor preferences. The frozen outputs remain
-unchanged. The native export workflow uses this projection and keeps the source project unchanged.
+grade/refine, not empty-slot editor preferences. Cases 007/043/045 reflect the reviewed Concentration stat-source change (DEX +1). The frozen outputs remain
+unchanged. The legacy compatibility projection has its own regression, distinct from the native external format below.
 
 See [VALIDATION.md](VALIDATION.md) for the fixed real-build and RRF reference checks.
+
+
+### Current Landgris native transport
+
+The desktop uses `io::roc::export_native` with the canonical project, its
+effective calculation and the existing projection. It maps actual equipped
+IDs, cards, attachments, refinements, skills and supported Buffs into the
+receiver's positional format, independently of V3. The external calculator
+evaluates its own game data and version; this is **not** an assertion that
+every external damage formula matches Rust. The previously flattened legacy
+projection is retained for compatibility verification, not the primary
+desktop export.
+
+For confirmed receiver omissions (e.g. independent attachments in occupied
+multi-part costume slots or unsupported shadow effects), the adapter
+translates the relevant already-executed occurrence into supported numeric
+effects at the appropriate destination, not a second effect interpreter.
+It uses Core's `concentration_basis()` for Concentration, translates known
+no-death reward and Conquering Crisis effects, and intentionally omits the
+externally unsupported Angelus case as reviewed. Unsupported effects or
+custom formulas receive scoped warnings; unsupported essential input remains
+an error. The external editor cannot store all original native conditions.
+The source JSON/PNG is never overwritten by ROC export.

@@ -72,6 +72,7 @@ impl Persistence {
                 .source
                 .as_ref()
                 .is_some_and(|source| source.writable),
+            replaced_source: false,
             save_block_reason: snapshot
                 .source
                 .as_ref()

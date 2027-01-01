@@ -57,10 +57,10 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   const acl=JSON.parse(await read('src-tauri/capabilities/main-window.json'));
   const child=JSON.parse(await read('src-tauri/capabilities/query-windows.json'));
   const lapine=JSON.parse(await read('src-tauri/capabilities/lapine-window.json'));
-  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
+  const toolCaps=await Promise.all(["compare-tool","rotation-tool","replay-tool","skills-tool","batch-tool","log-tool","trace-tool","skill-tree-tool","monster-tool","about-tool","diagnostic-tool","project-image-tool","preferences-tool","item-reference-tool","pet-tool"].map(async name=>JSON.parse(await read("src-tauri/capabilities/"+name+".json"))));
   const config=JSON.parse(await read('src-tauri/tauri.conf.json'));
   const commands=[...bridge.matchAll(/call\('([a-z_]+)'/g)].map(x=>x[1]).sort();
-  const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
+  const registrations=[...main.matchAll(/(?:commands::[a-z_]+|query_windows|standalone_windows|skill_tree_window|monster_window|item_window)::([a-z_]+),/g)].map(x=>x[1]).sort();
   const manifest=[...build.matchAll(/"([a-z_]+)"/g)].map(x=>x[1]).sort();
   assert.deepEqual(commands,registrations);
   // Every feature handler is registered from its defining module, not via a
@@ -78,7 +78,7 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
   assert.deepEqual(commands,manifest);
   const all=new Set([...acl.permissions,...child.permissions,...lapine.permissions,...toolCaps.flatMap(cap=>cap.permissions)].filter(p=>p.startsWith('allow-')));
   assert.deepEqual([...all].sort(),commands.map(name=>'allow-'+name.replaceAll('_','-')).sort());
-  assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit'].sort());
+  assert.deepEqual(child.permissions.filter(p=>p.startsWith('allow-')).sort(),['allow-catalog-targets','allow-catalog-routes','allow-catalog-detail','allow-query-window-context','allow-query-window-ready','allow-query-window-close','allow-query-window-submit','allow-item-reference-open'].sort());
   assert.deepEqual(child.windows,['query-enchant','query-lapine','query-reform','query-rune']);assert.equal(child.remote,undefined);assert.deepEqual(lapine.windows,['query-lapine']);assert.ok(lapine.permissions.every(p=>p.startsWith('allow-lapine-')));
   assert.ok(!acl.permissions.includes('allow-query-window-submit'));
   assert.deepEqual(acl.windows,['main']);assert.equal(acl.remote,undefined);
@@ -100,16 +100,21 @@ test('renderer command map, Rust registration and main-webview ACL match exactly
     'about-tool':[],
     'diagnostic-tool':[],
     'project-image-tool':[],
-    'preferences-tool':['divine-pride-preferences','divine-pride-config']
+    'preferences-tool':['divine-pride-preferences','divine-pride-config'],
+    'pet-tool':['pet-catalog','item-reference-open']
   };
   for(const cap of toolCaps){
     assert.deepEqual(cap.windows,['tool-'+cap.identifier.replace('-tool','')]);
+    if(cap.identifier==='item-reference-tool'){
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['context','search','detail','link','related','related-open','ready'].map(s=>'allow-item-reference-'+s).sort());
+      assert.equal(cap.remote,undefined);continue;
+    }
     if(cap.identifier==='monster-tool'){
-      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-monster-window-context','allow-monster-window-search','allow-monster-window-locations','allow-monster-window-presets','allow-monster-window-lookup','allow-monster-window-link','allow-monster-window-submit','allow-monster-window-ready','allow-monster-window-close'].sort());
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-monster-window-context','allow-monster-window-mode','allow-monster-window-search','allow-monster-window-locations','allow-monster-window-presets','allow-monster-window-lookup','allow-monster-window-drops','allow-item-reference-open','allow-monster-window-save','allow-monster-window-link','allow-monster-window-submit','allow-monster-window-ready','allow-monster-window-close'].sort());
       assert.equal(cap.remote,undefined);continue;
     }
     if(cap.identifier==='skill-tree-tool'){
-      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-skill-tree-window-context','allow-skill-tree-window-icons','allow-skill-tree-window-edit','allow-skill-tree-window-export','allow-skill-tree-window-import','allow-skill-tree-window-apply-import','allow-skill-tree-window-ready','allow-skill-tree-window-close'].sort());
+      assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['allow-skill-tree-window-context','allow-skill-tree-window-icons','allow-skill-tree-window-edit','allow-skill-tree-window-export','allow-skill-tree-window-finish-export','allow-skill-tree-window-import','allow-skill-tree-window-apply-import','allow-skill-tree-window-ready','allow-skill-tree-window-close'].sort());
       assert.equal(cap.remote,undefined);continue;
     }
     assert.deepEqual(cap.permissions.filter(s=>s.startsWith('allow-')).sort(),['tool-window-context' ,'tool-window-ready','tool-window-close',...scoped[cap.identifier]].map(s=>'allow-'+s).sort());
@@ -159,27 +164,39 @@ test('PNG Save As and Current complete the native-selected token; cancel on rend
  const host=createNativeHost(async(name,args)=>{
    calls.push({name,args});
    return name==='project_finish_png'?{id:'saved',canSave:true}:{token:'42',report};
- },async (actual,locale)=>{assert.equal(actual,report);assert.equal(locale,'en-US');return 'PNG';});
- assert.equal((await host.saveProject('existing',{},'report','en-US')).id,'saved');
+ },async (actual,locale)=>{assert.equal(actual,report);assert.equal(locale,'en-US');return 'PNG';},async()=> 'classic');
+ assert.equal((await host.saveProject('existing',{},'report','en-US',null,'png')).id,'saved');
  assert.equal((await host.saveCurrent('saved',{},'en-US')).id,'saved');
  assert.deepEqual(calls.map(c=>c.name),['project_save','project_finish_png','project_save_current','project_finish_png']);
+ assert.equal(calls[0].args.format,'png');
  assert.deepEqual(calls[1].args,{token:'42',image:'PNG'});
  const failing=createNativeHost(async(name,args)=>{
    calls.push({name,args});
    return name==='project_finish_png'?null:{token:'43',report};
- },async()=>{throw new Error('render failed');});
- await assert.rejects(failing.saveProject('existing',{},'report'),/render failed/);
+ },async()=>{throw new Error('render failed');},async()=> 'classic');
+ await assert.rejects(failing.saveProject('existing',{},'report','zh-TW',null,'png'),/render failed/);
  assert.deepEqual(calls.at(-1).args,{token:'43',image:null});
+});
+
+test('PNG save never reports a token or empty completion as a saved project',async()=>{
+ const calls=[];
+ const missing=createNativeHost(async(name,args)=>{calls.push({name,args});return name==='project_save'?{token:'missing'}:null;},undefined,async()=> 'classic');
+ await assert.rejects(missing.saveProject('existing',{},'report','en-US',null,'png'),/Missing project image report/);
+ assert.deepEqual(calls.at(-1).args,{token:'missing',image:null});
+ const empty=createNativeHost(async(name)=>name==='project_save'?{token:'empty',report:{}}:null,async()=>'PNG',async()=> 'classic');
+ await assert.rejects(empty.saveProject('existing',{},'report','en-US',null,'png'),/Project PNG was not saved/);
 });
 
 test('skill allocation file bridge carries only a bound token and acceptance',async()=>{
   const calls=[];
   const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
   await host.skillTreeWindow.exportAllocation(7);
+  await host.skillTreeWindow.finishExport(7,'png','RASTER');
   await host.skillTreeWindow.importAllocation(7);
   await host.skillTreeWindow.applyImport(7,false);
   assert.deepEqual(calls,[
     {name:'skill_tree_window_export',args:{token:7}},
+    {name:'skill_tree_window_finish_export',args:{token:7,pngToken:'png',image:'RASTER'}},
     {name:'skill_tree_window_import',args:{token:7}},
     {name:'skill_tree_window_apply_import',args:{token:7,accepted:false}}
   ]);
@@ -190,15 +207,70 @@ test('custom cover uses the bound native save token and the selected raster, not
  const host=createNativeHost(async(name,args)=>{
   calls.push({name,args});
   return name==='project_finish_png'?{id:'saved'}:{token:'77',report:null,custom_cover:true};
- },async()=>{throw new Error('must not render report')});
+ },async()=>{throw new Error('must not render report')},async()=>({mode:'custom',style:'classic'}));
  let converted=0;
- assert.equal((await host.saveProject('existing',{},'character','zh-TW',async()=>{converted++;return 'COVER';})).id,'saved');
+ assert.equal((await host.saveProject('existing',{},'character','zh-TW',async()=>{converted++;return 'COVER';},'png')).id,'saved');
  assert.equal(converted,1);
- assert.deepEqual(calls[0],{name:'project_save',args:{id:'existing',draft:{},preferredName:'character',customCover:true}});
- assert.deepEqual(calls[1],{name:'project_finish_png',args:{token:'77',image:'COVER'}});
+ assert.deepEqual(calls[0],{name:'project_save',args:{id:'existing',draft:{},preferredName:'character',format:'png',customCover:true}});
+ assert.deepEqual(calls[1],{name:'project_finish_png',args:{token:'77',image:'COVER',customOnly:true}});
 });
 
 test('choosing JSON never converts a selected original image',async()=>{
  const host=createNativeHost(async(name)=>name==='project_save'?{id:'saved-json'}:null);
  assert.equal((await host.saveProject('existing',{},'character','zh-TW',()=>{throw new Error('unexpected raster conversion');})).id,'saved-json');
+});
+
+test('PNG report style selection is cancellable and forwarded only to default image renderer',async()=>{
+ const calls=[],report={title:'report'};
+ const invoke=async(name,args)=>{calls.push({name,args});return name==='project_finish_png'?{id:'saved'}:{token:'layout',report};};
+ let chosen=[];
+ const host=createNativeHost(invoke,async(r,l,style)=>{chosen.push(style);return 'PNG';},async()=> 'compact');
+ assert.equal((await host.saveCurrent('saved',{},'zh-TW')).id,'saved');
+ assert.deepEqual(chosen,['compact']);
+ const cancel=createNativeHost(invoke,async()=>{throw Error('must not render');},async()=>null);
+ const before=calls.length;
+ assert.equal(await cancel.saveProject(null,{},'report','zh-TW',null,'png'),null);
+ assert.equal(calls.length,before,'cancel before native file dialog');
+});
+
+
+test('a selected cover offers all export modes without forcing conversion',async()=>{
+ const calls=[],report={title:'report'},renders=[];
+ const invoke=async(name,args)=>{calls.push({name,args});return name==='project_finish_png'?{id:'saved'}:{token:'cover',report,custom_cover:true};};
+ let converted=0,choice={mode:'combined',style:'compact'};
+ const host=createNativeHost(invoke,async(r,l,style,cover)=>{renders.push({style,cover});return 'REPORT';},async(l,hasCover)=>{assert.equal(hasCover,true);return choice;});
+ const cover=async()=>{converted++;return 'ORIGINAL';};
+ await host.saveProject(null,{},'report','zh-TW',cover,'png');
+ assert.deepEqual(renders,[{style:'compact',cover:'ORIGINAL'}]);
+ assert.deepEqual(calls.at(-1).args,{token:'cover',image:'REPORT',originalCover:'ORIGINAL'});
+ choice={mode:'report',style:'classic'};
+ await host.saveCurrent('saved',{},'zh-TW',cover);
+ assert.deepEqual(renders.at(-1),{style:'classic',cover:null});
+ assert.deepEqual(calls.at(-1).args,{token:'cover',image:'REPORT'});
+ assert.equal(converted,1);
+ choice=null;
+ assert.equal(await host.saveCurrent('saved',{},'zh-TW',cover),null);
+ assert.deepEqual(calls.at(-1).args,{token:'cover',image:null});
+ assert.equal(converted,1);
+});
+
+
+test('PNG Save As presents the content choice before opening the native file dialog',async()=>{
+ const steps=[];
+ const host=createNativeHost(async(name,args)=>{
+   steps.push(name);
+   if(name==='project_save')return {token:'same',report:{title:'report'}};
+   return {id:'saved'};
+ },async()=>{steps.push('render');return 'PNG';},async()=>{steps.push('choose');return 'classic';});
+ await host.saveProject('existing',{},'same','zh-TW',null,'png');
+ assert.deepEqual(steps,['choose','project_save','render','project_finish_png']);
+ const cancelFile=createNativeHost(async(name)=>{steps.push(name);return null;},async()=>{throw Error('must not render');},async()=> 'classic');
+ assert.equal(await cancelFile.saveProject('existing',{},'same','zh-TW',null,'png'),null);
+});
+
+test('item reference has fixed narrow commands and preserves exact string IDs',async()=>{
+ const calls=[];const host=createNativeHost(async(name,args)=>{calls.push({name,args});return null;});
+ await host.itemReference.open();await host.itemReference.open('9007199254740993');await host.itemReference.search('描述',100);await host.itemReference.detail('9007199254740993');await host.itemReference.link('9007199254740993');
+ assert.deepEqual(calls,[{name:'item_reference_open',args:{id:null}},{name:'item_reference_open',args:{id:'9007199254740993'}},{name:'item_reference_search',args:{query:'描述',offset:100,category:null}},{name:'item_reference_detail',args:{id:'9007199254740993'}},{name:'item_reference_link',args:{id:'9007199254740993'}}]);
+ assert.equal(host.itemReference.openUrl,undefined);
 });

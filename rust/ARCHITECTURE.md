@@ -48,12 +48,13 @@ Catalog replacement validates inputs before replacing the loaded bundle;
 an incomplete optional source is explicitly unavailable, not guessed.
 
 `rust/data/json` contains numeric calculation profiles, structured custom
-buff/trigger/equipment declarations, stable mappings and the ruleset registry;
-`data/lua/custom` retains custom scripted equipment only where a declarative
-record is insufficient. `data/binary` stores portable replay name tables.
+static food/NPC buff declarations, stable mappings and the ruleset registry;
+`rust/data/lua/custom` is the canonical editable source for custom equipment,
+skill buffs, skill triggers and attack triggers. IO normalizes declarations
+into the existing typed catalogs once; there is no Lua runtime or second rule engine. `data/binary` stores portable replay name tables.
 Original official decoded client tables are currently single-source in the
-repository-root `data/` directory; `rust/data/lua/official` documents their
-logical location rather than duplicating the client catalog. A later data
+repository-root `data/` directory; the ruleset manifest records logical
+source locations rather than duplicating the client catalog. A later data
 updater must switch loader, paths and verified manifest together without
 altering the frozen reference or loading both old and new copies of a rule.
 

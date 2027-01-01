@@ -1,3 +1,4 @@
+import {paintCharacterPools} from './character-pools.js';
 import {toolSurface} from './tool-surface.js';
 import {worksheetPresentation} from '../state/damage-comparison.js';
 // UI formatting only. All amounts and stages come from canonical Core IPC.
@@ -37,6 +38,30 @@ export function damageReport(calculation,t,english=false,worksheet=null){
  const L=(z,e)=>labels(english,z,e), lines=[];let metricGroup=null;
  const row=(label,value,keys=null,options={})=>{const prefix=padLabel(label+':',english?32:22);const {text,comparison}=worksheetPresentation(prefix,value,worksheet,keys,{...options,zeroBaseline:L('基準為零','zero baseline')});lines.push({kind:'row',label,value:text.slice(prefix.length).split('\n').map(v=>v.trimStart()).join('\n'),text,emphasis:keys?.includes('totalMin')||keys?.some(k=>k.endsWith('.totalMin'))||!!options.emphasis,wide:!!options.wide,comparison,metricGroup});};
  const number=(label,value,key=null)=>row(label,decimal(value),key?[key]:null);
+ // Keep the two authoritative legacy worksheet lines, but show the same
+ // components as one RO-style pair in the visual report. Do not add them or
+ // discard independent before/after comparison lanes.
+ const visualPair=(label,parts,positions)=>{
+   const value=parts.map(p=>decimal(p[1])).join(' + ');
+   const {comparison}=worksheetPresentation('',value,worksheet,parts.map(p=>p[2]),{format:decimal,pairLabels:[L('前','Front'),L('後','Back')]});
+   // A partially available native delta remains separately visible rather
+   // than being hidden by a pair whose comparison could not be formed.
+   if(!comparison&&positions.some(i=>lines[i].comparison))return;
+   const first=Math.min(...positions),last=Math.max(...positions);
+   lines[first].uiRow={kind:'row',label,value,comparison,wide:true,metricGroup:lines[first].metricGroup};
+   lines[last].uiHidden=true;
+ };
+ // Adjacent visual metrics are still independent calculation lanes. Keep
+ // the original worksheet order for text and exports.
+ const visualFollow=(first,last)=>{
+   lines[first].uiAfter=[{...lines[last]}];
+   lines[last].uiHidden=true;
+ };
+ const attackPair=(label,parts)=>{
+   const start=lines.length;
+   for(const [name,value,key] of parts)number(name,value,key);
+   visualPair(label,parts,[start,start+1]);
+ };
  const pct=(label,value,digits=null,key=null,scale=1,offset=0)=>row(label,fmtPercent(value,digits),key?[key]:null,{format:v=>fmtPercent(v*scale+offset,digits),scale,suffix:'%'});
  const element=s=>'【'+(ELEMENTS[s.input.attack_element]?t('target.'+ELEMENTS[s.input.attack_element]):'#'+s.input.attack_element)+'】';
  const segmentCounts=new Map(),segmentKeys=new Map();
@@ -77,12 +102,11 @@ export function damageReport(calculation,t,english=false,worksheet=null){
    const raw=(z,e,key)=>number(L(z,e),step.get(key),stepKeys.get(key));
    const magic=first.input.kind==='magic',physical=first.input.kind==='physical';
    if(magic){
-     number(L('前MATK','Front MATK'),a.matkf,'attack.matkf');
-     number(L('後MATK','Back MATK'),a.back_matk,'attack.back_matk');
+     attackPair('MATK',[[L('前MATK','Front MATK'),a.matkf,'attack.matkf'],[L('後MATK','Back MATK'),a.back_matk,'attack.back_matk']]);
      number(L('武器MATK','Weapon MATK'),a.weapon_matk,'attack.weapon_matk');
      number(L('裝備MATK+魔力','Equipment MATK + magic power'),a.magic_max,'attack.magic_max');
      metricGroup=L('攻擊乘區','Attack multipliers');
-     bonus('MATK%','MATK%','matk_percent');
+     const matkIndex=lines.length;bonus('MATK%','MATK%','matk_percent');
      bonus('魔法體型','Magic size','size');
      bonus('魔法屬性敵人','Magic target element','target_element');
      const tolerance=step.get('element_tolerance');
@@ -90,14 +114,19 @@ export function damageReport(calculation,t,english=false,worksheet=null){
      bonus('屬性魔法','Magic attack element','magic_element');
      bonus('魔法種族','Magic race','race');bonus('魔法階級','Magic class','class');
      bonus('魔物增傷','Specific monster bonus','specific_monster');raw('S.MATK','S.MATK','smatk');
+     visualFollow(matkIndex,lines.length-1);
    }else if(physical){
-     number(L('前ATK ('+(a.dex_weapon?'DEX':'STR')+'系)','Front ATK ('+(a.dex_weapon?'DEX':'STR')+')'),a.physical_front_base,'attack.physical_front_base');
-     number(L('後ATK ('+(a.dex_weapon?'DEX':'STR')+'系)','Back ATK ('+(a.dex_weapon?'DEX':'STR')+')'),a.physical_back_display,'attack.physical_back_display');
+     const family=a.dex_weapon?'DEX':'STR';
+     attackPair(L('ATK ('+family+'系)','ATK ('+family+')'),[
+       [L('前ATK ('+family+'系)','Front ATK ('+family+')'),a.physical_front_base,'attack.physical_front_base'],
+       [L('後ATK ('+family+'系)','Back ATK ('+family+')'),a.physical_back_display,'attack.physical_back_display']
+     ]);
      number(L('武器ATK','Weapon ATK'),a.weapon_atk,'attack.weapon_atk');raw('修煉ATK','Mastery ATK','mastery_atk');
      metricGroup=L('攻擊乘區','Attack multipliers');
-     pct(L('物理ATK%','Physical ATK%'),a.atk_percent,null,'attack.atk_percent');
+     const atkIndex=lines.length;pct(L('物理ATK%','Physical ATK%'),a.atk_percent,null,'attack.atk_percent');
      bonus('物理體型','Physical size','size');bonus('物理種族','Physical race','race');bonus('物理階級','Physical class','class');
      bonus('魔物增傷','Specific monster bonus','specific_monster');raw('P.ATK','P.ATK','patk');
+     visualFollow(atkIndex,lines.length-1);
      bonus('物理屬性敵人','Physical target element','target_element');bonus('物理命中','Hit damage','hit_damage');bonus('爆傷','Critical damage','critical_damage');
      number('CRI',a.effective_cri,'attack.effective_cri');
      bonus(first.input.ranged?'遠傷':'近傷',first.input.ranged?'Ranged damage':'Melee damage',first.input.delayed_ranged?'delayed_ranged':'near_far');
@@ -111,12 +140,15 @@ export function damageReport(calculation,t,english=false,worksheet=null){
    if(physical)pct(L('武器體型修正','Weapon size modifier'),Number.isFinite(a.weapon_penalty)?a.weapon_penalty*100:undefined,2,'attack.weapon_penalty',100);
    if(magic||physical){
      metricGroup=L('目標防禦與抗性','Target defense and resistance');
-     number(magic?L('後MDEF','Hard MDEF'):L('後DEF','Hard DEF'),magic?target.mdef:target.def,magic?'attack.target.mdef':'attack.target.def');
+     const rearIndex=lines.length,rear=[magic?L('後MDEF','Hard MDEF'):L('後DEF','Hard DEF'),magic?target.mdef:target.def,magic?'attack.target.mdef':'attack.target.def'];
+     number(...rear);
      pct(magic?L('無視魔法階級防禦','Ignore magic class defense'):L('無視階級防禦','Ignore class defense'),magic?a.ignore_magic_class_def:a.ignore_physical_class_def,null,magic?'attack.ignore_magic_class_def':'attack.ignore_physical_class_def');
      pct(magic?L('無視魔法種族防禦','Ignore magic race defense'):L('無視種族防禦','Ignore race defense'),magic?a.ignore_magic_race_def:a.ignore_physical_race_def,null,magic?'attack.ignore_magic_race_def':'attack.ignore_physical_race_def');
      const hard=magic?def.mdef_multiplier:def.def_multiplier;
      pct(magic?L('魔法破防後傷害','Magic damage after defense'):L('物理破防後傷害','Physical damage after defense'),Number.isFinite(hard)?hard*100:undefined,2,magic?'attack.defense.mdef_multiplier':'attack.defense.def_multiplier',100);
-     number(magic?L('前MDEF','Soft MDEF'):L('前DEF','Soft DEF'),step.get(magic?'mdef_flat':'def_flat'),stepKeys.get(magic?'mdef_flat':'def_flat'));
+     const frontIndex=lines.length,front=[magic?L('前MDEF','Soft MDEF'):L('前DEF','Soft DEF'),step.get(magic?'mdef_flat':'def_flat'),stepKeys.get(magic?'mdef_flat':'def_flat')];
+     number(...front);
+     visualPair(magic?L('目標 MDEF','Target MDEF'):L('目標 DEF','Target DEF'),[front,rear],[frontIndex,rearIndex]);
      number(magic?'MRES':'RES',magic?target.mres:target.res,magic?'attack.target.mres':'attack.target.res');
      pct(magic?L('無視魔法抗性','Ignore magic resistance'):L('無視物理抗性','Ignore physical resistance'),magic?def.mres_reduction:def.res_reduction,null,magic?'attack.defense.mres_reduction':'attack.defense.res_reduction');
      const resist=magic?def.mres_multiplier:def.res_multiplier;
@@ -129,6 +161,23 @@ export function damageReport(calculation,t,english=false,worksheet=null){
  metricGroup=null;
  lines.push(heading(L('技能資訊','Skill information'),'=================================================================='));
  number(L('技能等級','Skill level'),d.level,'level');
+ if(d.spCost)number(L('技能 SP 消耗','Skill SP cost'),d.spCost.final_cost);
+ else if(Object.hasOwn(d,'spCost'))row(L('技能 SP 消耗','Skill SP cost'),'—');
+ if(segments.some(s=>s.input.kind==='physical')){
+   const hit=d.physicalHit,cri=calculation.criticalProbability;
+   if(calculation.accuracy)number('HIT',calculation.accuracy.hit);
+   row(L('目標 FLEE','Target FLEE'),hit?.flee==null?'—':decimal(hit.flee));
+   row(L('技能命中率','Skill hit chance'),hit?.final_percent==null?'—':decimal(hit.final_percent)+'%');
+   row(L('目標必爆 CRI','Target guaranteed CRI'),cri?.required_cri==null?'—':decimal(cri.required_cri));
+   if(cri&&cri.weapon_multiplier!==1)number(L('武器倍率前必爆 CRI','Guaranteed CRI before weapon multiplier'),cri.required_before_weapon_multiplier);
+   for(const [i,s] of segments.entries()){
+     if(!s.criticalProbability)continue;
+     const p=s.criticalProbability.probability,suffix=segments.length>1?' ('+(i+1)+')':'';
+     row(L('技能暴擊率','Skill critical chance')+suffix,decimal(p.current_percent)+'%');
+     number(L('技能必爆 CRI','Skill guaranteed CRI')+suffix,p.required_cri);
+   }
+ }
+
  if(first.formula)row(L('技能公式','Skill formula'),first.formula,null,{wide:true});
  if(calculation.targetSource)row(t('calc.targetSource'),calculation.targetSource);
  return lines;
@@ -224,7 +273,7 @@ export function paintCalculationReport(node,rows,mode,doc=node.ownerDocument){
    }
    card.append(list);frag.append(card);group=null;
  };
- for(const row of rows){
+ for(const row of rows.flatMap(source=>source.uiHidden?[]:[source.uiRow??source,...(source.uiAfter??[])])){
   if(row.kind==='heading'){
    // Subtotals are already labeled and emphasized; do not make a second
    // separate card for the original textual "Total:" divider.
@@ -260,15 +309,15 @@ export function survivalRows(calculation,english=false){
   [L('MDEF','MDEF'),d?n(d.front_mdef)+' + '+n(d.body_mdef):'—'],
   [L('MDEF 減傷','MDEF reduction'),d?pct((1-d.mdef_multiplier)*100):'—'],
   ['FLEE',n(s.flee)],[L('完全迴避','Perfect dodge'),n(s.perfectDodge)],
-  [L('HP 自然恢復','Natural HP recovery'),signedPct(s.hpRecoveryPercent)],
-  [L('SP 自然恢復','Natural SP recovery'),signedPct(s.spRecoveryPercent)],
-  [L('SP 消耗量變動','SP consumption change'),signedPct(s.spConsumptionPercent)],
+  [L('HP 自然回復加成','Natural HP recovery bonus'),signedPct(s.hpRecoveryPercent)],
+  [L('SP 自然回復加成','Natural SP recovery bonus'),signedPct(s.spRecoveryPercent)],
   [L('HP 恢復 / 6秒','HP recovery / 6s'),n(s.hpTick)],
-  [L('HP 平均 / 秒','Average HP / s'),n(s.hpPerSecond)],
   [L('SP 恢復 / 8秒','SP recovery / 8s'),n(s.spTick)],
+  [L('HP 平均 / 秒','Average HP / s'),n(s.hpPerSecond)],
   [L('SP 平均 / 秒','Average SP / s'),n(s.spPerSecond)],
   [L('HP 藥水恢復率','HP potion recovery'),pct(s.hpPotionPercent)],
-  [L('SP 藥水恢復率','SP potion recovery'),pct(s.spPotionPercent)]
+  [L('SP 藥水恢復率','SP potion recovery'),pct(s.spPotionPercent)],
+  [L('SP 消耗量變動','SP consumption change'),signedPct(s.spConsumptionPercent)]
  ];
 }
 function paintSurvival(node,calculation,english,doc){
@@ -307,7 +356,7 @@ export function paintCalculation(entry,{t,english=false,document:doc=globalThis.
   const node=doc.getElementById(id);if(node)node.value=value==null?'—':String(value);
  }
  const pools=doc.getElementById('calculation-pools');
- if(pools)pools.textContent=c?.pools?'HP '+decimal(c.pools.hpCurrent)+' / '+decimal(c.pools.hpMax)+'　SP '+decimal(c.pools.spCurrent)+' / '+decimal(c.pools.spMax):'HP —　SP —';
+ if(pools)paintCharacterPools(pools,c?.pools);
 }
 
 // Trace inspection of the actual evaluated Core steps (not an independent

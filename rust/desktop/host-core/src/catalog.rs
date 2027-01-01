@@ -133,6 +133,21 @@ impl CatalogService {
         };
         Ok(Self { catalog })
     }
+    pub fn related_items(
+        &self,
+        id: u64,
+    ) -> Result<Vec<ro_core::core::tools::related::RelatedReference>, String> {
+        self.catalog.related_items(id)
+    }
+    pub fn has_related_item(
+        &self,
+        id: u64,
+        kind: ro_core::core::tools::related::RelatedKind,
+        target: u64,
+        route: &str,
+    ) -> bool {
+        self.catalog.has_related_item(id, kind, target, route)
+    }
     pub fn targets(
         &self,
         kind: QueryKind,

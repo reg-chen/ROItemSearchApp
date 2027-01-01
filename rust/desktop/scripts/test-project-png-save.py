@@ -4,6 +4,7 @@ Uses the normal main workspace Save As/Save Current; only the OS file picker
 is replaced by the harness-selected absolute path. No Python runtime in app.
 """
 import argparse
+import base64
 import functools
 import http.server
 import json
@@ -22,25 +23,32 @@ parser.add_argument("--chromium", type=pathlib.Path, required=True)
 args = parser.parse_args()
 
 
-def project_from_png(data):
+def project_from_png(data, width=1320, cover=None):
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     at = 8
     result = None
     image_bytes = 0
+    original_cover = None
     while at < len(data):
         n, kind = struct.unpack_from(">I4s", data, at)
         payload = data[at + 8:at + 8 + n]
         if kind == b"IHDR":
             w, h = struct.unpack_from(">II", payload)
-            assert w == 1320 and 200 <= h <= 12000
+            assert w == width and (1 if cover == "custom" else 200) <= h <= 12000
         elif kind == b"iTXt":
             key, envelope = payload.split(b"\x00" * 5, 1)
             assert key == b"ROItemSearchProject" and result is None
-            result = json.loads(envelope)["project"]
+            metadata = json.loads(envelope)
+            assert metadata.get("cover") == cover
+            result = metadata["project"]
+        elif kind == b"roCV":
+            assert original_cover is None
+            original_cover = payload
         elif kind == b"IDAT":
             image_bytes += n
         at += 12 + n
-    assert image_bytes > 4096 and result["_roitemsearch_build"]["version"] == 3
+    assert image_bytes > (0 if cover == "custom" else 4096) and result["_roitemsearch_build"]["version"] == 3
+    assert (original_cover is not None) == (cover == "combined")
     return result
 
 
@@ -73,8 +81,8 @@ with tempfile.TemporaryDirectory(prefix="ro-png-save-") as work:
                 calls.append((command, {"token": arguments["token"]}, response))
             elif command in ("project_save", "project_save_current") and "token" in (response.get("ok") or {}):
                 report = response["ok"]["report"]
-                calls.append((command, arguments, {"reportDamage":report["view"]["calculation"]["damage"]["totalMax"]}))
-            elif command in ("project_open", "project_close"):
+                calls.append((command, arguments, {"reportDamage":(report["view"]["calculation"]["damage"] or {}).get("totalMax")}))
+            elif command in ("project_open", "project_close", "project_save_current"):
                 calls.append((command, arguments, response))
             if "error" in response:
                 raise RuntimeError(response["error"])
@@ -101,38 +109,111 @@ with tempfile.TemporaryDirectory(prefix="ro-png-save-") as work:
                 def status(text):
                     page.locator("#status span", has_text=text).wait_for(timeout=60000)
 
+                def choose_png(mode=None, style="classic"):
+                    dialog = page.locator("dialog.confirmation-layer")
+                    dialog.wait_for(timeout=60000)
+                    if mode is None:
+                        dialog.locator("select").select_option(style)
+                        dialog.locator(".button-primary").click()
+                    else:
+                        picks = dialog.locator("select")
+                        picks.nth(0).select_option(mode)
+                        if mode != "custom":
+                            picks.nth(1).select_option(style)
+                        dialog.locator(".button-primary").click()
+                    dialog.wait_for(state="detached", timeout=60000)
+
                 file_action("Ctrl+O")
                 status("已開啟")
                 session = next(r["ok"] for c, a, r in reversed(calls) if c == "project_open")
-                file_action("另存新檔")
-                status("已儲存")
+                file_action("匯出 PNG")
+                choose_png()
+                status("已匯出 PNG")
                 png = output.read_bytes()
                 embedded = project_from_png(png)
                 assert source.read_bytes() == original
                 saved = next(r["ok"] for c, a, r in reversed(calls) if c == "project_finish_png")
-                assert saved["canSave"]
+                assert saved["canSave"] and not saved["replacedSource"]
                 assert next(r["reportDamage"] for c, a, r in calls if c == "project_save")
+                assert any(c == "project_close" and a["id"] == saved["id"] for c,a,r in calls)
+                # Keyboard Save must still target the original JSON, not the exported PNG.
+                page.keyboard.press("Control+s")
+                status("已儲存")
+                assert not page.locator("dialog.confirmation-layer").is_visible()
+                assert json.loads(source.read_bytes()) == embedded
+                assert output.read_bytes() == png
+                assert any(c == "project_save_current" and a["id"] == session["id"] for c,a,r in calls)
+                # Explicitly reopen the exported PNG: only then does Ctrl+S write PNG.
+                p.terminate()
+                p.wait(timeout=10)
+                p = host(output)
+                page.reload()
+                page.locator("#toolbar summary", has_text="檔案").wait_for(timeout=60000)
+                file_action("Ctrl+O")
+                status("已開啟")
                 file_action("Ctrl+S", exclude="Shift")
+                choose_png()
                 status("已儲存")
                 assert project_from_png(output.read_bytes()) == embedded
                 assert any(c == "project_save_current" for c, a, r in calls)
+                save_count = sum(c == "project_save" for c, a, r in calls)
+                file_action("匯出 PNG")
+                page.locator("dialog.confirmation-layer").wait_for(timeout=60000)
+                assert sum(c == "project_save" for c, a, r in calls) == save_count
+                choose_png()
+                status("已儲存")
+                assert project_from_png(output.read_bytes()) == embedded
+                assert sum(c == "project_save" for c, a, r in calls) == save_count + 1
+                # Exercise the same user-facing chooser with a source raster.
+                portrait = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC")
+                page.locator('input[type="file"][accept*="image/png"]').set_input_files({
+                    "name":"portrait.png", "mimeType":"image/png", "buffer":portrait,
+                })
+                page.locator(".character-cover-image").wait_for(state="visible")
+                file_action("Ctrl+S", exclude="Shift")
+                choose_png("combined", "compact")
+                status("已儲存")
+                assert project_from_png(output.read_bytes(), 2160, "combined") == embedded
                 latest = next(r["ok"] for c, a, r in reversed(calls) if c == "project_finish_png" and "ok" in r)
+                recovered = invoke("project_custom_cover", {"id":latest["id"]})
+                assert recovered
+                file_action("Ctrl+S", exclude="Shift")
+                choose_png("custom")
+                status("已儲存")
+                assert project_from_png(output.read_bytes(), 2, "custom") == embedded
+                latest = next(r["ok"] for c, a, r in reversed(calls) if c == "project_finish_png" and "ok" in r)
+                assert invoke("project_custom_cover", {"id":latest["id"]}) == recovered
+                file_action("Ctrl+S", exclude="Shift")
+                choose_png("report")
+                status("已儲存")
+                assert project_from_png(output.read_bytes()) == embedded
+                latest = next(r["ok"] for c, a, r in reversed(calls) if c == "project_finish_png" and "ok" in r)
+                assert invoke("project_custom_cover", {"id":latest["id"]}) is None
+                png = output.read_bytes()
                 # Modified file outside the editor must not be overwritten.
                 output.write_bytes(output.read_bytes() + b"EXTERNAL")
                 changed = output.read_bytes()
                 file_action("Ctrl+S", exclude="Shift")
+                choose_png("report")
                 status("opened source was changed outside the editor")
+                error_dialog = page.locator("dialog.confirmation-layer")
+                error_dialog.get_by_role("button", name="確定").click()
+                error_dialog.wait_for(state="detached", timeout=60000)
                 assert output.read_bytes() == changed
                 output.write_bytes(png)
-                # Invalid draft cannot save PNG, and leaves existing output untouched.
+                # A valid configuration without a selected attack can save a
+                # real PNG and must not pretend to contain calculated damage.
                 bad = dict(latest["draft"], attackSkill=None, attackLevel=None, formulaOverride=None)
-                try:
-                    invoke("project_save_current", {"id": latest["id"], "draft": bad})
-                except RuntimeError as error:
-                    assert "Damage calculation incomplete" in str(error), str(error)
-                else:
-                    raise AssertionError("incomplete report accepted")
-                assert output.read_bytes() == png
+                staged = invoke("project_save_current", {"id": latest["id"], "draft": bad})
+                assert staged["report"]["view"]["calculation"]["damage"] is None
+                image = page.evaluate("""async report => {
+                    const {renderProjectImage} = await import('/presentation/project-image.js');
+                    return await renderProjectImage(report, 'zh-TW');
+                }""", staged["report"])
+                summary = invoke("project_finish_png", {"token": staged["token"],"image":image})
+                assert summary["canSave"] and summary["draft"]["attackSkill"] is None
+                assert project_from_png(output.read_bytes()) != embedded
+                output.write_bytes(png)
                 assert not errors, errors
                 browser.close()
 
@@ -142,7 +223,7 @@ with tempfile.TemporaryDirectory(prefix="ro-png-save-") as work:
             p = host(output)
             reopened = invoke("project_open", {})
             assert reopened["canSave"] and reopened["draft"] == saved["draft"]
-            print("PASS Chromium canvas real report, V3 roundtrip, Save Current, stale-file refusal, incomplete draft refusal", flush=True)
+            print("PASS Chromium canvas all image modes, V3 roundtrip, original cover recovery, Save Current, stale-file refusal, status-only draft save", flush=True)
         finally:
             p.terminate()
             p.wait(timeout=10)

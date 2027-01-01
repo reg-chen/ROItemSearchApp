@@ -1,13 +1,13 @@
 import {attachEffectTooltip} from './effect-tooltip.js';
 
 // Desktop only presents Core percentages and source details.
-export function movementLines(info,t){
+export function movementLines(info,t,{includeModifier=true}={}){
  const row=info?.movement;
  if(!row)return [{kind:'muted',text:t('movement.waiting')}];
  const lines=[];
  if(row.reason)lines.push({kind:'muted',text:t('movement.reason.'+row.reason)});
  lines.push({kind:'muted',text:t('movement.rrfSource')});
- if(Number.isFinite(row.modifierPercent))lines.push({kind:'detail',text:t('movement.modifier',{percent:Number(row.modifierPercent.toFixed(2))})});
+ if(includeModifier&&Number.isFinite(row.modifierPercent))lines.push({kind:'detail',text:t('movement.modifier',{percent:Number(row.modifierPercent.toFixed(2))})});
  if(Number.isFinite(row.speedPercent))lines.push({kind:'muted',text:t('movement.relativeSpeed',{percent:Number(row.speedPercent.toFixed(1))})});
  if(Number.isFinite(row.delayMs))lines.push({kind:'detail',text:t('movement.delay',{ms:row.delayMs})});
  if(!row.sources?.length)lines.push({kind:'detail',text:t('movement.baseline')});
@@ -36,7 +36,7 @@ export function paintMovementStatus(node,entry,{element,t}){
  value.dataset.signature=signature;
  value.setAttribute('aria-busy',String(!!entry?.pending));
  const label=element('span',{class:'movement-speed-value',tabindex:'0',text:movementSpeedText(report,t)});
- attachEffectTooltip(label,t('movement.label'),movementLines(info,t));
+ attachEffectTooltip(label,t('movement.label'),movementLines(info,t,{includeModifier:false}));
  value.replaceChildren(label);
 }
 

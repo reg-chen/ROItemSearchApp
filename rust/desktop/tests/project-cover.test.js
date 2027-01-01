@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readCoverImage,ensureProjectCover,coverDataUrl,readCoverSource,projectCoverForSave,projectCoverForPreview} from '../ui/presentation/project-cover.js';
+import {readCoverImage,ensureProjectCover,coverDataUrl,readCoverSource,projectCoverForSave,projectCoverForPreview,loadProjectCover,removeProjectCover,settleWorkspaceCovers,workspaceCoverSnapshot} from '../ui/presentation/project-cover.js';
 const png='iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC';
 test('local cover keeps original image dimensions and normalizes to PNG',async()=>{
  let bitmapClosed=false,drawn=false;
@@ -28,4 +28,16 @@ test('GIF preview retains the original MIME and asks for conversion only on PNG 
  assert.deepEqual(await projectCoverForPreview(project,null),{mime:'image/gif',base64:original.base64});
  const prepared=await projectCoverForSave(project,null);
  assert.equal(typeof prepared,'function');assert.equal(original.png,null);
+});
+
+
+test('pending local image selection is included on close and cannot resurrect after removal',async()=>{
+ const data=Buffer.from(png,'base64');const file={type:'image/png',size:data.length,arrayBuffer:async()=>Uint8Array.from(data).buffer};
+ let done;const decode=()=>new Promise(resolve=>done=resolve),project={};
+ const loading=loadProjectCover(project,file,decode),closing=settleWorkspaceCovers({projects:[project]});
+ done({width:2,height:1,close(){}});await closing;assert.equal(await loading,true);
+ assert.equal(workspaceCoverSnapshot(project).base64,png);
+ const pending=loadProjectCover(project,file,decode);removeProjectCover(project);
+ done({width:2,height:1,close(){}});assert.equal(await pending,false);
+ assert.deepEqual(workspaceCoverSnapshot(project),{kind:'removed'});
 });

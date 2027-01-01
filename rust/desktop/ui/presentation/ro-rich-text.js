@@ -1,3 +1,5 @@
+import {mixHex,readableRichColor} from '../state/theme-model.js';
+
 // RO item descriptions are plain text with a small set of formatting markers.
 // Never parse them as HTML: user/official strings are untrusted display data.
 //
@@ -52,9 +54,34 @@ export function parseRoRichText(value) {
   return runs;
 }
 
+// Surface is explicit because fragments are prepared off-DOM (notably skill
+// hover cards), and query rows may have a different selection background.
+const palettes=new WeakMap();
+function displayColor(doc,source,surface){
+  const theme=palettes.get(doc);
+  if(!theme)return source;
+  const {palette,cache}=theme,key=surface+":"+source;
+  if(cache.has(key))return cache.get(key);
+  const backdrop=surface==='selected'?mixHex(palette.base,palette.highlight,.15):palette[surface]??palette.base;
+  const color=readableRichColor(backdrop,source);
+  // Repeated item/skill markers are common; bound the per-theme cache.
+  if(cache.size<512)cache.set(key,color);
+  return color;
+}
+export function refreshRoRichTextColors(root){
+  const doc=root.ownerDocument??root;
+  for(const span of root.querySelectorAll('[data-ro-color]')){
+    span.style.color=displayColor(doc,span.dataset.roColor,span.dataset.roSurface);
+  }
+}
+export function setRoRichTextPalette(doc,palette){
+  palettes.set(doc,{palette,cache:new Map()});
+  refreshRoRichTextColors(doc);
+}
+
 // Materialize exclusively with text nodes and fixed, non-interactive elements.
 // CSSOM assignment receives only a parser-produced, six-digit hex color.
-export function roRichText(value, doc = document) {
+export function roRichText(value, doc = document, surface = 'base') {
   const fragment = doc.createDocumentFragment();
   for (const run of parseRoRichText(value)) {
     if (run.kind === 'break') {
@@ -74,7 +101,9 @@ export function roRichText(value, doc = document) {
     }
     if (run.color !== null) {
       const span = doc.createElement('span');
-      span.style.color = run.color;
+      span.dataset.roColor = run.color;
+      span.dataset.roSurface = surface;
+      span.style.color = displayColor(doc,run.color,surface);
       span.append(content);
       content = span;
     }

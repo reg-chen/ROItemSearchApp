@@ -64,14 +64,16 @@ body {min-width:920px;background:var(--bg)}
 .equipment-row textarea {height:24px;min-height:24px;resize:vertical;color:var(--text);border-radius:5px;border:1px solid var(--border);background:var(--surface);font:inherit;flex:1}
 .equipment-row-title {display:flex;justify-content:space-between;align-items:center;gap:4px}
 .equipment-row-title strong {font-weight:500}
-/* Equipment name and preset name share the same flexible column.
-   Save/Clear align; Load occupies only the refine/grade columns. */
-.equipment-row .native-inline.preset-strip:not(.category-preset),
-.equipment-row .native-inline:has(>button.name-field):has(>.short-grade):not(.category-field) {
+/* All equipment/category preset names and item names share the same
+   flexible column. Save/Clear align; Load or intimacy spans the final two. */
+.equipment-row .native-inline.preset-strip,
+.equipment-row .native-inline.equipment-main,
+.equipment-row .native-inline.category-field {
   display:grid;grid-template-columns:minmax(0,1fr) 40px 38px 38px;gap:3px;
 }
-.equipment-row .native-inline.preset-strip:not(.category-preset)>input {width:100%;min-width:0;max-width:none;box-sizing:border-box}
-.equipment-row .native-inline.preset-strip:not(.category-preset)>button:last-child {grid-column:3/5}
+.equipment-row .native-inline.preset-strip>input {width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.equipment-row .native-inline.preset-strip>button:last-child,
+.equipment-row .native-inline.category-field>.pet-intimacy {grid-column:3/5;width:100%;min-width:0}
 .equipment-top {position:sticky;top:-7px;z-index:2;background:var(--surface);padding:2px 0 5px;border-bottom:1px solid var(--border)}
 .equipment-top select {max-width:130px}
 .equipment-group-title {margin:7px 0 2px;color:var(--muted);font-size:12px}
@@ -146,12 +148,6 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .stat-projection.merged span:nth-child(2),.stat-projection.merged span:nth-child(3) {display:none}
 .stat-component-legend {display:flex;align-items:center;justify-content:space-between;margin:4px 0}
 .stat-component-legend .stat-projection {font-size:12px;color:var(--muted)}
-.category-preset input {max-width:none!important;flex:1;min-width:72px}
-.category-preset button,.category-field button:not(.name-field) {flex:none}
-.category-field .pet-intimacy {width:90px;flex:none}
-.category-field .short-grade {width:40px;flex:none}
-.category-field .short-number {width:42px;flex:none}
-.category-field,.category-preset {min-width:0}
 .results-text {font-family:inherit;font-size:13px;line-height:1.45}
 .effect-line {margin:0 0 2px}
 .effect-source {font-size:11px;color:var(--muted);margin:0 0 4px 10px;white-space:normal}
@@ -160,7 +156,7 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 #damage-skill-level {min-width:38px;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:3px 5px}
 /* Match header and stat grid at actual default 300px left column. */
 .native-character-row:has(.stat-projection),.stat-component-legend {
-  display:grid;grid-template-columns:38px 49px minmax(0,1fr);gap:5px;align-items:center;
+  display:grid;grid-template-columns:34px minmax(42px,49px) 26px minmax(0,1fr);gap:4px;align-items:center;
 }
 .native-character-row:has(.stat-projection)>label {width:auto;min-width:0}
 .native-character-row:has(.stat-projection)>input {width:100%;min-width:0}
@@ -168,7 +164,11 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
   grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr);
   gap:4px;width:100%;min-width:0;margin:0;justify-self:stretch;
 }
-.stat-component-legend .stat-projection {grid-column:3;justify-self:stretch}
+.stat-component-legend .stat-projection {grid-column:4;justify-self:stretch}
+.stat-group-label {grid-column:1/3;text-align:left;font-size:12px;font-weight:600;color:var(--text)}
+.stat-cost-heading {grid-column:3;text-align:center;font-size:11px;white-space:nowrap}
+.native-character-row>.stat-next-cost {grid-column:3;justify-self:stretch;min-width:0;margin:0;text-align:center;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.stat-trait-heading {border-top:1px solid var(--border);margin-top:7px;padding-top:6px;font-size:12px;font-weight:600;color:var(--text)}
 .native-character-row>select {min-width:0}
 .native-character-row>.check {flex:none;gap:4px;margin:0}
 .native-character-row:has(>select)>label {width:38px}
@@ -226,6 +226,8 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 /* Calculation report cards share the app theme and remain compact at narrow widths. */
 .panel-body[data-tab=damage] .calculation-visual,.panel-body[data-tab=defense] .calculation-visual {font-family:inherit;white-space:normal;padding:5px;line-height:1.35;background:var(--bg);display:flex;flex-direction:column;gap:6px}
 .calculation-visual-card {background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px;min-width:0}
+/* Measure the usable card area, not the outer window or its detachable pane. */
+.calculation-visual-card:not(.is-summary) {container:calculation-card / inline-size}
 .calculation-visual-heading {font-size:12px;font-weight:650;padding:0 2px 5px;margin:0 0 3px;border-bottom:1px solid var(--border);color:var(--text);overflow-wrap:anywhere}
 .calculation-visual-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:1px 8px}
 .calculation-visual-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:baseline;gap:6px;padding:3px 2px;min-width:0}
@@ -246,11 +248,16 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .calculation-visual-delta {display:block;font-size:11px;font-weight:500;color:var(--muted);margin:2px 0 0;white-space:pre-wrap;line-height:1.35}
 .calculation-visual-card.is-summary .calculation-visual-row.is-comparison .calculation-visual-value {font-size:14px;line-height:1.4}
 .calculation-visual-message {color:var(--muted);padding:3px 7px;white-space:pre-wrap;margin:0}
-@container (min-width:540px) {
+@container calculation-card (min-width:420px) {
  .calculation-visual-card:not(.is-summary) .calculation-visual-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .calculation-visual-card:not(.is-summary) .calculation-visual-row:not(.is-wide):not(.is-emphasis):not(.is-comparison) {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
 }
+/* Summary layout follows pane width; ordinary label/value rows follow only
+   the actual card width. A 220–250px survival card can easily fit both. */
 @container (max-width:250px) {
  .calculation-visual-card.is-summary .calculation-visual-grid {grid-template-columns:minmax(0,1fr)}
+}
+@container calculation-card (max-width:175px) {
  .calculation-visual-row,.calculation-visual-row.is-wide {grid-template-columns:minmax(0,1fr);gap:2px}
  .calculation-visual-value {text-align:left}
 }
@@ -273,7 +280,6 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 /* Original left-bottom timing panel: actual source values, optional cycle bars. */
 .native-cast{min-height:0;flex:none}
 .native-cast button[aria-pressed=true]{--control-bg:var(--accent-soft);--control-border:var(--accent)}
-.cast-no-cast,.cast-no-cast-detail{font-size:11px}
 /* Compact worksheet for text mode. Bar/animation styling is independent. */
 .cast-text-no-cast{padding:5px 7px;border:1px solid var(--border);border-radius:5px;background:var(--subtle)}
 .cast-text-no-cast-heading{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
@@ -288,18 +294,18 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .cast-text-timing-cell dt,.cast-text-timing-cell dd{margin:0}
 .cast-text-value{font-variant-numeric:tabular-nums;white-space:nowrap}
 .cast-text-base{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-.cast-text-aspd{display:flex;gap:4px 8px;align-items:baseline;flex-wrap:wrap;padding:2px;font-variant-numeric:tabular-nums}
-.cast-text-aspd .cast-text-base{margin-left:auto}
-.cast-tracks{display:grid;gap:4px}
+.cast-skill-frequency{color:var(--text);white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+.cast-tracks{display:grid;gap:4px;margin-top:5px}
 .cast-track{position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--border);border-radius:5px;min-height:24px;background:var(--surface);color:var(--text)}
 .cast-track-fill{position:absolute;inset:0 auto 0 0;width:0;opacity:.32;z-index:-1}
 .cast-track-cast .cast-track-fill{background:#22c55e}
 .cast-track-gcd .cast-track-fill{background:#22d3ee}
 .cast-track-cooldown .cast-track-fill{background:#94a3b8}
 .cast-track-aspd .cast-track-fill{background:#f59e0b}
-.cast-track-text{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:3px 5px;font-size:10px;min-height:24px}
-.cast-track-text span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
-.cast-track-text span:last-child{font-variant-numeric:tabular-nums}
+.cast-track-text{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 6px;padding:4px 7px;min-height:26px;font-size:12px}
+.cast-track-label{color:var(--text)}
+.cast-track-metrics{display:flex;justify-content:flex-end;align-items:baseline;flex-wrap:wrap;gap:2px 5px;min-width:0;margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
+.cast-track-secondary{font-size:11px;color:var(--text)}
 
 /* Native preview only; the service owns actual paths and conversion. */
 .batch-migration-dialog {width:min(700px,calc(100vw - 24px));box-sizing:border-box}
@@ -362,18 +368,15 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 /* Survival overview is immediately visible; the original report and controls
    remain available in a collapsible panel, with no duplicated calculation. */
 .panel-body[data-tab=defense] {overflow:auto}
-/* Match the common report selector's specificity so its flex layout cannot
-   override this responsive grid. Keep the short mitigation metrics on one row,
-   unlike full-width damage totals, and let the two detail cards share the pane. */
-.panel-body[data-tab=defense] .survival-summary.calculation-visual {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:4px;min-width:0;user-select:text;flex:none;align-items:start}
-.survival-summary .calculation-visual-card.is-summary {grid-column:1/-1}
+/* Each section occupies the whole available width. The shared responsive
+   metric grid inside each detail card handles one or two columns, so cards
+   with unequal row counts cannot create unused vertical space beside them. */
+.panel-body[data-tab=defense] .survival-summary.calculation-visual {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:4px;min-width:0;user-select:text;flex:none;align-items:start}
 .survival-summary .calculation-visual-card {min-width:0;padding:5px 7px}
 .survival-summary .calculation-visual-card.is-summary .calculation-visual-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis {grid-column:auto;margin:0;padding:5px 7px;gap:2px}
 .survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis .calculation-visual-value {font-size:clamp(16px,3cqi,21px)}
-.survival-summary .calculation-visual-card:not(.is-summary) .calculation-visual-grid {grid-template-columns:minmax(0,1fr)}
 .survival-summary .calculation-visual-card:not(.is-summary) .calculation-visual-row {padding:2px}
-@container (max-width:520px){.panel-body[data-tab=defense] .survival-summary.calculation-visual{grid-template-columns:minmax(0,1fr)}}
 @container (max-width:340px){
  .survival-summary .calculation-visual-card.is-summary .calculation-visual-grid{grid-template-columns:minmax(0,1fr)}
  .survival-summary .calculation-visual-card.is-summary .calculation-visual-row.is-emphasis{flex-direction:row;align-items:baseline;justify-content:space-between}
@@ -393,3 +396,8 @@ div.skill-tree-card.learned {border-color:var(--accent);background:var(--accent-
 .character-cover-heading button {font-size:12px;min-height:24px;padding:2px 6px}
 .character-cover-image {display:block;max-width:100%;max-height:180px;width:auto;height:auto;margin:0 auto;object-fit:contain;object-position:center;border-radius:6px}
 .character-cover-image[hidden],.character-cover-heading [hidden] {display:none!important}
+
+/* One compact target summary and shared native-editor entry points. */
+.target-editor-bar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0}
+.target-editor-summary{flex:1 1 165px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
+.target-editor-bar button{flex:0 0 auto;width:auto;white-space:nowrap}

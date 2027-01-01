@@ -1,7 +1,7 @@
 //! Modeless skill-tree window. Child may request one stable skill ID +/- 1;
 //! only the main editor may commit the Core-produced patch to its bound draft.
 use crate::commands::{lock, selected, worker, HostState};
-use ro_core::core::io::runtime_catalog::JobTreeView;
+use ro_core::core::io::{runtime_catalog::JobTreeView, skill_allocation_json::SkillAllocationFile};
 use ro_host_core::{
     persistence::LearnedSkillDraft,
     skill_allocation_view::{self, AllocationImport, AllocationView},
@@ -48,6 +48,24 @@ struct Session {
     view: View,
     pending: Option<Pending>,
     imported: Option<AllocationImport>,
+    exported: Option<PendingExport>,
+}
+struct PendingExport {
+    token: String,
+    scope: Scope,
+    path: std::path::PathBuf,
+    file: SkillAllocationFile,
+    outside: usize,
+    expected_absent: bool,
+}
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum AllocationExport {
+    Saved(usize),
+    Png {
+        #[serde(rename = "pngToken")]
+        png_token: String,
+    },
 }
 #[derive(Default)]
 pub struct SkillTreeWindow {
@@ -153,6 +171,7 @@ pub async fn skill_tree_window_open(
         },
         pending: None,
         imported: None,
+        exported: None,
     });
     drop(guard);
     if let Some(child) = app.get_webview_window(LABEL) {
@@ -210,7 +229,7 @@ pub fn skill_tree_window_edit(
         .as_mut()
         .filter(|s| s.view.token == token)
         .ok_or("stale skill-tree scope")?;
-    if session.pending.is_some() || session.imported.is_some() {
+    if session.pending.is_some() || session.imported.is_some() || session.exported.is_some() {
         return Err("skill-tree edit pending".into());
     }
     if session.view.message.is_some() {
@@ -277,7 +296,7 @@ fn file_scope(window: &WebviewWindow, token: u32) -> Result<Scope, String> {
         .as_ref()
         .filter(|s| s.view.token == token && s.view.message.is_none())
         .ok_or("stale skill-tree scope")?;
-    if session.pending.is_some() || session.imported.is_some() {
+    if session.pending.is_some() || session.imported.is_some() || session.exported.is_some() {
         return Err("skill-tree edit pending".into());
     }
     Ok(session.view.scope.clone())
@@ -287,7 +306,7 @@ fn file_scope(window: &WebviewWindow, token: u32) -> Result<Scope, String> {
 pub async fn skill_tree_window_export(
     window: WebviewWindow,
     token: u32,
-) -> Result<Option<usize>, String> {
+) -> Result<Option<AllocationExport>, String> {
     let scope = file_scope(&window, token)?;
     worker(move || {
         let app = window.app_handle();
@@ -296,7 +315,8 @@ pub async fn skill_tree_window_export(
                 .file()
                 .set_parent(&window)
                 .add_filter("Skill allocation JSON", &["json"])
-                .set_file_name("skills.json")
+                .add_filter("Skill allocation PNG", &["png"])
+                .set_file_name("skills")
                 .blocking_save_file(),
         )?
         else {
@@ -305,12 +325,102 @@ pub async fn skill_tree_window_export(
         if file_scope(&window, token)? != scope {
             return Err("stale skill-tree scope".into());
         }
+        let png = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("png"));
+        let path =
+            ro_host_core::persistence::project_save_path(&path, if png { "png" } else { "json" })?;
         let host = app.state::<HostState>();
         let runtime = lock(&host.persistence)?
             .runtime_snapshot()
             .ok_or("Select runtime catalog first")?;
-        skill_allocation_view::export_allocation(&runtime, scope.job_id, scope.levels, &path)
-            .map(Some)
+        if !png {
+            return skill_allocation_view::export_allocation(
+                &runtime,
+                scope.job_id,
+                scope.levels,
+                &path,
+            )
+            .map(|count| Some(AllocationExport::Saved(count)));
+        }
+        let (file, outside) = skill_allocation_view::prepare_allocation(
+            &runtime,
+            scope.job_id,
+            scope.levels.clone(),
+        )?;
+        let state = window.app_handle().state::<SkillTreeWindow>();
+        let mut guard = lock(&state.inner)?;
+        let session = guard
+            .1
+            .as_mut()
+            .filter(|s| {
+                s.view.token == token
+                    && s.view.scope == scope
+                    && s.view.message.is_none()
+                    && s.pending.is_none()
+                    && s.imported.is_none()
+                    && s.exported.is_none()
+            })
+            .ok_or("stale skill-tree scope")?;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let png_token = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
+        let expected_absent = matches!(std::fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        session.exported = Some(PendingExport {
+            token: png_token.clone(),
+            scope,
+            path,
+            file,
+            outside,
+            expected_absent,
+        });
+        Ok(Some(AllocationExport::Png { png_token }))
+    })
+    .await
+}
+
+/// Complete the native-selected PNG with an opaque, bounded raster; the
+/// renderer cannot provide the destination or its own allocation metadata.
+#[tauri::command]
+pub async fn skill_tree_window_finish_export(
+    window: WebviewWindow,
+    token: u32,
+    png_token: String,
+    image: Option<String>,
+) -> Result<Option<usize>, String> {
+    require(&window, LABEL)?;
+    worker(move || {
+        let state = window.app_handle().state::<SkillTreeWindow>();
+        let pending = {
+            let mut guard = lock(&state.inner)?;
+            let session = guard
+                .1
+                .as_mut()
+                .filter(|s| s.view.token == token && s.view.message.is_none())
+                .ok_or("stale skill-tree scope")?;
+            if !session
+                .exported
+                .as_ref()
+                .is_some_and(|p| p.token == png_token && p.scope == session.view.scope)
+            {
+                return Err("stale skill-tree export".into());
+            }
+            session
+                .exported
+                .take()
+                .ok_or("no staged skill allocation PNG")?
+        };
+        let Some(image) = image else {
+            return Ok(None);
+        };
+        skill_allocation_view::export_allocation_png(
+            &pending.file,
+            &pending.path,
+            &image,
+            pending.expected_absent,
+        )?;
+        Ok(Some(pending.outside))
     })
     .await
 }
@@ -327,7 +437,9 @@ pub async fn skill_tree_window_import(
             app.dialog()
                 .file()
                 .set_parent(&window)
+                .add_filter("Skill allocation (JSON / PNG)", &["json", "png"])
                 .add_filter("Skill allocation JSON", &["json"])
+                .add_filter("Skill allocation PNG", &["png"])
                 .blocking_pick_file(),
         )?
         else {
@@ -355,6 +467,7 @@ pub async fn skill_tree_window_import(
                     && s.view.message.is_none()
                     && s.pending.is_none()
                     && s.imported.is_none()
+                    && s.exported.is_none()
             })
             .ok_or("stale skill-tree scope")?;
         if imported.can_apply {

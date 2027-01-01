@@ -1,4 +1,4 @@
-import {projectCoverForSave} from '../presentation/project-cover.js';
+import {projectCoverForSave,settleWorkspaceCovers} from '../presentation/project-cover.js';
 import {workspacePrompt,confirmMessage} from '../presentation/confirmation.js';
 // Native lifecycle and project file operations.
 import {openAboutReport,openDiagnosticReport} from '../views/report-tools.js';
@@ -31,9 +31,11 @@ export function createProjectController({state,ui,controllers}){
      const dirty=state.workspace.projects.some(p=>!p.nativeCanSave||!snapshotMatches(p));
      const kind=!workspaceRecovered?'workspace_close_unrecovered':dirty?'workspace_close_dirty':'workspace_close';
      if(!await promptWorkspace(kind,workspaceRecovered?'workspace.confirmClose':'workspace.closeWithoutRecovery',{anchor:null})){workspaceClosing=false;return;}
+     ui.$('workspace').inert=true;ui.$('projects').inert=true;
+     if(workspaceRecovered)await settleWorkspaceCovers(state.workspace);
      await state.host.client.closeWorkspace(workspaceRecovered?workspaceRequest(state.workspace):null);
    }catch(error){
-     workspaceClosing=false;
+     workspaceClosing=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;
      state.host.message=ui.t('workspace.closeFailed')+' '+(error.message??String(error));
      controllers.workspace.renderStatus();await confirmMessage(ui.t,state.host.message,{title:ui.t('prompt.closeApp'),inform:true,anchor:null});
    }
@@ -69,11 +71,11 @@ export function createProjectController({state,ui,controllers}){
     finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;}
     controllers.workspace.renderAll();
   }
-  async function nativeOperation(action){
+  async function nativeOperation(action,{reportSaveFailure=false}={}){
     if(state.host.busy||!state.host.client)return;
     state.host.busy=true;state.host.message='';state.host.issues=[];state.host.issueProject=null;const operationProject=current(state.workspace).id;ui.$('workspace').inert=true;ui.$('projects').inert=true;controllers.workspace.renderToolbar();controllers.workspace.renderStatus();
     try{await action();}
-    catch(error){state.host.message=error.message??String(error);state.host.issues=Array.isArray(error.issues)?error.issues:[];state.host.issueProject=operationProject;}
+    catch(error){state.host.message=error.message??String(error);state.host.issues=Array.isArray(error.issues)?error.issues:[];state.host.issueProject=operationProject;if(reportSaveFailure){controllers.workspace.renderStatus();await confirmMessage(ui.t,ui.t('workspace.saveFailed'),{title:ui.t('workspace.saveFailedTitle'),inform:true,anchor:null});}}
     finally{state.host.busy=false;ui.$('workspace').inert=false;ui.$('projects').inert=false;controllers.workspace.renderAll();}
   }
   function selectCatalog(){return nativeOperation(async()=>{
@@ -123,7 +125,7 @@ export function createProjectController({state,ui,controllers}){
     }catch(error){state.host.message=error.message??String(error);controllers.workspace.renderStatus();}
     finally{workspacePromptBusy=false;}
   }
-  function saveNativeProject(as=false){return nativeOperation(async()=>{
+  function saveNativeProject(as=false,format='json'){return nativeOperation(async()=>{
     const project=current(state.workspace),draft=structuredClone(project.draft);
     if(!as&&project.nativeSaveBlockReason)throw new Error(project.nativeSaveBlockReason);
     const selectedCover=await projectCoverForSave(project,state.host.client);
@@ -131,14 +133,22 @@ export function createProjectController({state,ui,controllers}){
       try{return await selectedCover();}
       catch(error){if(error.message==='workspace.coverInvalid')throw new Error(ui.t(error.message));throw error;}
     }:selectedCover;
-    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft,state.settings.locale,cover):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name),state.settings.locale,cover);
+    const result=(!as&&project.nativeCanSave&&project.nativeId&&state.host.client.saveCurrent)?await state.host.client.saveCurrent(project.nativeId,draft,state.settings.locale,cover):await state.host.client.saveProject(project.nativeId??null,draft,String(project.name),state.settings.locale,cover,format);
     if(!result)return;
+    // A separate PNG is an export, not a new active save destination.
+    // A confirmed replacement of the exact open PNG must refresh its source
+    // snapshot, or the next guarded save would see stale bytes.
+    if(as&&format==='png'&&result.replacedSource!==true){
+      await state.host.client.closeProject(result.id);
+      state.host.message=ui.t('workspace.pngExported');
+      return;
+    }
     if(!state.workspace.projects.includes(project)){await state.host.client.closeProject(result.id);return;}
     const previousId=project.nativeId, unchanged=JSON.stringify(draft)===JSON.stringify(project.draft);
     setNativeSnapshot(project,result,{keepDraft:!unchanged});
     if(previousId&&previousId!==result.id)await state.host.client.closeProject(previousId);
     state.host.message=unchanged?ui.t(result.requiresReview?'native.savedReview':'native.saved'):ui.t('native.savedSnapshot');
-  });}
+  },{reportSaveFailure:true});}
   function newNativeProject(){if(!state.host.client?.newProject)return;return nativeOperation(async()=>{const result=await state.host.client.newProject();if(!result)return;const project=addOpenedProject(state.workspace,result.draft,result.name,result.id);setNativeSnapshot(project,result);if(result.playerConfigured===false){project.draft.baseLevel=275;project.draft.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))project.draft.stats[stat]=1;}});}
   function duplicateCurrent(){
     const source=current(state.workspace),name=duplicateProjectName(state.workspace,source.name,ui.t('workspace.copySuffix'));

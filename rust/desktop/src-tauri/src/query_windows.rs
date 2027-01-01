@@ -13,10 +13,12 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 #[derive(Default)]
 pub struct QueryWindows {
     contexts: Mutex<BTreeMap<String, ToolContext>>,
+    open: Mutex<()>,
 }
 struct ToolContext {
     token: String,
     kind: QueryKind,
+    related: Option<(String, String)>,
     scope: Option<EnchantApplyContext>,
     menu_scopes: Vec<EnchantApplyContext>,
     lapine_scope: Option<LapineApplyContext>,
@@ -70,6 +72,7 @@ pub struct PublicContext {
     token: String,
     kind: QueryKind,
     initial_target_id: Option<String>,
+    initial_route_id: Option<String>,
     socket: Option<u8>,
     slot: Option<u16>,
     selected_item_id: Option<String>,
@@ -85,7 +88,9 @@ impl ToolContext {
                 .as_ref()
                 .or_else(|| self.menu_scopes.first())
                 .and_then(|s| s.host_id.clone())
-                .or_else(|| self.lapine_scope.as_ref().map(|s| s.host_id.clone())),
+                .or_else(|| self.lapine_scope.as_ref().map(|s| s.host_id.clone()))
+                .or_else(|| self.related.as_ref().map(|(target, _)| target.clone())),
+            initial_route_id: self.related.as_ref().map(|(_, route)| route.clone()),
             socket: self.scope.as_ref().map(|s| s.socket),
             slot: self
                 .scope
@@ -190,13 +195,12 @@ pub async fn query_window_open(
             return Err("invalid enchant menu context".into());
         }
     }
-    let id = label(kind);
-    let state = app.state::<QueryWindows>();
-    lock(&state.contexts)?.insert(
-        id.into(),
+    open_context(
+        &app,
         ToolContext {
             token,
             kind,
+            related: None,
             scope,
             menu_scopes,
             lapine_scope,
@@ -205,7 +209,49 @@ pub async fn query_window_open(
             completed: false,
             patch: None,
         },
-    );
+    )
+}
+/// Called only after native validation of a related-item edge. This context
+/// deliberately carries no project scope or mutation authority.
+pub(crate) fn open_related_query(
+    app: &AppHandle,
+    kind: QueryKind,
+    target: String,
+    route: String,
+) -> Result<(), String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    open_context(
+        app,
+        ToolContext {
+            token: format!(
+                "native-item-reference-{}",
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ),
+            kind,
+            related: Some((target, route)),
+            scope: None,
+            menu_scopes: vec![],
+            lapine_scope: None,
+            lapine_patch: None,
+            pending: None,
+            completed: false,
+            patch: None,
+        },
+    )
+}
+fn open_context(app: &AppHandle, context: ToolContext) -> Result<(), String> {
+    let kind = context.kind;
+    let id = label(kind);
+    let state = app.state::<QueryWindows>();
+    let _open = lock(&state.open)?;
+    {
+        let mut contexts = lock(&state.contexts)?;
+        if contexts.get(id).is_some_and(|old| old.pending.is_some()) {
+            return Err("query selection pending".into());
+        }
+        contexts.insert(id.into(), context);
+    }
     if let Some(child) = app.get_webview_window(id) {
         child
             .emit("ro-query-context", ())
@@ -217,7 +263,7 @@ pub async fn query_window_open(
     }
     // Creating from an async command avoids Windows sync-command deadlocks.
     // Show after the child finishes its first render, not during DOM resizing.
-    let result = WebviewWindowBuilder::new(&app, id, WebviewUrl::App("query-window.html".into()))
+    let result = WebviewWindowBuilder::new(app, id, WebviewUrl::App("query-window.html".into()))
         .title(title(kind, false))
         .inner_size(1040., 760.)
         .min_inner_size(760., 480.)

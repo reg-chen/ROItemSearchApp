@@ -557,6 +557,10 @@ fn combat_editable(key: &str) -> bool {
             | "res"
             | "element_lv"
             | "monster_luk"
+            | "enemy_flee"
+            | "enemy_required_cri"
+            | "enemy_luck"
+            | "target_conditions"
     )
 }
 pub(super) fn validate_combat(key: &str, value: &serde_json::Value) -> Result<(), String> {
@@ -565,6 +569,10 @@ pub(super) fn validate_combat(key: &str, value: &serde_json::Value) -> Result<()
         match key {
             "attack_element_auto" | "use_logout_hpsp" | "hpsp_input_widget" => value.is_boolean(),
             "monster" | "skill_weights" | "special" => value.is_object(),
+            "target_conditions" => {
+                serde_json::from_value::<Vec<ro_core::skill_rules::TargetCondition>>(value.clone())
+                    .is_ok_and(|v| v.len() <= 4)
+            }
             "movement" => serde_json::from_value::<
                 ro_core::core::calculation::movement::MovementState,
             >(value.clone())
@@ -665,6 +673,9 @@ pub struct ProjectSession {
     pub id: String,
     pub name: String,
     pub can_save: bool,
+    /// True only when a PNG write replaced/recreated the active source itself.
+    /// Exporting to a different file must not change its active save destination.
+    pub replaced_source: bool,
     pub save_block_reason: Option<String>,
     pub draft: Draft,
     /// Read-only data not yet projected into the editable renderer rows.

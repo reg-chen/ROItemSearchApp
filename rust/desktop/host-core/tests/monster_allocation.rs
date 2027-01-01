@@ -1,7 +1,10 @@
 use ro_core::core::io::runtime_catalog::RuntimeCatalog;
 use ro_host_core::{
     persistence::LearnedSkillDraft,
-    skill_allocation_view::{apply, scope_skill_names},
+    skill_allocation_view::{
+        apply, export_allocation, export_allocation_png, import_allocation, prepare_allocation,
+        scope_skill_names,
+    },
 };
 use std::path::Path;
 
@@ -34,6 +37,43 @@ fn real_snapshot_and_allocation() {
         .any(|s| s.id == node.id.to_string() && s.level == 1));
     assert_eq!(result.outside, vec![external.clone()]);
     assert!(result.levels.contains(&external));
+    let points = ro_host_core::skill_allocation_view::point_summary(&result.report);
+    assert_eq!(
+        points.total,
+        result.report.points.iter().map(|p| p.maximum).sum::<u32>()
+    );
+    assert_eq!(points.remaining, i64::from(points.total) - 1);
+
+    // Both formats must round-trip the exact allocation, not observations
+    // from other jobs or the rendered image itself.
+    let dir = std::env::temp_dir().join(format!("ro-skill-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let json_path = dir.join("skills.json");
+    let png_path = dir.join("skills.png");
+    let (file, outside) = prepare_allocation(&runtime, 4255, result.levels.clone()).unwrap();
+    assert_eq!(outside, 1);
+    // Independent, valid 2240x200 RGB PNG produced by zlib.
+    let raster = "iVBORw0KGgoAAAANSUhEUgAACMAAAADICAIAAACLLph4AAAFLUlEQVR42u3BgQAAAADDoPlTH+AKVQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAbg/QAATKUTxYAAAAASUVORK5CYII=";
+    assert_eq!(
+        export_allocation(&runtime, 4255, result.levels.clone(), &json_path).unwrap(),
+        1
+    );
+    export_allocation_png(&file, &png_path, raster, true).unwrap();
+    let a = import_allocation(&runtime, 4255, vec![external.clone()], &json_path).unwrap();
+    let b = import_allocation(&runtime, 4255, vec![external.clone()], &png_path).unwrap();
+    assert_eq!(a.result.levels, b.result.levels);
+    assert_eq!(a.can_apply, b.can_apply);
+    assert_eq!(b.result.outside, vec![external]);
+    assert!(import_allocation(&runtime, 4256, vec![], &png_path).is_err());
+    let raw = std::fs::read(&png_path).unwrap();
+    assert!(ro_core::core::io::png::read_project_png(&raw).is_err());
+    assert!(export_allocation_png(&file, &dir.join("bad.png"), "not_png", true).is_err());
+    assert!(!dir.join("bad.png").exists());
+    let appeared = dir.join("appeared.png");
+    std::fs::write(&appeared, b"external").unwrap();
+    assert!(export_allocation_png(&file, &appeared, raster, true).is_err());
+    assert_eq!(std::fs::read(appeared).unwrap(), b"external");
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

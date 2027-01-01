@@ -136,6 +136,23 @@ fn actual_core_timing_and_aspd_projection() {
         actual_timing.delays.global_post_ms
     );
     let projected = direct.timing.as_ref().unwrap();
+    let direct_aspd = actual_status.aspd.unwrap();
+    assert_eq!(
+        projected.frequency,
+        ro_core::rotation::repeated_skill_frequency(&actual_timing, direct_aspd.capped_int)
+    );
+    let projected_aspd = direct.aspd.as_ref().unwrap();
+    assert_eq!(
+        projected_aspd.early_rate_percent,
+        direct_aspd.cat1_rate * 100.0
+    );
+    assert_eq!(projected_aspd.early_flat, direct_aspd.cat1_flat);
+    assert_eq!(
+        projected_aspd.general_rate_percent,
+        direct_aspd.cat2_rate * 100.0
+    );
+    assert_eq!(projected_aspd.general_flat, direct_aspd.cat2_flat);
+
     assert_eq!(
         projected.fixed_flat_delta_ms,
         actual_timing.fixed.flat_delta_ms

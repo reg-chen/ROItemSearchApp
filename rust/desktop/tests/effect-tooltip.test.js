@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attackTooltipLines,buffTooltipLines,attachEffectTooltip,installTitleTooltips,attachPreparedTooltip} from '../ui/views/effect-tooltip.js';
+import {attackTooltipLines,buffTooltipLines,attachEffectTooltip,installTitleTooltips,attachPreparedTooltip,distinctTooltipLines,statBonusTooltipLines,skillTooltipDescription,redundantPlainTitle} from '../ui/views/effect-tooltip.js';
 import {translate} from '../ui/presentation/strings.js';
 const t=(key,params)=>translate('zh-TW',key,params);
 test('rescue angel and other eligible source details retain exact effects, duration and requirements',()=>{
@@ -86,4 +86,41 @@ test('hover opens immediately, reuses one tip, and repositions once per frame wi
   assert.equal(tip.children[0],content);
   assert.equal(doc.body.children.filter(c=>c.tag==='aside').length,1);
  }finally{globalThis.MutationObserver=original;}
+});
+
+
+test('attack tooltip does not restate exact source duration/chance/attack/transform',()=>{
+ const description='物理攻擊時,有機率(0.3%)5秒內變身為闇●神射手 變身後,技能後延遲-100%。';
+ assert.deepEqual(attackTooltipLines({attackLabel:'物理攻擊時',transformLabel:'闇●神射手',description,seconds:5,chancePct:0.3},{t}),[{kind:'detail',text:description}]);
+ const other=attackTooltipLines({description:'技能冷卻5秒、物傷+10%',seconds:5,chancePct:10},{t});
+ assert.equal(other[1].text,'持續 5 秒 · 機率 10%');
+});
+test('identical source blocks collapse, but different equipment or conditions and repeated source code do not',()=>{
+ const a={itemName:'裝備A',itemId:1,description:'持續 120 秒，魔法傷害 +15%',seconds:120,minimumRefine:9};
+ const b={...a,itemName:'裝備B',itemId:2};const c={...a,minimumRefine:12};
+ const result=buffTooltipLines({sourceDetails:[a,a,b,c]},{t});
+ assert.equal(result.filter(x=>x.kind==='heading').length,3);
+ assert.equal(result.filter(x=>x.text==='持續 120 秒').length,0);
+ assert.ok(result.some(x=>x.text.includes('+9'))&&result.some(x=>x.text.includes('+12')));
+ const code=distinctTooltipLines([{kind:'code',text:'AddExtParam(1,41,10)'},{kind:'code',text:'AddExtParam(1,41,10)'}]);assert.equal(code.length,2);
+ assert.equal(buffTooltipLines({movement:{seconds:300,delayReduction:20}},{t,nested:true,presetSeconds:300}).some(x=>x.text==='持續 300 秒'),false);
+});
+test('split stats do not repeat visible data, while merged stats retain three hidden sources',()=>{
+ const row={job:'9',equipment:'20',other:'3',total:'145'};
+ assert.deepEqual(statBonusTooltipLines(row,t,false),[]);
+ assert.deepEqual(statBonusTooltipLines(row,t,true).map(x=>x.text),['職業加成: 9','裝備加成: 20','其他加成: 3']);
+});
+test('skill hover merges the exact official title, maximum, and prerequisite, but keeps differing rules',()=>{
+ const body=['雙手劍使用熟練度(Two handed sword Mastery)','MAX Lv : 10','^777777習得條件 : 單手劍使用熟練度 1^000000','系列 : 被動','[Lv 1] : 傷害量+4'];
+ const detail=skillTooltipDescription('雙手劍使用熟練度',10,'單手劍使用熟練度 Lv 1',body);
+ assert.equal(detail.title,body[0]);assert.deepEqual(detail.description,body.slice(3));
+ assert.deepEqual(skillTooltipDescription('雙手劍使用熟練度',9,'單手劍使用熟練度 Lv 2',body).description,body.slice(1));
+ const alt=skillTooltipDescription('正式技能名',10,'',body);assert.equal(alt.title,'正式技能名');assert.equal(alt.description[0],body[0]);
+});
+test('visible text-only titles are suppressed but clipped labels, icons or meaningful explanations remain',()=>{
+ assert.equal(redundantPlainTitle({textContent:'完整名稱',clientWidth:100,scrollWidth:100},'完整名稱'),true);
+ assert.equal(redundantPlainTitle({textContent:'完整名稱',clientWidth:60,scrollWidth:100},'完整名稱'),false);
+ assert.equal(redundantPlainTitle({textContent:'',clientWidth:100,scrollWidth:100},'編輯'),false);
+ assert.equal(redundantPlainTitle({tagName:'SELECT',textContent:'完整名稱',clientWidth:100,scrollWidth:100},'完整名稱'),false);
+ assert.equal(redundantPlainTitle({textContent:'STR'},'力量：提升 ATK'),false);
 });

@@ -37,6 +37,7 @@ fn load_data(
     path: &std::path::Path,
     portable: bool,
 ) -> Result<(), String> {
+    let canonical_root = path.canonicalize().map_err(|e| e.to_string())?;
     let overlay = app
         .path()
         .app_local_data_dir()
@@ -60,6 +61,7 @@ fn load_data(
     persistence.replace_catalogs(data.persistence_catalogs);
     persistence.replace_runtime(Some(data.runtime));
     *catalog = Some(data.catalog);
+    *lock(&state.data_root)? = Some(canonical_root);
     *skills = Some(std::sync::Arc::new(data.skills));
     *lock(&state.startup_error)? = data.legacy_error;
     Ok(())

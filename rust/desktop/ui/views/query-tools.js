@@ -1,3 +1,4 @@
+import {itemReference,itemReferenceId} from './item-reference.js';
 import {openLapineProbabilityEditor} from './lapine-probability-editor.js';
 import {roRichText} from '../presentation/ro-rich-text.js';
 import {newQueryState,replaceTargets,selectTarget,replaceRoutes,selectRoute,selectRow,queryRequest,routesRequest,detailRequest,clearLog,unavailableQueryAdapter} from '../state/query-tools.js';
@@ -11,7 +12,9 @@ const specs={
 export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQueryAdapter,hostContainer=null,context=null,onClose=null,onReady=null}){
   const state=newQueryState(kind),spec=specs[kind];
   const standalone=!!hostContainer;
+  const rich=(value,selected=false)=>roRichText(value,document,selected?'selected':standalone?'window':'base');
   if(context?.initialTargetId)state.targetId=context.initialTargetId;
+  if(context?.initialRouteId&&kind==='lapine')state.showAll=true;
   const modal=el(standalone?'section':'dialog',{class:standalone?'query-window':'analysis-dialog query-dialog','aria-label':t('q.'+kind)});
   const body=el('div',{class:'analysis-body query-grid'+(spec.log?' query-with-log':'')});
   const left=el('section',{class:'query-pane query-target-pane'}),middle=el('section',{class:'query-pane query-detail-pane'}),log=el('section',{class:'query-pane query-log-pane'});
@@ -19,7 +22,8 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
   modal.append(...(standalone?[]:[el('header',{class:'analysis-head'},[el('h2',{text:t('q.'+kind)}),button(t('tool.close'),()=>modal.close())])]),body);
   if(standalone)hostContainer.replaceChildren(modal);else{document.body.append(modal);modal.addEventListener('close',()=>{version++;modal.remove();},{once:true});}
   let version=0;
-  let preferredSocket=context?.socket??null;
+  let preferredSocket=context?.socket??null,preferredRoute=context?.initialRouteId??null;
+  let preferredTarget=preferredRoute?context.initialTargetId:null;
   const enabled=adapter.available===true;
   const notice=key=>el('p',{class:'notice',text:t(key)});
   const label=key=>el('h3',{text:t(key)});
@@ -33,8 +37,19 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     const statusKey=!enabled?'q.corePending':state.busy?'q.loading':state.error?'q.failed':!state.targets.length?'q.noMatches':state.targetId?null:'q.selectTarget';listStatus.textContent=statusKey?t(statusKey):'';listStatus.hidden=!statusKey;targets.disabled=!enabled||state.busy;
   }
   const text=value=>value==null?'—':String(value);
+  const reference=(id,content)=>itemReference({element:el,t,id,content,open:adapter.openItem,onError:error=>{listStatus.textContent=String(error.message??error);listStatus.hidden=false;}});
+  function linkedCell(row,value,index,material){
+    const content=rich(text(value),state.rowId===row.id);
+    if(material&&index===0)return reference(row.item_id??row.itemId,content);
+    if(kind==='rune'&&index===1&&!material)return reference(row.itemId,content);
+    if(kind==='enchant'&&index===1&&!material){
+      if(row.fromItem&&row.outputItem)return el('span',{},[reference(row.fromItem.id,rich(row.fromItem.label)),document.createTextNode(' → '),reference(row.outputItem.id,rich(row.outputItem.label))]);
+      return reference(row.itemId,content);
+    }
+    return content;
+  }
   const table=(headers,rows,selectable=false,material=false)=>{
-    const displayed=rows.map(row=>el('tr',{class:state.rowId===row.id?'query-selected':'',...(selectable?{onclick:()=>{if(!state.busy&&selectRow(state,row.id))renderDetail();}}:{})},[...row.cells.map(value=>el('td',{},[roRichText(text(value))])),...(kind==='enchant'&&selectable?[el('td',{},[button(t('q.apply'),()=>{if(selectRow(state,row.id))runAction('apply');},!canApply(row))])]:[])]));
+    const displayed=rows.map(row=>el('tr',{class:state.rowId===row.id?'query-selected':'',...(selectable?{onclick:()=>{if(!state.busy&&selectRow(state,row.id))renderDetail();}}:{})},[...row.cells.map((value,index)=>el('td',{},[linkedCell(row,value,index,material)])),...(kind==='enchant'&&selectable?[el('td',{},[button(t('q.apply'),()=>{if(selectRow(state,row.id))runAction('apply');},!canApply(row))])]:[])]));
     return el('div',{class:'analysis-table-wrap '+(material?'query-material-table':'query-main-table')},[el('table',{class:'analysis-table'},[
       el('thead',{},[el('tr',{},[...headers.map(key=>el('th',{scope:'col',text:t(key)})),...(kind==='enchant'&&selectable?[el('th',{scope:'col',text:t('q.apply')})]:[])])]),el('tbody',{},displayed.length?displayed:[el('tr',{},[el('td',{colspan:String(headers.length+(kind==='enchant'&&selectable?1:0)),text:'—'})])])
     ])]);
@@ -72,13 +87,14 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     middle.replaceChildren(
       ...(kind==='enchant'?[label('q.enchantRoute')]:kind==='lapine'?[label('q.probability')]:kind==='reform'?[label('q.reformResult')]:[label('q.runeHeading')]),
       ...(kind==='rune'?[]:[...(groups.size>1?[el('div',{class:'analysis-controls'},[groupSelect])]:[]),tabs]),
-      ...(detail?.title?[el('h3',{},[roRichText(detail.title)])]:[]),
-      ...(detail?.summary?[el('p',{},[roRichText(detail.summary)])]:[]),
+      ...(detail?.title?[el('h3',{},[reference(detail.titleItemId,rich(detail.title))])]:[]),
+      ...(itemReferenceId(state.targetId)&&String(detail?.titleItemId??'')!==state.targetId&&adapter.openItem?[el('div',{class:'analysis-controls'},[reference(state.targetId,el('span',{text:t('item.referenceOpen',{id:state.targetId})}))])]:[]),
+      ...(detail?.summary?[el('p',{},[rich(detail.summary)])]:[]),
       ...(spec.log?[el('div',{class:'analysis-controls'},actions())]:[]),
       table(spec.headers,detail?.rows??[],kind==='enchant'||kind==='rune'),
       ...(spec.materials||detail?.materials?.length?[label(kind==='enchant'?'q.enchantMaterials':'q.materials'),table(['q.material','q.quantity'],detail?.rows?.find(x=>x.id===state.rowId)?.materials??detail?.materials??[],false,true)]:[]),
       ...(kind==='enchant'?[label('q.resetMaterials'),table(['q.material','q.quantity'],detail?.resetMaterials??[],false,true)]:[]),
-      ...(detail?.description?[el('p',{class:'query-description'},[roRichText(detail.description)])]:[]),
+      ...(detail?.description?[el('p',{class:'query-description'},[rich(detail.description)])]:[]),
       ...(!enabled?[notice('q.corePending')]:state.busy?[notice('q.loading')]:state.error?[notice('q.failed')]:!detail?[notice(state.targetId&&!state.routeId?'q.noMatches':'q.selectTarget')]:[])
     );
     if(middle.querySelector('.query-main-table'))middle.querySelector('.query-main-table').scrollTop=previousScroll;
@@ -94,7 +110,10 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
       if(kind==='lapine'&&context?.scoped&&state.targetId===context.initialTargetId&&!state.query&&!state.showAll&&!data.some(row=>row.id===context.initialTargetId)){
         state.showAll=true;all.checked=true;data=await adapter.listTargets(queryRequest(state));if(ticket!==version||modal.isConnected===false)return;
       }
-      replaceTargets(state,data);state.busy=false;renderTargets();await refreshRoutes();
+      if(preferredTarget!==null&&!data.some(row=>row.id===preferredTarget)){
+        state.targets=data;state.targetId=null;state.routeId=null;state.busy=false;state.error=true;preferredTarget=null;preferredRoute=null;renderTargets();renderDetail();return;
+      }
+      preferredTarget=null;replaceTargets(state,data);state.busy=false;renderTargets();await refreshRoutes();
     }catch{if(ticket===version){state.busy=false;state.error=true;replaceTargets(state,[]);renderTargets();renderDetail();}}
   }
   async function refreshRoutes(){
@@ -104,7 +123,7 @@ export function openQueryTool(kind,{element:el,t,button,adapter=unavailableQuery
     try{
       const routes=await adapter.listRoutes(routesRequest(state));if(ticket!==version||modal.isConnected===false)return;
       replaceRoutes(state,routes);
-      state.busy=false;if(preferredSocket!==null){const matching=state.routes.find(route=>route.id.endsWith(':'+preferredSocket));if(matching)selectRoute(state,matching.id);preferredSocket=null;}await refreshDetail();
+      state.busy=false;if(preferredRoute!==null){const route=preferredRoute;preferredRoute=null;if(!selectRoute(state,route)){state.routeId=null;state.error=true;renderDetail();return;}}else if(preferredSocket!==null){const matching=state.routes.find(route=>route.id.endsWith(':'+preferredSocket));if(matching)selectRoute(state,matching.id);preferredSocket=null;}await refreshDetail();
     }catch{if(ticket===version){state.busy=false;state.error=true;renderDetail();}}
   }
   async function refreshDetail(){

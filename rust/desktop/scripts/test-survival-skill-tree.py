@@ -44,6 +44,19 @@ with sync_playwright() as pw:
  panel=page.locator('#panel-character')
  panel.locator('select').first.select_option('4255')
  expect(panel.locator('output[data-allocation-points]')).to_have_text('素質點：4151/4151｜特性點：292/292',timeout=60000)
+ expect(panel.locator('[data-stat-next-cost]')).to_have_count(6)
+ expect(panel.locator('[data-stat-next-cost=STR]')).to_have_text('2')
+ expect(panel.locator('.stat-trait-heading')).to_have_text('特性素質')
+ merge=panel.get_by_role('checkbox',name='合併職業跟裝備加成點數')
+ legend=panel.locator('[data-stat-component-legend]')
+ merge.check()
+ expect(legend.locator('span').first).to_have_text('加成')
+ expect(legend.locator('span').nth(1)).to_be_hidden()
+ expect(legend.locator('span').nth(2)).to_be_hidden()
+ merge.uncheck()
+ expect(legend.locator('span').first).to_have_text('職業')
+ expect(legend.locator('span').nth(1)).to_be_visible()
+ expect(legend.locator('span').nth(2)).to_be_visible()
  page.locator('#tab-defense').click(timeout=60000)
  summary=page.locator('#survival-summary')
  expect(summary.locator('h3').first).to_have_text('生存摘要',timeout=60000)
@@ -55,7 +68,7 @@ with sync_playwright() as pw:
  assert rows['FLEE'].replace(',','')==str(int(result['survival']['flee'])),rows
  assert rows['HP 平均 / 秒']!='—',rows
  # A resizable result pane must use its actual width, not the window width.
- # The prior shared flex declaration silently defeated the survival grid.
+ # Full-width cards must remain stacked; only their metric grids reflow.
  layout=summary.evaluate('''e=>{
   const panel=e.closest('.panel-body'),old=panel.style.cssText;
   const measure=width=>{
@@ -64,15 +77,31 @@ with sync_playwright() as pw:
    const cards=[...e.querySelectorAll('.calculation-visual-card')];
    const marks=[...cards[0].querySelectorAll('.is-emphasis')];
    const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
-   return {display:getComputedStyle(e).display,cards:cards.map(rect),marks:marks.map(rect)};
+   const detailMetrics=cards.slice(1).map(card=>{
+    const grid=card.querySelector('.calculation-visual-grid'),rows=[...grid.children];
+    return {columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+     firstRows:rows.slice(0,2).map(rect),firstMetric:[...rows[0].children].map(rect)};
+   });
+   return {display:getComputedStyle(e).display,cards:cards.map(rect),marks:marks.map(rect),detailMetrics};
   };
-  try{return [measure(697),measure(385),measure(300)];}finally{panel.style.cssText=old;}
+  try{return [measure(697),measure(560),measure(385),measure(300)];}finally{panel.style.cssText=old;}
  }''')
- wide,medium,narrow=layout
+ wide,compact,medium,narrow=layout
  assert wide['display']=='grid',wide
  assert len({round(r['y']) for r in wide['marks']})==1,wide
- assert abs(wide['cards'][1]['y']-wide['cards'][2]['y'])<2,wide
- assert wide['cards'][1]['w']<wide['cards'][0]['w']*.6,wide
+ for size in [wide,compact,medium,narrow]:
+  assert size['cards'][0]['y']<size['cards'][1]['y']<size['cards'][2]['y'],size
+  assert all(abs(card['w']-size['cards'][0]['w'])<2 for card in size['cards'][1:]),size
+  assert all(abs(card['x']-size['cards'][0]['x'])<2 for card in size['cards'][1:]),size
+ for size in [wide,compact]:
+  for metrics in size['detailMetrics']:
+   assert metrics['columns']==2,metrics
+   a,b=metrics['firstRows'];assert abs(a['y']-b['y'])<3 and b['x']>a['x'],metrics
+   label,value=metrics['firstMetric'];assert abs(label['y']-value['y'])<3 and value['x']>label['x'],metrics
+ for size in [medium,narrow]:
+  for metrics in size['detailMetrics']:
+   assert metrics['columns']==1,metrics
+   a,b=metrics['firstRows'];assert a['y']<b['y'],metrics
  assert len({round(r['y']) for r in medium['marks']})==1,medium
  assert medium['cards'][1]['y']<medium['cards'][2]['y'],medium
  assert len({round(r['y']) for r in narrow['marks']})==3,narrow
@@ -107,6 +136,52 @@ with sync_playwright() as pw:
  assert not page.locator('#calculation-defense').is_visible()
  details.locator('summary').click()
  expect(page.locator('#calculation-defense')).to_be_visible()
+ # Both damage and defense use the same responsive card renderer. Exercise
+ # actual card width rather than viewport width, including two long values,
+ # a full-width formula, and a comparison. Rendering a presentation fixture
+ # here tests layout only, not any calculation formula.
+ layout=page.evaluate('''async()=>{
+  const {paintCalculationReport}=await import('./views/calculation.js');
+  const pane=document.createElement('div');pane.className='panel-body';pane.dataset.tab='damage';
+  const report=document.createElement('div');report.className='results-text';pane.append(report);
+  document.body.append(pane);
+  const row=(label,value,opts={})=>({kind:'row',label,value,text:label+': '+value,...opts});
+  const rows=[{kind:'heading',label:'基礎攻擊數值',variant:'detail',text:'基礎攻擊數值'},
+   row('前MATK','1,417'),row('後MATK','1,869'),row('武器MATK','210'),row('裝備MATK+魔力','3,487'),
+   row('技能公式','(350+650*10)*264/100',{wide:true}),
+   row('總傷害','1,157,596,454',{emphasis:true}),
+   row('單次傷害','1,157,596,454',{comparison:{before:'1,157,596,454',after:'1,312,179,435',detail:'(+13.35%)'}})];
+  paintCalculationReport(report,rows,'ui');
+  const measure=width=>{
+   pane.style.width=width+'px';const card=report.querySelector('.calculation-visual-card');
+   const grid=card.querySelector('.calculation-visual-grid'),items=[...grid.children];
+   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width};};
+   return {columns:getComputedStyle(grid).gridTemplateColumns.split(/\\s+/).length,
+    rows:items.map(rect),grid:rect(grid),overflow:grid.scrollWidth-grid.clientWidth};
+  };
+  try{return [measure(350),measure(520),measure(900)];}finally{pane.remove();}
+ }''')
+ narrow,medium,wide=layout
+ assert narrow['columns']==1,narrow
+ assert narrow['rows'][0]['y']<narrow['rows'][1]['y'],narrow
+ for size in [medium,wide]:
+  assert size['columns']==2,size
+  assert abs(size['rows'][0]['y']-size['rows'][1]['y'])<2,size
+  assert size['rows'][0]['x']<size['rows'][1]['x'],size
+  assert all(abs(x['w']-size['grid']['w'])<2 for x in size['rows'][4:]),size
+  assert size['overflow']<=1,size
+ # A long native option must not flow below its fixed-height closed control.
+ picker=page.evaluate("""()=>{
+  const select=document.createElement('select');select.style.cssText='width:145px;height:26px;min-height:26px';
+  select.add(new Option('念力連擊攻擊 #5460 Lv.10','5460'));document.body.append(select);
+  try{
+   const style=getComputedStyle(select);
+   return {whiteSpace:style.whiteSpace,overflow:style.overflowY,ellipsis:style.textOverflow,
+    height:select.getBoundingClientRect().height,fullLabel:select.options[0].text};
+  }finally{select.remove();}
+ }""")
+ assert picker['whiteSpace']=='nowrap' and picker['overflow']=='hidden' and picker['ellipsis']=='ellipsis',picker
+ assert abs(picker['height']-26)<1 and picker['fullLabel'].endswith('Lv.10'),picker
  # The skill-tree shell uses the real DOM renderer. IPC is explicitly
  # mocked here because this Linux browser is not a Windows native window.
  skill=page.context.new_page()

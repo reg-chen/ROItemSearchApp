@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "item-reference-tool",
+  "description": "Read-only item reference; no project IO, credential access, or arbitrary URLs.",
+  "windows": [
+    "tool-item-reference"
+  ],
+  "permissions": [
+    "allow-item-reference-context",
+    "allow-item-reference-search",
+    "allow-item-reference-detail",
+    "allow-item-reference-link",
+    "allow-item-reference-related",
+    "allow-item-reference-related-open",
+    "allow-item-reference-ready",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

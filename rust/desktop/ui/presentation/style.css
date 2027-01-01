@@ -99,6 +99,9 @@ h3 {font-size:12px;margin:15px 0 7px;color:var(--muted);font-weight:650}
 .toolbar-end select {width:auto;max-width:155px}
 .skin-editor {background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:18px;width:min(720px,90vw);max-height:90vh;overflow:auto;box-shadow:0 6px 24px var(--shadow)}
 .skin-editor::backdrop {background:rgba(0,0,0,.4)}
+.compact-settings-dialog {width:min(300px,90vw)}
+.compact-settings-dialog select {width:100%}
+.compact-settings-dialog .skin-actions {margin-top:12px}
 .skin-editor .grid2 {margin-bottom:10px}
 .skin-editor-body {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
 .skin-fields {display:grid;gap:5px}
@@ -210,6 +213,9 @@ dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 
 .confirmation-message {line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;margin:0 0 16px}
 .confirmation-actions {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
 .confirmation-actions button {min-width:70px;border-radius:6px}
+.confirmation-fields {display:grid;gap:10px;margin:0 0 14px}
+.confirmation-field {display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:10px}
+.confirmation-field select {min-width:0;width:100%;border-radius:6px}
 .confirmation-anchor {position:absolute;display:grid;place-items:center;pointer-events:none;overflow:hidden;white-space:nowrap;border:2px solid var(--accent);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:0 0 0 2px var(--bg)}
 .confirmation-anchor[hidden] {display:none}
 
@@ -219,12 +225,12 @@ dialog.confirmation-layer::backdrop {background:color-mix(in srgb,var(--shadow) 
 .ro-context-menu hr {border:0;border-top:1px solid var(--border);margin:3px}
 
 /* One tooltip style shared by every application window. */
-.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;background:var(--tooltip);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.effect-tooltip {position:fixed;z-index:1200;width:max-content;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;background:var(--tooltip);color:var(--tooltip-text,var(--text));border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 20px #0004;padding:11px 13px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .effect-tooltip[hidden] {display:none}
 .effect-tooltip>strong {display:block;font-size:14px;margin-bottom:5px}
 .effect-tip-heading {font-weight:600;border-top:1px solid var(--border);padding-top:6px;margin-top:6px}
 .effect-tip-detail,.effect-tip-muted,.effect-tip-code {margin:2px 0;white-space:pre-wrap}
-.effect-tip-muted {color:var(--muted);font-size:12px}
+.effect-tip-muted {color:var(--tooltip-muted,var(--muted));font-size:12px}
 .effect-tip-code {font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
 .effect-tooltip p {margin:5px 0 8px}
 
@@ -247,16 +253,39 @@ dialog.log-dialog:not([open]) {display:none}
 /* One native, accessible dropdown appearance across all WebView documents.
    Older engines retain native option selection and the rounded closed field. */
 select {border-radius:7px}
+/* Keep the closed single-selection control on exactly one line. The picker
+   below can still display the full option label, including long skill names. */
+select:not([multiple]):not([size]),select[size="1"] {
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
 @supports (appearance:base-select) and selector(::picker(select)) {
   select:not([multiple]):not([size]),select[size="1"],select::picker(select) {appearance:base-select}
   select::picker(select) {
     border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);
-    padding:3px;box-shadow:0 6px 18px var(--shadow);max-height:min(320px,60vh);overflow:auto;
+    padding:3px;box-shadow:0 6px 18px var(--shadow);max-height:min(320px,60vh);overflow:auto;white-space:normal;
   }
-  select::picker-icon {color:var(--muted);margin-inline-start:auto}
+  select::picker-icon {color:var(--muted);margin-inline-start:auto;flex:none}
   select:open {border-color:var(--accent)}
   select option {border-radius:5px;padding:4px 7px;color:var(--text);background:var(--surface)}
   select option:checked {background:var(--accent-soft)}
   select option:hover:not(:disabled),select option:focus-visible {background:var(--subtle);color:var(--text)}
   select option:disabled {opacity:.5}
 }
+
+/* RO-inspired HP/SP gauges, using the application's current theme. */
+.character-pools{display:grid;grid-template-columns:1fr;gap:4px;margin:5px 0 9px;min-width:0}
+.character-pool{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;min-width:0}
+.character-pool-label{font-weight:650;color:var(--muted)}
+.character-pool-track{position:relative;isolation:isolate;min-height:19px;border:1px solid var(--border);border-radius:5px;background:var(--subtle);overflow:hidden;display:grid;place-items:center;padding:1px 5px;color:var(--text);font-variant-numeric:tabular-nums}
+.character-pool-fill{position:absolute;z-index:-1;inset:0 auto 0 0;width:0;background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent);pointer-events:none}
+.character-pool-value{position:relative;text-align:center;white-space:nowrap;font-weight:600;line-height:17px}
+.skill-allocation-points.negative{color:var(--warning)}
+
+.item-reference-button{border:0;background:transparent;color:var(--accent);padding:0 2px;min-height:0;text-align:left;font-weight:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.item-reference-button:hover:not(:disabled){background:var(--accent-soft);color:var(--accent)}
+
+/* Shared catalog lookup panes and category controls. */
+.lookup-pane{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px;gap:8px}
+.lookup-category-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.lookup-category-buttons button{min-height:26px;padding:3px 7px}
+.lookup-category-buttons button[aria-pressed="true"]{--control-bg:var(--accent);--control-fg:var(--primary-text,var(--selected));--control-border:var(--accent)}

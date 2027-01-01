@@ -33,9 +33,13 @@ def invoke(command,arguments):
         return dict(preference)
     if command=="divine_pride_config":return True
     if command=="monster_window_context":return {"token":1,"scope":{"targetId":None}}
+    if command=="monster_window_submit":return None
     if command=="monster_window_search":return {"rows":[],"navigation":True}
     if command=="monster_window_presets":return []
+    if command=="monster_window_drops":
+        return {"source":"local","fetchedAt":None,"saveError":None,"report":{"monsterId":int(arguments["id"]),"provider":"divine_pride","ordinaryReported":True,"mvpReported":True,"mapReported":True,"unresolved":0,"rows":[{"itemId":"501","name":"紅色藥水","kind":"normal","chancePercent":5.0,"minQuantity":None,"maxQuantity":None,"mapCode":None,"mapName":None}]}}
     if command=="monster_window_lookup":
+        if arguments.get("id")=="22371":return {"source":"ragnaplace_live","partial":{"monster_id":22371,"name":"被侵蝕的坦","level":275,"size_id":1,"element_id":0},"reason":"missing class"}
         if preference["active"]=="ragnaplace":
             return {"source":"ragnaplace_live","classSource":"local","fetchedAt":None,"monster":{"monster_id":21981,"name":"終極拉斯甘德","level":215,"size_id":2,"element_id":5,"element_lv":4,"race_id":1,"class_id":1,"def_before":161,"def_after":527,"mdef_before":86,"mdef_after":286,"res":424,"mres":321,"monster_LUK":1070,"monster_f_atk":327,"monster_c_atk":None,"monster_f_matk":327,"monster_c_matk":None,"monster_base_atk":20380,"monster_base_matk":7313}}
         raise RuntimeError("Divine Pride API key not configured for this session")
@@ -94,6 +98,41 @@ with sync_playwright() as pw:
     monster.get_by_role("button",name="查詢資料（先快取）",exact=True).click()
     expect(monster.locator(".notice")).to_contain_text("偏好設定")
     assert not any(c in ("divine_pride_key","divine_pride_config") for c,_ in calls)
+    assert not any(c=="monster_window_drops" for c,_ in calls)
+    monster.get_by_role("button",name="取得掉落物",exact=True).click()
+    expect(monster.locator(".monster-drop-pane")).to_contain_text("5%")
+    monster.get_by_role("button",name="紅色藥水 (#501)",exact=True).click()
+    assert any(c=="item_reference_open" and a["id"]=="501" for c,a in calls)
+    monster.get_by_role("button",name="敵方編輯器",exact=True).click()
+    expect(monster.get_by_label("前 DEF",exact=True)).to_be_visible()
+    expect(monster.locator(".notice")).to_be_hidden()
+    assert any(c=="monster_window_mode" and a["mode"]=="edit" for c,a in calls)
+    monster.get_by_label("前 DEF",exact=True).fill("123")
+    monster.get_by_label("怪物 LUK（選填）",exact=True).fill("25")
+    monster.get_by_role("button",name="套用到主畫面",exact=True).click()
+    submitted=next(a for c,a in reversed(calls) if c=="monster_window_submit")
+    assert submitted["id"] is None and submitted["manual"]["defc"]==123
+    assert submitted["manual"]["monster_luk"]==25 and submitted["manual"]["enemy_luck"]==25
+    partial=context.new_page();setup(partial);partial.goto(url+"/monster-window.html")
+    partial.get_by_role("textbox",name="怪物 ID",exact=True).fill("22371")
+    partial.get_by_role("button",name="查詢資料（先快取）",exact=True).click()
+    expect(partial.locator(".monster-snapshot")).to_contain_text("275")
+    expect(partial.locator(".notice")).to_contain_text("資料不完整")
+    expect(partial.get_by_role("button",name="套用到主畫面",exact=True)).to_be_disabled()
+    snapshot=partial.locator(".monster-snapshot")
+    input_cell=lambda key:snapshot.locator(f'[data-target-field="{key}"]')
+    # Click the DATA cell itself. Keep the lookup tab visible and edit in place.
+    for key,value in {"element_lv":"1","race":"0","class":"0","defc":"50","def":"100","mdefc":"20","mdef":"0","res":"0","mres":"0","enemy_luck":"0"}.items():
+        cell=input_cell(key)
+        cell.get_by_role("button").click()
+        if key in ("race","class"):cell.locator("select").select_option(value)
+        else:cell.locator("input").fill(value)
+        expect(snapshot).to_be_visible()
+    expect(partial.get_by_role("button",name="套用到主畫面",exact=True)).to_be_enabled()
+    partial.get_by_role("button",name="套用到主畫面",exact=True).click()
+    submitted=next(a for c,a in reversed(calls) if c=="monster_window_submit")
+    assert submitted["id"] is None and submitted["detach"] is True
+    assert submitted["manual"]["defc"]==50 and submitted["manual"]["def"]==100
     # Actual preferences entry point: separate surface, no title/close clone,
     # credential status cannot disclose an old key, new key cleared on save.
     main.locator("summary",has_text="設定").click()
@@ -133,6 +172,8 @@ with sync_playwright() as pw:
     assert preference["active"]=="ragnaplace"
     assert preferences.get_by_role("combobox",name="線上資料來源").evaluate('e=>!CSS.supports("appearance","base-select") || (getComputedStyle(e).appearance==="base-select" && getComputedStyle(e,"::picker(select)").borderRadius==="7px")')
     preferences.close()
+    monster.close()
+    monster=context.new_page();setup(monster);monster.goto(url+"/monster-window.html")
     monster.get_by_role("textbox",name="怪物 ID",exact=True).fill("21981")
     monster.get_by_role("button",name="重新向 API 查詢",exact=True).click()
     expect(monster.locator(".monster-snapshot")).to_contain_text("階級由相符的本機台服資料補足")

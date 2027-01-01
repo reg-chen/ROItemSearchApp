@@ -1,10 +1,11 @@
-import {coverDataUrl,readCoverSource,ensureProjectCover} from '../presentation/project-cover.js';
+import {characterPoolsView} from '../views/character-pools.js';
+import {coverDataUrl,loadProjectCover,removeProjectCover,ensureProjectCover} from '../presentation/project-cover.js';
 import {applyBuffSelection,buffSelectionState} from '../state/buff-selection.js';
 import {reconcileKeyedRows} from '../presentation/keyed-rows.js';
 // Live native projection, character/buff/trigger views and effect rendering.
 import {formatSetRequirements} from '../presentation/set-list.js';
 import {captureEquipmentScroll,restoreEquipmentScroll} from '../presentation/panel-scroll.js';
-import {attachEffectTooltip,attackTooltipLines,buffTooltipLines} from '../views/effect-tooltip.js';
+import {attachEffectTooltip,attackTooltipLines,buffTooltipLines,statBonusTooltipLines} from '../views/effect-tooltip.js';
 import {paintCalculation} from '../views/calculation.js';
 import {castStatusView,paintCastStatus} from '../views/cast-status.js';
 import {movementStatusView,paintMovementStatus} from '../views/movement-status.js';
@@ -14,7 +15,7 @@ import {catalog} from '../presentation/catalog.js';
 import {STAT_CODES,current} from '../state/workspace.js';
 import {filterTotalEffectLines} from '../views/total-effect-filter.js';
 import {BUFF_CATEGORY_ICONS,addWorkspaceIcon,workspaceIcon} from '../presentation/workspace-icons.js';
-import {pendingProjection,visualProjection} from '../state/projection-view.js';
+import {pendingProjection,visualProjection,statNextCostText,statBonusHeaderKey} from '../state/projection-view.js';
 import {firstDefaultSkill} from '../state/skill-choices.js';
 import {selectDamageSkill,skillMetadata} from '../state/damage-inputs.js';
 import {CAST_MODE_KEY} from './workspace-state.js';
@@ -51,6 +52,21 @@ export function createProjectionController({state,ui,controllers}){
      const points=data?.allocationPoints;
      allocation.textContent=points?ui.t('workspace.statPointsRemaining',{stat:points.statRemaining,statTotal:points.statTotal,trait:points.traitRemaining,traitTotal:points.traitTotal}):ui.t('workspace.statPoints');
    }
+   const skillPoints=document.querySelector('[data-skill-points]');
+   if(skillPoints){const points=data?.skillPoints;skillPoints.textContent=points?ui.t('workspace.skillPointsRemaining',{remaining:points.remaining,total:points.total}):ui.t('workspace.skillPointsUnknown');skillPoints.classList.toggle('negative',!!points&&points.remaining<0);}
+   const statLegend=document.querySelector('[data-stat-component-legend]');
+   if(statLegend){
+     const merged=state.projection.mergeBonuses;
+     statLegend.classList.toggle('merged',merged);
+     const label=statLegend.firstElementChild;
+     if(label)label.textContent=ui.t(statBonusHeaderKey(merged));
+   }
+   for(const out of document.querySelectorAll('[data-stat-next-cost]')){
+     const code=out.dataset.statNextCost,row=data?.rows?.find(x=>x.stat===code);
+     // The previous visual projection may remain while a new calculation is
+     // pending. Never display a marginal cost for an earlier base stat.
+     out.textContent=statNextCostText(row,p.draft.stats[code]);
+   }
    const show=v=>v==null?'?':(String(v).startsWith('-')?String(v):'+'+v);
    for(const out of document.querySelectorAll('[data-stat-projection]')){
      const row=data?.rows?.find(x=>x.stat===out.dataset.statProjection);
@@ -61,8 +77,8 @@ export function createProjectionController({state,ui,controllers}){
        try{values[0]=show((BigInt(row.job)+BigInt(row.equipment)+BigInt(row.other)).toString());}catch{}
      }
      cells.forEach((cell,index)=>cell.textContent=values[index]);
-     if(!row)continue;
-     out.title=ui.t('workspace.statJob')+': '+(row.job??'?')+'; '+ui.t('workspace.statGear')+': '+(row.equipment??'?')+'; '+ui.t('workspace.statOther')+': '+(row.other??'?')+'; '+ui.t('workspace.statTotal')+': '+(row.total??'?');
+     if(row&&state.projection.mergeBonuses)out.setAttribute('tabindex','0');else out.removeAttribute('tabindex');
+     attachEffectTooltip(out,null,statBonusTooltipLines(row,ui.t,state.projection.mergeBonuses));
    }
    controllers.equipment.paintEquipmentNotes(p,data,displayEntry);controllers.damage.paintDamageChoices();paintEvaluatedEffects();paintCalculation(displayEntry,{t:ui.t,english:state.settings.locale==='en-US',compareDamage:controllers.damage.comparedDamageReport,compareDefense:controllers.damage.comparedDefenseReport,modes:state.settings.reportModes});
    const castNode=document.getElementById('cast-status-content');if(castNode)paintCastStatus(castNode,displayEntry,state.settings.castMode,{element:ui.element,t:ui.t});
@@ -74,18 +90,15 @@ export function createProjectionController({state,ui,controllers}){
   }
   function characterCover(project){
    const preview=ui.element('img',{class:'character-cover-image',alt:ui.t('workspace.coverPreview')});preview.hidden=true;
-   const remove=ui.button(ui.t('workspace.coverRemove'),()=>{project.coverLocal=null;project.coverPng=null;paint();});remove.hidden=true;
-   let request=0;
+   const remove=ui.button(ui.t('workspace.coverRemove'),()=>{removeProjectCover(project);paint();});remove.hidden=true;
    const file=ui.element('input',{type:'file',accept:'image/png,image/jpeg,image/webp,image/bmp,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.gif','aria-label':ui.t('workspace.coverLoad'),onchange:async e=>{
     const chosen=e.target.files?.[0];e.target.value='';if(!chosen)return;
-    const token=++request;
-    try{const source=await readCoverSource(chosen);if(token!==request)return;project.coverLocal=source;project.coverPng=null;paint();}
+    try{if(await loadProjectCover(project,chosen)){paint();if(!preview.isConnected&&current(state.workspace)===project)controllers.workspace.renderPanels();}}
     catch(error){state.host.message=ui.t(error.message==='workspace.coverInvalid'?error.message:'workspace.coverInvalid');controllers.workspace.renderStatus();}
    }});file.hidden=true;
    const choose=ui.button(ui.t('workspace.coverLoad'),()=>file.click());
    // Only the explicit user operation changes the project image, not a
    // character-stat update or a pending native source read.
-   remove.addEventListener('click',()=>{request++;});
    function paint(){const url=project.coverLocal?.previewUrl??coverDataUrl(project.coverPng);preview.hidden=remove.hidden=!url;if(url)preview.src=url;else preview.removeAttribute('src');}
    paint();
    if(project.coverPng===undefined)void ensureProjectCover(project,state.host.client).then(paint).catch(error=>{state.host.message=ui.t(error.message==='workspace.coverInvalid'?error.message:'workspace.coverInvalid');controllers.workspace.renderStatus();});
@@ -94,18 +107,30 @@ export function createProjectionController({state,ui,controllers}){
   }
   function character(){
    const project=current(state.workspace),d=project.draft;
-   const row=(label,input,tail=[])=>ui.element('div',{class:'native-character-row'},[ui.element('label',{text:label}),input,...tail]);
+   const row=(label,input,tail=[],hint=null)=>ui.element('div',{class:'native-character-row'},[ui.element('label',{text:label,...(hint?{title:hint,tabindex:'0'}:{})}),input,...tail]);
    const numeric=(value,change,min=0,max=999)=>ui.element('input',{type:'number',min,max,step:1,value:value??'',onchange:e=>{if(e.target.validity.valid&&e.target.value!=='')change(Number(e.target.value));}});
    const jobs=ui.element('select',{'aria-label':ui.t('job'),onchange:e=>{const id=Number(e.target.value);controllers.workspace.commit(x=>{if(x.jobId!==id){x.jobId=id;selectDamageSkill(x,null,null,null);}if(id&&x.baseLevel===0){x.baseLevel=275;x.jobLevel=60;for(const stat of STAT_CODES.slice(0,6))if(x.stats[stat]===0)x.stats[stat]=1;}},true);}},catalog.jobs.map(id=>ui.element('option',{value:id,text:id?ui.t('job.'+id):ui.t('selectJob')})));
    jobs.value=String(d.jobId);
    const hpVisible=!!d.combatSettings?.hpsp_input_widget;
    const combatFlag=(k,v)=>controllers.workspace.commit(x=>{x.combatSettings??={};x.combatSettings[k]=v;},true);
-   return [...characterCover(project),ui.element('output',{id:'calculation-pools',class:'muted',text:'HP —　SP —'}),
-      row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>controllers.workspace.commit(x=>x.baseLevel=v),0),[ui.element('output',{'data-allocation-points':'',class:'allocation-points','aria-live':'polite',title:ui.t('workspace.statPointsLegend'),text:ui.t('workspace.statPoints')})]),
-      row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>controllers.workspace.commit(x=>x.jobLevel=v),0),[ui.element('output',{text:ui.t('workspace.jobLevelInput')})]),
+   const statRow=(code,ordinary)=>row(code,numeric(!d.jobId&&d.stats[code]===0&&ordinary?1:d.stats[code],v=>controllers.workspace.commit(x=>x.stats[code]=v)),[
+     ordinary?ui.element('output',{class:'stat-next-cost','data-stat-next-cost':code,'aria-label':code+' '+ui.t('workspace.statNextCost'),text:'—'}):ui.element('span',{class:'stat-next-cost','aria-hidden':'true'}),
+     ui.element('output',{class:'stat-projection','data-stat-projection':code},['?','?','?','= ?'].map(value=>ui.element('span',{text:value})))
+   ],ui.t('statHelp.'+code));
+   const statLegend=()=>ui.element('div',{class:'stat-component-legend'},[
+     ui.element('span',{class:'stat-group-label',text:ui.t('workspace.ordinaryStats')}),
+     ui.element('span',{class:'stat-cost-heading',text:ui.t('workspace.statNextCostShort'),title:ui.t('workspace.statNextCost')}),
+     ui.element('span',{class:'stat-projection'+(state.projection.mergeBonuses?' merged':''),'data-stat-component-legend':''},[statBonusHeaderKey(state.projection.mergeBonuses),'workspace.statGearShort','workspace.statOtherShort','workspace.statTotalShort'].map(key=>ui.element('span',{text:ui.t(key)})))
+   ]);
+
+   return [...characterCover(project),characterPoolsView({element:ui.element}),
+      row('BaseLv',numeric(!d.jobId&&d.baseLevel===0?275:d.baseLevel,v=>controllers.workspace.commit(x=>x.baseLevel=v),0),[ui.element('output',{'data-allocation-points':'',class:'allocation-points','aria-live':'polite',text:ui.t('workspace.statPoints')})]),
+      row('JobLv',numeric(!d.jobId&&d.jobLevel===0?60:d.jobLevel,v=>controllers.workspace.commit(x=>x.jobLevel=v),0),[ui.element('output',{'data-skill-points':'',class:'allocation-points skill-allocation-points','aria-live':'polite',text:ui.t('workspace.skillPointsUnknown')})]),
       row('JOB',jobs,[ui.button(ui.t('workspace.skillTable'),controllers.tools.skillTreeDialog,!d.jobId||!state.host.status?.catalogReady),ui.check('HPSP',hpVisible,v=>combatFlag('hpsp_input_widget',v))]),
-      ui.element('div',{class:'stat-component-legend'},[ui.element('span'),ui.element('span',{class:'stat-projection'},['statJobShort','statGearShort','statOtherShort','statTotalShort'].map(key=>ui.element('span',{text:ui.t('workspace.'+key)})))]),
-      ...STAT_CODES.map(code=>row(code,numeric(!d.jobId&&d.stats[code]===0&&STAT_CODES.slice(0,6).includes(code)?1:d.stats[code],v=>controllers.workspace.commit(x=>x.stats[code]=v)),[ui.element('output',{class:'stat-projection','data-stat-projection':code},['?','?','?','= ?'].map(value=>ui.element('span',{text:value})))])),
+      statLegend(),
+      ...STAT_CODES.slice(0,6).map(code=>statRow(code,true)),
+      ui.element('div',{class:'stat-trait-heading',text:ui.t('workspace.traitStats')}),
+      ...STAT_CODES.slice(6).map(code=>statRow(code,false)),
       ui.element('p',{id:'character-projection-status',class:'muted',hidden:true}),
       ...(hpVisible?[ui.check(ui.t('workspace.logoutHp'),!!d.combatSettings?.use_logout_hpsp,v=>combatFlag('use_logout_hpsp',v)),ui.element('div',{class:'native-inline'},[ui.numberField('MHP',d.mhp,v=>controllers.workspace.commit(x=>x.mhp=v)),ui.numberField('MSP',d.msp,v=>controllers.workspace.commit(x=>x.msp=v))]),...['hpPercent','spPercent'].map(key=>ui.element('label',{class:'row'},[ui.element('span',{text:key==='hpPercent'?'HP':'SP'}),ui.element('input',{type:'range',min:0,max:100,value:d[key],oninput:e=>e.target.nextElementSibling.value=e.target.value+'%',onchange:e=>controllers.workspace.commit(x=>x[key]=Number(e.target.value))}),ui.element('output',{text:d[key]+'%'})]))]:[]),
       ui.element('div',{class:'native-stat-checks'},[ui.check(ui.t('workspace.mergeBonus'),state.projection.mergeBonuses,v=>{state.projection.mergeBonuses=v;paintCharacterProjection();}),ui.check(ui.t('includeJobBonus'),d.includeJobBonus,v=>controllers.workspace.commit(x=>x.includeJobBonus=v))])
@@ -236,7 +261,7 @@ export function createProjectionController({state,ui,controllers}){
          const label=preset.label;
          if(![label,'food',categoryName('food'),...rows.map(row=>row.label)].join(' ').toLocaleLowerCase().includes(query))continue;
          const details=[{kind:'muted',text:ui.t('effectTip.seconds',{value:preset.seconds})},{kind:'heading',text:ui.t('workspace.buffPresetMembers')}];
-         for(const row of rows){details.push({kind:'heading',text:row.label});details.push(...buffTooltipLines(row,{t:ui.t,english}));}
+         for(const row of rows){details.push({kind:'heading',text:row.label});details.push(...buffTooltipLines(row,{t:ui.t,english,nested:true,presetSeconds:preset.seconds}));}
          if(preset.unmodeledEffects?.length){
            details.push({kind:'heading',text:ui.t('workspace.buffPresetUnmodeled')});
            for(const effect of preset.unmodeledEffects)details.push({kind:'muted',text:effect.label+' · '+ui.t('effectTip.seconds',{value:effect.seconds})});

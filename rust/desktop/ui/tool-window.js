@@ -1,6 +1,7 @@
 import {coverDataUrl} from './presentation/project-cover.js';
 import {installTitleTooltips} from './views/effect-tooltip.js';
 import {renderProjectImage} from './presentation/project-image.js';
+import {openPetTool} from './views/pet-tool.js';
 import {openPreferences} from './views/preferences.js';
 import {openAboutReport,openDiagnosticReport} from './views/report-tools.js';
 import {installScopedSelection} from './presentation/scoped-selection.js';
@@ -65,6 +66,13 @@ if(typeof tauri?.core?.invoke==='function'){
     });
     const adapter={...host.analysis,refresh,snapshot:id=>host.duplicateProject(id),release:id=>host.closeProject(id),open:()=>host.openProject(),search:r=>host.search(r)};
     controller=openAnalysisTool('tool.'+context.kind,workspace,project,analysisSession(new Map(),project),{...common,adapter});
+    break;
+   }
+   case 'pet':{
+    let controller=null,pending=context.petId;
+    await tauri.event.listen('ro-tool-context',async()=>{try{pending=(await host.toolWindow.context()).petId;if(pending)controller?.select(pending);}catch{}});
+    controller=await openPetTool({...common,adapter:{catalog:host.petCatalog,openItem:host.itemReference.open},initialId:pending});
+    if(pending)controller.select(pending);
     break;
    }
    case 'replay':openReplayTool({...common,adapter:host.replay});break;

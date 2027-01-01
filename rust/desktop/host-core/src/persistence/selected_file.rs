@@ -86,6 +86,17 @@ pub(super) fn write_selected_checked(
     limit: usize,
     expected_source: Option<&[u8]>,
 ) -> Result<(), String> {
+    write_selected_guarded(path, extensions, bytes, limit, expected_source, false)
+}
+
+pub(crate) fn write_selected_guarded(
+    path: &Path,
+    extensions: &[&str],
+    bytes: &[u8],
+    limit: usize,
+    expected_source: Option<&[u8]>,
+    expected_absent: bool,
+) -> Result<(), String> {
     if bytes.len() > limit {
         return Err("output exceeds file size limit".into());
     }
@@ -122,6 +133,12 @@ pub(super) fn write_selected_checked(
                 return Err(
                     "opened source was changed outside the editor; reopen it or use Save As".into(),
                 );
+            }
+        }
+        if expected_absent {
+            match fs::symlink_metadata(&selected) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                _ => return Err("selected destination appeared after Save As; choose again to confirm overwrite".into()),
             }
         }
         fs::rename(&temp, &selected).map_err(|e| format!("replace selected file: {e}"))?;

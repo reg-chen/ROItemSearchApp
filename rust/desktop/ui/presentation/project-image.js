@@ -1,9 +1,10 @@
 // Presentation-only report painter. All numbers originate from the native
 // calculation projection; no DOM scraping, network, or second calculator.
 import {translate} from './strings.js';
-import {damageText,defenseText} from '../views/calculation.js';
+import {encodeCanvasPng} from './canvas-png.js';
+import {paintReportLayout} from './project-image-layout.js';
+import {damageReport,defenseText} from '../views/calculation.js';
 
-const WIDTH=1320, MAX_HEIGHT=12000, MARGIN=28, GAP=16;
 const decimal=value=>Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:4}):'—';
 const integer=value=>String(value??'—').replace(/\B(?=(\d{3})+(?!\d))/g,',');
 const range=(min,max)=>String(min)===String(max)?integer(max):integer(min)+' – '+integer(max);
@@ -11,7 +12,7 @@ const range=(min,max)=>String(min)===String(max)?integer(max):integer(min)+' –
 export function reportSections(report,locale='zh-TW'){
   const {draft:d,view:v,names,title,jobName}=report;
   const damage=v.calculation?.damage;
-  if(!v.complete||!damage)throw new Error('Damage calculation incomplete');
+  if(!v.complete||!damage)return summarySections(report,locale);
   const pair=(zh,en)=>locale==='en-US'?en:zh;
   const slot=id=>translate(locale,'slot.'+id);
   const named=id=>names[id]||'#'+id;
@@ -21,11 +22,17 @@ export function reportSections(report,locale='zh-TW'){
   const displayRows=text=>text.split('\n').filter(line=>line.includes(':')&&!line.includes('====')).map(line=>{const i=line.indexOf(':');return row(line.slice(0,i).trim(),line.slice(i+1).trim());});
   const targetName=(kind,id)=>{const key={size:['small','medium','large'],element:['neutral','water','earth','fire','wind','poison','holy','dark','ghost','undead'],race:['formless','undead','brute','plant','insect','fish','demon','demihuman','angel','dragon'],class:['normal','boss']}[kind][id];return key?tr('target.'+key):'#'+id;};
   const shield=damage.segments[0]?.input?.kind==='shield';
+  const detail=damageReport(v.calculation,tr,locale==='en-US');
+  const bonusStart=detail.findIndex(r=>r.kind==='heading'&&r.variant==='detail');
+  const bonusEnd=detail.findIndex((r,i)=>i>bonusStart&&r.kind==='heading');
+  const bonuses=bonusStart<0?[]:detail.slice(bonusStart+1,bonusEnd<0?undefined:bonusEnd).filter(r=>r.kind==='row').map(r=>row(r.label,r.value));
+  const slotOrder=[10,11,12,2,4,110,3,5,6,7,8,30,31,32,33,34,35,41,42,43,44];
   const timing=v.castInfo.timing,aspd=v.castInfo.aspd;
   const left=[
-    {title:shield?pair('護盾吸收','Shield absorption'):pair('技能傷害','Skill damage'),hero:shield?integer(damage.segments[0].skillResult):range(damage.totalMin,damage.totalMax),subtitle:(damage.skillName||damage.skillId)+'  Lv.'+damage.level,rows:shield?[]:damage.segments.flatMap((s,i)=>[
-      row(pair('每段傷害','Damage per hit')+' '+(i+1),range(s.hitMin,s.hitMax)+' × '+s.hits),
-      row(pair('各段總傷害','Segment total')+' '+(i+1),range(s.totalMin,s.totalMax)),
+    {title:shield?pair('護盾吸收','Shield absorption'):pair('技能傷害','Skill damage'),hero:shield?integer(damage.segments[0].skillResult):range(damage.totalMin,damage.totalMax),subtitle:(damage.skillName||damage.skillId)+'  Lv.'+damage.level,heroLabel:shield?pair('吸收量','Absorption'):pair('總傷害','Total damage'),rows:shield?[]:damage.segments.flatMap((s,i)=>[
+      row(pair('單次傷害','Damage per hit')+(damage.segments.length>1?' '+(i+1):''),range(s.hitMin,s.hitMax)),
+      row(pair('打擊次數','Hits')+(damage.segments.length>1?' '+(i+1):''),s.hits),
+      ...(damage.segments.length>1?[row(pair('各段總傷害','Segment total')+' '+(i+1),range(s.totalMin,s.totalMax))]:[]),
     ])},
     {title:pair('詠唱及攻速','Cast and attack speed'),rows:[
       row(pair('固詠','Fixed cast'),timing?decimal(timing.fixedMs)+' ms':null),
@@ -38,12 +45,18 @@ export function reportSections(report,locale='zh-TW'){
       row('HP',v.calculation.pools?integer(v.calculation.pools.hpCurrent)+' / '+integer(v.calculation.pools.hpMax):null),
       row('SP',v.calculation.pools?integer(v.calculation.pools.spCurrent)+' / '+integer(v.calculation.pools.spMax):null)
     ])},
-    {title:pair('裝備、卡片與附魔','Equipment, cards and enchants'),rows:Object.entries(d.equipment).filter(([,p])=>p.itemId||p.note).flatMap(([id,p])=>[
-      ...(p.itemId?[row(slot(id),(p.refine?'+'+p.refine+' ':'')+(p.grade?['','D','C','B','A'][p.grade]+' ':'')+named(p.itemId))]:[]),
-      ...p.cards.filter(Boolean).map(x=>row(pair('卡片','Card'),named(x))),
-      ...p.enchants.filter(Boolean).map(x=>row(pair('附魔','Enchant'),named(x))),
-      ...(p.note?[row(pair('自訂指令','Custom instructions'),p.note),...((v.effects?.notes??[]).find(n=>String(n.slot)===id)?.rows??[]).map(e=>row(locale==='en-US'?e.labelEn:e.label,locale==='en-US'?e.displayEn:e.display))]:[])
-    ]).concat((d.slotEnchants??[]).map(a=>row(slot(a.slot)+' '+pair('附魔','Enchant'),named(a.itemId))),
+    {title:pair('詳細裝備','Equipment, cards and enchants'),layout:'list',rows:Object.entries(d.equipment)
+      .filter(([,p])=>p.itemId||p.note).sort(([a],[b])=>(slotOrder.indexOf(+a)+slotOrder.length)%slotOrder.length-(slotOrder.indexOf(+b)+slotOrder.length)%slotOrder.length).map(([id,p])=>{
+        const items=[p.itemId?(p.refine?'+'+p.refine+' ':'')+(p.grade?['','D','C','B','A'][p.grade]+' ':'')+named(p.itemId):'—'];
+        const attachments=[...p.cards,...p.enchants].filter(Boolean).map(named);
+        if(attachments.length)items.push(attachments.join(' / '));
+        const evaluated=((v.effects?.notes??[]).find(n=>String(n.slot)===id)?.rows??[]).map(e=>(locale==='en-US'?e.labelEn:e.label)+' '+(locale==='en-US'?e.displayEn:e.display));
+        const compactItems=[...items];
+        if(p.note)items.push(p.note);
+        if(evaluated.length){items.push(evaluated.join(' · '));compactItems.push(evaluated.join(' · '));}
+        else if(p.note)compactItems.push(pair('自訂指令（請參閱專案）','Custom instructions (see project)'));
+        return {...row(slot(id),items.join('\n')),compactValue:compactItems.join('\n')};
+      }).concat((d.slotEnchants??[]).map(a=>row(slot(a.slot)+' '+pair('附魔','Enchant'),named(a.itemId))),
       d.rune?[row(slot(100),named(d.rune.itemId)+' +'+d.rune.refine+' / '+pair('群組','Groups')+' '+d.rune.groups)]:[],
       d.pet?[row(slot(101),named(d.pet.itemId)+' / '+pair('親密度','Intimacy')+' '+d.pet.intimacy)]:[])},
     {title:pair('增益／料理及觸發','Buffs / consumables and triggers'),rows:[
@@ -60,75 +73,73 @@ export function reportSections(report,locale='zh-TW'){
       row(pair('前 DEF','Soft DEF'),t.defc),row(pair('後 DEF','Hard DEF'),t.def),row(pair('後 MDEF','Hard MDEF'),t.mdef),...['res','mres','luk'].map(k=>row(k.toUpperCase(),t[k]))
     ]},
     {title:pair('減傷','Defense'),rows:v.calculation.defense?displayRows(defenseText(v.calculation,tr,locale==='en-US')): [row(pair('不可用','Unavailable'),v.calculation.defenseError)]},
-    {title:pair('攻擊數值及各乘區','Attack values and damage stages'),rows:displayRows(damageText(v.calculation,tr,locale==='en-US'))},
+    {title:pair('攻擊數值及各乘區','Attack values and damage stages'),rows:bonuses},
     {title:pair('總體效果','Evaluated effects'),rows:(v.effects?.total??[]).map(e=>row(locale==='en-US'?e.labelEn:e.label,locale==='en-US'?e.displayEn:e.display)).concat(v.effects?.truncated?[row('…',pair('效果顯示超過上限','Effect presentation truncated'))]:[])},
     ...(v.warnings?.length?[{title:pair('計算診斷','Calculation diagnostics'),rows:v.warnings.map(w=>row('•',w))}]:[])
   ];
   return {title,header:'RO ITEM SEARCH APP  |  '+pair('角色傷害報告','Character damage report'),subtitle:d.region+'  ·  '+jobName+'  ·  Base Lv.'+d.baseLevel+' / Job Lv.'+d.jobLevel,left,right};
 }
 
-const font=(size,bold=false)=>`${bold?'600':'400'} ${size}px "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif`;
-function wrap(ctx,text,width){
-  const lines=[];let line='';
-  for(const ch of String(text)){
-    if(ch==='\n'||(line&&ctx.measureText(line+ch).width>width)){lines.push(line);line=ch==='\n'?'':ch;}
-    else line+=ch;
-    if(lines.length>12000/22)throw new Error('Project image content is too long');
-  }
-  lines.push(line);return lines;
+// Saving a valid configuration is independent of damage completeness.
+function summarySections(report,locale){
+  const {draft:d,names,title,jobName}=report;
+  const pair=(zh,en)=>locale==='en-US'?en:zh;
+  const row=(label,value)=>({label:String(label),value:String(value??'—')});
+  const named=id=>names[id]||'#'+id;
+  const slot=id=>translate(locale,'slot.'+id);
+  return {title,header:'RO ITEM SEARCH APP  |  '+pair('角色配置','Character build'),
+    subtitle:d.region+'  ·  '+jobName+'  ·  Base Lv.'+d.baseLevel+' / Job Lv.'+d.jobLevel,
+    left:[
+      {title:pair('角色配置','Character build'),rows:[row(pair('傷害結果','Damage result'),pair('未完成計算，不顯示傷害數值','Calculation incomplete; damage not shown'))]},
+      {title:pair('基礎素質','Base stats'),rows:Object.entries(d.stats??{}).map(([k,v])=>row(k,v))},
+    ],
+    right:[
+      {title:pair('裝備（設定值）','Equipment (configured values)'),rows:Object.entries(d.equipment??{}).filter(([,p])=>p.itemId).map(([id,p])=>row(slot(id),named(p.itemId)))},
+    ]};
 }
-export function paintReport(canvas,report,locale){
-  const spec=reportSections(report,locale),ctx=canvas.getContext('2d',{alpha:false});
-  const measure=(sections,w)=>sections.map(section=>{
-    ctx.font=font(18);
-    const rows=section.rows.map(row=>({label:wrap(ctx,row.label,w*.41-18),value:wrap(ctx,row.value,w*.59-20)}));
-    const h=56+(section.hero?100:0)+rows.reduce((n,r)=>n+Math.max(r.label.length,r.value.length)*25+8,0)+12;
-    return {...section,rows,h};
-  });
-  const w=(WIDTH-MARGIN*2-GAP)/2,left=measure(spec.left,w),right=measure(spec.right,w);
-  const height=160+Math.max(...[left,right].map(col=>col.reduce((n,s)=>n+s.h+GAP,0)));
-  if(height>MAX_HEIGHT)throw new Error('Project image content is too long');
-  canvas.width=WIDTH;canvas.height=height;
-  ctx.fillStyle='#050e20';ctx.fillRect(0,0,WIDTH,height);
-  const text=(str,x,y,size,color,bold=false)=>{ctx.font=font(size,bold);ctx.fillStyle=color;ctx.fillText(str,x,y);};
-  text(spec.header,MARGIN,38,23,'#d8efff',true);
-  ctx.font=font(30,true);const titleLines=wrap(ctx,spec.title,WIDTH-2*MARGIN);
-  if(titleLines.length>2)throw new Error('Project image title is too long');
-  titleLines.forEach((line,i)=>text(line,MARGIN,75+i*32,30,'#f0f8ff',true));
-  text(spec.subtitle,MARGIN,140,20,'#aacbe8');
-  function column(sections,x){
-    let y=154;
-    for(const section of sections){
-      ctx.fillStyle='#10223a';ctx.fillRect(x,y,w,section.h);
-      text(section.title,x+18,y+31,20,'#d8efff',true);
-      let cursor=y+55;
-      if(section.hero){
-        text(section.subtitle,x+18,cursor+20,19,'#b6d5ef');
-        let size=42;ctx.font=font(size,true);
-        while(size>18&&ctx.measureText(section.hero).width>w-36){ctx.font=font(--size,true);}
-        text(section.hero,x+18,cursor+72,size,'#e6f6ff',true);cursor+=100;
-      }
-      for(const r of section.rows){
-        const n=Math.max(r.label.length,r.value.length);
-        r.label.forEach((line,i)=>text(line,x+18,cursor+19+i*25,18,'#a8c6df'));
-        r.value.forEach((line,i)=>text(line,x+w*.41+12,cursor+19+i*25,18,'#edf6ff'));
-        cursor+=n*25+8;
-        ctx.fillStyle='#1b3653';ctx.fillRect(x+18,cursor-3,w-36,1);
-      }
-      y+=section.h+GAP;
-    }
-  }
-  column(left,MARGIN);column(right,MARGIN+w+GAP);
+
+export function paintReport(canvas,report,locale,style='classic'){
+  paintReportLayout(canvas,report,reportSections(report,locale),locale,style);
 }
-export async function renderProjectImage(report,locale){
-  const canvas=document.createElement('canvas');
-  paintReport(canvas,report,locale);
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-  if(!blob||blob.size>16*1024*1024)throw new Error('Failed to render bounded PNG');
-  return await new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onerror=()=>reject(new Error('Failed to encode project PNG'));
-    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-    reader.readAsDataURL(blob);
-  });
+// Insert the portrait immediately below the report header without clipping
+// or scaling the report itself. The source image is separately persisted.
+export function combineReportCover(reportCanvas,bitmap,canvas,style){
+  if(style==='wide'){
+    // An optional vertical portrait uses a side panel, not more image height.
+    const side=640,gap=22,width=reportCanvas.width+side,height=reportCanvas.height;
+    if(!bitmap.width||!bitmap.height||height<=gap*2)throw Error('Invalid custom PNG');
+    const scale=Math.min((side-gap*2)/bitmap.width,(height-gap*2)/bitmap.height,1);
+    const w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
+    canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#050e20';ctx.fillRect(0,0,width,height);
+    ctx.drawImage(reportCanvas,side,0);
+    ctx.drawImage(bitmap,Math.round((side-w)/2),Math.round((height-h)/2),w,h);
+    return canvas;
+  }
+  const width=reportCanvas.width,header=style==='compact'?216:108;
+  const margin=style==='compact'?40:22,gap=style==='compact'?28:14;
+  const availableHeight=Math.min(Math.round(width*.48),12000-reportCanvas.height-gap*2);
+  if(availableHeight<1||!bitmap.width||!bitmap.height)throw Error('Project image content is too long');
+  const scale=Math.min((width-margin*2)/bitmap.width,availableHeight/bitmap.height,1);
+  const w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
+  const inserted=h+gap*2;
+  canvas.width=width;canvas.height=reportCanvas.height+inserted;
+  const ctx=canvas.getContext('2d',{alpha:false});
+  ctx.fillStyle=style==='compact'?'#14171d':'#050e20';ctx.fillRect(0,0,width,canvas.height);
+  ctx.drawImage(reportCanvas,0,0,width,header,0,0,width,header);
+  ctx.drawImage(bitmap,Math.round((width-w)/2),header+gap,w,h);
+  ctx.drawImage(reportCanvas,0,header,width,reportCanvas.height-header,0,header+inserted,width,reportCanvas.height-header);
+  return canvas;
+}
+export async function renderProjectImage(report,locale,style='classic',cover=null){
+  let canvas=document.createElement('canvas');
+  paintReport(canvas,report,locale,style);
+  if(cover){
+    const {coverDataUrl}=await import('./project-cover.js');
+    if(!coverDataUrl(cover))throw Error('Invalid custom PNG');
+    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(cover),c=>c.charCodeAt(0))],{type:'image/png'}));
+    try{canvas=combineReportCover(canvas,bitmap,document.createElement('canvas'),style);}
+    finally{bitmap.close?.();}
+  }
+  return encodeCanvasPng(canvas);
 }

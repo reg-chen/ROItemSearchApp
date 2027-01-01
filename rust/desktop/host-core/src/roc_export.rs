@@ -120,9 +120,11 @@ pub fn prepare_resolved(
         ));
     }
     use ro_core::core::io::adapters::project_calculation::ProjectCalculationError;
-    let project = native
+    let native = native
         .map_err(ProjectCalculationError::Invalid)
-        .and_then(|native| runtime.calculate_project(&native, None, rules, false))
+        .map_err(|e| RocFailure::new(e.to_string(), e.issues()))?;
+    let project = runtime
+        .calculate_project(&native, None, rules, false)
         .map_err(|e| RocFailure::new(e.to_string(), e.issues()))?;
     let mut issues = project.issues();
     let projection = runtime
@@ -147,14 +149,17 @@ pub fn prepare_resolved(
         .roc_codes
         .as_ref()
         .map_err(|e| format!("ROC code data unavailable: {e}"))?;
-    let encoded = roc::export(&template, &projection, codes).map_err(|message| {
-        // The external encoder reports data/format failures as strings; never
-        // infer a missing external code by searching those human messages.
-        RocFailure::new(
-            message.clone(),
-            vec![Issue::rejected("roc_encoding_failed", "roc").message(message)],
-        )
-    })?;
+    let exported = roc::export_native(&template, &projection, codes, runtime, &native, &project, 0)
+        .map_err(|message| {
+            // The external encoder reports data/format failures as strings; never
+            // infer a missing external code by searching those human messages.
+            RocFailure::new(
+                message.clone(),
+                vec![Issue::rejected("roc_encoding_failed", "roc").message(message)],
+            )
+        })?;
+    issues.extend(exported.issues);
+    let encoded = exported.encoded;
     if has_unexportable_formula {
         let mut issue = Issue::new(
             "roc_custom_formula_unavailable",

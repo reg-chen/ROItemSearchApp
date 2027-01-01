@@ -4,7 +4,7 @@ use ro_core::core::io::catalog_search::{SearchPage, SearchRequest};
 use ro_core::core::tools::{Detail, QueryKind, Route, Target};
 use ro_host_core::{catalog::CatalogService, persistence::Draft};
 use serde::Deserialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 #[tauri::command]
 pub async fn catalog_search(app: AppHandle, request: SearchRequest) -> Result<SearchPage, String> {
@@ -190,6 +190,22 @@ pub async fn available_attack_triggers(
         let state = app.state::<HostState>();
         let result = lock(&state.persistence)?.available_attack_triggers(&draft)?;
         Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn pet_catalog(
+    window: WebviewWindow,
+) -> Result<ro_core::core::tools::pet::PetCatalogView, String> {
+    crate::standalone_windows::context(&window, Some(crate::standalone_windows::Kind::Pet))?;
+    let app = window.app_handle().clone();
+    worker(move || {
+        let state = app.state::<HostState>();
+        let runtime = lock(&state.persistence)?
+            .runtime_snapshot()
+            .ok_or("Select a game data directory first")?;
+        Ok(runtime.pet_catalog())
     })
     .await
 }

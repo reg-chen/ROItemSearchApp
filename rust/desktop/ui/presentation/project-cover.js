@@ -9,6 +9,7 @@ const signatures=new Map([
  ['image/bmp','Qk'],['image/x-ms-bmp','Qk'],['image/gif','R0lGOD']
 ]);
 const pending=new WeakMap();
+const pendingLocal=new WeakMap();
 export function coverDataUrl(encoded,mime='image/png'){
  const prefix=signatures.get(mime);
  return prefix&&typeof encoded==='string'&&encoded.length<=MAX_PNG_BASE64&&encoded.startsWith(prefix)&&/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)?'data:'+mime+';base64,'+encoded:null;
@@ -47,6 +48,49 @@ export async function readCoverImage(file,doc=globalThis.document,decode=globalT
   return encoded;
  }finally{bitmap.close?.();}
 }
+// A project may be re-rendered or switched while decoding; latest selection
+// wins across every renderer instance. Clear also cancels a pending decode.
+export async function loadProjectCover(project,file,decode=globalThis.createImageBitmap){
+ const request=readCoverSource(file,decode);
+ pendingLocal.set(project,request);
+ try{
+  const source=await request;
+  if(pendingLocal.get(project)!==request)return false;
+  project.coverLocal=source;project.coverPng=null;return true;
+ }catch(error){if(pendingLocal.get(project)!==request)return false;throw error;}finally{if(pendingLocal.get(project)===request)pendingLocal.delete(project);}
+}
+export function removeProjectCover(project){pendingLocal.delete(project);project.coverLocal=null;project.coverPng=null;}
+export async function settleWorkspaceCovers(workspace){
+ await Promise.allSettled(workspace.projects.flatMap(p=>[pendingLocal.get(p),pending.get(p)]).filter(Boolean));
+}
+// Store only the original encoded raster and provenance, never paths, File
+// objects, canvas data or application draft fields. Missing vs removed matters.
+export function workspaceCoverSnapshot(project){
+ const source=project.coverLocal;
+ if(source){
+  if(!coverDataUrl(source.base64,source.mime))throw Error('workspace.coverInvalid');
+  return {kind:'image',mime:source.mime,base64:source.base64};
+ }
+ if(project.coverPng===undefined)return undefined;
+ if(project.coverPng===null)return {kind:'removed'};
+ if(!validCoverBase64(project.coverPng))throw Error('workspace.coverInvalid');
+ return {kind:'image',mime:'image/png',base64:project.coverPng};
+}
+export function restoreProjectCover(project,cover){
+ if(cover===undefined||cover===null)return;
+ if(cover.kind==='removed'){removeProjectCover(project);return;}
+ const previewUrl=cover.kind==='image'&&coverDataUrl(cover.base64,cover.mime);
+ if(!previewUrl)throw Error('workspace.coverInvalid');
+ // Decode lazily on explicit PNG export; the preview keeps GIF animation.
+ project.coverLocal={mime:cover.mime,base64:cover.base64,previewUrl,png:null};
+ project.coverPng=null;
+}
+function sourceBlob(source){
+ if(source.file)return source.file;
+ const binary=atob(source.base64),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return source.file=new Blob([bytes],{type:source.mime});
+}
 export async function ensureProjectCover(project,host){
  if(project.coverPng!==undefined)return project.coverPng;
  if(!project.nativeId||!host?.customCover){project.coverPng=null;return null;}
@@ -65,7 +109,7 @@ export async function ensureProjectCover(project,host){
 // native save chooser actually returns a custom-PNG token.
 export async function projectCoverForSave(project,host){
  const source=project.coverLocal;
- if(source)return async()=>{if(!source.png)source.png=await readCoverImage(source.file);return source.png;};
+ if(source)return async()=>{if(!source.png)source.png=await readCoverImage(sourceBlob(source));return source.png;};
  return ensureProjectCover(project,host);
 }
 export async function projectCoverForPreview(project,host){

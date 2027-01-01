@@ -12,10 +12,22 @@ struct Geometry {
     maximized: bool,
 }
 #[derive(Default)]
-pub struct WindowGeometry(Mutex<BTreeMap<String, Geometry>>);
+pub struct WindowGeometry {
+    normal: Mutex<BTreeMap<String, Geometry>>,
+    profiles: Mutex<BTreeMap<String, String>>,
+}
 
-fn path(window: &Window) -> Option<PathBuf> {
-    let label = window.label();
+fn active_key(window: &Window) -> String {
+    window
+        .state::<WindowGeometry>()
+        .profiles
+        .lock()
+        .ok()
+        .and_then(|profiles| profiles.get(window.label()).cloned())
+        .unwrap_or_else(|| window.label().to_owned())
+}
+
+fn path(window: &Window, label: &str) -> Option<PathBuf> {
     if label != "main" && !label.starts_with("tool-") && !label.starts_with("query-") {
         return None;
     }
@@ -81,23 +93,24 @@ fn work_area(m: &tauri::Monitor) -> (i32, i32, u32, u32) {
 }
 
 /// Called just before the first reveal of every independent native window.
-pub fn restore(webview: &WebviewWindow) {
+pub fn restore(webview: &WebviewWindow) -> bool {
     let window = webview.as_ref().window();
-    let Some(path) = path(&window) else {
-        return;
+    let key = active_key(&window);
+    let Some(path) = path(&window, &key) else {
+        return false;
     };
     let Some(saved) = fs::read(path)
         .ok()
         .filter(|b| b.len() < 4096)
         .and_then(|b| serde_json::from_slice::<Geometry>(&b).ok())
     else {
-        return;
+        return false;
     };
     if saved.width == 0 || saved.height == 0 {
-        return;
+        return false;
     }
     let Ok(monitors) = window.available_monitors() else {
-        return;
+        return false;
     };
     let area = monitors
         .iter()
@@ -113,7 +126,7 @@ pub fn restore(webview: &WebviewWindow) {
                 .map(work_area)
         });
     let Some(area) = area else {
-        return;
+        return false;
     };
     let frame = window
         .outer_size()
@@ -129,64 +142,121 @@ pub fn restore(webview: &WebviewWindow) {
     let g = fit(saved, area, frame);
     let _ = window.set_size(PhysicalSize::new(g.width, g.height));
     let _ = window.set_position(PhysicalPosition::new(g.x, g.y));
-    if let Ok(mut map) = window.state::<WindowGeometry>().0.lock() {
-        map.insert(window.label().into(), g);
+    if let Ok(mut map) = window.state::<WindowGeometry>().normal.lock() {
+        map.insert(key, g);
     }
     if g.maximized {
         let _ = window.maximize();
     }
+    true
 }
 
 pub fn remember_normal(webview: &WebviewWindow) {
     let window = webview.as_ref().window();
+    let key = active_key(&window);
     if let Some(g) = normal(&window) {
-        if let Ok(mut map) = window.state::<WindowGeometry>().0.lock() {
-            map.insert(window.label().into(), g);
+        if let Ok(mut map) = window.state::<WindowGeometry>().normal.lock() {
+            map.insert(key, g);
         }
     }
 }
 
-pub fn event(window: &Window, event: &WindowEvent) {
-    let Some(path) = path(window) else {
+fn persist(window: &Window, key: &str) {
+    let Some(path) = path(window, key) else {
         return;
     };
+    let current = normal(window);
+    let state = window.state::<WindowGeometry>();
+    let Ok(map) = state.normal.lock() else {
+        return;
+    };
+    let Some(mut g) = current.or_else(|| map.get(key).copied()) else {
+        return;
+    };
+    g.maximized = window.is_maximized().unwrap_or(g.maximized);
+    drop(map);
+    if let Some(parent) = path.parent() {
+        let temp = path.with_extension("tmp");
+        let result = fs::create_dir_all(parent)
+            .and_then(|_| {
+                fs::write(
+                    &temp,
+                    serde_json::to_vec(&g).map_err(std::io::Error::other)?,
+                )
+            })
+            .and_then(|_| fs::rename(&temp, &path));
+        if let Err(e) = result {
+            eprintln!("Unable to persist window geometry: {e}");
+        }
+    }
+}
+
+/// Switch between two fixed native tool presentation profiles. The caller
+/// chooses an internal profile, never a renderer-supplied file name or size.
+pub fn use_profile(
+    webview: &WebviewWindow,
+    suffix: &str,
+    default: (f64, f64),
+    min: (f64, f64),
+) -> Result<(), String> {
+    let window = webview.as_ref().window();
+    let old = active_key(&window);
+    let key = format!("{}-{suffix}", window.label());
+    if key == old {
+        return Ok(());
+    }
+    let visible = window.is_visible().map_err(|e| e.to_string())?;
+    if visible {
+        persist(&window, &old);
+    }
+    {
+        let state = window.state::<WindowGeometry>();
+        state
+            .profiles
+            .lock()
+            .map_err(|_| "window geometry lock poisoned")?
+            .insert(window.label().into(), key);
+    }
+    if window.is_maximized().unwrap_or(false) {
+        window.unmaximize().map_err(|e| e.to_string())?;
+    }
+    window
+        .set_min_size(Some(tauri::LogicalSize::new(min.0, min.1)))
+        .map_err(|e| e.to_string())?;
+    window
+        .set_size(tauri::LogicalSize::new(default.0, default.1))
+        .map_err(|e| e.to_string())?;
+    if visible {
+        if !restore(webview) {
+            let _ = window.center();
+        }
+        remember_normal(webview);
+    }
+    Ok(())
+}
+
+pub fn event(window: &Window, event: &WindowEvent) {
+    let key = active_key(window);
+    if path(window, &key).is_none() {
+        return;
+    }
     let state = window.state::<WindowGeometry>();
     match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
             if let Some(g) = normal(window) {
-                if let Ok(mut map) = state.0.lock() {
-                    map.insert(window.label().into(), g);
+                if let Ok(mut map) = state.normal.lock() {
+                    map.insert(key, g);
                 }
             }
         }
-        WindowEvent::CloseRequested { .. } => {
-            let current = normal(window);
-            let Ok(map) = state.0.lock() else {
-                return;
-            };
-            let Some(mut g) = current.or_else(|| map.get(window.label()).copied()) else {
-                return;
-            };
-            g.maximized = window.is_maximized().unwrap_or(g.maximized);
-            drop(map);
-            if let Some(parent) = path.parent() {
-                let temp = path.with_extension("tmp");
-                let result = fs::create_dir_all(parent)
-                    .and_then(|_| {
-                        fs::write(
-                            &temp,
-                            serde_json::to_vec(&g).map_err(std::io::Error::other)?,
-                        )
-                    })
-                    .and_then(|_| fs::rename(&temp, &path));
-                if let Err(e) = result {
-                    eprintln!("Unable to persist window geometry: {e}");
-                }
-            }
-        }
+        WindowEvent::CloseRequested { .. } => persist(window, &key),
         WindowEvent::Destroyed => {
-            if let Ok(mut map) = state.0.lock() {
-                map.remove(window.label());
+            if let Ok(mut map) = state.normal.lock() {
+                let prefix = format!("{}-", window.label());
+                map.retain(|k, _| k != window.label() && !k.starts_with(&prefix));
+            }
+            if let Ok(mut profiles) = state.profiles.lock() {
+                profiles.remove(window.label());
             }
         }
         _ => {}

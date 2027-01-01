@@ -1,6 +1,7 @@
 import {installScopedSelection} from './presentation/scoped-selection.js';
 import {confirmMessage} from './presentation/confirmation.js';
-import {attachPreparedTooltip,hideTooltip,installTitleTooltips} from './views/effect-tooltip.js';
+import {renderSkillAllocationImage,skillAllocationImageTheme} from './presentation/skill-allocation-image.js';
+import {attachPreparedTooltip,hideTooltip,installTitleTooltips,skillTooltipDescription} from './views/effect-tooltip.js';
 import {createNativeHost} from './adapters/native-host.js';
 import {normalizeLocale,translate} from './presentation/strings.js';
 import {stageName,skillPointBalance,skillIconIds,applySkillIcon} from './presentation/skill-tree.js';
@@ -29,7 +30,7 @@ if(typeof tauri?.core?.invoke==='function'){
  const body=element('div',{class:'analysis-body skill-tree-body'},[element('p',{text:t('catalog.loading')})]);
  root.replaceChildren(element('section',{class:'native-tool-surface','aria-label':t('workspace.skillTable')},[body]));
  const hideTip=()=>hideTooltip(document);
- let view=null,editing=false,cards=new Map(),allocation=null,activeStage=0;
+ let view=null,editing=false,cards=new Map(),allocation=null,activeStage=0,iconsReady=Promise.resolve();
  function paint(){
   const {scope,tree,result,message}=view,learned=new Map(scope.levels.map(r=>[r.id,r.level]));
   const nodes=new Map(tree.nodes.map(r=>[r.code,r]));
@@ -64,7 +65,20 @@ if(typeof tauri?.core?.invoke==='function'){
   editing=true;const token=view.token;
   try{
    if(kind==='export'){
-    const count=await adapter.exportAllocation(token);
+    const snapshot=view,exported=await adapter.exportAllocation(token);let count=exported;
+    if(exported?.pngToken){
+     const ticket=exported.pngToken;
+     try{
+      await iconsReady;
+      if(view.token!==token||JSON.stringify(view.scope)!==JSON.stringify(snapshot.scope))throw Error(t('q.scopeMismatch'));
+      const candidates=[...body.querySelectorAll('[data-local-skill-icon]')].filter(img=>img.hasAttribute('src'));
+      await Promise.allSettled(candidates.map(img=>img.decode()));
+      if(view.token!==token||JSON.stringify(view.scope)!==JSON.stringify(snapshot.scope))throw Error(t('q.scopeMismatch'));
+      const icons=new Map(candidates.filter(img=>img.complete&&img.naturalWidth>0).map(img=>[img.dataset.localSkillIcon,img]));
+      const png=await renderSkillAllocationImage(snapshot,locale,icons,skillAllocationImageTheme(getComputedStyle(document.documentElement)));
+      count=await adapter.finishExport(token,ticket,png);
+     }catch(error){await adapter.finishExport(token,ticket,null).catch(()=>{});throw error;}
+    }
     if(count!==null&&view.token===token)allocation.textContent=t('skills.exportDone')+(count?t('skills.exportOutside',{count}):'');
    }else{
     const preview=await adapter.importAllocation(token);
@@ -140,7 +154,8 @@ if(typeof tauri?.core?.invoke==='function'){
     }
     const row=nodes.get(entry.code);if(!row)continue;
     const requirements=(row.requires??[]).map(r=>(nodes.get(r.code)?.name??r.code)+' Lv '+r.level).join(' · ');
-    const content=[element('strong',{text:row.name??row.code}),element('p',{text:t('workspace.skillMax')+': '+row.maximum+(requirements?' · '+requirements:'')}),element('div',{class:'skill-description'},[roRichText(view.descriptions?.[row.code]??[t('workspace.sourceMissing')])])];
+    const detail=skillTooltipDescription(row.name??row.code,row.maximum,requirements,view.descriptions?.[row.code]??[t('workspace.sourceMissing')]);
+    const content=[element('strong',{text:detail.title}),element('p',{text:t('workspace.skillMax')+': '+row.maximum+(requirements?' · '+requirements:'')}),element('div',{class:'skill-description'},[roRichText(detail.description,document,'tooltip')])];
     prerequisites(row.code);
     const card=element('button',{type:'button',class:'skill-tree-card',disabled:!row.id||row.quest,'data-skill-id':row.id??'', 'aria-label':row.name??row.code,onclick:()=>change(row,1),oncontextmenu:e=>{e.preventDefault();change(row,-1);},onmouseenter:()=>hover(row.code),onmouseleave:()=>hover(null)},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:row.name??row.code}),element('output',{text:''}),element('span',{class:'skill-prereq',text:''}),...(row.quest?[element('small',{text:t('workspace.questSkill')})]:[])]);
     attachPreparedTooltip(card,content);
@@ -153,7 +168,8 @@ if(typeof tauri?.core?.invoke==='function'){
   for(const [i,group] of tree.groups.entries())if(!body.querySelector('[data-stage-balance="'+i+'"]'))body.append(element('div',{class:'skill-stage-head'},[element('h3',{text:stageName(group,t,i)}),element('output',{'data-stage-balance':i})]));
   function readonlyCard(row,name,description,commonSkill=false){
    const card=element('div',{class:'skill-tree-card'+(row.level>0?' learned':''),tabindex:'0',...(commonSkill?{'data-common-skill-id':row.id}:{}),'aria-label':name},[element('img',{class:'skill-tree-icon',hidden:'','data-local-skill-icon':row.id??'',alt:''}),element('span',{text:name}),element('output',{text:'Lv '+(row.level??0)+(row.maximum?'/'+row.maximum:'')})]);
-   const content=[element('strong',{text:name}),element('p',{text:commonSkill?t(row.code==='NV_TRICKDEAD'?'skills.noviceOnly':'skills.commonInherited'):t('workspace.skillLearned')+': '+row.level}),element('div',{class:'skill-description'},[roRichText(description??[t('workspace.sourceMissing')])])];
+   const detail=skillTooltipDescription(name,null,null,description??[t('workspace.sourceMissing')]);
+   const content=[element('strong',{text:detail.title}),element('p',{text:commonSkill?t(row.code==='NV_TRICKDEAD'?'skills.noviceOnly':'skills.commonInherited'):t('workspace.skillLearned')+': '+row.level}),element('div',{class:'skill-description'},[roRichText(detail.description,document,'tooltip')])];
    attachPreparedTooltip(card,content);return card;
   }
   const knownIds=new Set([...nodes.values(),...common].map(x=>x.id).filter(Boolean));
@@ -183,7 +199,7 @@ if(typeof tauri?.core?.invoke==='function'){
  async function update(){
   try{
    const next=await adapter.context(),extra=snapshot=>{const ids=new Set([...snapshot.tree.nodes,...(snapshot.tree.common_nodes??[])].map(x=>String(x.id)));return JSON.stringify(snapshot.scope.levels.filter(x=>!ids.has(String(x.id))));},rebuild=!view||next.token!==view.token||extra(next)!==extra(view);
-   view=next;if(rebuild){build();void loadIcons(next);}paint();
+   view=next;if(rebuild){build();iconsReady=loadIcons(next);}paint();
   }catch(error){if(allocation)allocation.textContent=error.message;else body.textContent=error.message;}
   finally{editing=false;}
  }

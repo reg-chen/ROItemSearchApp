@@ -1,6 +1,6 @@
 # Frozen legacy source evidence corrections
 
-This is source provenance and migration compatibility, not new calculation behavior or authoritative live-server rules. Based on the fixed legacy issue ledger and original data in the handoff revision. No private sample project identifiers are included.
+This is source provenance and migration compatibility, not new calculation behavior or authoritative live-server rules. Based on the fixed legacy issue ledger and original data in the frozen reference revision. No private sample project identifiers are included.
 
 - Official `iteminfo_new.lua`: IDs 490906/490822 explicitly describe own refinement +12 and D–A grade; 491122 explicitly describes own +13 and D–A grade. These three IDs, plus the second-pass exact IDs below, are added to the existing refinement-enabled accessory evidence (existing refinable-item Core limits unchanged). 490622 remains ordinary/nonrefinable; another item's refinement text does not qualify. 491122 and 490622 have left-side descriptors. 24753 is `影子咒術手套` (glove), 24754 `影子咒術神盾` (shield), 24309 `影子咒術士神盾` (distinct shield).
 - Occupation source: exact initial job families and slash-separated base labels in the official item descriptions; `四轉及二轉上位擴充職業`, `4轉職業專用`, `除喵族之外的全職業` mapped to the existing supported job catalog, not new invented job IDs. Explicit `要求等級 : 無` means no level restriction. Explicit costume equipment descriptor and parsed slot prevent broad pet-egg name pattern from misclassifying 410029.

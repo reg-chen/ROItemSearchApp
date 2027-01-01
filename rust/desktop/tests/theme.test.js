@@ -70,6 +70,8 @@ test('shared primary and hover foregrounds remain readable in every built-in the
     assert.equal(tokens['--selected'],p.highlighted);
     assert.ok(contrastRatio(tokens['--accent'],tokens['--primary-text'])>=4.5,skin.id+' '+mode+' primary');
     assert.ok(contrastRatio(tokens['--subtle'],tokens['--hover-text'])>=4.5,skin.id+' '+mode+' hover');
+    assert.ok(contrastRatio(p.tooltip,tokens['--tooltip-text'])>=4.5);
+    assert.ok(contrastRatio(p.tooltip,tokens['--tooltip-muted'])>=4.5);
   }
   const p={...presets[0].dark,highlight:'#333333',highlighted:'#000000',alternate:'#222222',text:'#000000'};
   const tokens=cssTokens(p);

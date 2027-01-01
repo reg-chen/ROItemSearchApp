@@ -124,7 +124,80 @@ test('survival summary uses Core fields, distinguishes missing values and format
  assert.equal(rows['近距離承傷'],'16.58%');
  assert.equal(rows['魔法承傷'],'29.04%');
  assert.equal(rows['SP 消耗量變動'],'-10%');
+ assert.deepEqual(survivalRows(data).slice(11).map(([label])=>label),['HP 自然回復加成','SP 自然回復加成','HP 恢復 / 6秒','SP 恢復 / 8秒','HP 平均 / 秒','SP 平均 / 秒','HP 藥水恢復率','SP 藥水恢復率','SP 消耗量變動']);
  assert.equal(rows['SP 恢復 / 8秒'],'—');
  assert.equal(rows['HP 平均 / 秒'],'6.25');
  assert.deepEqual(survivalRows({}),[]);
+});
+
+
+test('natural recovery percentage is an extra modifier and not zero HP/SP recovery',async()=>{
+ const {survivalRows}=await import('../ui/views/calculation.js');
+ const rows=Object.fromEntries(survivalRows({survival:{hpRecoveryPercent:0,spRecoveryPercent:0,hpTick:120,spTick:40}}));
+ assert.equal(rows['HP 自然回復加成'],'0%');assert.equal(rows['SP 自然回復加成'],'0%');
+ assert.equal(rows['HP 恢復 / 6秒'],'120');assert.equal(rows['SP 恢復 / 8秒'],'40');
+});
+
+test('visual ATK and MATK preserve front/back as RO pairs without altering legacy text or comparison deltas',async()=>{
+ const {damageReport}=await import('../ui/views/calculation.js');
+ const segment=kind=>({label:'main',input:{kind,attack_element:0},hitMin:'1',hitMax:'1',hits:1,totalMin:'1',totalMax:'1',steps:[]});
+ const cases=[
+  ['magic',{matkf:'1417',back_matk:1869},'MATK','前MATK','後MATK','attack.matkf','attack.back_matk'],
+  ['physical',{physical_front_base:'1417',physical_back_display:1869,dex_weapon:true},'ATK (DEX系)','前ATK (DEX系)','後ATK (DEX系)','attack.physical_front_base','attack.physical_back_display']
+ ];
+ for(const [kind,attack,label,front,back,frontKey,backKey] of cases){
+  const view={damage:{attack,segments:[segment(kind)],totalMin:'1',totalMax:'1'}};
+  const rows=damageReport(view,t);
+  const first=rows.find(r=>r.label===front),second=rows.find(r=>r.label===back);
+  assert.equal(first.uiRow.label,label);assert.equal(first.uiRow.value,'1,417 + 1,869');assert.equal(second.uiHidden,true);
+  const text=damageText(view,t);assert.ok(text.includes(front+':'));assert.ok(text.includes(back+':'));assert.ok(!text.includes('1,417 + 1,869'));
+  const worksheet={
+   [frontKey]:{baseline:'1400',current:'1417',delta:{absolute:'17'}},
+   [backKey]:{baseline:1900,current:1869,delta:{absolute:-31}}
+  };
+  const compared=damageReport(view,t,false,worksheet).find(r=>r.label===front);
+  assert.deepEqual(compared.uiRow.comparison,{before:'1,400 + 1,900',after:'1,417 + 1,869',detail:'(前 +17 / 後 -31)'});
+  const partial=damageReport(view,t,false,{[frontKey]:worksheet[frontKey]});
+  assert.equal(partial.find(r=>r.label===front).uiRow,undefined);
+  assert.ok(!partial.find(r=>r.label===back).uiHidden);
+ }
+});
+
+test('target defense uses front + back in the UI without reordering the legacy worksheet',async()=>{
+ const {damageReport}=await import('../ui/views/calculation.js');
+ for(const [kind,stat,field,stepName] of [['magic','MDEF','mdef','mdef_flat'],['physical','DEF','def','def_flat']]){
+  const segment={label:'main',input:{kind,attack_element:0},hitMin:'1',hitMax:'1',hits:1,totalMin:'1',totalMax:'1',steps:[{stage:stepName,operation:'subtract',max:{bonus:25}}]};
+  const view={damage:{attack:{target:{[field]:600}},segments:[segment],totalMin:'1',totalMax:'1'}};
+  const rows=damageReport(view,t),rear=rows.find(r=>r.label==='後'+stat),front=rows.find(r=>r.label==='前'+stat);
+  assert.equal(rear.uiRow.label,'目標 '+stat);assert.equal(rear.uiRow.value,'25 + 600');assert.equal(front.uiHidden,true);
+  assert.ok(rows.indexOf(rear)<rows.indexOf(front));
+  const text=damageText(view,t);assert.ok(text.includes('後'+stat+':'));assert.ok(text.includes('前'+stat+':'));assert.ok(!text.includes('25 + 600'));
+  const k='segment.main.0.step.'+kind+'.'+stepName+'.subtract.0';
+  const comparison=damageReport(view,t,false,{[k]:{baseline:20,current:25,delta:{absolute:5}},['attack.target.'+field]:{baseline:650,current:600,delta:{absolute:-50}}}).find(r=>r.label==='後'+stat).uiRow.comparison;
+  assert.deepEqual(comparison,{before:'20 + 650',after:'25 + 600',detail:'(前 +5 / 後 -50)'});
+ }
+});
+
+test('visual attack percent and trait multiplier occupy adjacent cells without changing the legacy worksheet',async()=>{
+ const {damageReport}=await import('../ui/views/calculation.js');
+ for(const [kind,percent,trait,stage] of [['magic','MATK%','S.MATK','smatk'],['physical','物理ATK%','P.ATK','patk']]){
+  const view={damage:{attack:{atk_percent:100},segments:[{label:'main',input:{kind,attack_element:0},hitMin:'1',hitMax:'1',hits:1,totalMin:'1',totalMax:'1',steps:[{stage,max:{bonus:10}},{stage:'matk_percent',max:{bonus:100}}]}],totalMin:'1',totalMax:'1'}};
+  const rows=damageReport(view,t),a=rows.find(r=>r.label===percent),b=rows.find(r=>r.label===trait);
+  assert.equal(a.uiAfter[0].label,trait);assert.equal(b.uiHidden,true);
+  assert.equal(a.uiAfter[0].value,'10');
+  const text=damageText(view,t);assert.ok(text.indexOf(percent+':')<text.indexOf('魔物增傷:'));assert.ok(text.indexOf('魔物增傷:')<text.indexOf(trait+':'));
+ }
+});
+
+test('skill probabilities and official SP cost are displayed without changing damage or inferring missing values',()=>{
+ const segment={label:'main',input:{kind:'physical',attack_element:0},hitMin:'100',hitMax:'100',hits:1,skillResult:'100',formula:'100',steps:[],criticalProbability:{probability:{current_percent:25,required_cri:120}}};
+ const data={damage:{skillName:'test',segments:[segment],totalMin:'100',totalMax:'100',physicalHit:{flee:210,final_percent:85},spCost:{final_cost:25}},accuracy:{hit:300},criticalProbability:{required_cri:120,weapon_multiplier:1}};
+ const out=damageText(data,t);
+ assert.match(out,/技能命中率:\s+85%/);
+ assert.match(out,/技能暴擊率:\s+25%/);
+ assert.match(out,/技能 SP 消耗:\s+25/);
+ assert.match(out,/總傷害:\s+100/);
+ const absent=damageText({...data,criticalProbability:null,damage:{...data.damage,physicalHit:null,spCost:null,segments:[{...segment,criticalProbability:null}]}},t);
+ assert.match(absent,/技能命中率:\s+—/);
+ assert.match(absent,/總傷害:\s+100/);
 });

@@ -62,9 +62,30 @@ export function contrastRatio(background,foreground){
   const a=relativeLuminance(background),b=relativeLuminance(foreground);
   return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
 }
-function readableForeground(background,preferred){
+export function readableForeground(background,preferred){
   return contrastRatio(background,preferred)>=4.5?preferred:
     contrastRatio(background,'#000000')>=contrastRatio(background,'#ffffff')?'#000000':'#ffffff';
+}
+// Blend along the source hue towards a neutral endpoint. Keep existing
+// readable colors unchanged, including light-theme dark semantic colors.
+// Quantize before testing so the actual CSS color meets the threshold.
+export function mixHex(from,to,amount){
+  return '#'+[1,3,5].map(i=>Math.round(parseInt(from.slice(i,i+2),16)*(1-amount)+parseInt(to.slice(i,i+2),16)*amount).toString(16).padStart(2,'0')).join('');
+}
+export function readableRichColor(background,source){
+  if(contrastRatio(background,source)>=4.5)return source;
+  const candidates=[];
+  for(const endpoint of ['#000000','#ffffff']){
+    if(contrastRatio(background,endpoint)<4.5)continue;
+    let low=0,high=1;
+    for(let step=0;step<16;step++){
+      const mid=(low+high)/2;
+      if(contrastRatio(background,mixHex(source,endpoint,mid))>=4.5)high=mid;
+      else low=mid;
+    }
+    candidates.push({amount:high,color:mixHex(source,endpoint,high)});
+  }
+  return candidates.sort((a,b)=>a.amount-b.amount)[0].color;
 }
 export function cssTokens(palette){
   const fields={bg:'window',surface:'base',subtle:'alternate',button:'button',text:'text',muted:'muted',border:'border',accent:'highlight',selected:'highlighted',tooltip:'tooltip',edge:'light',shadow:'shadow',focus:'highlight'};
@@ -72,5 +93,7 @@ export function cssTokens(palette){
   // Preserve original palette values; derive readable control-state foregrounds.
   tokens['--primary-text']=readableForeground(palette.highlight,palette.highlighted);
   tokens['--hover-text']=readableForeground(palette.alternate,palette.text);
+  tokens['--tooltip-text']=readableRichColor(palette.tooltip,palette.text);
+  tokens['--tooltip-muted']=readableRichColor(palette.tooltip,palette.muted);
   return tokens;
 }

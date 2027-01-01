@@ -1,5 +1,5 @@
 //! Modeless monster lookup, bound to an originating editor target.
-//! Only native-verified snapshots may be submitted to the main editor.
+//! Native-verified snapshots and validated manual scenario fields may be submitted.
 use crate::commands::{lock, worker, HostState};
 use ro_core::{
     core::io::{
@@ -25,6 +25,65 @@ pub struct Scope {
     pane: String,
     baseline: String,
     current_snapshot: Option<Monster>,
+    mode: Option<String>,
+    manual: Option<ManualTarget>,
+}
+/// Only existing scenario fields are editable; no arbitrary project patch,
+/// file path, monster identity or unverified API snapshot can cross this IPC.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManualTarget {
+    size: u8,
+    element: u8,
+    element_lv: u8,
+    race: u8,
+    #[serde(rename = "class")]
+    class_id: u8,
+    defc: u32,
+    def: u32,
+    res: u32,
+    mdefc: u32,
+    mdef: u32,
+    mres: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    monster_luk: Option<f64>,
+    monster_attack_element: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enemy_flee: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enemy_required_cri: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enemy_luck: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    target_conditions: Vec<ro_core::skill_rules::TargetCondition>,
+}
+impl ManualTarget {
+    fn valid(&self) -> bool {
+        self.size <= 2
+            && self.element <= 9
+            && (1..=4).contains(&self.element_lv)
+            && self.race <= 9
+            && self.class_id <= 2
+            && self.monster_attack_element <= 9
+            && [
+                self.defc, self.def, self.res, self.mdefc, self.mdef, self.mres,
+            ]
+            .iter()
+            .all(|n| *n <= 1_000_000)
+            && self
+                .monster_luk
+                .is_none_or(|n| (0.0..=1_000_000.0).contains(&n))
+            && self
+                .enemy_flee
+                .is_none_or(|n| (0.0..=1_000_000.0).contains(&n))
+            && self
+                .enemy_luck
+                .is_none_or(|n| (0.0..=1_000_000.0).contains(&n))
+            && self.target_conditions.len() <= 4
+            && self
+                .enemy_required_cri
+                .is_none_or(|n| (100.0..=1_000_000.0).contains(&n))
+    }
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,12 +97,21 @@ pub struct Patch {
     token: u32,
     scope: Scope,
     monster: Option<Monster>,
+    manual: Option<ManualTarget>,
+    detach: bool,
+}
+#[derive(Clone)]
+struct PendingSelection {
+    monster: Option<Monster>,
+    manual: Option<ManualTarget>,
+    detach: bool,
 }
 struct Session {
     view: View,
     revision: u64,
     resolved: Option<Monster>,
-    pending: Option<Option<Monster>>,
+    pending: Option<PendingSelection>,
+    pending_save: Option<(String, ro_host_core::monster_api::PreparedMonsterJson)>,
     claimed: bool,
 }
 #[derive(Default)]
@@ -75,6 +143,10 @@ pub async fn monster_window_open(
     require(&window, "main")?;
     if scope.project_id == 0
         || !matches!(scope.pane.as_str(), "damage" | "defense")
+        || scope
+            .mode
+            .as_ref()
+            .is_some_and(|m| !matches!(m.as_str(), "edit" | "lookup"))
         || scope.baseline.len() > 64 * 1024
         || scope.current_snapshot.as_ref().is_some_and(|m| {
             scope.target_id.as_deref() != Some(m.monster_id.to_string().as_str())
@@ -98,6 +170,7 @@ pub async fn monster_window_open(
         revision: 0,
         resolved: None,
         pending: None,
+        pending_save: None,
         claimed: false,
     });
     drop(guard);
@@ -112,7 +185,7 @@ pub async fn monster_window_open(
     }
     if let Err(e) =
         WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("monster-window.html".into()))
-            .title("怪物查詢")
+            .title("敵方編輯器")
             .inner_size(1120., 850.)
             .min_inner_size(810., 640.)
             .visible(false)
@@ -124,6 +197,17 @@ pub async fn monster_window_open(
         return Err(e.to_string());
     }
     Ok(())
+}
+#[tauri::command]
+pub fn monster_window_mode(window: WebviewWindow, token: u32, mode: &str) -> Result<(), String> {
+    check(&window, token)?;
+    match mode {
+        "edit" => crate::window_geometry::use_profile(&window, "edit", (800., 440.), (640., 390.)),
+        "lookup" => {
+            crate::window_geometry::use_profile(&window, "lookup", (1120., 850.), (810., 640.))
+        }
+        _ => Err("invalid monster window mode".into()),
+    }
 }
 #[tauri::command]
 pub fn monster_window_context(window: WebviewWindow) -> Result<View, String> {
@@ -241,14 +325,32 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
         let mut rows: BTreeMap<u32, String> = runtime
             .monsters
             .iter()
-            .filter_map(|r| {
-                runtime
-                    .monster_snapshot(r.id.get())
-                    .ok()
-                    .map(|m| (r.id.get(), m.name.clone()))
-            })
+            .map(|r| (r.id.get(), r.name.clone()))
             .collect();
         drop(p);
+        if let Some(root) = lock(&state.data_root)?.clone() {
+            let dir = root.join("monster");
+            if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir())
+                && dir.canonicalize().ok().as_deref() == Some(dir.as_path())
+            {
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten().take(512) {
+                        let name = entry.file_name();
+                        let Some(id) = name
+                            .to_str()
+                            .and_then(|s| s.strip_suffix(".json"))
+                            .and_then(|s| ro_host_core::monster_api::canonical_id(s).ok())
+                        else {
+                            continue;
+                        };
+                        if let Ok(saved) = ro_host_core::monster_api::read_local_monster(&root, id)
+                        {
+                            rows.insert(id, saved.monster.name);
+                        }
+                    }
+                }
+            }
+        }
         if let Some(parent) = app
             .path()
             .app_local_data_dir()
@@ -293,14 +395,24 @@ pub async fn monster_window_presets(window: WebviewWindow, token: u32) -> Result
     check(&window, token)?;
     Ok(result)
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LookupView {
+    #[serde(flatten)]
+    result: ro_host_core::monster_api::MonsterLookupOutcome,
+    save_status: Option<&'static str>,
+    save_token: Option<String>,
+    save_error: Option<String>,
+}
 #[tauri::command]
 pub async fn monster_window_lookup(
     window: WebviewWindow,
     token: u32,
     id: String,
     fresh: bool,
-) -> Result<ro_host_core::monster_api::MonsterLookup, String> {
+) -> Result<LookupView, String> {
     check(&window, token)?;
+    let data_root = lock(&window.app_handle().state::<HostState>().data_root)?.clone();
     let revision = {
         let state = window.app_handle().state::<MonsterWindow>();
         let mut guard = lock(&state.inner)?;
@@ -314,6 +426,7 @@ pub async fn monster_window_lookup(
         }
         s.revision = s.revision.checked_add(1).ok_or("lookup exhausted")?;
         s.resolved = None;
+        s.pending_save = None;
         s.revision
     };
     let result =
@@ -325,8 +438,136 @@ pub async fn monster_window_lookup(
         .as_mut()
         .filter(|s| s.view.token == token && s.revision == revision)
         .ok_or("stale monster lookup result")?;
-    s.resolved = Some(result.monster.clone());
+    let mut view = LookupView {
+        result,
+        save_status: None,
+        save_token: None,
+        save_error: None,
+    };
+    let ro_host_core::monster_api::MonsterLookupOutcome::Full(full) = &view.result else {
+        return Ok(view);
+    };
+    s.resolved = Some(full.monster.clone());
+    let prepared = match full.source {
+        "api_live" => {
+            if *lock(&window.app_handle().state::<HostState>().data_root)? != data_root {
+                Some(Err("Selected data directory changed".into()))
+            } else {
+                Some(
+                    data_root
+                        .as_deref()
+                        .ok_or("Data directory unavailable".to_owned())
+                        .and_then(|root| {
+                            ro_host_core::monster_api::PreparedMonsterJson::prepare(root, full)
+                        }),
+                )
+            }
+        }
+        "ragnaplace_live" => Some(
+            window
+                .app_handle()
+                .path()
+                .app_local_data_dir()
+                .map_err(|e| e.to_string())
+                .and_then(|root| {
+                    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+                    ro_host_core::monster_api::PreparedMonsterJson::prepare(&root, full)
+                }),
+        ),
+        _ => None,
+    };
+    if let Some(prepared) = prepared {
+        match prepared {
+            Ok(save) if save.requires_confirmation() => {
+                let save_token = revision.to_string();
+                s.pending_save = Some((save_token.clone(), save));
+                view.save_status = Some("confirm");
+                view.save_token = Some(save_token);
+            }
+            Ok(save) => match save.commit() {
+                Ok(()) => view.save_status = Some("saved"),
+                Err(error) => {
+                    view.save_status = Some("error");
+                    view.save_error = Some(error);
+                }
+            },
+            Err(error) => {
+                view.save_status = Some("error");
+                view.save_error = Some(error);
+            }
+        }
+    }
+    Ok(view)
+}
+/// User-initiated lookup of a single monster's drop list. No project
+/// mutation, renderer paths/keys, generic URLs, or bulk enumeration.
+#[tauri::command]
+pub async fn monster_window_drops(
+    window: WebviewWindow,
+    token: u32,
+    id: String,
+    fresh: bool,
+) -> Result<ro_host_core::monster_api::DropLookup, String> {
+    check(&window, token)?;
+    let id = ro_host_core::monster_api::canonical_id(&id)?;
+    let app = window.app_handle().clone();
+    let result = worker(move || {
+        let state = app.state::<HostState>();
+        let cache = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| "Local cache directory unavailable")?;
+        let data = lock(&state.data_root)?.clone();
+        let mut result = lock(&state.monster_apis)?.drops(&cache, data.as_deref(), id, fresh)?;
+        // Prefer current local client item names, without another API request.
+        if let Some(runtime) = lock(&state.persistence)?.runtime_snapshot() {
+            for row in &mut result.report.rows {
+                if let Some(item) = row
+                    .item_id
+                    .parse::<u64>()
+                    .ok()
+                    .and_then(|id| runtime.items.get(id))
+                {
+                    row.name = Some(item.display_name());
+                }
+            }
+        }
+        Ok(result)
+    })
+    .await?;
+    check(&window, token)?;
     Ok(result)
+}
+
+/// Consumes the exact pending native save once; renderer supplies no path,
+/// snapshot bytes or credentials.
+#[tauri::command]
+pub fn monster_window_save(
+    window: WebviewWindow,
+    token: u32,
+    save_token: String,
+    accepted: bool,
+) -> Result<(), String> {
+    check(&window, token)?;
+    let state = window.app_handle().state::<MonsterWindow>();
+    let mut guard = lock(&state.inner)?;
+    let s = guard
+        .1
+        .as_mut()
+        .filter(|s| s.view.token == token)
+        .ok_or("stale monster save")?;
+    if !s
+        .pending_save
+        .as_ref()
+        .is_some_and(|(t, _)| *t == save_token)
+    {
+        return Err("stale monster save".into());
+    }
+    let (_, save) = s.pending_save.take().ok_or("no pending monster save")?;
+    if accepted {
+        save.commit()?;
+    }
+    Ok(())
 }
 #[tauri::command]
 pub fn monster_window_link(
@@ -348,8 +589,17 @@ pub fn monster_window_submit(
     window: WebviewWindow,
     token: u32,
     id: Option<String>,
+    manual: Option<ManualTarget>,
+    detach: Option<bool>,
 ) -> Result<(), String> {
     check(&window, token)?;
+    let detach = detach.unwrap_or(false);
+    if detach && (id.is_some() || manual.is_none()) {
+        return Err("invalid manual target identity".into());
+    }
+    if manual.as_ref().is_some_and(|m| !m.valid()) {
+        return Err("invalid target editor values".into());
+    }
     let state = window.app_handle().state::<MonsterWindow>();
     let mut guard = lock(&state.inner)?;
     let s = guard
@@ -370,7 +620,11 @@ pub fn monster_window_submit(
         ),
         None => None,
     };
-    s.pending = Some(monster);
+    s.pending = Some(PendingSelection {
+        monster,
+        manual,
+        detach,
+    });
     s.claimed = false;
     drop(guard);
     if let Err(error) = window
@@ -396,7 +650,7 @@ pub fn monster_window_pending(window: WebviewWindow, token: u32) -> Result<Patch
         .as_mut()
         .filter(|s| s.view.token == token && !s.claimed)
         .ok_or("stale monster selection")?;
-    let monster = s
+    let selection = s
         .pending
         .as_ref()
         .ok_or("no pending monster selection")?
@@ -405,7 +659,9 @@ pub fn monster_window_pending(window: WebviewWindow, token: u32) -> Result<Patch
     Ok(Patch {
         token,
         scope: s.view.scope.clone(),
-        monster,
+        monster: selection.monster,
+        manual: selection.manual,
+        detach: selection.detach,
     })
 }
 #[tauri::command]
@@ -445,9 +701,9 @@ pub fn monster_window_ready(
     require(&window, LABEL)?;
     window
         .set_title(if locale == "en-US" {
-            "Monster lookup"
+            "Enemy editor"
         } else {
-            "怪物查詢"
+            "敵方編輯器"
         })
         .map_err(|e| e.to_string())?;
     crate::query_windows::reveal_window(&window, background)
@@ -462,4 +718,39 @@ pub fn closed(app: &AppHandle) {
     if let Ok(mut guard) = lock(&state.inner) {
         guard.1 = None;
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ManualTarget;
+
+    #[test]
+    fn manual_editor_rejects_invalid_ranges_and_unknown_fields() {
+        let base = serde_json::json!({
+            "size": 2, "element": 0, "element_lv": 1, "race": 0, "class": 1,
+            "defc": 25, "def": 100, "res": 0, "mdefc": 25, "mdef": 100,
+            "mres": 0, "monster_luk": 7.5, "monster_attack_element": 0
+        });
+        let target: ManualTarget = serde_json::from_value(base.clone()).unwrap();
+        assert!(target.valid());
+        let mut optional = base.clone();
+        optional.as_object_mut().unwrap().remove("monster_luk");
+        optional["enemy_flee"] = 210.into();
+        optional["enemy_required_cri"] = 125.into();
+        optional["target_conditions"] = serde_json::json!(["frost"]);
+        assert!(serde_json::from_value::<ManualTarget>(optional)
+            .unwrap()
+            .valid());
+        let mut invalid = base.clone();
+        invalid["element_lv"] = 5.into();
+        assert!(!serde_json::from_value::<ManualTarget>(invalid)
+            .unwrap()
+            .valid());
+        let mut invalid = base.clone();
+        invalid["def"] = (-1).into();
+        assert!(serde_json::from_value::<ManualTarget>(invalid).is_err());
+        let mut invalid = base;
+        invalid["target_id"] = 1234.into();
+        assert!(serde_json::from_value::<ManualTarget>(invalid).is_err());
+    }
 }
