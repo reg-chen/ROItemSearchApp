@@ -569,13 +569,16 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    const other=dual()?results.get(method+(objective==='cost'?'-steps':'')):null;
    const snapshot=objective==='attempts'?dualSnapshot:optimizedSnapshot;
    const differenceAgainst=other??mathResult;
+   const differenceLabel=t(other?'refine.deltaOther':'refine.deltaExpected');
+   const attemptsDelta=differenceAgainst&&data.acquisition?.totalCost&&differenceAgainst.acquisition?.totalCost
+    ?signedBudgetDifference(data.optimization.expectedAttempts??{numerator:data.attempts,denominator:'1'},differenceAgainst.optimization.expectedAttempts??{numerator:differenceAgainst.attempts,denominator:'1'},method==='simulation'&&!!other):null;
    const qtyCell=(value,expected,zeny=false)=>{
     const luck=expected==null?null:budgetLuck(value,expected);
     return el('td',{},[el('span',{text:formatBudgetQuantity(value,zeny)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:t('q.budgetLuck.'+luck)+' · '+formatBudgetQuantity(expected,zeny),role:'img'})]:[]),...(expected!=null?[el('small',{class:'budget-quantity-difference'},[differenceNode(el,decimalBudgetDifference(value,expected,zeny))])]:[])]);
    };
    let reportNode;
    if(data.acquisition&&data.optimization&&snapshot){
-    reportNode=refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,mathResult,quote:snapshot.quote,comparisonResult:dual()?differenceAgainst:null,baseName:selectedEquipment()?.name??t('refine.baseEquipment'),stateLabel,onError:openError});
+    reportNode=refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,mathResult,quote:snapshot.quote,comparisonResult:dual()?differenceAgainst:null,differenceLabel,baseName:selectedEquipment()?.name??t('refine.baseEquipment'),stateLabel,onError:openError});
    }else{
    const base=!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount)?{
     label:((legacyBase()?selectedEquipment():selectedShadow())?.name? (legacyBase()?selectedEquipment():selectedShadow()).name+' · ':'')+t('refine.baseCopies',{refine:baseRefine()}),quantity:data.baseEquipmentCount,price:currentBasePrice,
@@ -621,11 +624,10 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    if(policy){panels.push(policy);policySlot.hidden=policy.hidden;}
    resultNode.append(el('section',{class:'enchant-budget-case','data-refinement-objective':objective??'single','data-refinement-method':method},[
     el('h4',{class:'budget-case-title',text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')+(objective?' · '+t(objective==='cost'?'refine.routeMinimum':'refine.routeSteps'):'')}),
-    el('p',{class:'muted',title:method==='mathematical'&&data.optimization?.expectedAttempts?data.optimization.expectedAttempts.numerator+'/'+data.optimization.expectedAttempts.denominator:undefined,text:t(method==='mathematical'?'refine.expectedAttempts':'refine.attempts',{count:method==='mathematical'?expectedAttempts(data):formatBudgetQuantity(data.attempts)})}),
-    ...(differenceAgainst&&data.acquisition?.totalCost&&differenceAgainst.acquisition?.totalCost?[el('p',{class:'refinement-difference'},[
-     el('span',{text:t(other?'refine.deltaOther':'refine.deltaExpected')+' · '+t('refine.deltaCost')+' '}),differenceNode(el,signedBudgetDifference(data.acquisition.totalCost,differenceAgainst.acquisition.totalCost,true)),
-     el('span',{text:' · '+t('refine.deltaAttempts')+' '}),differenceNode(el,signedBudgetDifference(data.optimization.expectedAttempts??{numerator:data.attempts,denominator:'1'},differenceAgainst.optimization.expectedAttempts??{numerator:differenceAgainst.attempts,denominator:'1'},method==='simulation'&&!!other))
-    ])]:[]),
+    el('p',{class:'muted refinement-attempts',title:method==='mathematical'&&data.optimization?.expectedAttempts?data.optimization.expectedAttempts.numerator+'/'+data.optimization.expectedAttempts.denominator:undefined},[
+     el('span',{text:t(method==='mathematical'?'refine.expectedAttempts':'refine.attempts',{count:method==='mathematical'?expectedAttempts(data):formatBudgetQuantity(data.attempts)})}),
+     ...(attemptsDelta!==null?[el('span',{class:'refinement-attempts-delta',title:differenceLabel+' · '+t('refine.deltaAttempts')},[differenceNode(el,attemptsDelta)])]:[])
+    ]),
     ...(data.hammer?.finalRefine!=null?[el('p',{text:t('refine.hammerFinal',{refine:data.hammer.finalRefine})})]:[]),
     ...(optimizationNote?[optimizationNote,stale]:[]),...[...assumptions.values()].map(text=>el('p',{class:'muted',text})),reportNode,
     el('details',{open:true},[el('summary',{text:t(data.acquisition?'refine.refinementActions':'q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','refine.failureStay','refine.failureDrop','refine.failureBreak',...(data.hammer?['refine.failureOther']:[])],actionRows,'enchant-budget-actions')]),...(hammerDetails?[hammerDetails]:[])

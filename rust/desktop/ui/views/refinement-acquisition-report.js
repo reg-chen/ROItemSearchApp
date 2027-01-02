@@ -6,7 +6,7 @@ import {luckIcons} from '../state/budget-results.js';
 
 // Core is the sole source of phase costs and total cost. The renderer only
 // projects exact quantities into the previously chosen acquisition routes.
-export function refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,mathResult,comparisonResult=null,quote,baseName,stateLabel,onError}){
+export function refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,mathResult,comparisonResult=null,differenceLabel=null,quote,baseName,stateLabel,onError}){
  const acquisition=data.acquisition,expected=mathResult?.acquisition,difference=comparisonResult?.acquisition??expected,simulation=!data.optimization.expectedCost;
  const keys=['first','replacements','refinement'];
  const count=value=>formatBudgetExact(value,simulation);
@@ -55,9 +55,14 @@ export function refinementAcquisitionReport({element:el,t,adapter,priceEditor,da
   const amount=isOverall?formatBudgetQuantity(authoritative.roundedZeny,true):money(authoritative);
   const missing=(data.optimization.unpricedCandidates??0)+(data.optimization.unpricedBase?1:0);
   const footer=isOverall?t(missing?'q.budgetPricePartial':'q.budgetPriceTotal',{amount,missing}):t('refine.phaseCost',{amount});
+  const costDelta=isOverall&&difference?.totalCost?signedBudgetDifference(authoritative,difference.totalCost,true):null;
+  const output=el('output',{class:isOverall?'budget-report-total':'refinement-phase-total',text:footer});
+  const contents=costDelta===null?[output]:[el('div',{class:'refinement-total-line'},[
+   el('span',{class:'refinement-cost-delta',title:(differenceLabel??t('refine.deltaExpected'))+' · '+t('refine.deltaCost')},[differenceNode(el,costDelta)]),output
+  ])];
   return el('table',{class:'analysis-table budget-material-table'},[
    el('thead',{},[el('tr',{},['q.material','q.budgetUnitPrice','q.quantity','q.budgetLineTotal'].map(k=>el('th',{scope:'col',text:t(k)})))]),
-   el('tbody',{},cells),el('tfoot',{},[el('tr',{},[el('td',{colspan:4},[el('output',{class:isOverall?'budget-report-total':'refinement-phase-total',text:footer})])])])
+   el('tbody',{},cells),el('tfoot',{},[el('tr',{},[el('td',{colspan:4},contents)])])
   ]);
  }
  const phases=keys.map(key=>{

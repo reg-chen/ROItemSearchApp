@@ -565,7 +565,11 @@ select:not([multiple]):not([size]),select[size="1"] {
 .signed-difference.negative{color:var(--negative)}
 .signed-difference.neutral{color:var(--muted)}
 .budget-quantity-difference{display:block;font-variant-numeric:tabular-nums}
-.refinement-difference{display:flex;flex-wrap:wrap;gap:3px 5px;align-items:baseline;font-variant-numeric:tabular-nums}
+/* Put comparisons next to the metrics they describe, never on a duplicate row. */
+.refinement-attempts,.refinement-total-line{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-variant-numeric:tabular-nums}
+.refinement-attempts-delta,.refinement-cost-delta{min-width:0;overflow-wrap:anywhere}
+.refinement-total-line{justify-content:space-between;text-align:left}
+.refinement-total-line>.budget-report-total{margin-left:auto;text-align:right;min-width:0}
 .refinement-results[data-comparison=true]{max-width:var(--refinement-content-width)}
 .refinement-strategy-slot[data-comparison=true]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .refinement-strategy-slot[data-comparison=true][hidden]{display:none}
@@ -582,4 +586,14 @@ select:not([multiple]):not([size]),select[size="1"] {
 
 @container budget-workspace (max-width:1011px){
  .refinement-strategy-slot[data-comparison=true],.refinement-results[data-comparison=true]{max-width:min(100%,var(--refinement-row-width))}
+}
+
+/* Three reports fit only when each retains the existing readable card width.
+   Leave the two-strategy layout intact at smaller widths. */
+@container budget-workspace (min-width:1530px){
+ .refinement-results[data-comparison=true]:has(>.enchant-budget-case:nth-child(3)){
+  max-width:calc(var(--refinement-row-width)*3 + 24px);
+  grid-template-columns:repeat(3,minmax(0,1fr))
+ }
+ .refinement-results[data-comparison=true]:has(>.enchant-budget-case:nth-child(3))>.enchant-budget-case{grid-column:auto}
 }

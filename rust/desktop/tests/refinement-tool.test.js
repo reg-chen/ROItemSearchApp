@@ -753,16 +753,31 @@ for(const variant of ['legacy','cost','dual'])test(variant==='dual'?'actual dual
  assert.equal(find(root,n=>n['data-refinement-method']==='mathematical').length,2);
  assert.ok(find(root,n=>n.class==='signed-difference positive').length);
  assert.ok(find(root,n=>n.class==='signed-difference negative').length);
+ const checkInlineComparison=(method,count)=>{
+  const cards=find(root,n=>n['data-refinement-method']===method);
+  assert.equal(cards.length,count);
+  for(const card of cards){
+   assert.equal(find(card,n=>n.class==='refinement-difference').length,0);
+   const attempts=find(card,n=>n.class==='muted refinement-attempts')[0];
+   assert.equal(find(attempts,n=>n.class==='refinement-attempts-delta').length,1);
+   const footer=find(card,n=>n.class==='refinement-total-line')[0];
+   assert.equal(footer.children[0].class,'refinement-cost-delta');
+   assert.equal(footer.children[1].class,'budget-report-total');
+   assert.ok(find(footer,n=>n.class?.startsWith('signed-difference ')).length);
+  }
+ };
+ checkInlineComparison('mathematical',2);
  const simulationCost=find(root,n=>n.tag==='button'&&n.textContent==='refine.simulateCost')[0];
  const simulationSteps=btn('refine.simulateSteps');
  assert.equal(simulationCost.disabled,false);assert.equal(simulationSteps.disabled,false);
  simulationSteps.onclick();await wait();
+ checkInlineComparison('simulation',1);
  const stepsReceipt=requests.at(-1).optimization.strategy;
  assert.equal(requests.at(-1).optimization.objective,'attempts');
  simulationCost.onclick();await wait();
  assert.equal(requests.at(-1).optimization.objective,'cost');
  assert.notDeepEqual(requests.at(-1).optimization.strategy,stepsReceipt);
- assert.equal(find(root,n=>n['data-refinement-method']==='simulation').length,2);
+ checkInlineComparison('simulation',2);
  assert.equal(JSON.parse(storage.get(settingsKey)).routeMode,'compare');
  const oldCount=requests.length;get('refine.goal').oninput();await wait();assert.equal(requests.length,oldCount);
  storage.set('ro-budget-zeny-prices-v1',JSON.stringify({...prices,985:'20'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});
