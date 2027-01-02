@@ -58,6 +58,9 @@ fn main() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                if window.label() == "tool-refinement" {
+                    commands::catalog::close_refinement_scope(window.app_handle());
+                }
                 if window.label().starts_with("query-") {
                     commands::catalog::close_scope(window.app_handle(), window.label());
                 }
@@ -178,6 +181,8 @@ fn main() {
             commands::catalog::budget_trial_begin,
             commands::catalog::budget_trial_cancel,
             commands::catalog::refinement_options,
+            commands::catalog::refinement_rules,
+            commands::catalog::refinement_candidates,
             commands::catalog::refinement_budget,
             commands::lapine::lapine_profile,
             commands::lapine::lapine_roll,

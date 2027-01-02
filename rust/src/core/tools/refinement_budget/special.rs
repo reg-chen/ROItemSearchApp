@@ -38,7 +38,7 @@ impl SpecialRule {
             SpecialOutput::Fixed { refine } => refine,
             SpecialOutput::Increment => from.checked_add(1)?,
         };
-        (next > from && next <= 20).then_some(next)
+        (next > from).then_some(next)
     }
     pub(super) fn applies(&self, profile: &str, equipment: Option<u64>, box_only: bool) -> bool {
         equipment.is_some_and(|id| self.target_ids.contains(&id))

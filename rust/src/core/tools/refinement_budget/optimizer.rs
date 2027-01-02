@@ -6,6 +6,7 @@ use super::*;
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptimizationPrices {
+    #[serde(default)]
     pub unit_prices: BTreeMap<u64, String>,
     #[serde(default)]
     pub incomplete_items: BTreeSet<u64>,
@@ -84,30 +85,27 @@ fn parse_price(value: &str) -> Result<Amount, &'static str> {
         .map_err(|_| "invalidOptimizationPrice")
 }
 
-pub(super) fn optimize(
+struct CandidateGraph {
+    initial: EnhancementState,
+    goal: EnhancementState,
+    rules: MinimumRules,
+    priced_base: bool,
+    all: BTreeMap<EnhancementState, Vec<Candidate>>,
+}
+
+fn build_graph(
     catalog: &RefinementCatalog,
     request: &RefineRequest,
-    prices: &OptimizationPrices,
-    resolve: &impl Fn(&str) -> Option<u64>,
     hammer: Option<&hammer::HammerPlan>,
-) -> Result<(RefinementPolicy, OptimizationSummary), &'static str> {
+) -> Result<CandidateGraph, &'static str> {
+    let ruleset = catalog.minimum_rules(request)?;
+    let equipment_id = candidates::equipment_id(request)?;
+    let box_only = ruleset.box_only;
     let profile = catalog
         .profiles
         .iter()
         .find(|p| p.id == request.profile_id)
         .ok_or("unknownProfile")?;
-    let equipment_id = request
-        .equipment_id
-        .as_deref()
-        .map(str::parse::<u64>)
-        .transpose()
-        .map_err(|_| "invalidRefinementSelection")?;
-    let box_only = equipment_id.is_some_and(|id| {
-        catalog
-            .special_rules
-            .iter()
-            .any(|r| r.box_only && r.target_ids.contains(&id))
-    });
     let initial = EnhancementState {
         grade: request.initial_grade,
         refine: request.initial_refine,
@@ -116,87 +114,54 @@ pub(super) fn optimize(
         grade: request.goal_grade,
         refine: request.goal_refine,
     };
-    if !initial.valid()
-        || !goal.valid()
-        || initial > goal
-        || initial.refine > profile.max_refine
-        || goal.refine > profile.max_refine
-        || (!profile.grade || box_only) && (initial.grade != 0 || goal.grade != 0)
+    if ruleset
+        .required_initial
+        .is_some_and(|required| initial != required)
+    {
+        return Err("refinementRequiresBase");
+    }
+    if initial > goal
+        || initial.refine < ruleset.min_initial
+        || initial.refine > ruleset.max_initial
     {
         return Err("invalidRefinementRange");
     }
-    let minimum_high = profile
-        .minimum_high
-        .filter(|high| !box_only && goal.refine >= high.minimum_goal);
-    let forbid_break_waived =
-        prices.forbid_break && minimum_high.is_some_and(|high| high.break_unavoidable);
-    let forbid_break = prices.forbid_break && !forbid_break_waived;
-    if minimum_high
-        .is_some_and(|high| initial.refine != high.base_refine || initial.grade != goal.grade)
-    {
-        return Err("refinementRequiresBase");
-    }
-    let base_refine = profile
-        .replacement_from
-        .filter(|&base| goal.refine > base)
-        .map(|base| minimum_high.map_or(base, |high| high.base_refine));
-    let fixed_priced_base = hammer.is_some() || base_refine.is_some() || minimum_high.is_some();
-    let legacy = profile.legacy_protection_floor.is_some();
-    let can_replace = fixed_priced_base || legacy;
-    let protection_floor = profile
-        .legacy_protection_floor
-        .filter(|_| !prices.excluded_items.contains(&catalog.blessing_item_id));
-    if hammer.is_none()
-        && base_refine.is_some_and(|base| initial.refine != base || initial.grade != goal.grade)
-    {
-        return Err("refinementRequiresBase");
-    }
-    let unit_prices = prices
-        .unit_prices
-        .iter()
-        .map(|(&id, v)| Ok((id, parse_price(v)?)))
-        .collect::<Result<BTreeMap<_, _>, &str>>()?;
-    let base_price = prices
-        .base_price
-        .as_deref()
-        .map(parse_price)
-        .transpose()?
-        .unwrap_or_default();
-    let make = |rule: Option<RefinementRule>, step: Step| -> Candidate {
-        let material_cost = step
-            .materials
-            .iter()
-            .map(|&(id, qty)| match id {
-                None => integer(qty),
-                Some(id) => unit_prices
-                    .get(&id)
-                    .map_or_else(Amount::zero, |price| price * integer(qty)),
-            })
-            .sum();
-        Candidate {
-            rule,
-            step,
-            material_cost,
-        }
-    };
-    // Hard constraints filter actual transitions before reachability,
-    // recurrence or SSP; a missing replacement price cannot bypass them.
-    let allowed = |step: &Step| {
-        (!forbid_break
-            || !step
-                .outcomes
-                .iter()
-                .any(|outcome| outcome.destroyed && outcome.weight > 0))
+    let forbid = ruleset.forbid_break;
+    let excluded = request.optimization.as_ref().map(|o| &o.excluded_items);
+    // Protect the entire graph, including recovery stages. An upper-segment
+    // waiver cannot authorize destruction below its configured base.
+    let allowed = |from: EnhancementState, step: &Step| {
+        let waived = ruleset.forbid_break_waived
+            && profile
+                .minimum_high
+                .is_some_and(|h| from.refine >= h.base_refine);
+        let unsafe_outcome = step.outcomes.iter().any(|o| {
+            o.weight > 0
+                && ((o.destroyed && !waived)
+                    || ruleset.protection_floor.is_some_and(|floor| {
+                        !o.success
+                            && !o.destroyed
+                            && from.refine >= floor
+                            && o.next.grade == from.grade
+                            && o.next.refine < floor
+                    }))
+        });
+        (!forbid || !unsafe_outcome)
             && !step.materials.iter().any(|(id, qty)| {
-                *qty > 0 && id.is_some_and(|id| prices.excluded_items.contains(&id))
+                *qty > 0 && id.is_some_and(|id| excluded.is_some_and(|ids| ids.contains(&id)))
             })
     };
-    let no_path = if forbid_break {
+    let no_path = if forbid && !ruleset.forbid_break_waived {
         "noBreakPath"
-    } else if prices.excluded_items.is_empty() {
+    } else if excluded.is_none_or(BTreeSet::is_empty) {
         "unreachableGoal"
     } else {
         "excludedMaterialsNoPath"
+    };
+    let make = |rule, step| Candidate {
+        rule,
+        step,
+        material_cost: Amount::zero(),
     };
     let mut all = BTreeMap::<EnhancementState, Vec<Candidate>>::new();
     for grade in initial.grade..=goal.grade {
@@ -206,48 +171,35 @@ pub(super) fn optimize(
             catalog
                 .grade_steps
                 .iter()
-                .filter(|s| s.grade == grade)
+                .filter(|s| s.grade == grade && s.refine <= profile.max_refine)
                 .map(|s| s.refine)
                 .max()
                 .ok_or("invalidGradeThreshold")?
         };
         for refine in 0..=terminal {
             let state = EnhancementState { grade, refine };
-            if state == goal || (hammer.is_none() && base_refine.is_some_and(|base| refine < base))
-            {
+            if state == goal {
                 continue;
             }
             if let Some(h) = hammer.filter(|h| grade == 0 && refine < h.threshold) {
                 let step = hammer_step(h, goal);
-                if allowed(&step) {
+                if allowed(state, &step) {
                     all.insert(state, vec![make(None, step)]);
                 }
                 continue;
             }
             let mut rules = Vec::new();
             if refine < terminal {
-                if !box_only {
-                    if let Some(stage) = profile
-                        .stages
-                        .iter()
-                        .chain(if hammer.is_some() {
-                            profile.early_stages.iter()
-                        } else {
-                            [].iter()
-                        })
-                        .find(|s| s.from == refine)
-                    {
+                // A special recipe may allow a lower start. Only that recipe
+                // grants entry there, even if recovery ores exist at this level.
+                let special_entry =
+                    state == initial && hammer.is_none() && refine < profile.min_initial;
+                if !box_only && !special_entry {
+                    if let Some(stage) = profile.all_stages().find(|s| s.from == refine) {
                         for ore in stage.ores() {
                             for blessing in [false, true] {
-                                if let Ok(rule) = catalog.ordinary_rule(
-                                    grade,
-                                    stage,
-                                    ore,
-                                    blessing,
-                                    can_replace,
-                                    protection_floor,
-                                ) {
-                                    rules.push(rule);
+                                if stage.permits(blessing) {
+                                    rules.push(catalog.ordinary_rule(grade, stage, ore, blessing)?);
                                 }
                             }
                         }
@@ -276,11 +228,13 @@ pub(super) fn optimize(
             let mut candidates = rules
                 .into_iter()
                 .map(|rule| {
-                    let step = rule_step(&rule, initial, can_replace, resolve)?;
+                    let step = rule_step(&rule, initial, true, &|code| {
+                        code.strip_prefix("npc-id:")?.parse().ok()
+                    })?;
                     Ok(make(Some(rule), step))
                 })
                 .collect::<Result<Vec<_>, &str>>()?;
-            candidates.retain(|candidate| allowed(&candidate.step));
+            candidates.retain(|candidate| allowed(state, &candidate.step));
             if !candidates.is_empty() {
                 all.insert(state, candidates);
             }
@@ -314,16 +268,118 @@ pub(super) fn optimize(
         }
     }
     all.retain(|s, _| reachable.contains(s));
-    let priced_base = fixed_priced_base
-        || (legacy
-            && all
-                .values()
-                .flatten()
-                .any(|a| a.step.outcomes.iter().any(|o| o.destroyed)));
-    let missing: BTreeSet<_> = all
+    let priced_base = ruleset.required_initial.is_some()
+        || all
+            .values()
+            .flatten()
+            .any(|a| a.step.outcomes.iter().any(|o| o.destroyed));
+    Ok(CandidateGraph {
+        initial,
+        goal,
+        rules: ruleset,
+        priced_base,
+        all,
+    })
+}
+
+pub(super) fn candidates(
+    catalog: &RefinementCatalog,
+    request: &RefineRequest,
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<RefinementCandidates, &'static str> {
+    let graph = build_graph(catalog, request, hammer)?;
+    let mut actions = Vec::new();
+    let mut material_ids = BTreeSet::new();
+    for (from, choices) in graph.all {
+        for a in choices {
+            let item_id = a.item_id().ok_or("unknownMaterial")?;
+            let step = a.step;
+            material_ids.extend(step.materials.iter().filter_map(|&(id, _)| id));
+            actions.push(RefinementAction {
+                from,
+                method: step.method,
+                item_id,
+                range: step.range,
+                materials: step
+                    .materials
+                    .into_iter()
+                    .map(|(item_id, quantity)| RefinementMaterial { item_id, quantity })
+                    .collect(),
+                outcomes: step
+                    .outcomes
+                    .into_iter()
+                    .map(|o| RefinementOutcome {
+                        next: o.next,
+                        weight: o.weight,
+                        success: o.success,
+                        destroyed: o.destroyed,
+                        hammer_refine: o.hammer_refine,
+                    })
+                    .collect(),
+            });
+        }
+    }
+    Ok(RefinementCandidates {
+        rules: graph.rules,
+        base: graph.priced_base.then_some(graph.initial),
+        material_ids,
+        actions,
+    })
+}
+
+pub(super) fn optimize(
+    catalog: &RefinementCatalog,
+    request: &RefineRequest,
+    prices: &OptimizationPrices,
+    resolve: &impl Fn(&str) -> Option<u64>,
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<(RefinementPolicy, OptimizationSummary), &'static str> {
+    let CandidateGraph {
+        initial,
+        goal,
+        rules,
+        priced_base,
+        mut all,
+    } = build_graph(catalog, request, hammer)?;
+    let forbid_break_waived = rules.forbid_break_waived;
+    let unit_prices = prices
+        .unit_prices
+        .iter()
+        .map(|(&id, v)| Ok((id, parse_price(v)?)))
+        .collect::<Result<BTreeMap<_, _>, &str>>()?;
+    let base_price = prices
+        .base_price
+        .as_deref()
+        .map(parse_price)
+        .transpose()?
+        .unwrap_or_default();
+    // Resolve only materials still reachable after constraints. Never allow
+    // a host lookup to substitute an ID used for exclusion or pricing.
+    let material_ids: BTreeSet<_> = all
         .values()
         .flatten()
-        .flat_map(|a| a.step.materials.iter().filter_map(|(id, _)| *id))
+        .flat_map(|a| a.step.materials.iter().filter_map(|&(id, _)| id))
+        .collect();
+    for &id in &material_ids {
+        if resolve(&format!("npc-id:{id}")) != Some(id) {
+            return Err("unknownMaterial");
+        }
+    }
+    for candidate in all.values_mut().flatten() {
+        candidate.material_cost = candidate
+            .step
+            .materials
+            .iter()
+            .map(|&(id, qty)| match id {
+                None => integer(qty),
+                Some(id) => unit_prices
+                    .get(&id)
+                    .map_or_else(Amount::zero, |price| price * integer(qty)),
+            })
+            .sum();
+    }
+    let missing: BTreeSet<_> = material_ids
+        .into_iter()
         .filter(|id| !unit_prices.contains_key(id) || prices.incomplete_items.contains(id))
         .collect();
 
@@ -366,11 +422,11 @@ pub(super) fn optimize(
                         Amount::zero()
                     },
                 )
-            } else if base_refine.is_some()
+            } else if priced_base
                 && hammer.is_none()
                 && replacement_chain(&states, &actions, initial, goal)
             {
-                // Armor 2 / weapon 5 above their replacement threshold.
+                // Select the recurrence by verified transitions, independent of profile.
                 optimize_replacements(&actions, base_price)
             } else {
                 // Includes protected stages, grade resets, legacy downgrades,
@@ -661,6 +717,7 @@ mod tests {
         // chooses blessing at +7 but the lower-cost downgrade at +8.
         r.initial_refine = 8;
         r.goal_refine = 9;
+        r.optimization.as_mut().unwrap().forbid_break = true;
         let result = math(&c, &r);
         assert_eq!(result.base_equipment_count, "0.00");
         assert_eq!(
@@ -687,8 +744,8 @@ mod tests {
             "204"
         );
 
-        // Excluding blessing unlocks the raw destruction transition, not a
-        // fabricated floor. Replacement reacquires exactly the selected +7.
+        // With protection off a raw destruction can win even with blessing available.
+        r.optimization.as_mut().unwrap().forbid_break = false;
         r.initial_refine = 7;
         r.goal_refine = 8;
         r.optimization
@@ -696,11 +753,6 @@ mod tests {
             .unwrap()
             .unit_prices
             .insert(102, "10000".into());
-        r.optimization
-            .as_mut()
-            .unwrap()
-            .excluded_items
-            .insert(c.blessing_item_id);
         let result = math(&c, &r);
         assert_eq!(result.actions[0].failure, Failure::Replace);
         assert_eq!(result.base_equipment_count, "2.00");
@@ -724,6 +776,7 @@ mod tests {
         assert_eq!(result.actions[0].failure, Failure::Replace);
 
         // Custom explicit no-blessing permits the same real transition.
+        r.blessing_from = 7;
         r.method = RefineMethod::Mathematical;
         r.optimization = None;
         r.selections.insert(
@@ -736,7 +789,7 @@ mod tests {
         let result = math(&c, &r);
         assert_eq!(result.actions[0].failure, Failure::Replace);
         assert_eq!(result.base_equipment_count, "2.00");
-        // A mixed custom protected regime must reject an unsafe method.
+        // Manual blessing is local to its stage.
         r.goal_refine = 9;
         r.selections.insert(
             7,
@@ -752,7 +805,16 @@ mod tests {
                 blessing: false,
             },
         );
-        assert!(matches!(c.policy(&r), Err("unsafeRefinement")));
+        let manual = c.policy(&r).unwrap();
+        assert_eq!(
+            manual
+                .rules
+                .iter()
+                .find(|rule| rule.from.refine == 8)
+                .unwrap()
+                .failure,
+            Failure::Replace
+        );
         r.selections.insert(
             8,
             RefineSelection {
@@ -1102,15 +1164,12 @@ mod tests {
         let mut r = request("mixedLegacy", 10, 11);
         let mut p = prices(&[(101, 10), (c.blessing_item_id, 100)]);
         p.base_price = Some("100".into());
+        p.forbid_break = true;
         r.optimization = Some(p);
         let protected = math(&c, &r);
         assert_eq!(protected.actions[0].method, "refineBlessed");
         assert_eq!(protected.actions[0].failure, Failure::Stay);
-        r.optimization
-            .as_mut()
-            .unwrap()
-            .excluded_items
-            .insert(c.blessing_item_id);
+        r.optimization.as_mut().unwrap().forbid_break = false;
         let result = math(&c, &r);
         let a = result.actions.iter().find(|a| a.from.refine == 10).unwrap();
         assert_eq!((a.weight, a.range), (100, 200));
@@ -1768,8 +1827,11 @@ mod tests {
         for id in [7620, 6240, 6635] {
             p.unit_prices.insert(id, "10".into());
         }
+        // Both tied, blessed recipes are legal at the signed state.
+        p.forbid_break = true;
         r.optimization = Some(p);
         let issued = math(&c, &r).optimization.unwrap().strategy;
+        assert_eq!(issued[0].from.refine, 7);
         assert_eq!(issued[0].item_id, Some(7620));
         r.method = RefineMethod::Simulation;
         let wire = serde_json::to_vec(&issued).unwrap();

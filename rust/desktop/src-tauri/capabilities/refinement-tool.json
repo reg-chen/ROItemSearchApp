@@ -3,5 +3,5 @@
   "identifier": "refinement-tool",
   "description": "Read-only refinement and grade budget; one cancellable trial.",
   "windows": ["tool-refinement"],
-  "permissions": ["allow-tool-window-context", "allow-tool-window-ready", "allow-tool-window-close", "allow-refinement-options", "allow-refinement-budget", "allow-budget-trial-begin", "allow-budget-trial-cancel", "allow-item-reference-open"]
+  "permissions": ["allow-tool-window-context", "allow-tool-window-ready", "allow-tool-window-close", "allow-refinement-options", "allow-refinement-rules", "allow-refinement-candidates", "allow-refinement-budget", "allow-budget-trial-begin", "allow-budget-trial-cancel", "allow-item-reference-open"]
 }

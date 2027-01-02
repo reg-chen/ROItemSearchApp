@@ -411,7 +411,7 @@ export default {
   "q.budgetCancelled": "模擬已中止，保留上次完成的結果。",
   "q.budgetOverflow": "消耗或次數超過可表示範圍，不顯示不完整的結果。",
   "refine.hammerTarget": "槌子目標",
-  "refine.useHammer": "使用影子精煉錘至 +7 或以上",
+  "refine.useHammer": "使用影子精煉錘至 +{refine} 或以上",
   "refine.action.hammer": "使用影子精煉鎚",
   "refine.failureOther": "其他未達",
   "refine.hammerOutcomes": "槌子回傳分佈",

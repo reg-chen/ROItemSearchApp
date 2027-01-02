@@ -50,6 +50,8 @@ pub struct HostState {
     active_calculations: Arc<std::sync::atomic::AtomicUsize>,
     pub(crate) monster_apis: Mutex<crate::monster_api::MonsterApis>,
     pub(crate) persistence: Mutex<Persistence>,
+    // Refinement options, preflight and receipts share one immutable window snapshot.
+    refinement_runtime: Mutex<Option<Arc<ro_core::core::io::runtime_catalog::RuntimeCatalog>>>,
     eligibility: Option<Arc<EligibilityGate>>,
 }
 
@@ -66,6 +68,7 @@ impl Default for HostState {
             active_calculations: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             monster_apis: Mutex::new(crate::monster_api::MonsterApis::default()),
             persistence: Mutex::new(Persistence::new(None)),
+            refinement_runtime: Mutex::new(None),
             eligibility: None,
         }
     }

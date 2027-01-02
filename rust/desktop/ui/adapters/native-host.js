@@ -41,6 +41,8 @@ export function createNativeHost(invoke,renderPng=renderProjectImage,chooseLayou
   return Object.freeze({
     refinement:Object.freeze({
       options:()=>call('refinement_options'),
+      rules:request=>call('refinement_rules',{request}),
+      candidates:request=>call('refinement_candidates',{request}),
       budget:(request,runId=null)=>call('refinement_budget',{request,...(runId===null?{}:{runId})}),
       budgetBegin,budgetCancel
     }),

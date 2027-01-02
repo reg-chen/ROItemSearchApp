@@ -85,6 +85,8 @@ fn main() {
             "budget_trial_begin",
             "budget_trial_cancel",
             "refinement_options",
+            "refinement_rules",
+            "refinement_candidates",
             "refinement_budget",
             "lapine_profile",
             "lapine_roll",

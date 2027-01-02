@@ -4,6 +4,11 @@ use super::budget_cost::{material_lines, BudgetMaterial, MaterialKey};
 use super::enchant::Cost;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+mod candidates;
+pub use candidates::{
+    BlessingRange, MinimumRules, RefinementAction, RefinementCandidates, RefinementMaterial,
+    RefinementOutcome,
+};
 mod exact;
 mod hammer;
 mod optimizer;
@@ -21,9 +26,11 @@ pub struct EnhancementState {
     pub grade: u8,
     pub refine: u8,
 }
+// The V3 request has one grade threshold per transition N → D → C → B → A.
+const GRADE_TRANSITIONS: usize = 4;
 impl EnhancementState {
     fn valid(self) -> bool {
-        self.grade <= 4 && self.refine <= 20
+        usize::from(self.grade) <= GRADE_TRANSITIONS
     }
 }
 
@@ -119,7 +126,7 @@ impl Step {
     fn advances_or_replaces(&self, from: EnhancementState, base: EnhancementState) -> bool {
         self.outcomes.iter().all(|o| {
             if o.success {
-                o.next.grade == from.grade && o.next.refine == from.refine + 1
+                o.next.grade == from.grade && Some(o.next.refine) == from.refine.checked_add(1)
             } else {
                 o.destroyed && o.next == base
             }
@@ -258,7 +265,7 @@ fn prepare(
             || rule.weight == 0
             || rule.weight > rule.range
             || !((rule.success.grade == rule.from.grade
-                && (rule.success.refine == rule.from.refine + 1
+                && (Some(rule.success.refine) == rule.from.refine.checked_add(1)
                     || (rule.method == "specialRefine"
                         && rule.weight == rule.range
                         && rule.success.refine > rule.from.refine)))
@@ -384,7 +391,7 @@ fn mathematical_with_hammer(
     let mut actions = Vec::new();
     let mut attempts = Amount::zero();
     let mut copies = integer(u64::from(plan.priced_base));
-    let mut hammer_counts = vec![Amount::zero(); 11];
+    let mut hammer_counts = vec![Amount::zero(); hammer.map_or(0, |h| h.weights.len())];
     let (mut hammer_attempts, mut hammer_success, mut hammer_down, mut hammer_other) = (
         Amount::zero(),
         Amount::zero(),
@@ -516,7 +523,7 @@ fn trial_with_hammer(
     let mut counts = BTreeMap::<EnhancementState, [u128; 5]>::new();
     let mut attempts = 0u128;
     let mut copies = if plan.priced_base { 1u128 } else { 0 };
-    let mut hammer_counts = [0u128; 11];
+    let mut hammer_counts = vec![0u128; hammer.map_or(0, |h| h.weights.len())];
     let (mut hammer_attempts, mut hammer_success, mut hammer_down, mut hammer_other) =
         (0u128, 0u128, 0u128, 0u128);
     let mut final_refine = plan.goal.refine;
@@ -740,6 +747,7 @@ pub struct RefineStage {
     from: u8,
     rate: u64,
     item_id: u64,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     drop: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     failure_split: Option<FailureSplit>,
@@ -753,6 +761,7 @@ pub struct RefineStage {
 struct RefineOre {
     item_id: u64,
     rate: u64,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     drop: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     failure_split: Option<FailureSplit>,
@@ -765,6 +774,14 @@ struct FailureSplit {
     range: u64,
 }
 impl RefineStage {
+    fn permits(&self, blessing: bool) -> bool {
+        if blessing {
+            self.blessing > 0
+        } else {
+            !self.require_blessing
+        }
+    }
+
     fn ores(&self) -> impl Iterator<Item = RefineOre> + '_ {
         std::iter::once(RefineOre {
             item_id: self.item_id,
@@ -852,7 +869,7 @@ pub struct RefineRequest {
     pub blessing_from: u8,
     #[serde(default)]
     pub selections: BTreeMap<u8, RefineSelection>,
-    pub grade_at: [u8; 4],
+    pub grade_at: [u8; GRADE_TRANSITIONS],
     pub method: RefineMethod,
     #[serde(default)]
     pub hammer: Option<HammerRequest>,
@@ -870,6 +887,7 @@ pub struct ShadowRefineEquipment {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefineOptions {
+    pub blessing_ranges: BTreeMap<String, BlessingRange>,
     pub source: String,
     pub profiles: Vec<RefineProfile>,
     pub grade_steps: Vec<GradeStep>,
@@ -1048,7 +1066,9 @@ impl RefinementCatalog {
             if profile.id.is_empty()
                 || !ids.insert(&profile.id)
                 || profile.min_initial >= profile.max_refine
-                || profile.max_refine > 20
+                || profile
+                    .replacement_from
+                    .is_some_and(|base| base < profile.min_initial || base >= profile.max_refine)
                 || profile
                     .stages
                     .iter()
@@ -1057,14 +1077,10 @@ impl RefinementCatalog {
             {
                 return Err("invalid refinement stage inventory".into());
             }
-            if profile.legacy_protection_floor.is_some_and(|floor| {
-                profile.grade
-                    || profile.min_initial != 0
-                    || profile.replacement_from.is_some()
-                    || !profile.early_stages.is_empty()
-                    || floor == 0
-                    || floor >= profile.max_refine
-            }) {
+            if profile
+                .legacy_protection_floor
+                .is_some_and(|floor| floor < profile.min_initial || floor >= profile.max_refine)
+            {
                 return Err("invalid legacy protection floor".into());
             }
             if profile.minimum_high.is_some_and(|high| {
@@ -1072,28 +1088,20 @@ impl RefinementCatalog {
                     || high.minimum_goal > profile.max_refine
                     || high.base_refine < profile.min_initial
                     || high.base_refine > high.minimum_goal
-                    || (high.break_unavoidable
-                        && (!profile.grade || profile.replacement_from.is_none()))
+                    || (high.break_unavoidable && high.base_refine == high.minimum_goal)
             }) {
                 return Err("invalid minimum high basis".into());
             }
             if !profile.early_stages.is_empty()
-                && (profile.grade
-                    || profile
-                        .early_stages
-                        .iter()
-                        .map(|s| s.from)
-                        .ne(0..profile.min_initial)
-                    || profile.early_stages.iter().any(|s| {
-                        s.rate != 100
-                            || s.blessing != 0
-                            || s.require_blessing
-                            || s.ores().any(|o| o.rate != 100)
-                    }))
+                && profile
+                    .early_stages
+                    .iter()
+                    .map(|s| s.from)
+                    .ne(0..profile.min_initial)
             {
                 return Err("invalid early refinement stage".into());
             }
-            for stage in profile.stages.iter().chain(&profile.early_stages) {
+            for stage in profile.all_stages() {
                 let mut ores = BTreeSet::new();
                 for ore in stage.ores() {
                     if ore.rate == 0
@@ -1101,12 +1109,6 @@ impl RefinementCatalog {
                         || ore.item_id == 0
                         || !ores.insert(ore.item_id)
                         || stage.require_blessing && stage.blessing == 0
-                        || ore.rate < 100
-                            && ore.drop.is_none()
-                            && !stage.require_blessing
-                            && ore.failure_split.is_none()
-                            && profile.legacy_protection_floor.is_none()
-                            && !profile.replacement_from.is_some_and(|r| stage.from >= r)
                         || ore.drop.is_some_and(|d| d > stage.from)
                         || ore.failure_split.is_some_and(|split| {
                             ore.drop.is_some()
@@ -1124,8 +1126,7 @@ impl RefinementCatalog {
         }
         let mut grade_rows = BTreeSet::new();
         for step in &catalog.grade_steps {
-            if step.grade >= 4
-                || step.refine > 20
+            if usize::from(step.grade) >= GRADE_TRANSITIONS
                 || step.rate == 0
                 || step.rate > 100
                 || step.quantity == 0
@@ -1135,7 +1136,7 @@ impl RefinementCatalog {
                 return Err("invalid grade rule".into());
             }
         }
-        if (0..4).any(|g| !grade_rows.iter().any(|(grade, _)| *grade == g)) {
+        if (0..GRADE_TRANSITIONS as u8).any(|g| !grade_rows.iter().any(|(grade, _)| *grade == g)) {
             return Err("incomplete grade inventory".into());
         }
         let mut hammer_ids = BTreeSet::new();
@@ -1145,9 +1146,18 @@ impl RefinementCatalog {
                 || rule.source.is_empty()
                 || rule.profiles.is_empty()
                 || !hammer::valid_weights(&rule.weights)
+                || rule.default_target.is_some_and(|target| {
+                    target == 0
+                        || rule
+                            .weights
+                            .get(usize::from(target)..)
+                            .is_none_or(|w| w.iter().all(|&n| n == 0))
+                })
                 || rule.profiles.iter().any(|id| {
                     !catalog.profiles.iter().any(|profile| {
-                        &profile.id == id && !profile.grade && profile.max_refine == 10
+                        &profile.id == id
+                            && !profile.grade
+                            && usize::from(profile.max_refine) + 1 == rule.weights.len()
                     })
                 })
             {
@@ -1170,6 +1180,11 @@ impl RefinementCatalog {
     }
     pub fn options(&self) -> RefineOptions {
         RefineOptions {
+            blessing_ranges: self
+                .profiles
+                .iter()
+                .filter_map(|p| Some((p.id.clone(), p.blessing_range()?)))
+                .collect(),
             source: self.source.clone(),
             profiles: self.profiles.clone(),
             grade_steps: self.grade_steps.clone(),
@@ -1185,7 +1200,7 @@ impl RefinementCatalog {
     pub fn material_ids(&self) -> BTreeSet<u64> {
         self.profiles
             .iter()
-            .flat_map(|p| p.stages.iter().chain(&p.early_stages))
+            .flat_map(RefineProfile::all_stages)
             .flat_map(RefineStage::ores)
             .map(|ore| ore.item_id)
             .chain(self.grade_steps.iter().map(|step| step.item_id))
@@ -1208,29 +1223,12 @@ impl RefinementCatalog {
         draw: impl FnMut(u64) -> Result<u64, String>,
         cancelled: impl Fn() -> bool,
     ) -> Result<RefinementResult, &'static str> {
-        let hammer = if let Some(selection) = request.hammer.as_ref() {
-            if request.initial_refine != 0 || request.initial_grade != 0 || request.goal_grade != 0
-            {
-                return Err("invalidHammer");
-            }
-            let rule = self
-                .shadow_hammers
-                .iter()
-                .find(|r| {
-                    r.item_id == selection.item_id && r.profiles.contains(&request.profile_id)
-                })
-                .ok_or("invalidHammer")?;
-            if resolve(&format!("npc-id:{}", rule.item_id)) != Some(rule.item_id) {
+        let hammer = self.hammer_plan(request)?;
+        if let Some(h) = &hammer {
+            if resolve(&format!("npc-id:{}", h.item_id)) != Some(h.item_id) {
                 return Err("unknownMaterial");
             }
-            Some(hammer::HammerPlan::new(
-                rule,
-                selection,
-                request.goal_refine,
-            )?)
-        } else {
-            None
-        };
+        }
         let (policy, optimization) = if let Some(prices) = request.optimization.as_ref() {
             let (policy, summary) =
                 optimizer::optimize(self, request, prices, &resolve, hammer.as_ref())?;
@@ -1249,24 +1247,47 @@ impl RefinementCatalog {
         result.optimization = optimization;
         Ok(result)
     }
+    fn hammer_plan(
+        &self,
+        request: &RefineRequest,
+    ) -> Result<Option<hammer::HammerPlan>, &'static str> {
+        if let Some(selection) = request.hammer.as_ref() {
+            if request.initial_refine != 0 || request.initial_grade != 0 {
+                return Err("invalidHammer");
+            }
+            self.selected_hammer(request, selection).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+    fn selected_hammer(
+        &self,
+        request: &RefineRequest,
+        selection: &HammerRequest,
+    ) -> Result<hammer::HammerPlan, &'static str> {
+        if request.goal_grade != 0 || self.box_only(candidates::equipment_id(request)?) {
+            return Err("invalidHammer");
+        }
+        let rule = self
+            .shadow_hammers
+            .iter()
+            .find(|r| r.item_id == selection.item_id && r.profiles.contains(&request.profile_id))
+            .ok_or("invalidHammer")?;
+        hammer::HammerPlan::new(rule, selection, request.goal_refine)
+    }
     fn ordinary_rule(
         &self,
         grade: u8,
         stage: &RefineStage,
         ore: RefineOre,
         use_blessing: bool,
-        priced_base: bool,
-        protection_floor: Option<u8>,
     ) -> Result<RefinementRule, &'static str> {
-        if stage.require_blessing && !use_blessing || use_blessing && stage.blessing == 0 {
+        if !stage.permits(use_blessing) {
             return Err("unsafeRefinement");
         }
         let failure = if use_blessing || ore.rate == 100 || ore.drop == Some(0) {
             Failure::Stay
         } else if let Some(split) = ore.failure_split {
-            if !priced_base {
-                return Err("unsafeRefinement");
-            }
             Failure::Mixed {
                 refine: stage
                     .from
@@ -1275,7 +1296,7 @@ impl RefinementCatalog {
                 break_weight: split.break_weight,
                 range: split.range,
             }
-        } else if priced_base && ore.drop.is_none() {
+        } else if ore.drop.is_none() {
             Failure::Replace
         } else {
             Failure::Drop {
@@ -1285,16 +1306,6 @@ impl RefinementCatalog {
                     .ok_or("invalidRefinementRange")?,
             }
         };
-        if let Some(floor) =
-            protection_floor.filter(|&floor| stage.from >= floor && stage.blessing > 0)
-        {
-            // Never alter a real failure transition to simulate protection.
-            if matches!(failure, Failure::Replace | Failure::Mixed { .. })
-                || matches!(failure, Failure::Drop { refine } if refine < floor)
-            {
-                return Err("unsafeRefinement");
-            }
-        }
         let mut materials = vec![refine_material(ore.item_id, 1)];
         if use_blessing {
             materials.push(refine_material(self.blessing_item_id, stage.blessing));
@@ -1371,17 +1382,8 @@ impl RefinementCatalog {
             .find(|p| p.id == request.profile_id)
             .ok_or("unknownProfile")?;
         let using_hammer = request.hammer.is_some();
-        let equipment_id = request
-            .equipment_id
-            .as_deref()
-            .map(str::parse::<u64>)
-            .transpose()
-            .map_err(|_| "invalidRefinementSelection")?;
-        let box_only = equipment_id.is_some_and(|id| {
-            self.special_rules
-                .iter()
-                .any(|r| r.box_only && r.target_ids.contains(&id))
-        });
+        let equipment_id = candidates::equipment_id(request)?;
+        let box_only = self.box_only(equipment_id);
         let special = |id: u64, from: u8| {
             self.special_rules.iter().find(|r| {
                 r.item_id == id
@@ -1389,27 +1391,29 @@ impl RefinementCatalog {
                     && r.outcome(from).is_some()
             })
         };
-        let special_selected = request
+        let special_start = request
             .selections
-            .iter()
-            .any(|(&from, selection)| special(selection.item_id, from).is_some());
+            .get(&request.initial_refine)
+            .is_some_and(|s| {
+                special(s.item_id, request.initial_refine)
+                    .and_then(|rule| rule.outcome(request.initial_refine))
+                    .is_some_and(|next| {
+                        next <= request.goal_refine || request.initial_grade < request.goal_grade
+                    })
+            });
         if box_only && request.goal_grade != 0 {
             return Err("invalidRefinementRange");
         }
 
-        if !using_hammer && !special_selected && request.initial_refine < profile.min_initial
+        if !using_hammer && !special_start && request.initial_refine < profile.min_initial
             || request.initial_refine > profile.max_refine
             || request.goal_refine > profile.max_refine
             || request.initial_grade > request.goal_grade
-            || request.goal_grade > 4
-            || !profile.grade
-                && (request.initial_grade != 0
-                    || request.goal_grade != 0
-                    || !using_hammer
-                        && !special_selected
-                        && profile.legacy_protection_floor.is_none()
-                        && request.initial_refine != profile.min_initial)
-            || profile.grade && !(7..=10).contains(&request.blessing_from)
+            || usize::from(request.goal_grade) > GRADE_TRANSITIONS
+            || !profile.grade && (request.initial_grade != 0 || request.goal_grade != 0)
+            || profile
+                .blessing_range()
+                .is_some_and(|r| !(r.min..=r.max).contains(&request.blessing_from))
         {
             return Err("invalidRefinementRange");
         }
@@ -1421,38 +1425,19 @@ impl RefinementCatalog {
                 continue;
             }
             let stage = profile
-                .stages
-                .iter()
-                .chain(if using_hammer {
-                    profile.early_stages.iter()
-                } else {
-                    [].iter()
-                })
+                .all_stages()
                 .find(|s| s.from == from)
                 .ok_or("invalidRefinementSelection")?;
             if !stage.ores().any(|ore| ore.item_id == selection.item_id)
-                || selection.blessing && stage.blessing == 0
-                || stage.require_blessing && !selection.blessing
+                || !stage.permits(selection.blessing)
             {
                 return Err("invalidRefinementSelection");
             }
         }
         let base_refine = profile
             .replacement_from
-            .filter(|&base| request.goal_refine > base);
+            .filter(|&base| !box_only && request.goal_refine > base);
         let fixed_priced_base = using_hammer || base_refine.is_some();
-        let legacy = profile.legacy_protection_floor.is_some();
-        let can_replace = fixed_priced_base || legacy;
-        let explicit_ordinary = request
-            .selections
-            .iter()
-            .filter(|(&from, selection)| special(selection.item_id, from).is_none())
-            .map(|(_, selection)| selection);
-        let protect_legacy = explicit_ordinary.clone().next().is_none()
-            || explicit_ordinary
-                .clone()
-                .any(|selection| selection.blessing);
-        let protection_floor = profile.legacy_protection_floor.filter(|_| protect_legacy);
         if let Some(base) = base_refine {
             if !using_hammer
                 && (request.initial_refine != base || request.initial_grade != request.goal_grade)
@@ -1486,7 +1471,7 @@ impl RefinementCatalog {
             }
             let mut handled = BTreeSet::new();
             for (&from, selection) in &request.selections {
-                if from >= terminal || base_refine.is_some_and(|base| from < base) {
+                if from >= terminal {
                     continue;
                 }
                 let Some(rule) = special(selection.item_id, from) else {
@@ -1500,19 +1485,8 @@ impl RefinementCatalog {
                 rules.push(Self::special_rule(grade, from, rule, next));
             }
             for stage in profile
-                .stages
-                .iter()
-                .chain(if using_hammer {
-                    profile.early_stages.iter()
-                } else {
-                    [].iter()
-                })
-                .filter(|s| {
-                    !box_only
-                        && !handled.contains(&s.from)
-                        && s.from < terminal
-                        && (using_hammer || base_refine.is_none_or(|base| s.from >= base))
-                })
+                .all_stages()
+                .filter(|s| !box_only && !handled.contains(&s.from) && s.from < terminal)
             {
                 let selection = request
                     .selections
@@ -1527,19 +1501,11 @@ impl RefinementCatalog {
                     stage.ores().next().ok_or("invalidRefinementSelection")?
                 };
                 let use_blessing = selection.map_or(
-                    stage.blessing > 0
-                        && (!legacy || protect_legacy)
-                        && (!profile.grade || stage.from >= request.blessing_from),
+                    stage.require_blessing
+                        || stage.blessing > 0 && stage.from >= request.blessing_from,
                     |selected| selected.blessing,
                 );
-                rules.push(self.ordinary_rule(
-                    grade,
-                    stage,
-                    ore,
-                    use_blessing,
-                    can_replace,
-                    protection_floor,
-                )?);
+                rules.push(self.ordinary_rule(grade, stage, ore, use_blessing)?);
             }
             if grade < goal.grade {
                 let step = self
@@ -1552,8 +1518,7 @@ impl RefinementCatalog {
         }
         // A legacy base is priced only when the selected reachable route can
         // actually consume a replacement. Its destruction resumes at the selected +N base.
-        let priced_base =
-            fixed_priced_base || (legacy && reachable_replacement(&rules, initial, goal));
+        let priced_base = fixed_priced_base || reachable_replacement(&rules, initial, goal);
         Ok(RefinementPolicy {
             initial,
             goal,
@@ -1746,7 +1711,8 @@ mod official_tests {
     #[test]
     fn old_weapon_protected_and_advanced_blessing_thresholds_match_tables() {
         let cat = catalog();
-        let r = request("weapon4", 7, 8);
+        let mut r = request("weapon4", 7, 8);
+        r.blessing_from = 7;
         let p = cat.policy(&r).unwrap();
         let m = mathematical(&p, resolve, |id| id.to_string()).unwrap();
         assert_eq!(m.attempts, "2.50");

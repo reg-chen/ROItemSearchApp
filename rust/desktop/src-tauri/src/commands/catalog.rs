@@ -282,18 +282,61 @@ fn refinement_window(window: &WebviewWindow) -> Result<(), String> {
         Err("refinement window required".into())
     }
 }
+fn refinement_snapshot(
+    window: &WebviewWindow,
+) -> Result<std::sync::Arc<ro_core::core::io::runtime_catalog::RuntimeCatalog>, String> {
+    refinement_window(window)?;
+    let state = window.state::<HostState>();
+    let runtime = lock(&state.refinement_runtime)?
+        .clone()
+        .ok_or("Select runtime catalog first")?;
+    Ok(runtime)
+}
+
+pub fn close_refinement_scope(app: &AppHandle) {
+    let state = app.state::<HostState>();
+    if let Ok(mut runtime) = state.refinement_runtime.lock() {
+        *runtime = None;
+    };
+}
+
 #[tauri::command]
 pub async fn refinement_options(
     window: WebviewWindow,
 ) -> Result<ro_core::core::tools::refinement_budget::RefineOptions, String> {
     refinement_window(&window)?;
-    let app = window.app_handle().clone();
-    worker(move || {
-        let state = app.state::<HostState>();
+    let runtime = {
+        let state = window.state::<HostState>();
         let runtime = lock(&state.persistence)?
             .runtime_snapshot()
             .ok_or("Select runtime catalog first")?;
-        Ok(runtime.refinement_options())
+        let pinned = lock(&state.refinement_runtime)?
+            .get_or_insert(runtime)
+            .clone();
+        pinned
+    };
+    worker(move || Ok(runtime.refinement_options())).await
+}
+
+#[tauri::command]
+pub async fn refinement_rules(
+    window: WebviewWindow,
+    request: ro_core::core::tools::refinement_budget::RefineRequest,
+) -> Result<ro_core::core::tools::refinement_budget::MinimumRules, String> {
+    let runtime = refinement_snapshot(&window)?;
+    worker(move || runtime.refinement_rules(&request).map_err(str::to_owned)).await
+}
+
+#[tauri::command]
+pub async fn refinement_candidates(
+    window: WebviewWindow,
+    request: ro_core::core::tools::refinement_budget::RefineRequest,
+) -> Result<ro_core::core::tools::refinement_budget::RefinementCandidates, String> {
+    let runtime = refinement_snapshot(&window)?;
+    worker(move || {
+        runtime
+            .refinement_candidates(&request)
+            .map_err(str::to_owned)
     })
     .await
 }
@@ -312,12 +355,8 @@ pub async fn refinement_budget(
         request.method == RefineMethod::Simulation,
         run_id.as_deref(),
     )?;
-    let app = window.app_handle().clone();
+    let runtime = refinement_snapshot(&window)?;
     worker(move || {
-        let state = app.state::<HostState>();
-        let runtime = lock(&state.persistence)?
-            .runtime_snapshot()
-            .ok_or("Select runtime catalog first")?;
         let resolve = |code: &str| {
             ro_core::enchant_source::resolve_item_code(
                 &runtime.item_codes,

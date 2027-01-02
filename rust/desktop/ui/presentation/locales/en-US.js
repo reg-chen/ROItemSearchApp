@@ -411,7 +411,7 @@ export default {
   "q.budgetCancelled": "Trial cancelled; previous completed results are preserved.",
   "q.budgetOverflow": "Cost or attempt count exceeds the representable range; incomplete results are not shown.",
   "refine.hammerTarget": "Hammer threshold",
-  "refine.useHammer": "Use shadow refining hammer until +7 or higher",
+  "refine.useHammer": "Use shadow refining hammer until +{refine} or higher",
   "refine.action.hammer": "Shadow refine hammer",
   "refine.failureOther": "Other missed",
   "refine.hammerOutcomes": "Hammer results",

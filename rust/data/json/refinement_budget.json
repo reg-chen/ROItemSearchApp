@@ -2903,6 +2903,7 @@
   "shadow_hammers": [
     {
       "item_id": 23436,
+      "default_target": 7,
       "profiles": [
         "shadowArmor",
         "shadowWeapon"
