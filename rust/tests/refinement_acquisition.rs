@@ -522,73 +522,382 @@ fn purchase_only_requires_a_signed_price_and_does_not_draw() {
     );
 }
 
+fn lock(phase: RefinementPhase, refine: u8, method: &str, item_id: u64) -> StrategyOverride {
+    StrategyOverride {
+        phase,
+        from: EnhancementState { grade: 0, refine },
+        method: method.into(),
+        item_id,
+    }
+}
+
+fn reject(c: &RefinementCatalog, r: &RefineRequest, code: &str) {
+    assert_eq!(
+        c.calculate(
+            r,
+            resolve,
+            |id| id.to_string(),
+            |_| panic!("unexpected draw"),
+            || false
+        )
+        .unwrap_err(),
+        code
+    );
+}
+
+fn totals(q: &RefinementResult) -> (BigRational, BigRational) {
+    let s = q.optimization.as_ref().unwrap();
+    (
+        cost(s.expected_cost.as_ref().unwrap()),
+        amounts(s.expected_attempts.as_ref().unwrap()),
+    )
+}
+
 #[test]
-fn edited_minimum_policy_is_recosted_and_receipt_binds_the_lock() {
+fn objective_and_override_wire_contract_is_opt_in() {
     let c = RefinementCatalog::read(DATA).unwrap();
-    let mut r = armor(&c, 0, 5);
-    let baseline = math(&c, &r);
+    let options = serde_json::to_value(c.options()).unwrap();
     assert_eq!(
-        cost(&baseline.acquisition.as_ref().unwrap().total_cost),
-        z(75)
+        options["optimizationObjectives"],
+        json!(["cost", "attempts"])
     );
-    let mut chosen = baseline
-        .optimization
-        .as_ref()
-        .unwrap()
-        .strategy
-        .iter()
-        .find(|s| s.phase == RefinementPhase::Refinement && s.from.refine == 7)
-        .unwrap()
-        .clone();
-    assert_eq!(chosen.method, "refine");
-    chosen.method = "refineBlessed".into();
-    chosen.receipt = None;
-    r.optimization.as_mut().unwrap().overrides = vec![chosen.clone()];
-    let edited = math(&c, &r);
+    assert_eq!(options["strategyOverrides"], true);
+    let legacy = armor(&c, 0, 1);
+    let opt = math(&c, &legacy).optimization.unwrap();
+    assert_eq!(opt.objective, OptimizationObjective::Cost);
+    assert!(!opt.constrained);
+    let mut wire = json!({"objective":"attempts","overrides":[{
+        "phase":"refinement","from":{"grade":0,"refine":7},"method":"refine","itemId":985
+    }]});
+    let p: OptimizationPrices = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(p.objective, OptimizationObjective::Attempts);
     assert_eq!(
-        cost(&edited.acquisition.as_ref().unwrap().total_cost),
-        z(80)
+        p.overrides,
+        [lock(RefinementPhase::Refinement, 7, "refine", 985)]
     );
-    assert!(edited.optimization.as_ref().unwrap().constrained);
-    assert_eq!(
-        edited
-            .optimization
+    wire["overrides"][0]["receipt"] = json!(vec![0; 32]);
+    assert!(serde_json::from_value::<OptimizationPrices>(wire).is_err());
+    assert!(serde_json::from_value::<OptimizationPrices>(json!({"objective":"fast"})).is_err());
+}
+
+#[test]
+fn two_state_bellman_oracle_includes_every_ticket_and_rebuild() {
+    use OptimizationObjective::{Attempts, Cost};
+    let c = RefinementCatalog::read(DATA).unwrap();
+    // Only a +7 ticket and 20% ore (with/without blessing) survive.
+    // Let U = ticket + V, where V is the value starting at +7.
+    // Break: V = ore + 4/5 * (base + U). Stay: V = ore + blessing + 4/5 * V.
+    for (raw, ticket, blessing) in [(0, 1, 5), (1, 1, 5), (1_000_000, 1, 5), (0, 5, 4)] {
+        let mut r = armor(&c, raw, ticket);
+        let p = r.optimization.as_mut().unwrap();
+        p.unit_prices.insert(6635, blessing.to_string());
+        p.excluded_items = c
+            .material_ids()
+            .into_iter()
+            .filter(|i| ![6234, 985, 6635].contains(i))
+            .collect();
+        p.overrides = vec![lock(RefinementPhase::Acquisition, 0, "specialRefine", 6234)];
+        let loss = (z(5 * (raw + ticket + 10)), z(10));
+        let stay = (z(raw + ticket + 5 * (10 + blessing)), z(6));
+        for objective in [Cost, Attempts] {
+            r.optimization.as_mut().unwrap().objective = objective;
+            let q = math(&c, &r);
+            let protect = objective == Attempts || stay <= loss;
+            assert_eq!(
+                q.actions[0].method,
+                if protect { "refineBlessed" } else { "refine" }
+            );
+            assert_eq!(&totals(&q), if protect { &stay } else { &loss });
+            assert_eq!(
+                amounts(&q.acquisition.unwrap().replacements.attempts),
+                z(if protect { 0 } else { 4 })
+            );
+            assert_eq!(q.optimization.unwrap().strategy.len(), 2);
+        }
+        // Direct market purchase has no ticket operation. At equal five
+        // attempts, the cheaper method wins even under the shortest objective.
+        let p = r.optimization.as_mut().unwrap();
+        p.base_mode = BaseMode::Manual;
+        p.overrides.clear();
+        let q = math(&c, &r);
+        assert_eq!(
+            totals(&q),
+            (z((5 * (raw + 10)).min(raw + 5 * (10 + blessing))), z(5))
+        );
+    }
+}
+
+#[test]
+fn pure_replacement_objectives_compare_exact_fractions() {
+    let c = RefinementCatalog::read(DATA).unwrap();
+    let mut r = request(&c, "weapon5", 14, 15);
+    let p = r.optimization.as_mut().unwrap();
+    p.base_mode = BaseMode::Manual;
+    p.unit_prices.insert(1000368, "1".into()); // 7%
+    p.unit_prices.insert(1000336, "1000".into()); // 10%
+    let cheap = math(&c, &r);
+    assert_eq!(totals(&cheap), (z(100) / z(7), z(100) / z(7)));
+    r.optimization.as_mut().unwrap().objective = OptimizationObjective::Attempts;
+    let fast = math(&c, &r);
+    assert_eq!(totals(&fast), (z(10000), z(10)));
+    r.optimization.as_mut().unwrap().overrides =
+        vec![lock(RefinementPhase::Refinement, 14, "refine", 1000368)];
+    assert_eq!(totals(&math(&c, &r)), totals(&cheap));
+    // Same one-state strategy, same legal action, different constraints.
+    r.optimization.as_mut().unwrap().overrides.clear();
+    sign(&mut r, fast);
+    r.optimization.as_mut().unwrap().overrides.push(lock(
+        RefinementPhase::Refinement,
+        14,
+        "refine",
+        1000336,
+    ));
+    reject(&c, &r, "invalidOptimizationStrategy");
+}
+
+#[test]
+fn locks_reoptimize_other_states_and_keep_the_full_editor_inventory() {
+    use RefinementPhase::{Acquisition, Refinement};
+    let c = RefinementCatalog::read(DATA).unwrap();
+    let mut r = armor(&c, 0, 1);
+    let p = r.optimization.as_mut().unwrap();
+    p.unit_prices.insert(6241, "1".into());
+    p.unit_prices.insert(6233, "100".into());
+    p.unit_prices.insert(6635, "1000".into());
+    let all = serde_json::to_value(c.minimum_candidates(&r).unwrap()).unwrap();
+    // Cheap +7 ticket. On drop, go back to +7 and retry the 40% ore.
+    // V7 = 1 + 3/5 * (1 + V7) = 4, plus one initial ticket.
+    let q = math(&c, &r);
+    assert_eq!(totals(&q), (z(5), z(5)));
+    let recovery = |q: &RefinementResult| {
+        q.optimization
             .as_ref()
             .unwrap()
             .strategy
             .iter()
-            .find(|s| s.phase == chosen.phase && s.from == chosen.from)
+            .find(|s| s.phase == Refinement && s.from.refine == 6)
             .unwrap()
-            .method,
-        "refineBlessed"
-    );
-    sign(&mut r, edited);
-    let sim = replay(&c, &r, &[0, 99, 0]);
-    assert_eq!(amounts(&sim.acquisition.as_ref().unwrap().rebuilds), z(0));
-    r.optimization.as_mut().unwrap().overrides.clear();
-    assert!(c
-        .calculate(
-            &r,
-            resolve,
-            |id| id.to_string(),
-            |_| panic!("RNG before receipt validation"),
-            || false
-        )
-        .is_err());
-    r.method = RefineMethod::Mathematical;
-    let prices = r.optimization.as_mut().unwrap();
-    prices.strategy = None;
-    prices.overrides = vec![chosen.clone()];
-    prices.excluded_items.insert(6635);
+            .item_id
+    };
+    assert_eq!(recovery(&q), Some(6234));
+    // Lock only the recovery action at +6. A drop from +7 now costs
+    // 1 + 3/5 * 100 = 61 after acquisition. The unlocked +7 must switch
+    // from 6241 to 985 (54 after acquisition), avoiding that drop entirely.
+    r.optimization.as_mut().unwrap().overrides = vec![lock(Refinement, 6, "specialRefine", 6233)];
+    let locked = math(&c, &r);
+    assert_eq!(recovery(&locked), Some(6233));
+    assert_eq!(totals(&locked), (z(55), z(10)));
+    assert_eq!(locked.actions[0].selected_item_id.as_deref(), Some("985"));
+    assert!(locked.optimization.unwrap().constrained);
     assert_eq!(
-        c.calculate(
-            &r,
-            resolve,
-            |id| id.to_string(),
-            |_| panic!("RNG in math"),
-            || false
-        )
-        .unwrap_err(),
-        "invalidOptimizationOverride"
+        serde_json::to_value(c.minimum_candidates(&r).unwrap()).unwrap(),
+        all
     );
+    let p = r.optimization.as_mut().unwrap();
+    // Now require the drop ore as well. The same +6 has independent
+    // actions in initial acquisition and subsequent recovery.
+    p.overrides.push(lock(Refinement, 7, "refine", 6241));
+    p.overrides
+        .push(lock(Acquisition, 6, "specialRefine", 6234));
+    let q = math(&c, &r);
+    assert_eq!(totals(&q), (z(62), z(13) / z(5)));
+    assert_eq!(recovery(&q), Some(6233));
+    sign(&mut r, q);
+    let trial = replay(&c, &r, &[0, 99, 0]);
+    assert_eq!(trial.attempts, "3");
+    assert_eq!(trial.base_equipment_count, "1");
+}
+
+#[test]
+fn invalid_conflicting_and_unreachable_locks_cannot_bypass_constraints() {
+    use RefinementPhase::{Acquisition, Refinement};
+    let c = RefinementCatalog::read(DATA).unwrap();
+    let mut r = armor(&c, 0, 1);
+    let bad = "invalidOptimizationOverride";
+    for choice in [
+        lock(Refinement, 7, "refine", 0),
+        lock(Refinement, 7, "unknown", 985),
+        lock(Acquisition, 7, "refine", 985),
+        lock(Refinement, 8, "refine", 985),
+    ] {
+        r.optimization.as_mut().unwrap().overrides = vec![choice];
+        reject(&c, &r, bad);
+    }
+    r.optimization.as_mut().unwrap().overrides = vec![
+        lock(Refinement, 7, "refine", 985),
+        lock(Refinement, 7, "refineBlessed", 985),
+    ];
+    reject(&c, &r, "duplicateOptimizationOverride");
+    r.optimization.as_mut().unwrap().overrides = vec![
+        lock(Acquisition, 0, "specialRefine", 6234),
+        lock(Acquisition, 6, "refine", 985),
+    ];
+    reject(&c, &r, "unreachableOptimizationOverride");
+    let p = r.optimization.as_mut().unwrap();
+    p.overrides = vec![lock(Refinement, 7, "refine", 985)];
+    p.forbid_break = true;
+    reject(&c, &r, bad);
+    let p = r.optimization.as_mut().unwrap();
+    p.forbid_break = false;
+    p.excluded_items.insert(985);
+    reject(&c, &r, bad);
+    let mut special = request(&c, "weapon5", 12, 14);
+    special.equipment_id = Some("550152".into());
+    let p = special.optimization.as_mut().unwrap();
+    p.overrides = vec![lock(Acquisition, 10, "specialRefine", 103308)];
+    p.excluded_items.insert(1001556);
+    reject(&c, &special, bad);
+}
+
+#[test]
+fn signed_replay_binds_objective_and_even_redundant_locks() {
+    use RefinementPhase::{Acquisition, Refinement};
+    let c = RefinementCatalog::read(DATA).unwrap();
+    let mut r = armor(&c, 0, 1);
+    let p = r.optimization.as_mut().unwrap();
+    p.objective = OptimizationObjective::Attempts;
+    p.overrides = vec![
+        lock(Acquisition, 0, "specialRefine", 6234),
+        lock(Refinement, 7, "refine", 985),
+    ];
+    let quote = math(&c, &r);
+    assert_eq!(totals(&quote), (z(55), z(10)));
+    sign(&mut r, quote);
+    r.optimization.as_mut().unwrap().overrides.reverse();
+    let trial = replay(&c, &r, &[0, 99, 0, 0]);
+    let opt = trial.optimization.unwrap();
+    assert!(opt.constrained && opt.expected_attempts.is_none());
+    assert_eq!(opt.objective, OptimizationObjective::Attempts);
+    assert_eq!(trial.attempts, "4");
+    let invalid = "invalidOptimizationStrategy";
+    r.optimization.as_mut().unwrap().objective = OptimizationObjective::Cost;
+    reject(&c, &r, invalid);
+    let p = r.optimization.as_mut().unwrap();
+    p.objective = OptimizationObjective::Attempts;
+    p.overrides.remove(0); // signed choice still legal, but no longer locked
+    reject(&c, &r, invalid);
+    let p = r.optimization.as_mut().unwrap();
+    p.overrides.push(lock(Refinement, 7, "refine", 985));
+    p.strategy.as_mut().unwrap()[0].receipt.as_mut().unwrap()[0] ^= 1;
+    reject(&c, &r, invalid);
+    r.method = RefineMethod::Mathematical;
+    reject(&c, &r, invalid);
+}
+
+#[test]
+fn shortest_counts_one_action_per_voucher_including_the_initial_checkpoint() {
+    let c = RefinementCatalog::read(DATA).unwrap();
+    let mut r = armor(&c, 0, 1);
+    let cheap = math(&c, &r);
+    assert_eq!(totals(&cheap), (z(55), z(10)));
+    r.optimization.as_mut().unwrap().objective = OptimizationObjective::Attempts;
+    let fast = math(&c, &r);
+    // The initial +7 checkpoint cannot be skipped with a direct +8 ticket.
+    assert_eq!(totals(&fast), (z(1_000_001), z(2)));
+    assert_eq!(fast.actions[0].special_item_id.as_deref(), Some("6233"));
+    sign(&mut r, fast);
+    assert_eq!(replay(&c, &r, &[0, 0]).attempts, "2");
+}
+
+#[test]
+fn shortest_replays_grade_retries_and_reacquires_a14_after_destruction() {
+    let c = RefinementCatalog::read(DATA).unwrap();
+    let mut r = request(&c, "weapon5", 14, 15);
+    r.initial_grade = 4;
+    r.goal_grade = 4;
+    let p = r.optimization.as_mut().unwrap();
+    p.objective = OptimizationObjective::Attempts;
+    p.forbid_break = true;
+    p.overrides = vec![
+        lock(RefinementPhase::Acquisition, 9, "grade", 1000325),
+        StrategyOverride {
+            from: EnhancementState {
+                grade: 1,
+                refine: 10,
+            },
+            ..lock(RefinementPhase::Acquisition, 10, "grade", 1000326)
+        },
+    ];
+    let q = math(&c, &r);
+    let a = q.acquisition.as_ref().unwrap();
+    // A+14 has a 10% best chance. Its nine expected rebuilds must
+    // include all four grade transitions and the new +0 starts.
+    assert_eq!(amounts(&a.rebuilds), z(9));
+    assert_eq!(
+        amounts(&a.replacements.attempts),
+        z(9) * amounts(&a.first.attempts)
+    );
+    assert_eq!(totals(&q).1, z(10) * (amounts(&a.first.attempts) + z(1)));
+    sign(&mut r, q);
+    // 9+10+11+11 refinements, four grades, then +14 = 59 actions per
+    // acquisition. Fail N+9 grade once in the first run, then break A+14.
+    let mut rolls = vec![0; 60 + 1 + 59 + 1];
+    rolls[9] = 99;
+    rolls[60] = 99;
+    let t = replay(&c, &r, &rolls);
+    assert_eq!(t.attempts, "121");
+    let a = t.acquisition.unwrap();
+    assert_eq!(amounts(&a.first.attempts), z(60));
+    assert_eq!(amounts(&a.replacements.attempts), z(59));
+    assert_eq!(amounts(&a.refinement.attempts), z(2));
+    assert_eq!(
+        units(&a.first, 1000325),
+        z(2) * units(&a.replacements, 1000325)
+    );
+}
+
+#[test]
+fn without_blessings_tickets_or_hammers_shortest_prefers_recovery_to_rebuilding() {
+    let c = RefinementCatalog::read(DATA).unwrap();
+    // Shadow armor requires +4 as its checkpoint. Automatic acquisition
+    // still starts from +0, so the two full graphs have the same optimum.
+    for (profile, checkpoint) in [("armor1", 7), ("shadowArmor", 4)] {
+        let mut r = request(&c, profile, checkpoint, 8);
+        let item_at = |q: &RefinementResult, level| {
+            q.actions
+                .iter()
+                .find(|s| s.from.refine == level)
+                .unwrap()
+                .selected_item_id
+                .clone()
+        };
+        let p = r.optimization.as_mut().unwrap();
+        p.excluded_items = [6635, 6233, 6234, 6235, 6457, 23436].into_iter().collect();
+        p.unit_prices.insert(985, "1".into());
+        p.unit_prices.insert(7619, "1000".into());
+        p.unit_prices.insert(6241, "10000".into());
+        let candidates = c.minimum_candidates(&r).unwrap();
+        assert_eq!(
+            candidates.material_ids,
+            [985, 7619, 6241].into_iter().collect()
+        );
+        // With a free bare item the cost optimum always uses regular ore.
+        // The first four attempts succeed. Each following miss starts at +0.
+        let regular = [60, 40, 40, 20]
+            .into_iter()
+            .fold(z(4), |v, p| (v + z(1)) * z(100) / z(p));
+        let cheap = math(&c, &r);
+        assert_eq!(totals(&cheap), (regular.clone(), regular));
+        assert_eq!(item_at(&cheap, 7).as_deref(), Some("985"));
+
+        // Fastest: enriched to +7. Both enriched and high-density have
+        // p=40% at +7, but only the latter drops to +6 on failure.
+        // Recovering +6 costs one try plus a 30% chance of rebuilding +7.
+        let to_seven = [90, 70, 70]
+            .into_iter()
+            .fold(z(4), |v, p| (v + z(1)) * z(100) / z(p));
+        let recovery = z(1) + z(3) * &to_seven / z(10);
+        let fast_steps = &to_seven + (z(1) + z(3) * recovery / z(5)) * z(5) / z(2);
+        r.optimization.as_mut().unwrap().objective = OptimizationObjective::Attempts;
+        let fast = math(&c, &r);
+        assert_eq!(totals(&fast).1, fast_steps);
+        assert_eq!(item_at(&fast, 7).as_deref(), Some("6241"));
+        assert_eq!(item_at(&fast, 6).as_deref(), Some("7619"));
+
+        // Excluding the drop ore leaves the equally accurate break ore.
+        r.optimization.as_mut().unwrap().excluded_items.insert(6241);
+        let forced_break = math(&c, &r);
+        assert_eq!(totals(&forced_break).1, (to_seven + z(1)) * z(5) / z(2));
+        assert_eq!(item_at(&forced_break, 7).as_deref(), Some("7619"));
+    }
 }

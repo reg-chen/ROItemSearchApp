@@ -20,8 +20,8 @@ use exact::{integer, probability, quantity, solve, Amount};
 pub use hammer::{HammerRequest, HammerRule, HammerSummary};
 use num_traits::{One, Zero};
 pub use optimizer::{
-    BaseMode, ExpectedCost, OptimizationChoice, OptimizationPrices, OptimizationSummary,
-    RefinementPhase,
+    BaseMode, ExpectedCost, OptimizationChoice, OptimizationObjective, OptimizationPrices,
+    OptimizationSummary, RefinementPhase, StrategyOverride,
 };
 pub use special::{RefineEquipment, SpecialRule};
 
@@ -918,6 +918,7 @@ pub struct ShadowRefineEquipment {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefineOptions {
+    pub optimization_objectives: [OptimizationObjective; 2],
     pub strategy_overrides: bool,
     pub blessing_ranges: BTreeMap<String, BlessingRange>,
     pub source: String,
@@ -1212,6 +1213,7 @@ impl RefinementCatalog {
     }
     pub fn options(&self) -> RefineOptions {
         RefineOptions {
+            optimization_objectives: [OptimizationObjective::Cost, OptimizationObjective::Attempts],
             strategy_overrides: true,
             blessing_ranges: self
                 .profiles
@@ -1610,8 +1612,9 @@ mod official_tests {
         for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
             let voucher = if profile == "armor1" { 6234 } else { 6230 };
             let prices = || OptimizationPrices {
-                base_mode: BaseMode::Manual,
+                objective: OptimizationObjective::Cost,
                 overrides: vec![],
+                base_mode: BaseMode::Manual,
                 unit_prices: material_ids
                     .iter()
                     .map(|&id| (id, if id == voucher { "1" } else { "10000" }.into()))

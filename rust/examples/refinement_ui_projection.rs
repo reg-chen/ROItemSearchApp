@@ -12,15 +12,19 @@ fn main() {
         let mut request: RefineRequest = serde_json::from_str(&line.unwrap()).unwrap();
         if std::env::args().nth(1).as_deref() == Some("--roundtrip") {
             let resolve = |code: &str| code.strip_prefix("npc-id:")?.parse().ok();
-            let math = catalog
-                .calculate(
-                    &request,
-                    resolve,
-                    |id| id.to_string(),
-                    |_| panic!("RNG in math"),
-                    || false,
-                )
-                .unwrap();
+            let math = match catalog.calculate(
+                &request,
+                resolve,
+                |id| id.to_string(),
+                |_| panic!("RNG in math"),
+                || false,
+            ) {
+                Ok(math) => math,
+                Err(error) => {
+                    println!("{}", json!({"error": error}));
+                    continue;
+                }
+            };
             request.method = RefineMethod::Simulation;
             request.optimization.as_mut().unwrap().strategy =
                 Some(math.optimization.as_ref().unwrap().strategy.clone());

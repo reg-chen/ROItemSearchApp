@@ -628,8 +628,8 @@ test('minimum price inventory is authoritative, and late candidate replies canno
  assert.ok(!ids().includes(1010),'protected graph has no recovery below its JSON floor');
 });
 
-for(const variant of ['legacy','cost','future'])test(variant==='future'?'future Core contract fixture: minimum attempts, edited strategy and settings restore':variant==='cost'?'actual cost-only Core: editable optimum, original cost and authenticated simulation':'v5 acquisition DTO compatibility: exact report, change-only recomputation and persisted settings',async()=>{
- const future=variant==='future',canEdit=variant!=='legacy';
+for(const variant of ['legacy','cost','dual'])test(variant==='dual'?'actual dual-objective Core: minimum attempts, edited strategy and settings restore':variant==='cost'?'actual cost objective: separate blessing toggle, locks and authenticated simulation':'legacy capability fallback: exact report, change-only recomputation and persisted settings',async()=>{
+ const future=variant==='dual',canEdit=variant!=='legacy';
  const data=JSON.parse(await readFile(new URL('../../data/json/refinement_budget.json',import.meta.url),'utf8'));
  const node=(tag,props={},children=[])=>{const n={tag,...props,children:[...children],listeners:{},append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'');},addEventListener(k,fn){this.listeners[k]=fn;},setAttribute(k,v){this[k]=String(v)},remove(){}};if(tag==='select'&&props.value==null)n.value=String(children[0]?.value??'');return n;};
  const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
@@ -642,7 +642,7 @@ for(const variant of ['legacy','cost','future'])test(variant==='future'?'future 
  storage.set('ro-budget-zeny-prices-v1',JSON.stringify(prices));
  const settingsKey='ro-refinement-last-settings-v1';
  storage.set(settingsKey,JSON.stringify({profileId:'armor1',routeMode:'minimum',baseMode:'automatic',initial:7,goal:8,initialGrade:0,goalGrade:0,basePrice:'0',excluded:[]}));
- const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{},...(canEdit?{strategyOverrides:true}:{}),...(future?{optimizationObjectives:['cost','attempts']}:{})};
+ const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{},...(canEdit?{strategyOverrides:true,optimizationObjectives:['cost','attempts']}:{})};
  let pair=null;
  const adapter=attachProjection({options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async request=>{
   requests.push(request);
@@ -654,7 +654,7 @@ for(const variant of ['legacy','cost','future'])test(variant==='future'?'future 
    assert.equal(result.status,0,result.stderr);fixtures[k]=JSON.parse(result.stdout);
    writeFileSync(fixturePath,'{\n'+Object.entries(fixtures).map(([k,v])=>JSON.stringify(k)+':'+JSON.stringify(v)).join(',\n')+'\n}\n');
   }
-  pair=fixtures[k];return pair.math;
+  pair=fixtures[k];if(pair.error)throw Error(pair.error);return pair.math;
  }});
  const root=node('root'),fmt=(key,p)=>p?.amount!=null?key+':'+p.amount:p?.choice!=null?key+':'+p.choice:p?.cost!=null?key+':'+p.cost:key;
  const mount=async(root,autoDelay)=>openRefinementTool({element:node,t:fmt,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter,autoDelay});
@@ -681,12 +681,14 @@ for(const variant of ['legacy','cost','future'])test(variant==='future'?'future 
   return;
  }
  if(variant==='cost'){
-  assert.equal(requests[0].optimization.objective,undefined);
+  assert.equal(requests[0].optimization.objective,'cost');
   assert.deepEqual(requests[0].optimization.overrides,[]);
-  assert.equal(get('refine.routeMode').children.find(c=>c.value==='steps').disabled,true);
+  assert.equal(get('refine.routeMode').children.find(c=>c.value==='steps').disabled,undefined);
   const row=find(root,n=>n['data-route-phase']==='refinement'&&n['data-route-refine']===7)[0];
   const edit=find(row,n=>n.tag==='select')[0];assert.ok(edit);
-  edit.value='refineBlessed:985';edit.onchange({target:edit});await wait();
+  assert.equal(edit.children.filter(c=>c.value==='ore:985').length,1);
+  const bless=find(row,n=>n.tag==='input'&&n.type==='checkbox'&&n['aria-label']==='refine.blessing')[0];assert.ok(bless&&!bless.disabled);
+  bless.checked=true;bless.onchange({target:bless});await wait();
   assert.equal(pair.math.acquisition.totalCost.roundedZeny,'80');
   assert.ok(find(root,n=>n.text==='refine.strategyOriginalCost:75').length);
   assert.ok(find(root,n=>typeof n.text==='string'&&n.text.startsWith('refine.strategyOriginal:')).length);
@@ -697,16 +699,30 @@ for(const variant of ['legacy','cost','future'])test(variant==='future'?'future 
   btn('refine.resetStrategy').onclick();await wait();
   assert.equal(pair.math.acquisition.totalCost.roundedZeny,'75');
   assert.deepEqual(requests.at(-1).optimization.overrides,[]);
+  // Explicitly pin the identical optimum without modifying the selected ore.
+  const lockRow=()=>find(root,n=>n['data-route-phase']==='refinement'&&n['data-route-refine']===7)[0];
+  const lockBtn=()=>find(lockRow(),n=>n.class==='refinement-strategy-lock')[0];
+  assert.equal(lockBtn()['aria-pressed'],'false');lockBtn().onclick();await wait();
+  assert.equal(pair.math.acquisition.totalCost.roundedZeny,'75');assert.equal(lockBtn()['aria-pressed'],'true');
+  assert.equal(requests.at(-1).optimization.overrides.length,1);
+  lockBtn().onclick();await wait();assert.equal(requests.at(-1).optimization.overrides.length,0);
   return;
  }
- const mode=get('refine.routeMode');mode.value='steps';mode.onchange();await wait();
+ const mode=get('refine.routeMode');assert.equal(mode.children.find(c=>c.value==='steps').disabled,undefined);mode.value='steps';mode.onchange();await wait();
  assert.equal(requests.at(-1).optimization.objective,'attempts');
  assert.ok(Number(pair.math.attempts)<9);assert.ok(BigInt(pair.math.acquisition.totalCost.roundedZeny)>75n);
+ assert.ok(pair.math.optimization.expectedAttempts);assert.equal(formatBudgetExact(pair.math.optimization.expectedAttempts),pair.math.attempts);
  const row=find(root,n=>n['data-route-phase']==='refinement'&&n['data-route-refine']===7)[0];
  const edit=find(row,n=>n.tag==='select')[0];assert.ok(edit);
- edit.value='refine:985';edit.onchange({target:edit});await wait();
+ edit.value='ore:985';edit.onchange({target:edit});await wait();
  assert.deepEqual(requests.at(-1).optimization.overrides,[{phase:'refinement',from:{grade:0,refine:7},method:'refine',itemId:985}]);
  assert.equal(pair.math.optimization.constrained,true);assert.ok(find(root,n=>typeof n.text==='string'&&n.text.startsWith('refine.strategyOriginal:')).length);
+ const lockedSteps=pair.math.optimization.strategy;
+ mode.value='minimum';mode.onchange();await wait();
+ assert.equal(requests.at(-1).optimization.objective,'cost');assert.equal(requests.at(-1).optimization.overrides.length,1);
+ assert.notDeepEqual(pair.math.optimization.strategy,lockedSteps,'objective change must acquire a new receipt');
+ mode.value='steps';mode.onchange();await wait();
+ assert.equal(requests.at(-1).optimization.objective,'attempts');assert.equal(requests.at(-1).optimization.overrides.length,1);
  const saved=JSON.parse(storage.get(settingsKey));assert.equal(saved.routeMode,'steps');assert.equal(saved.basePrice,'0');
  assert.ok(!JSON.stringify(saved).includes('receipt'));assert.equal(saved.overrides.length,1);
  const before=requests.length;
@@ -715,6 +731,12 @@ for(const variant of ['legacy','cost','future'])test(variant==='future'?'future 
  assert.equal(btn('q.budgetSimulation',newRoot).disabled,true);assert.equal(requests.length,before,'reopening does not reuse signed result');
  btn('refine.forceMath',newRoot).onclick();await wait();
  assert.deepEqual(requests.at(-1).optimization.overrides,saved.overrides);assert.equal(btn('q.budgetSimulation',newRoot).disabled,false);
+ // Invalid saved locks must remain visible and removable despite no signed result.
+ storage.set(settingsKey,JSON.stringify({...saved,overrides:[{...saved.overrides[0],itemId:99999999}]}));
+ const brokenRoot=node('root');await mount(brokenRoot,null);btn('refine.forceMath',brokenRoot).onclick();await wait();
+ assert.equal(btn('q.budgetSimulation',brokenRoot).disabled,true);assert.ok(btn('refine.removeLock',brokenRoot));
+ btn('refine.removeLock',brokenRoot).onclick();btn('refine.forceMath',brokenRoot).onclick();await wait();
+ assert.equal(requests.at(-1).optimization.overrides.length,0);assert.equal(btn('q.budgetSimulation',brokenRoot).disabled,false);
 });
 
 test('exact phase material report never rounds before expanding exchange ingredient quantities',()=>{

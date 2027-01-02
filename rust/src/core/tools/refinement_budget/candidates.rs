@@ -203,6 +203,8 @@ impl RefinementCatalog {
 
     /// No price lookup or optimization. Call with empty exclusions to get
     /// the full price-editor inventory, or with exclusions for viable choices.
+    /// Includes all alternatives before state locks, so a client can replace
+    /// a lock without editing a signed policy. The solver validates locks.
     pub fn minimum_candidates(
         &self,
         request: &RefineRequest,

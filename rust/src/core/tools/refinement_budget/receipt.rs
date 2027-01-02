@@ -37,8 +37,14 @@ impl Signer {
             .clone()?;
         // Bind the effective inputs, not the UI's ignored manual selections.
         // Prices and incomplete IDs are already ordered maps/sets.
+        // State locks are a set. Reordering the editor rows is immaterial,
+        // adding even a redundant lock changes the signed problem.
+        let mut overrides: Vec<_> = prices.overrides.iter().collect();
+        overrides.sort_unstable();
         let body = serde_json::to_vec(&(
             "refinement-strategy-v6",
+            prices.objective,
+            overrides,
             &request.profile_id,
             &request.equipment_id,
             (request.initial_grade, request.initial_refine),
@@ -52,7 +58,6 @@ impl Signer {
             &prices.excluded_items,
             prices.forbid_break,
             prices.base_mode,
-            &prices.overrides,
             &prices.base_price,
             choices
                 .iter()

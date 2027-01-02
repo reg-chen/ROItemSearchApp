@@ -172,6 +172,15 @@ impl Accounting {
         {
             return Err("inconsistentRefinementCost");
         }
+        let attempts = self.first.attempts + self.replacements.attempts + self.refinement.attempts;
+        if solution
+            .summary
+            .expected_attempts
+            .as_ref()
+            .is_some_and(|n| n != &ExactQuantity::from(&attempts))
+        {
+            return Err("inconsistentRefinementAttempts");
+        }
         let display = |q: &Amount| {
             if math {
                 quantity(q)
@@ -181,8 +190,7 @@ impl Accounting {
         };
         result.base_equipment_count =
             display(&(self.first.purchases + self.replacements.purchases));
-        result.attempts =
-            display(&(self.first.attempts + self.replacements.attempts + self.refinement.attempts));
+        result.attempts = display(&attempts);
         let mut total = self.refinement.materials;
         for (id, n) in self
             .first

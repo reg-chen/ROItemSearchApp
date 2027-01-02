@@ -3,7 +3,7 @@ import {toolSurface} from './tool-surface.js';
 import {formatDisplayName} from '../state/display-names.js';
 import {itemReference} from './item-reference.js';
 import {budgetPriceEditor,budgetPriceInput} from './budget-price-editor.js';
-import {formatBudgetQuantity} from '../state/budget-prices.js';
+import {formatBudgetExact,formatBudgetQuantity} from '../state/budget-prices.js';
 import {budgetSuccessCell} from './budget-result-cells.js';
 import {budgetLuck,luckIcons} from '../state/budget-results.js';
 import {createWaitAnimation} from '../presentation/startup-animation.js';
@@ -28,7 +28,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  const actionKey=c=>c.method+":"+c.itemId;
  const invalidateMinimum=()=>{++preflightGeneration;minimumRules=null;fullCandidates=null;preflight=null;preflightError=null;};
  const openError=error=>{status.textContent=String(error?.message??error);};
- const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,onExclusionsChange:()=>{overrides.clear();resetResults();renderPrices();persistSettings();scheduleMath();},openItem:adapter.openItem,onError:openError});
+ const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,onExclusionsChange:()=>{resetResults();renderPrices();persistSettings();scheduleMath();},openItem:adapter.openItem,onError:openError});
  const field=(label,node)=>el('label',{class:'field'},[el('span',{text:t(label)}),node]);
  const select=(values,label,change)=>el('select',{'aria-label':t(label),onchange:change},values.map(v=>el('option',{value:v.id,text:v.label})));
  let selectedShadowId="",shadowRow,shadowSearch,shadowSelect,shadowInfo,baseLabel,gearLabel;
@@ -254,7 +254,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  const structureKey=()=>JSON.stringify([profile.value,routeMode.value,purchaseMode(),selectedShadowId,initial.value,goal.value,initialGrade.value,goalGrade.value,hammerToggle.checked,noBreakToggle.checked,gradeAt.map(g=>g.value)]);
  const changed=()=>{
   const key=structureKey();if(!restoring&&key===lastStructureKey)return preflight;
-  if(!restoring)overrides.clear();resetResults();invalidateMinimum();priceEditor.node.inert=busy||automatic();sync();
+  // Switching between optimization objectives does not change the lock domain.
+  const lockDomain=k=>{const parts=JSON.parse(k);if(parts[1]!=='custom')parts[1]='optimized';return JSON.stringify(parts);};
+  if(!restoring&&(!lastStructureKey||lockDomain(key)!==lockDomain(lastStructureKey)))overrides.clear();resetResults();invalidateMinimum();priceEditor.node.inert=busy||automatic();sync();
   lastStructureKey=structureKey();persistSettings();const pending=refreshMinimum();scheduleMath();return pending;
  };
  function labelFor(id){return formatDisplayName(options.materialNames?.[id]??'#'+id,String(id));}
@@ -334,6 +336,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   return [...ids].sort((a,b)=>(index.get(a)??-1)-(index.get(b)??-1)||a-b);
  }
  function optimizationInputs(){return {baseMode:purchaseMode(),...(supportsAttempts()?{objective:routeMode.value==='steps'?'attempts':'cost'}:{}),...(supportsOverrides()?{overrides:[...overrides.values()].sort((a,b)=>choiceKey(a).localeCompare(choiceKey(b)))}:{}),...priceEditor.optimizationPrices(candidatePriceIds(),currentBasePrice()),forbidBreak:guardRequested()};}
+ const expectedAttempts=data=>data.optimization?.expectedAttempts?formatBudgetExact(data.optimization.expectedAttempts):formatBudgetQuantity(data.attempts);
  function optimizationFresh(){return !!optimizedSnapshot&&JSON.stringify(optimizationInputs())===optimizedSnapshot.signature&&priceEditor.quoteKey(candidatePriceIds())===optimizedSnapshot.quote.key;}
  function renderPrices(valid=true){
   if(automatic()&&!fullCandidates&&!preflightError)return;
@@ -484,23 +487,42 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    const stepLabel=stateLabel(from)+(destination?' → '+destination:'');
    const key=choiceKey({phase,from}),original=originalStrategy?.find(c=>choiceKey(c)===key);
    const choices=graph.filter(c=>c.phase===phase&&c.from.grade===from.grade&&c.from.refine===from.refine);
-   const candidateLabel=c=>labelFor(c.itemId)+' · '+t('refine.action.'+c.method)+' · '+(100*c.outcomes.filter(o=>o.success).reduce((n,o)=>n+o.weight,0)/c.range).toLocaleString('en-US',{maximumFractionDigits:3})+'%';
-   const routeSelect=el('select',{'aria-label':t('refine.strategyChoice')+' '+stepLabel,title:label,onchange:e=>{
-    const c=choices.find(x=>actionKey(x)===e.target.value);if(!c)return;
+   const isOre=c=>c.method==='refine'||c.method==='refineBlessed';
+   const groupKey=c=>isOre(c)?'ore:'+c.itemId:actionKey(c);
+   const groups=new Map();
+   for(const c of choices){const k=groupKey(c);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
+   const group=groups.get(groupKey({method,itemId}))??[];
+   const unblessed=group.find(c=>c.method==='refine');
+   const blessed=group.find(c=>c.method==='refineBlessed');
+   const prefer=(entries,wantsBlessing)=>entries.find(c=>c.method===(wantsBlessing?'refineBlessed':'refine'))??entries[0];
+   const candidateLabel=(c,oreOnly=false)=>labelFor(c.itemId)+' · '+t('refine.action.'+(oreOnly&&isOre(c)?'refine':c.method))+' · '+(100*c.outcomes.filter(o=>o.success).reduce((n,o)=>n+o.weight,0)/c.range).toLocaleString('en-US',{maximumFractionDigits:3})+'%';
+   const commitChoice=c=>{
+    if(!c)return;
     if(original&&actionKey(c)===actionKey(original))overrides.delete(key);
     else overrides.set(key,{phase:c.phase,from:c.from,method:c.method,itemId:c.itemId});
     persistSettings();results.delete('simulation');updateTotals();scheduleMath();
-   }},choices.map(c=>el('option',{value:actionKey(c),text:candidateLabel(c)})));
-   routeSelect.value=actionKey({method,itemId});
+   };
+   const routeSelect=el('select',{'aria-label':t('refine.strategyChoice')+' '+stepLabel,title:label,disabled:groups.size<=1,onchange:e=>{
+    const entries=groups.get(e.target.value);if(entries?.length)commitChoice(prefer(entries,blessing));
+   }},[...groups].map(([k,entries])=>el('option',{value:k,text:candidateLabel(prefer(entries,blessing),true)})));
+   routeSelect.value=groupKey({method,itemId});
    const originalLabel=original?choices.find(c=>actionKey(c)===actionKey(original)):null;
-   const modified=overrides.has(key)||original&&actionKey(original)!==routeSelect.value;
+   const modified=overrides.has(key)||original&&actionKey(original)!==actionKey({method,itemId});
+   const locked=overrides.has(key);
+   const lockToggle=el('button',{type:'button',class:'refinement-strategy-lock','aria-label':t(locked?'refine.unlockStage':'refine.lockStage')+' '+stepLabel,'aria-pressed':String(locked),title:t(locked?'refine.unlockStage':'refine.lockStage'),text:locked?'🔒':'🔓',onclick:()=>{
+    if(overrides.has(key))overrides.delete(key);
+    else if(candidate)overrides.set(key,{phase:candidate.phase,from:candidate.from,method:candidate.method,itemId:candidate.itemId});
+    persistSettings();results.delete('simulation');updateTotals();scheduleMath();
+   }});
    const readonly=el('div',{class:'refinement-route-value'},[
-    ...(supportsOverrides()&&choices.length>1?[routeSelect]:[el('span',{text:label,title:label})]),
+    ...(supportsOverrides()&&choices.length>1?[el('div',{class:'refinement-route-choice'},[routeSelect,lockToggle])]:[el('span',{text:label,title:label})]),
     ...(modified?[el('small',{class:'muted',text:t('refine.strategyOriginal',{choice:originalLabel?candidateLabel(originalLabel):t('refine.strategyNotReached')})})]:[])
    ]);
    const linkCell=el('span',{class:'refinement-ore-link'},itemId==null?[]:[itemReference({element:el,t,id:String(itemId),content:el('span',{text:'↗'}),iconOnly:true,open:adapter.openItem,onError:openError})]);
+   // Blessing is an independent binary choice only when both variants of this
+   // ore are legal in the Core graph; a forced option is visibly read-only.
    const protection=ordinary&&blessingQty?el('label',{class:'refinement-blessing'},[
-    el('input',{type:'checkbox',checked:blessing,disabled:true,'aria-label':t('refine.blessing')}),
+    el('input',{type:'checkbox',checked:blessing,disabled:!supportsOverrides()||!unblessed||!blessed,'aria-label':t('refine.blessing'),onchange:e=>commitChoice(e.target.checked?blessed:unblessed)}),
     el('span',{text:t('refine.blessing')+' ×'+blessingQty})
    ]):el('span',{class:'refinement-strategy-extra'},extra);
    return el('div',{class:'refinement-stage-row refinement-route-readonly','data-route-phase':phase,'data-route-method':method,'data-route-grade':from.grade,'data-route-refine':from.refine},[
@@ -512,10 +534,25 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   const rows=[...data.actions].sort(order).map(a=>rowFor(a,'refinement'));
   return el('details',{class:'refinement-strategy',open:true,hidden:!optimizationFresh()},[
    el('summary',{text:t(data.optimization.constrained?'refine.strategyEditedTitle':data.optimization.objective==='attempts'?'refine.strategyStepsTitle':'refine.strategyTitle')}),
-   ...(overrides.size&&originalMetrics?.cost!=null?[el('p',{class:'muted',text:t(routeMode.value==='steps'?'refine.strategyOriginalAttempts':'refine.strategyOriginalCost',{cost:formatBudgetQuantity(originalMetrics.cost,true),attempts:formatBudgetQuantity(originalMetrics.attempts)})})]:[]),
+   ...(overrides.size&&originalMetrics?.cost!=null?[el('p',{class:'muted',text:t(routeMode.value==='steps'?'refine.strategyOriginalAttempts':'refine.strategyOriginalCost',{cost:formatBudgetQuantity(originalMetrics.cost,true),attempts:originalMetrics.attempts})})]:[]),
    ...(overrides.size?[button(t('refine.resetStrategy'),()=>{overrides.clear();persistSettings();results.delete('simulation');updateTotals();scheduleMath();})]:[]),
    ...(acquired.length?[el('h4',{class:'muted',text:t('refine.phaseAcquisition')}),el('div',{class:'refinement-matrix refinement-acquisition-matrix'},acquired)]:[]),
    ...(rows.length?[...(data.acquisition?[el('h4',{class:'muted',text:t('refine.phaseRefinement')})]:[]),el('p',{class:'muted',text:t('refine.strategyRecovery')}),el('div',{class:'refinement-matrix refinement-strategy-matrix'},rows)]:[el('p',{class:'muted',text:t('refine.strategyAtGoal')})])]);
+ }
+ function renderOverrideRepair(){
+  // Core rejected a lock or the constrained graph. No new policy is valid.
+  // Expose explicit removal controls even when a saved strategy has not
+  // produced a result in this window. Never silently discard user choices.
+  const release=key=>{if(key===null)overrides.clear();else overrides.delete(key);persistSettings();resetResults();scheduleMath();};
+  policySlot.replaceChildren(el('details',{class:'refinement-strategy',open:true},[
+   el('summary',{text:t('refine.strategyRepair')}),
+   ...[...overrides].map(([key,c])=>el('div',{class:'refinement-stage-row'},[
+    el('span',{text:t(c.phase==='acquisition'?'refine.phaseAcquisition':'refine.phaseRefinement')+' '+stateLabel(c.from)}),
+    el('span',{text:labelFor(c.itemId)+' · '+t('refine.action.'+c.method)}),
+    button(t('refine.removeLock'),()=>release(key))
+   ])),
+   button(t('refine.resetStrategy'),()=>release(null))
+  ]));policySlot.hidden=false;
  }
  function render(){
   resultNode.replaceChildren();policySlot.replaceChildren();policySlot.hidden=true;outputs=[];optimizationNotes=[];
@@ -574,7 +611,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    if(policy){policySlot.replaceChildren(policy);policySlot.hidden=policy.hidden;}
    resultNode.append(el('section',{class:'enchant-budget-case'},[
     el('h4',{class:'budget-case-title',text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')}),
-    el('p',{class:'muted',text:t('refine.attempts',{count:formatBudgetQuantity(data.attempts)})}),
+    el('p',{class:'muted',title:method==='mathematical'&&data.optimization?.expectedAttempts?data.optimization.expectedAttempts.numerator+'/'+data.optimization.expectedAttempts.denominator:undefined,text:t(method==='mathematical'?'refine.expectedAttempts':'refine.attempts',{count:method==='mathematical'?expectedAttempts(data):formatBudgetQuantity(data.attempts)})}),
     ...(data.hammer?.finalRefine!=null?[el('p',{text:t('refine.hammerFinal',{refine:data.hammer.finalRefine})})]:[]),
     ...(optimizationNote?[optimizationNote,stale]:[]),...[...assumptions.values()].map(text=>el('p',{class:'muted',text})),reportNode,
     el('details',{open:true},[el('summary',{text:t(data.acquisition?'refine.refinementActions':'q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','refine.failureStay','refine.failureDrop','refine.failureBreak',...(data.hammer?['refine.failureOther']:[])],actionRows,'enchant-budget-actions')]),...(hammerDetails?[hammerDetails]:[])
@@ -624,7 +661,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     if(!snapshot.overrides?.length){originalKey=key;}
     else if(forced||originalKey!==key||!originalStrategy){
      const baseline=await adapter.budget(requestFor('mathematical',inputs));
-     originalStrategy=baseline.optimization.strategy;originalMetrics={cost:baseline.optimization.expectedCost?.roundedZeny,attempts:baseline.attempts};originalKey=key;
+     originalStrategy=baseline.optimization.strategy;originalMetrics={cost:baseline.optimization.expectedCost?.roundedZeny,attempts:expectedAttempts(baseline)};originalKey=key;
     }
    }
    if(closed||run?.cancelled)return;
@@ -634,11 +671,11 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    if(auto&&method==='mathematical'){
     if(!Array.isArray(data.optimization?.strategy))throw Error('invalidOptimizationStrategy');
     if(JSON.stringify(optimizationInputs())!==JSON.stringify(snapshot)||priceEditor.quoteKey(candidatePriceIds())!==quote.key)return;
-    if(!snapshot.overrides?.length){originalStrategy=data.optimization.strategy;originalMetrics={cost:data.optimization.expectedCost?.roundedZeny,attempts:data.attempts};}
+    if(!snapshot.overrides?.length){originalStrategy=data.optimization.strategy;originalMetrics={cost:data.optimization.expectedCost?.roundedZeny,attempts:expectedAttempts(data)};}
     optimizedSnapshot={inputs:snapshot,signature:JSON.stringify(snapshot),quote,strategy:data.optimization.strategy};
    }
    results.set(method,data);status.textContent='';render();
-  }catch(error){if(!closed){const message=error?.message??String(error);if(message==='excludedMaterialsNoPath'||message==='noBreakPath')resetResults();status.textContent=run?.cancelled||message==='simulationCancelled'?t('q.budgetCancelled'):message==='overflow'?t('q.budgetOverflow'):t('refine.error.'+message);}}
+  }catch(error){if(!closed){const message=error?.message??String(error);if(message==='excludedMaterialsNoPath'||message==='noBreakPath')resetResults();if(auto&&method==='mathematical'&&overrides.size&&['invalidOptimizationOverride','unreachableOptimizationOverride','duplicateOptimizationOverride','excludedMaterialsNoPath','noBreakPath','unreachableGoal'].includes(message)){resetResults();renderOverrideRepair();}status.textContent=run?.cancelled||message==='simulationCancelled'?t('q.budgetCancelled'):message==='overflow'?t('q.budgetOverflow'):t('refine.error.'+message);}}
   finally{run?.animation.finish();if(run?.id!=null)void adapter.budgetCancel(run.id).catch(()=>{});trial=null;busy=false;stop.hidden=true;if(!closed){form.inert=false;priceEditor.node.inert=false;sync();scheduleMath();}}
  }
  try{
@@ -697,10 +734,10 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    if(item?.profileId&&profile.value!==item.profileId){profile.value=item.profileId;chooseProfile(true);}
    else changed();}});
   shadowInfo=el('div',{class:'refinement-shadow-info',hidden:true});
-  gearLabel=el('span',{text:t('refine.shadowEquipment')});shadowRow=el('div',{class:'refinement-shadow-row'},[el('label',{class:'field'},[gearLabel,el('div',{class:'refinement-shadow-picker'},[shadowSearch,shadowSelect])]),shadowInfo]);
+  gearLabel=el('span',{text:t('refine.shadowEquipment')});shadowRow=el('div',{class:'refinement-shadow-row'},[el('label',{class:'field'},[gearLabel,el('div',{class:'refinement-shadow-picker'},[shadowSearch,shadowSelect])]),shadowInfo,hammerRow]);
   stageRows=el('div',{class:'refinement-matrix'});
   initialGradeRow=field('refine.initialGrade',initialGrade);goalGradeRow=field('refine.goalGrade',goalGrade);
-  form.append(el('div',{class:'refinement-selection'},[el('div',{class:'refinement-profile-mode'},[field('refine.profile',profile),field('refine.routeMode',routeMode),noBreakRow]),el('div',{class:'refinement-range'},[el('div',{class:'refinement-range-header'},[initialRangeLabel,rangeLabel('refine.goal',goalText)]),sliderTrack,el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow])])]),el('div',{class:'refinement-policy'},[gradeRows,shadowRow,hammerRow,baseModeRow,baseRow,highRiskWarning]),stageRows,policySlot);
+  form.append(el('div',{class:'refinement-selection'},[el('div',{class:'refinement-profile-mode'},[field('refine.profile',profile),el('div',{class:'refinement-route-mode'},[field('refine.routeMode',routeMode),noBreakRow])]),el('div',{class:'refinement-range'},[el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow]),el('div',{class:'refinement-range-header'},[initialRangeLabel,rangeLabel('refine.goal',goalText)]),sliderTrack])]),el('div',{class:'refinement-policy'},[gradeRows,shadowRow,baseModeRow,baseRow,highRiskWarning]),stageRows,policySlot);
   if(restoreSettings())await changed();else await chooseProfile();
   restoring=false;persistSettings();if(!preflightError)status.textContent='';scheduleMath();
  }catch(error){if(!closed)status.textContent=String(error?.message??error);}

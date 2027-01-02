@@ -1,18 +1,50 @@
-//! Minimize expected cost, then attempts, on the shared refinement graph.
+//! Lexicographic optimization of expected cost and attempts on the shared graph.
 //! Pure replacement chains use a forward recurrence. Other actions use
 //! exact stochastic shortest path policy iteration.
 use super::*;
+use std::cmp::Ordering;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum OptimizationObjective {
+    #[default]
+    Cost,
+    Attempts,
+}
+
+impl OptimizationObjective {
+    // The solver and reports always store [Zeny, operations]. Only the
+    // comparison order changes. Never round, weight or combine the units.
+    fn compare(self, a: &[Amount; 2], b: &[Amount; 2]) -> Ordering {
+        match self {
+            Self::Cost => a.cmp(b),
+            Self::Attempts => a[1].cmp(&b[1]).then_with(|| a[0].cmp(&b[0])),
+        }
+    }
+}
+
+/// A conditional action at one state, selected from minimum_candidates.
+/// A lock does not require visiting that state. It carries no receipt.
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StrategyOverride {
+    pub phase: RefinementPhase,
+    pub from: EnhancementState,
+    pub method: String,
+    pub item_id: u64,
+}
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptimizationPrices {
+    #[serde(default)]
+    pub objective: OptimizationObjective,
+    #[serde(default)]
+    pub overrides: Vec<StrategyOverride>,
     /// basePrice prices a bare N+0 in automatic mode, or the selected
     /// grade/refine checkpoint itself in manual mode.
     #[serde(default)]
     pub base_mode: BaseMode,
-    /// Explicit user locks; other viable states are still optimized.
-    #[serde(default)]
-    pub overrides: Vec<OptimizationChoice>,
     #[serde(default)]
     pub unit_prices: BTreeMap<u64, String>,
     #[serde(default)]
@@ -30,8 +62,10 @@ pub struct OptimizationPrices {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OptimizationSummary {
-    pub base_mode: BaseMode,
+    pub objective: OptimizationObjective,
+    /// True when state overrides were supplied, even if already optimal.
     pub constrained: bool,
+    pub base_mode: BaseMode,
     pub material_ids: BTreeSet<u64>,
     pub unpriced_material_ids: BTreeSet<u64>,
     pub strategy: Vec<OptimizationChoice>,
@@ -44,6 +78,10 @@ pub struct OptimizationSummary {
     /// indicated by the two unpriced fields.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expected_cost: Option<ExpectedCost>,
+    /// All operations in initial acquisition, rebuilds and refinement.
+    /// Direct purchases are accounted separately in StageTotals.purchases.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_attempts: Option<ExactQuantity>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -155,6 +193,7 @@ fn build_graph(
     catalog: &RefinementCatalog,
     request: &RefineRequest,
     hammer: Option<&hammer::HammerPlan>,
+    overrides: &[StrategyOverride],
 ) -> Result<CandidateGraph, &'static str> {
     let ruleset = catalog.minimum_rules(request)?;
     let initial = EnhancementState {
@@ -201,6 +240,49 @@ fn build_graph(
                 .map(|(state, a)| (Node { phase, state }, a)),
         );
     }
+    // A lock can only remove alternatives from a viable action set. Every
+    // retained action still has positive progress and all its successors
+    // remain viable. Recompute reachability because e.g. a voucher can now
+    // skip states that were reachable before the lock.
+    let mut locked = BTreeSet::new();
+    for choice in overrides {
+        let node = Node {
+            phase: choice.phase,
+            state: choice.from,
+        };
+        if !locked.insert(node) {
+            return Err("duplicateOptimizationOverride");
+        }
+        let choices = all.get_mut(&node).ok_or("invalidOptimizationOverride")?;
+        choices.retain(|a| a.step.method == choice.method && a.item_id() == Some(choice.item_id));
+        if choices.len() != 1 {
+            return Err("invalidOptimizationOverride");
+        }
+    }
+    let mut queue = VecDeque::from([start]);
+    let mut reachable = BTreeSet::new();
+    let terminal = Node {
+        phase: Refinement,
+        state: goal,
+    };
+    while let Some(node) = queue.pop_front() {
+        if node == terminal || !reachable.insert(node) {
+            continue;
+        }
+        for action in all.get(&node).ok_or("unreachableGoal")? {
+            queue.extend(
+                action
+                    .step
+                    .outcomes
+                    .iter()
+                    .map(|o| destination(start, initial, node.phase, o)),
+            );
+        }
+    }
+    if !locked.is_subset(&reachable) {
+        return Err("unreachableOptimizationOverride");
+    }
+    all.retain(|node, _| reachable.contains(node));
     Ok(CandidateGraph {
         start,
         initial,
@@ -365,17 +447,6 @@ fn phase_actions(
     if initial != goal && !all.contains_key(&initial) {
         return Err(no_path);
     }
-    let mut queue = VecDeque::from([initial]);
-    let mut reachable = BTreeSet::new();
-    while let Some(state) = queue.pop_front() {
-        if state == goal || !reachable.insert(state) {
-            continue;
-        }
-        for action in all.get(&state).ok_or(no_path)? {
-            queue.extend(action.step.outcomes.iter().map(|o| o.next));
-        }
-    }
-    all.retain(|s, _| reachable.contains(s));
     Ok(all)
 }
 
@@ -384,7 +455,7 @@ pub(super) fn candidates(
     request: &RefineRequest,
     hammer: Option<&hammer::HammerPlan>,
 ) -> Result<RefinementCandidates, &'static str> {
-    let graph = build_graph(catalog, request, hammer)?;
+    let graph = build_graph(catalog, request, hammer, &[])?;
     let mut actions = Vec::new();
     let mut material_ids = BTreeSet::new();
     let mut acquisition_material_ids = BTreeSet::new();
@@ -462,7 +533,7 @@ pub(super) fn optimize(
         rules,
         start,
         mut all,
-    } = build_graph(catalog, request, hammer)?;
+    } = build_graph(catalog, request, hammer, &prices.overrides)?;
     let forbid_break_waived = rules.forbid_break_waived;
     let unit_prices = prices
         .unit_prices
@@ -506,27 +577,9 @@ pub(super) fn optimize(
         .filter(|id| !unit_prices.contains_key(id) || prices.incomplete_items.contains(id))
         .collect();
 
-    // Restrict only user-selected legal actions. The graph was already
-    // pruned so every surviving action admits continuation. The optimizer
-    // itself and the exact accounting remain unchanged.
-    let mut locked = BTreeSet::new();
-    for choice in &prices.overrides {
-        let node = Node {
-            phase: choice.phase,
-            state: choice.from,
-        };
-        if choice.receipt.is_some() || !locked.insert(node) {
-            return Err("invalidOptimizationOverride");
-        }
-        let candidates = all.get_mut(&node).ok_or("invalidOptimizationOverride")?;
-        candidates.retain(|a| a.step.method == choice.method && a.item_id() == choice.item_id);
-        if candidates.len() != 1 {
-            return Err("invalidOptimizationOverride");
-        }
-    }
     let states: Vec<_> = all.keys().copied().collect();
     let actions: Vec<_> = states.iter().map(|s| all[s].as_slice()).collect();
-    let (policy, strategy, expected_cost) = match (request.method, &prices.strategy) {
+    let (policy, strategy, totals) = match (request.method, &prices.strategy) {
         (RefineMethod::Simulation, None) => return Err("optimizationRequiresMath"),
         (RefineMethod::Mathematical, Some(_)) => return Err("invalidOptimizationStrategy"),
         (RefineMethod::Simulation, Some(provided)) => {
@@ -557,14 +610,21 @@ pub(super) fn optimize(
         }
         (RefineMethod::Mathematical, None) => {
             let (policy, total) = if states.is_empty() {
-                (vec![], base_price.clone())
+                (vec![], [base_price.clone(), Amount::zero()])
             } else if start.phase == Refinement
                 && hammer.is_none()
                 && replacement_chain(&states, &actions, initial, goal)
             {
-                optimize_replacements(&actions, base_price.clone())
+                optimize_replacements(&actions, base_price.clone(), prices.objective)
             } else {
-                optimize_graph(&states, &actions, start, initial, base_price.clone())?
+                optimize_graph(
+                    &states,
+                    &actions,
+                    start,
+                    initial,
+                    base_price.clone(),
+                    prices.objective,
+                )?
             };
             let mut strategy = states
                 .iter()
@@ -594,19 +654,21 @@ pub(super) fn optimize(
             catalog
                 .receipts
                 .authenticate(request, prices, &mut strategy, false)?;
-            (policy, strategy, Some(ExpectedCost::from(&total)))
+            (policy, strategy, Some(total))
         }
     };
     let summary = OptimizationSummary {
+        objective: prices.objective,
+        constrained: !prices.overrides.is_empty(),
         unpriced_candidates: missing.len(),
         unpriced_base: prices.base_price.is_none(),
         base_mode: prices.base_mode,
-        constrained: !prices.overrides.is_empty(),
         material_ids,
         unpriced_material_ids: missing,
         forbid_break_waived,
         strategy,
-        expected_cost,
+        expected_cost: totals.as_ref().map(|[cost, _]| cost.into()),
+        expected_attempts: totals.as_ref().map(|[_, attempts]| attempts.into()),
     };
     let select = |phase, initial, goal| RefinementPolicy {
         initial,
@@ -649,7 +711,13 @@ fn replacement_chain(
 /// C[r] includes the initial base. Each attempt at r consumes an item at
 /// r and an ore. A failure starts the whole prefix over, so divide their
 /// combined cost (and, independently, attempt count) by the success rate.
-fn optimize_replacements(actions: &[&[Candidate]], base: Amount) -> (Vec<usize>, Amount) {
+/// For each fixed action this update preserves either lexicographic
+/// ordering (add a constant pair, then scale both by the same positive 1/p).
+fn optimize_replacements(
+    actions: &[&[Candidate]],
+    base: Amount,
+    objective: OptimizationObjective,
+) -> (Vec<usize>, [Amount; 2]) {
     let mut prefix = [base, Amount::zero()];
     let mut policy = Vec::with_capacity(actions.len());
     for choices in actions {
@@ -662,13 +730,12 @@ fn optimize_replacements(actions: &[&[Candidate]], base: Amount) -> (Vec<usize>,
                 let attempts = (&prefix[1] + Amount::one()) / p;
                 (i, [cost, attempts])
             })
-            .min_by(|a, b| a.1.cmp(&b.1))
+            .min_by(|a, b| objective.compare(&a.1, &b.1))
             .expect("viability pruning leaves nonempty action sets");
         policy.push(best);
         prefix = next;
     }
-    let [total, _] = prefix;
-    (policy, total)
+    (policy, prefix)
 }
 
 struct Action {
@@ -690,14 +757,15 @@ impl Action {
 
 /// Exact lexicographic policy iteration. Every surviving action has a
 /// positive chance of forward progress on the finite graph. Strictly
-/// improving cost, or attempts at equal cost, cannot revisit a policy.
+/// improving the ordered pair cannot revisit a policy.
 fn optimize_graph(
     states: &[Node],
     actions: &[&[Candidate]],
     start: Node,
     initial: EnhancementState,
     base: Amount,
-) -> Result<(Vec<usize>, Amount), &'static str> {
+    objective: OptimizationObjective,
+) -> Result<(Vec<usize>, [Amount; 2]), &'static str> {
     let n = states.len();
     let positions: BTreeMap<_, _> = states.iter().enumerate().map(|(i, &s)| (s, i)).collect();
     let graph: Vec<Vec<Action>> = actions
@@ -750,7 +818,7 @@ fn optimize_graph(
                     continue;
                 }
                 let score = action.score(&values);
-                if score < best {
+                if objective.compare(&score, &best).is_lt() {
                     best = score;
                     policy[i] = j;
                     changed = true;
@@ -758,7 +826,9 @@ fn optimize_graph(
             }
         }
         if !changed {
-            return Ok((policy, &values[positions[&start]][0] + base));
+            let mut total = values[positions[&start]].clone();
+            total[0] += base;
+            return Ok((policy, total));
         }
     }
     Err("optimizationDidNotConverge")
@@ -786,8 +856,9 @@ mod tests {
     }
     fn prices(entries: &[(u64, u64)]) -> OptimizationPrices {
         OptimizationPrices {
-            base_mode: BaseMode::Manual,
+            objective: OptimizationObjective::Cost,
             overrides: vec![],
+            base_mode: BaseMode::Manual,
             unit_prices: entries.iter().map(|&(id, p)| (id, p.to_string())).collect(),
             incomplete_items: BTreeSet::new(),
             excluded_items: BTreeSet::new(),
