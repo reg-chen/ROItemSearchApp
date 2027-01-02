@@ -78,8 +78,32 @@ test('independent refinement tool uses only official stage choices and scoped tr
  assert.equal(get('q.budgetPricePriority'),undefined);
  const materialControl=get(materialPriority);const gemControl=get('乙太天藍寶石 q.budgetPricePriority');
  assert.ok(materialControl);assert.ok(gemControl);
+ const priceOption=(control,value)=>control.children.find(option=>option.value===value);
+ const assertCheaper=(control,cheaper)=>{
+  for(const source of ['direct','exchange']){
+   const option=priceOption(control,source);
+   assert.equal(option.textContent,'q.budgetPriority.'+source+(source===cheaper?' ↓':''));
+   assert.equal(option['aria-label'],source===cheaper?'q.budgetPriorityCheaper':'q.budgetPriority.'+source);
+  }
+ };
+ assertCheaper(materialControl,'exchange');
+ assert.equal(materialControl.value,'direct');
+ assertCheaper(gemControl,null);
  set(materialPriority,'exchange');
  assert.equal(get(materialPriority),materialControl);assert.equal(gemControl.value,'direct');
+ assert.deepEqual(JSON.parse(stored.get('ro-budget-item-priorities-v1')),{'1000332':'exchange'});
+ changed(priceKey,{'1000332':'30000','984':'20000','1000322':'5000'});
+ assertCheaper(materialControl,'direct');
+ assert.equal(materialControl.value,'exchange');
+ changed(priceKey,{'1000332':'35000','984':'20000','1000322':'5000'});
+ assertCheaper(materialControl,null);
+ assert.equal(materialControl.value,'exchange');
+ changed(priceKey,{'1000332':'884000','984':'20000'});
+ assertCheaper(materialControl,null);
+ assert.equal(materialControl.value,'exchange');
+ changed(priceKey,{'1000332':'884000','984':'20000','1000322':'5000'});
+ assertCheaper(materialControl,'exchange');
+ assert.equal(materialControl.value,'exchange');
  assert.deepEqual(JSON.parse(stored.get('ro-budget-item-priorities-v1')),{'1000332':'exchange'});
  const subtotals=()=>find(root,n=>n.class==='budget-report-subtotal').map(n=>n.textContent);
  const reportBody=()=>find(root,n=>n.class?.split(' ').includes('budget-material-table'))[0].children[1];
@@ -98,9 +122,27 @@ test('independent refinement tool uses only official stage choices and scoped tr
  assert.match(find(materialCard('1000332'),n=>n.class==='budget-price-link-value')[0].textContent,/35,000$/);
  assert.equal(ingredients('1000332').hidden,false);
  assert.deepEqual(find(ingredients('1000332'),n=>n['data-ingredient-id']).map(n=>n['data-ingredient-id']),['984','1000322']);
- // Direct priority without a purchase price falls back to the actual exchange route.
- assert.equal(ingredients('1000325').hidden,false);
- assert.ok(find(ingredients('1000325'),n=>n['data-ingredient-id']==='1000322').length);
+ // A fallback route retains the actual exchange cost but only explicit
+ // exchange priority expands ingredients or their exclusion controls.
+ const fallbackValue=id=>find(materialCard(id),n=>n.class==='budget-price-fallback-value')[0];
+ assert.equal(gemControl.value,'direct');
+ assert.equal(materialCard('1000325')['data-acquisition'],'exchange');
+ assert.equal(ingredients('1000325').hidden,true);
+ assert.equal(ingredients('1000325').children.length,0);
+ assert.equal(fallbackValue('1000325').text,'—q.budgetExchangeFallback');
+ assert.equal(unpriced(materialCard('1000325'))[0]['aria-label'],'q.budgetMarketUnpriced');
+ assert.equal(unpriced(materialCard('1000332')).length,0);
+ changed(priceKey,{'1000332':'884000','984':'20000','1000322':'5000','720':'3000'});
+ assert.equal(fallbackValue('1000325').text,'478,000q.budgetExchangeFallback');
+ assert.equal(ingredients('1000325').hidden,true);
+ assertCheaper(gemControl,null); // no market price, so no comparison
+ changed(priceKey,{'1000332':'884000','984':'20000','1000322':'5000','720':'3000','1000325':'900000'});
+ assert.equal(materialCard('1000325')['data-acquisition'],'direct');
+ assert.equal(fallbackValue('1000325'),undefined);
+ assert.equal(unpriced(materialCard('1000325')).length,0);
+ assert.equal(find(materialCard('1000325'),n=>n.class==='budget-price-link-value')[0].textContent,'900,000');
+ assertCheaper(gemControl,'exchange');
+ assert.equal(gemControl.value,'direct');
  const childLink=find(ingredients('1000332'),n=>n['data-item-id']==='984')[0];
  childLink.onclick({stopPropagation(){}});
  await new Promise(r=>setImmediate(r));assert.deepEqual(opened.at(-1),['984',{focusPrice:true}]);
@@ -119,6 +161,11 @@ test('independent refinement tool uses only official stage choices and scoped tr
  assert.equal(new Set(ids()).size,ids().length);
  changed(priceKey,{'984':'20000','1000322':'5000'});
  assert.deepEqual(subtotals().slice(0,3),['140,000','35,000','70,000']);
+ assert.equal(materialCard('1000332')['data-acquisition'],'exchange');
+ assert.equal(ingredients('1000332').hidden,true);
+ assert.equal(fallbackValue('1000332').text,'35,000q.budgetExchangeFallback');
+ assert.equal(unpriced(materialCard('1000332'))[0]['aria-label'],'q.budgetMarketUnpriced');
+ assertCheaper(materialControl,null);
   set('refine.goal',16);assert.equal(get('refine.initial').value,'14');assert.equal(get('refine.initialGrade').value,'2');
  find(root,n=>n.tag==='button'&&n.text==='q.budgetSimulation')[0].onclick();await new Promise(r=>setImmediate(r));
  assert.equal(find(root,n=>n.class?.includes('budget-action-luck')&&n.text==='🌚').length,1);
@@ -292,6 +339,9 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  get('refine.profile').value='weapon5';get('refine.profile').onchange();
  // A canonical item and its chosen recipe ingredient can both be excluded independently.
  assert.ok(exclusion('1000332'));
+ assert.equal(exclusion('984'),undefined);
+ const priority=get('乙太神之金屬 q.budgetPricePriority');
+ priority.value='exchange';priority.onchange();
  assert.ok(exclusion('984'));
  const grid=find(root,n=>n.class==='budget-price-grid')[0];
  const card=find(grid,n=>n['data-material-id']==='1000332')[0];
@@ -303,6 +353,17 @@ test('automatic route uses mathematical receipt for simulation and invalidates o
  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
  assert.ok(requests.at(-1).optimization.excludedItems.includes(1000332));
  assert.equal(requests.at(-1).optimization.unitPrices['1000332'],'10020');
+ // Collapsing fallback ingredients does not silently erase exclusions
+ // from the actual acquisition route or change the optimization cost.
+ priority.value='direct';priority.onchange();
+ assert.equal(exclusion('984'),undefined);
+ assert.equal(card['data-acquisition'],'exchange');
+ btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));
+ assert.ok(requests.at(-1).optimization.excludedItems.includes(1000332));
+ assert.equal(requests.at(-1).optimization.unitPrices['1000332'],'10020');
+ priority.value='exchange';priority.onchange();
+ assert.equal(exclusion('984').checked,true);
+ priority.value='direct';priority.onchange();
  // Explicit direct purchase is not blocked by an excluded exchange ingredient.
  storage.set('ro-budget-zeny-prices-v1',JSON.stringify({'984':'20','1000332':'50'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});
  btn('q.budgetMath').onclick();await new Promise(r=>setImmediate(r));

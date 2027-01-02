@@ -39,12 +39,20 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  // status glyph in every read-only price display; editable inputs keep their
  // text placeholder so users know what they can enter.
  const renderedPrices=new WeakMap();
- function renderPrice(output,value,prefix=''){
-  const key=JSON.stringify([value,prefix]);if(renderedPrices.get(output)===key)return;
+ function renderPrice(output,value,prefix='',fallback=false){
+  const key=JSON.stringify([value,prefix,fallback]);if(renderedPrices.get(output)===key)return;
   renderedPrices.set(output,key);
+  const missingIcon=label=>el('span',{class:'budget-unpriced-icon',role:'img','aria-label':label,title:label});
+  if(fallback){
+   // Distinguish an unpriced market purchase from an explicit exchange route.
+   // The actual price and its acquisition requirements stay unchanged.
+   output.textContent='';
+   output.replaceChildren(missingIcon(t('q.budgetMarketUnpriced')),el('span',{class:'budget-price-fallback-value',text:(value??'—')+t('q.budgetExchangeFallback')}));
+   return;
+  }
   if(value!==null){output.replaceChildren();output.textContent=prefix+value;return;}
   output.textContent=prefix;
-  output.replaceChildren(...(prefix?[el('span',{text:prefix})]:[]),el('span',{class:'budget-unpriced-icon',role:'img','aria-label':unpriced(),title:unpriced()}));
+  output.replaceChildren(...(prefix?[el('span',{text:prefix})]:[]),missingIcon(unpriced()));
  }
  function renderExchangePrice(output,id){
   const amount=exchangeUnitPrice(costs[id],prices);
@@ -173,6 +181,22 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
    if(row.exclusion)row.exclusion.children[0].checked=excluded.has(leaf);
   }
  }
+ function renderPriority(select,priority,market,exchange){
+  // Native select options accept text, so use a compact cost-down glyph with
+  // a localized accessible label. Neither comparison nor refresh selects a
+  // different acquisition route.
+  const cheaper=market!==null&&exchange!==null&&BigInt(market)!==BigInt(exchange)?
+   (BigInt(market)<BigInt(exchange)?'direct':'exchange'):null;
+  for(const option of select.children){
+   const label=t('q.budgetPriority.'+option.value),marked=option.value===cheaper;
+   const text=label+(marked?' ↓':'');
+   if(option.textContent!==text)option.textContent=text;
+   const hint=marked?t('q.budgetPriorityCheaper',{source:label}):label;
+   option.title=marked?hint:'';
+   option.setAttribute('aria-label',hint);
+  }
+  select.value=priority;
+ }
  function renderPriceList(){
   const recipeIds=new Set(plannedMaterials.filter(m=>Object.hasOwn(costs,String(m.itemId))).map(m=>String(m.itemId)));
   const eligibleLeaves=new Set([...exclusionCandidates].flatMap(id=>(acquisitionRows(id)??[]).filter(row=>row.itemId!==null&&row.quantity!=='0').map(row=>String(row.itemId))));
@@ -188,15 +212,20 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
    const signature=JSON.stringify([name,hasRecipe,eligible]);
    let card=materialCards.get(id);
    if(!card||card.signature!==signature){card=materialCard(id,name,hasRecipe,eligible);materialCards.set(id,card);}
-   if(card.select)card.select.value=priorities.get(id)??'direct';
+   const priority=priorities.get(id)??'direct';
+   const market=prices.get(id)??null,exchange=hasRecipe?exchangeUnitPrice(costs[id],prices):null;
+   if(card.select)renderPriority(card.select,priority,market,exchange);
    const acquisition=hasRecipe?acquisitionRows(id):null;
    const byExchange=hasRecipe&&acquisition!==null&&!acquisition.some(row=>String(row.itemId)===id);
-   const amount=byExchange?exchangeUnitPrice(costs[id],prices):prices.get(id)??null;
-   renderPrice(card.value,amount===null?null:formatBudgetQuantity(amount,true),byExchange?t('q.budgetExchangeUnitLabel'):'');
-   card.value.title=byExchange?t('q.budgetExchangeUnitLabel')+(amount===null?unpriced():formatBudgetQuantity(amount,true)):amount===null?unpriced():formatBudgetQuantity(amount,true);
+   const explicitExchange=byExchange&&priority==='exchange';
+   const fallback=byExchange&&!explicitExchange;
+   const amount=byExchange?exchange:market;
+   renderPrice(card.value,amount===null?null:formatBudgetQuantity(amount,true),explicitExchange?t('q.budgetExchangeUnitLabel'):'',fallback);
+   const priceTitle=amount===null?unpriced():formatBudgetQuantity(amount,true);
+   card.value.title=fallback?t('q.budgetMarketUnpriced')+' '+t('q.budgetExchangeUnitLabel')+priceTitle:byExchange?t('q.budgetExchangeUnitLabel')+priceTitle:priceTitle;
    card.node.setAttribute('data-acquisition',byExchange?'exchange':'direct');
    if(card.exclusion)card.exclusion.children[0].checked=excluded.has(id);
-   renderIngredients(card,id,byExchange,eligibleLeaves);
+   renderIngredients(card,id,explicitExchange,eligibleLeaves);
    rows.push(card.node);
   }
   for(const id of materialCards.keys())if(!materials.has(id))materialCards.delete(id);
