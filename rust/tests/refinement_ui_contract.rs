@@ -40,6 +40,18 @@ fn unprotected_price_inventory_includes_recovery_before_exclusions() {
             )
             .unwrap()
     };
+    // Automatic purchase starts at N+0. Seven guaranteed 1010 ores
+    // are consumed before the original +7 → +8 recovery problem.
+    let automatic = calculate(&request);
+    let acquisition = automatic.acquisition.unwrap();
+    assert_eq!(acquisition.first.cost.numerator, "7");
+    assert_eq!(acquisition.refinement.cost.numerator, "91");
+    assert_eq!(acquisition.refinement.cost.denominator, "9");
+    assert_eq!(acquisition.total_cost.numerator, "154");
+    assert_eq!(acquisition.total_cost.denominator, "9");
+
+    // The original segment-only reference purchases +7 directly for zero.
+    request.optimization.as_mut().unwrap().base_mode = BaseMode::Manual;
     let unprotected = calculate(&request).optimization.unwrap();
     let cost = unprotected.expected_cost.unwrap();
     assert_eq!(
@@ -58,4 +70,17 @@ fn unprotected_price_inventory_includes_recovery_before_exclusions() {
         ("10090", "9")
     );
     assert!(!protected.strategy.iter().any(|a| a.from.refine == 6));
+
+    request.optimization.as_mut().unwrap().base_mode = BaseMode::Automatic;
+    let automatic = calculate(&request);
+    let acquisition = automatic.acquisition.unwrap();
+    assert_eq!(acquisition.total_cost.numerator, "10153");
+    assert_eq!(acquisition.total_cost.denominator, "9");
+    let policy = automatic.optimization.unwrap().strategy;
+    assert!(policy
+        .iter()
+        .any(|a| a.from.refine == 6 && a.phase == RefinementPhase::Acquisition));
+    assert!(!policy
+        .iter()
+        .any(|a| a.from.refine == 6 && a.phase == RefinementPhase::Refinement));
 }

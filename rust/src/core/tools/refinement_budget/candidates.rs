@@ -35,6 +35,9 @@ impl RefineProfile {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MinimumRules {
+    pub base_mode: BaseMode,
+    /// State actually paid for with basePrice.
+    pub purchase: EnhancementState,
     pub min_initial: u8,
     pub max_initial: u8,
     pub max_refine: u8,
@@ -51,7 +54,9 @@ pub struct MinimumRules {
 #[serde(rename_all = "camelCase")]
 pub struct RefinementCandidates {
     pub rules: MinimumRules,
-    /// Charge this purchase once, then again for each destroyed outcome.
+    pub acquisition_material_ids: BTreeSet<u64>,
+    pub refinement_material_ids: BTreeSet<u64>,
+    /// Checkpoint before final refinement. See rules.purchase for pricing.
     pub base: Option<EnhancementState>,
     pub material_ids: BTreeSet<u64>,
     pub actions: Vec<RefinementAction>,
@@ -60,6 +65,7 @@ pub struct RefinementCandidates {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefinementAction {
+    pub phase: RefinementPhase,
     pub from: EnhancementState,
     pub method: String,
     pub item_id: u64,
@@ -79,6 +85,7 @@ pub struct RefinementMaterial {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefinementOutcome {
+    pub next_phase: RefinementPhase,
     pub next: EnhancementState,
     pub weight: u64,
     pub success: bool,
@@ -152,7 +159,24 @@ impl RefinementCatalog {
         } else {
             goal
         };
+        let base_mode = request
+            .optimization
+            .as_ref()
+            .map(|p| p.base_mode)
+            .unwrap_or_default();
+        let purchase = match base_mode {
+            BaseMode::Automatic => EnhancementState {
+                grade: 0,
+                refine: 0,
+            },
+            BaseMode::Manual => required_initial.unwrap_or(EnhancementState {
+                grade: request.initial_grade,
+                refine: request.initial_refine,
+            }),
+        };
         Ok(MinimumRules {
+            base_mode,
+            purchase,
             min_initial: required_initial.map_or(min_initial, |s| s.refine),
             max_initial: required_initial.map_or(max_initial, |s| s.refine),
             max_refine: profile.max_refine,

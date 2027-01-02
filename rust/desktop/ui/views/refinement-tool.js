@@ -7,31 +7,39 @@ import {formatBudgetQuantity} from '../state/budget-prices.js';
 import {budgetSuccessCell} from './budget-result-cells.js';
 import {budgetLuck,luckIcons} from '../state/budget-results.js';
 import {createWaitAnimation} from '../presentation/startup-animation.js';
+import {refinementAcquisitionReport} from './refinement-acquisition-report.js';
+import {readJsonPreference,writeJsonPreference} from '../state/ui-preferences.js';
+
+const REFINEMENT_SETTINGS_KEY='ro-refinement-last-settings-v1';
 
 const gradeNames=['N','D','C','B','A'];
-export async function openRefinementTool({element:el,t,button,hostContainer,onClose,adapter}){
+export async function openRefinementTool({element:el,t,button,hostContainer,onClose,adapter,autoDelay=120}){
  const surface=toolSurface(el,{hostContainer,onClose,label:t('refine.title'),className:'analysis-dialog budget-tool refinement-tool'});
  const status=el('p',{role:'status',class:'muted',text:t('q.loading')});
  const form=el('div',{class:'budget-inputs refinement-form'}),resultNode=el('div',{class:'budget-results refinement-results'}),policySlot=el('div',{class:'refinement-strategy-slot',hidden:true});
  let basePriceRaw='';
- const basePrice=budgetPriceInput({element:el,label:t('refine.basePrice'),current:()=>basePriceRaw,onChange:value=>{basePriceRaw=value;updateTotals();}});
+ const basePrice=budgetPriceInput({element:el,label:t('refine.basePrice'),current:()=>basePriceRaw,onChange:value=>{basePriceRaw=value;updateTotals();persistSettings();}});
  const clearBasePrice=()=>{basePriceRaw='';basePrice.value='';};
- let options=null,trial=null,busy=false,closed=false,results=new Map(),outputs=[],routeMode,optimizedSnapshot=null,optimizationNotes=[];
- let minimumRules=null,fullCandidates=null,preflight=null,preflightGeneration=0,preflightError=null;
+ let options=null,trial=null,busy=false,closed=false,results=new Map(),outputs=[],routeMode,baseMode,baseModeRow,optimizedSnapshot=null,optimizationNotes=[];
+ let minimumRules=null,fullCandidates=null,preflight=null,preflightGeneration=0,preflightError=null,restoring=true,lastSettings=null;
+ let mathTimer=null,lastMathKey=null,lastStructureKey=null,originalStrategy=null,originalMetrics=null,originalKey=null,eligibleCandidates=null;
+ const overrides=new Map();
+ const choiceKey=c=>c.phase+":"+c.from.grade+":"+c.from.refine;
+ const actionKey=c=>c.method+":"+c.itemId;
  const invalidateMinimum=()=>{++preflightGeneration;minimumRules=null;fullCandidates=null;preflight=null;preflightError=null;};
  const openError=error=>{status.textContent=String(error?.message??error);};
- const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,onExclusionsChange:()=>{resetResults();renderPrices();},openItem:adapter.openItem,onError:openError});
+ const priceEditor=budgetPriceEditor({element:el,t,onChange:updateTotals,onExclusionsChange:()=>{overrides.clear();resetResults();renderPrices();persistSettings();scheduleMath();},openItem:adapter.openItem,onError:openError});
  const field=(label,node)=>el('label',{class:'field'},[el('span',{text:t(label)}),node]);
  const select=(values,label,change)=>el('select',{'aria-label':t(label),onchange:change},values.map(v=>el('option',{value:v.id,text:v.label})));
  let selectedShadowId="",shadowRow,shadowSearch,shadowSelect,shadowInfo,baseLabel,gearLabel;
  let profile,initial,goal,initialText,goalText,initialLabel,initialRangeLabel,initialGrade,goalGrade,gradeAt=[],baseRow,gradeRows,stageRows,initialGradeRow,goalGradeRow,sliderTrack,hammerToggle,hammerRow,hammerCaption,noBreakToggle,noBreakRow,highRiskWarning,normalSelection=null,wasHigh=false,baseGrade=null;
  const selections=new Map();let stageKey="",visibleStages=[];
- const math=button(t('q.budgetMath'),()=>void calculate('mathematical'),true);
+ const math=button(t('refine.forceMath'),()=>{clearTimeout(mathTimer);void calculate('mathematical',true);},true);
  const sim=button(t('q.budgetSimulation'),()=>void calculate('simulation'),true);
  const stop=button(t('q.budgetCancel'),()=>void cancel());stop.hidden=true;
  surface.node.append(el('header',{class:'analysis-head'},[el('h2',{text:t('refine.title')}),...(hostContainer?[]:[button(t('tool.close'),()=>surface.close())])]),
   el('div',{class:'budget-workspace'},[form,status,priceEditor.node,resultNode]),el('div',{class:'skin-actions'},[math,sim,stop]));
- surface.node.addEventListener('close',()=>{closed=true;trial?.animation.finish();void cancel();priceEditor.dispose();surface.node.remove();},{once:true});
+ surface.node.addEventListener('close',()=>{persistSettings();closed=true;clearTimeout(mathTimer);trial?.animation.finish();void cancel();priceEditor.dispose();surface.node.remove();},{once:true});
  surface.mount();surface.show();
  const profileValue=()=>options.profiles.find(p=>p.id===profile.value);
  const shadowHammer=()=>options.shadowHammers?.find(rule=>rule.profiles.includes(profile.value))??null;
@@ -43,7 +51,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  const selectedShadow=()=>shadowHammer()?selectedEquipment():null;
  const legacyFloor=()=>profileValue()?.legacy_protection_floor??null;
  const legacyBase=()=>legacyFloor()!==null&&!exclusiveEquipment();
- const baseRefine=()=>automatic()?(fullCandidates?.base?.refine??minimumRules?.requiredInitial?.refine??Number(initial.value)):activeHammer()?0:legacyBase()?Number(initial.value):profileValue().replacement_from;
+ const baseRefine=()=>automatic()?(minimumRules?.purchase?.refine??0):activeHammer()?0:legacyBase()?Number(initial.value):profileValue().replacement_from;
+ const stateLabel=state=>((profileValue()?.grade&&!exclusiveEquipment()&&selectedEquipment()?.gradable!==false)?gradeNames[state.grade]+' ':'')+'+'+state.refine;
+ const purchaseMode=()=>baseMode?.value??'automatic';
  const equipmentSpecialRules=()=>selectedShadowId?(options?.specialRules??[]).filter(r=>r.target_ids?.some(id=>String(id)===selectedShadowId)):[];
  const specialOutcome=(r,from)=>from>=r.min_refine&&from<=r.max_refine?(r.output.kind==='fixed'?r.output.refine:from+1):null;
  // Sort on the verified resulting refine, never item IDs as the primary key.
@@ -61,6 +71,12 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   if(!selectedShadowId)return "";
   const saved=priceEditor.purchasePrice(selectedShadowId);
   if(saved==="")return "";
+  if(automatic()){
+   // Only an N+0 purchase may inherit the item's shared bare unit price.
+   // Core handles every acquisition stage, including the guaranteed +4.
+   const purchase=minimumRules?.purchase;
+   return purchase&&purchase.grade===0&&purchase.refine===0?saved:"";
+  }
   if(activeHammer()||legacyBase()&&Number(initial.value)===0)return saved;
   const stages=safeShadowStages();
   if(!stages.length)return "";
@@ -73,7 +89,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   return String(sum);
  };
  const currentBasePrice=()=>basePriceRaw!==""?basePriceRaw:inferredBasePrice();
- const automatic=()=>routeMode?.value==='minimum';
+ const supportsAttempts=()=>options?.optimizationObjectives?.includes('attempts')===true;
+ const supportsOverrides=()=>options?.strategyOverrides===true;
+ const automatic=()=>routeMode?.value==='minimum'||routeMode?.value==='steps'&&supportsAttempts();
  const highBase=()=>!activeHammer()&&(automatic()?!!minimumRules?.requiredInitial:!exclusiveEquipment()&&profileValue().replacement_from!==null&&Number(goal.value)>profileValue().replacement_from);
  const defaultBlessing=s=>s.blessing>0&&(s.require_blessing||s.from>=blessingFrom());
  const requestFor=(method='mathematical',optimization=null)=>{
@@ -88,7 +106,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   preflightError=null;math.disabled=sim.disabled=true;priceEditor.node.inert=true;
   preflight=(async()=>{
    try {
-    const query=()=>adapter.rules(requestFor('mathematical',{forbidBreak:guardRequested()}));
+    const query=()=>adapter.rules(requestFor('mathematical',{baseMode:purchaseMode(),forbidBreak:guardRequested()}));
     let rules=await query();
     if(!current())return;
     // Leaving a fixed high-level basis restores the previous user-selected
@@ -101,7 +119,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
      if(!current())return;
     }
     minimumRules=rules;sync();
-    const candidates=await adapter.candidates(requestFor('mathematical',{forbidBreak:guardRequested(),excludedItems:[]}));
+    const candidates=await adapter.candidates(requestFor('mathematical',{baseMode:purchaseMode(),forbidBreak:guardRequested(),excludedItems:[]}));
     if(!current())return;
     fullCandidates=candidates;minimumRules=candidates.rules;
    }catch(error){
@@ -109,8 +127,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     preflightError=error?.message??String(error);
    }finally{
     if(current()){
-     preflight=null;priceEditor.node.inert=busy;sync();
+     preflight=null;priceEditor.node.inert=busy;sync();lastStructureKey=structureKey();
      if(preflightError)status.textContent=t('refine.error.'+preflightError);
+     persistSettings();
     }
    }
   })();
@@ -149,7 +168,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    initial.min=String(hammer?hammerTarget():rules.minInitial);
    initial.max=String(hammer?hammerTarget():required?rules.maxInitial:initialGrade.value===goalGrade.value?rules.maxRefine:rules.maxInitial);
    initial.value=String(hammer?hammerTarget():Math.max(rules.minInitial,Math.min(rules.maxInitial,required?.refine??Number(initial.value))));
-   const basis=hammer?'hammer':initialGrade.value+':'+initial.value;
+   const basis=purchaseMode()+':'+(purchaseMode()==='automatic'?'0:0':(hammer?'0:0':initialGrade.value+':'+initial.value));
    if(baseGrade!==null&&baseGrade!==basis)clearBasePrice();baseGrade=basis;
   }else if(!automatic()&&!shadow){
    // Reset the native slider domain before restoring from a fixed basis.
@@ -203,13 +222,18 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   const percent=value=>100*(Number(value)-min)/Math.max(1,max-min);
   sliderTrack.style?.setProperty('--refine-start',percent(initial.value)+'%');
   sliderTrack.style?.setProperty('--refine-end',percent(goal.value)+'%');
-  baseRow.hidden=automatic()?!(fullCandidates?.base||minimumRules?.requiredInitial):!high&&!hammer&&!legacyBase();
+  baseModeRow.hidden=!automatic();baseMode.disabled=!automatic();
+  baseRow.hidden=automatic()?false:!high&&!hammer&&!legacyBase();
   shadowRow.hidden=!shadow&&!options.equipment;
   if(gearLabel){gearLabel.textContent=t(shadow?'refine.shadowEquipment':'refine.equipment');
    shadowSearch.setAttribute('aria-label',t(shadow?'refine.shadowSearch':'refine.equipmentSearch'));
    shadowSearch.placeholder=t(shadow?'refine.shadowSearch':'refine.equipmentSearch');
    shadowSelect.setAttribute('aria-label',t(shadow?'refine.shadowEquipment':'refine.equipment'));}
-  if(!baseRow.hidden){baseLabel.textContent=t(legacyBase()?"refine.legacyBaseState":"refine.baseState",{refine:baseRefine(),grade:gradeNames[fullCandidates?.base?.grade??minimumRules?.requiredInitial?.grade??Number(initialGrade.value)]});basePrice.setAttribute("aria-label",baseLabel.textContent);}
+  if(!baseRow.hidden){
+   const purchase=minimumRules?.purchase??{grade:0,refine:0};
+   baseLabel.textContent=automatic()?t(purchaseMode()==='automatic'?'refine.barePrice':'refine.manualBasePrice',{state:stateLabel(purchase)}):t(legacyBase()?"refine.legacyBaseState":"refine.baseState",{refine:baseRefine(),grade:gradeNames[Number(initialGrade.value)]});
+   basePrice.setAttribute("aria-label",baseLabel.textContent);
+  }
   updateTotals();
   let showsGradeChoices=false;
   gradeAt.forEach((choice,i)=>{
@@ -225,9 +249,14 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   const availableStart=automatic()||Number(initial.value)>=p.min_initial||!!activeHammer()||visibleStages.some(s=>s.from===Number(initial.value));
   math.disabled=busy||!valid||!availableStart||automatic()&&(!fullCandidates||!!preflight||!!preflightError);
   sim.disabled=math.disabled||automatic()&&!optimizationFresh();
-  renderPrices(valid);
+  renderPrices(valid);scheduleMath();
  }
- const changed=()=>{resetResults();invalidateMinimum();priceEditor.node.inert=busy||automatic();sync();return refreshMinimum();};
+ const structureKey=()=>JSON.stringify([profile.value,routeMode.value,purchaseMode(),selectedShadowId,initial.value,goal.value,initialGrade.value,goalGrade.value,hammerToggle.checked,noBreakToggle.checked,gradeAt.map(g=>g.value)]);
+ const changed=()=>{
+  const key=structureKey();if(!restoring&&key===lastStructureKey)return preflight;
+  if(!restoring)overrides.clear();resetResults();invalidateMinimum();priceEditor.node.inert=busy||automatic();sync();
+  lastStructureKey=structureKey();persistSettings();const pending=refreshMinimum();scheduleMath();return pending;
+ };
  function labelFor(id){return formatDisplayName(options.materialNames?.[id]??'#'+id,String(id));}
  function syncStages(p,high,valid){
   if(automatic()){visibleStages=[];stageRows.hidden=true;stageKey="";stageRows.replaceChildren();return;}
@@ -276,9 +305,9 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    const ore=select(choices,'refine.ore',()=>{
     const wasSpecial=!!specialChoice(current.itemId);current.itemId=Number(ore.value);
     if(specialChoice(current.itemId))current.blessing=false;else if(wasSpecial)current.blessing=!!defaultBlessing(s);
-    resetResults();paintMethod();if(legacyBase())syncStages(p,high,valid);renderPrices(true);
+    resetResults();paintMethod();if(legacyBase())syncStages(p,high,valid);renderPrices(true);persistSettings();scheduleMath();
    });ore.value=String(current.itemId);ore.disabled=choices.length===1;
-   bless=el('input',{type:'checkbox','aria-label':t('refine.blessing'),onchange:e=>{current.blessing=e.target.checked;resetResults();if(legacyBase())syncStages(p,high,valid);renderPrices(true);}});
+   bless=el('input',{type:'checkbox','aria-label':t('refine.blessing'),onchange:e=>{current.blessing=e.target.checked;resetResults();if(legacyBase())syncStages(p,high,valid);renderPrices(true);persistSettings();scheduleMath();}});
    const oreLink=()=>itemReference({element:el,t,id:String(current.itemId),content:el('span',{text:'↗'}),iconOnly:true,open:adapter.openItem,onError:openError});
    linkCell=el('span',{class:'refinement-ore-link'});
    stepLabel=el('span',{});
@@ -304,12 +333,12 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   const index=new Map(specialRules().map((r,i)=>[r.item_id,i]));
   return [...ids].sort((a,b)=>(index.get(a)??-1)-(index.get(b)??-1)||a-b);
  }
- function optimizationInputs(){return {...priceEditor.optimizationPrices(candidatePriceIds(),currentBasePrice()),forbidBreak:!noBreakToggle.disabled&&noBreakToggle.checked};}
- function optimizationFresh(){return !!optimizedSnapshot&&JSON.stringify(optimizationInputs())===optimizedSnapshot.signature;}
+ function optimizationInputs(){return {baseMode:purchaseMode(),...(supportsAttempts()?{objective:routeMode.value==='steps'?'attempts':'cost'}:{}),...(supportsOverrides()?{overrides:[...overrides.values()].sort((a,b)=>choiceKey(a).localeCompare(choiceKey(b)))}:{}),...priceEditor.optimizationPrices(candidatePriceIds(),currentBasePrice()),forbidBreak:guardRequested()};}
+ function optimizationFresh(){return !!optimizedSnapshot&&JSON.stringify(optimizationInputs())===optimizedSnapshot.signature&&priceEditor.quoteKey(candidatePriceIds())===optimizedSnapshot.quote.key;}
  function renderPrices(valid=true){
   if(automatic()&&!fullCandidates&&!preflightError)return;
   const ids=new Set();
-  if(valid&&automatic()){for(const id of candidatePriceIds())ids.add(id);for(const stage of safeShadowStages())ids.add(stage.item_id);}
+  if(valid&&automatic()){for(const id of candidatePriceIds())ids.add(id);}
   else if(valid){
    for(const stage of visibleStages){
     const choice=selections.get(stage.from);
@@ -329,6 +358,51 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  function fillRange(node,min,max,value){
   node.min=String(min);node.max=String(max);node.step='1';
   node.value=String(Math.max(min,Math.min(max,value)));
+ }
+ function persistSettings(){
+  if(restoring||!profile||!baseMode||!initial||!goal||!shadowSelect)return;
+  const value={profileId:profile.value,equipmentId:selectedShadowId,routeMode:routeMode.value,baseMode:purchaseMode(),
+   initial:Number(initial.value),goal:Number(goal.value),initialGrade:Number(initialGrade.value),goalGrade:Number(goalGrade.value),
+   gradeAt:gradeAt.map(v=>Number(v.value)),hammer:hammerToggle.checked,noBreak:noBreakToggle.checked,basePrice:basePriceRaw,
+   normalSelection,wasHigh,selections:[...selections],overrides:[...overrides.values()],excluded:priceEditor.exclusions()};
+  const serialized=JSON.stringify(value);
+  if(serialized!==lastSettings&&writeJsonPreference(REFINEMENT_SETTINGS_KEY,value))lastSettings=serialized;
+ }
+ function restoreSettings(){
+  const saved=readJsonPreference(REFINEMENT_SETTINGS_KEY);
+  if(!saved||!options.profiles.some(p=>p.id===saved.profileId))return false;
+  const p=options.profiles.find(p=>p.id===saved.profileId);
+  const bounded=(n,min,max,fallback)=>Number.isInteger(n)?Math.max(min,Math.min(max,n)):fallback;
+  profile.value=p.id;
+  fillRange(initial,p.min_initial,p.max_refine,bounded(saved.initial,0,p.max_refine,p.min_initial));
+  fillRange(goal,p.min_initial,p.max_refine,bounded(saved.goal,p.min_initial,p.max_refine,Math.min(p.max_refine,12)));
+  // Some vouchers legally enter below min_initial; restore the selection
+  // before Core/style normalization checks the actual availability.
+  initial.min=String(0);initial.value=String(bounded(saved.initial,0,p.max_refine,p.min_initial));
+  routeMode.value=saved.routeMode==='steps'?(supportsAttempts()?'steps':'minimum'):saved.routeMode==='minimum'?'minimum':'custom';
+  if(supportsOverrides()&&Array.isArray(saved.overrides))for(const c of saved.overrides){if(['acquisition','refinement'].includes(c?.phase)&&Number.isInteger(c?.from?.grade)&&Number.isInteger(c?.from?.refine)&&typeof c.method==='string'&&Number.isSafeInteger(c.itemId))overrides.set(choiceKey(c),{phase:c.phase,from:c.from,method:c.method,itemId:c.itemId});}
+  baseMode.value=saved.baseMode==='manual'?'manual':'automatic';
+  goalGrade.value=String(p.grade?bounded(saved.goalGrade,0,gradeNames.length-1,0):0);
+  initialGrade.value=String(p.grade?bounded(saved.initialGrade,0,Number(goalGrade.value),0):0);
+  gradeAt.forEach((c,i)=>{
+   const value=String(saved.gradeAt?.[i]??'');
+   if(options.gradeSteps.some(s=>s.grade===i&&String(s.refine)===value)){c.value=value;c.radios.forEach(r=>{r.checked=String(r.value)===value;});}
+  });
+  const equipment=(options.equipment??options.shadowEquipment??[]).find(x=>x.id===saved.equipmentId&&(!x.profileId||x.profileId===p.id));
+  selectedShadowId=equipment?.id??'';
+  hammerToggle.checked=saved.hammer===true;noBreakToggle.checked=saved.noBreak===true;
+  basePriceRaw=typeof saved.basePrice==='string'&&/^\d{0,39}$/.test(saved.basePrice)?saved.basePrice:'';
+  basePrice.value=basePriceRaw.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  if(saved.normalSelection&&/^\d+$/.test(saved.normalSelection.refine)&&/^\d+$/.test(saved.normalSelection.grade)){
+   normalSelection={refine:String(bounded(Number(saved.normalSelection.refine),0,p.max_refine,p.min_initial)),grade:String(bounded(Number(saved.normalSelection.grade),0,gradeNames.length-1,0))};
+   wasHigh=saved.wasHigh===true;
+  }
+  if(Array.isArray(saved.selections))for(const entry of saved.selections){
+   const [from,choice]=Array.isArray(entry)?entry:[];
+   if(Number.isInteger(from)&&from>=0&&from<=p.max_refine&&Number.isSafeInteger(choice?.itemId)&&choice.itemId>0&&typeof choice.blessing==='boolean')selections.set(from,{itemId:choice.itemId,blessing:choice.blessing});
+  }
+  priceEditor.restoreExclusions(saved.excluded);
+  renderShadowChoices();return true;
  }
  function chooseProfile(keepEquipment=false){
   const p=profileValue();
@@ -367,15 +441,16 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
    if(item)shadowInfo.replaceChildren(itemReference({element:el,t,id:item.id,content:priceEditor.priceStatus(price===""?null:formatBudgetQuantity(price,true)+' Zeny',t("refine.savedPriceLabel")),open:adapter.openItem,onError:openError,focusPrice:true}));
    const inferred=inferredBasePrice();
    basePrice.placeholder=inferred!==""?formatBudgetQuantity(inferred,true):t('q.budgetUnpriced');
-   basePrice.title=inferred!==""&&!activeHammer()&&!legacyBase()?t("refine.shadowInferredPrice",{amount:formatBudgetQuantity(inferred,true)}):"";
+   basePrice.title=!automatic()&&inferred!==""&&!activeHammer()&&!legacyBase()?t("refine.shadowInferredPrice",{amount:formatBudgetQuantity(inferred,true)}):"";
   }
   for(const report of outputs)report.update();
   if(automatic()){
    const fresh=optimizationFresh();
-   for(const {note,policy} of optimizationNotes){note.hidden=fresh;if(policy)policy.hidden=!fresh;}
-   policySlot.hidden=!fresh||!policySlot.children.length;
+   for(const {note,policy} of optimizationNotes){note.hidden=fresh;if(policy)policy.hidden=!fresh&&!overrides.size;}
+   policySlot.hidden=(!fresh&&!overrides.size)||!policySlot.children.length;
    if(!busy&&!math.disabled)sim.disabled=!fresh;
   }
+  scheduleMath();
  }
  // The mathematical Core result already traverses the selected policy from
  // the initial state, including every nonzero-probability recovery transition.
@@ -384,39 +459,63 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
  function strategyPanel(data){
   if(!Array.isArray(data.optimization?.strategy)||!Array.isArray(data.actions))return null;
   const p=profileValue(),gradeEnabled=p.grade&&!exclusiveEquipment()&&selectedEquipment()?.gradable!==false;
-  const graph=fullCandidates?.actions??[];
+  const graph=eligibleCandidates?.actions??fullCandidates?.actions??[];
   const stateLabel=state=>(gradeEnabled?gradeNames[state.grade]+' ':'')+'+'+state.refine;
   const material=(id,quantity)=>el('span',{class:'refinement-strategy-material'},[
    itemReference({element:el,t,id:String(id),content:el('span',{text:labelFor(id)}),open:adapter.openItem,onError:openError}),
    ...(quantity!=null&&Number(quantity)!==1?[el('span',{text:' ×'+quantity})]:[])
   ]);
-  const rows=[...data.actions].sort((a,b)=>a.from.grade-b.from.grade||a.from.refine-b.from.refine).map(action=>{
-   const {from,method,weight,range}=action,itemId=action.specialItemId??action.selectedItemId;
+  const rowFor=(action,phase)=>{
+   const {from,method}=action,itemId=action.specialItemId??action.selectedItemId??action.itemId;
    const ordinary=method==='refine'||method==='refineBlessed',blessing=method==='refineBlessed';
-   const candidate=graph.find(c=>c.from.grade===from.grade&&c.from.refine===from.refine&&c.method===method&&String(c.itemId)===String(itemId));
+   const match=c=>c.phase===phase&&c.from.grade===from.grade&&c.from.refine===from.refine&&String(c.itemId)===String(itemId);
+   const candidate=graph.find(c=>match(c)&&c.method===method);
    const materials=candidate?.materials??[];
-   const blessedCandidate=ordinary?graph.find(c=>c.from.grade===from.grade&&c.from.refine===from.refine&&c.method==='refineBlessed'&&String(c.itemId)===String(itemId)):null;
+   const blessedCandidate=ordinary?graph.find(c=>match(c)&&c.method==='refineBlessed'):null;
    const blessingQty=blessedCandidate?.materials.find(m=>m.itemId===options.blessingItemId)?.quantity??0;
    const next=candidate?.outcomes.find(o=>o.success)?.next;
    let destination=method==='hammer'&&data.hammer?t('refine.strategyHammerTarget',{refine:data.hammer.targetRefine}):next?stateLabel(next):'';
+   const range=action.range??candidate?.range??0;
+   const weight=action.weight??candidate?.outcomes.filter(o=>o.success).reduce((n,o)=>n+o.weight,0)??0;
    const primaryQty=materials.find(m=>String(m.itemId)===String(itemId))?.quantity??1;
    const extra=materials.filter(m=>String(m.itemId)!==String(itemId)&&!(ordinary&&m.itemId===options.blessingItemId)).map(m=>m.itemId===null?el('span',{class:'refinement-strategy-material',text:formatBudgetQuantity(String(m.quantity),true)+' Zeny'}):material(m.itemId,m.quantity));
    const rate=range>0?(100*weight/range).toLocaleString('en-US',{maximumFractionDigits:3})+'%':'—';
    const label=(itemId==null?t('refine.action.'+method):labelFor(itemId))+(primaryQty!==1?' ×'+primaryQty:'')+' · '+rate;
    const stepLabel=stateLabel(from)+(destination?' → '+destination:'');
-   const readonly=el('div',{class:'refinement-route-value',text:label,title:label});
+   const key=choiceKey({phase,from}),original=originalStrategy?.find(c=>choiceKey(c)===key);
+   const choices=graph.filter(c=>c.phase===phase&&c.from.grade===from.grade&&c.from.refine===from.refine);
+   const candidateLabel=c=>labelFor(c.itemId)+' · '+t('refine.action.'+c.method)+' · '+(100*c.outcomes.filter(o=>o.success).reduce((n,o)=>n+o.weight,0)/c.range).toLocaleString('en-US',{maximumFractionDigits:3})+'%';
+   const routeSelect=el('select',{'aria-label':t('refine.strategyChoice')+' '+stepLabel,title:label,onchange:e=>{
+    const c=choices.find(x=>actionKey(x)===e.target.value);if(!c)return;
+    if(original&&actionKey(c)===actionKey(original))overrides.delete(key);
+    else overrides.set(key,{phase:c.phase,from:c.from,method:c.method,itemId:c.itemId});
+    persistSettings();results.delete('simulation');updateTotals();scheduleMath();
+   }},choices.map(c=>el('option',{value:actionKey(c),text:candidateLabel(c)})));
+   routeSelect.value=actionKey({method,itemId});
+   const originalLabel=original?choices.find(c=>actionKey(c)===actionKey(original)):null;
+   const modified=overrides.has(key)||original&&actionKey(original)!==routeSelect.value;
+   const readonly=el('div',{class:'refinement-route-value'},[
+    ...(supportsOverrides()&&choices.length>1?[routeSelect]:[el('span',{text:label,title:label})]),
+    ...(modified?[el('small',{class:'muted',text:t('refine.strategyOriginal',{choice:originalLabel?candidateLabel(originalLabel):t('refine.strategyNotReached')})})]:[])
+   ]);
    const linkCell=el('span',{class:'refinement-ore-link'},itemId==null?[]:[itemReference({element:el,t,id:String(itemId),content:el('span',{text:'↗'}),iconOnly:true,open:adapter.openItem,onError:openError})]);
    const protection=ordinary&&blessingQty?el('label',{class:'refinement-blessing'},[
     el('input',{type:'checkbox',checked:blessing,disabled:true,'aria-label':t('refine.blessing')}),
     el('span',{text:t('refine.blessing')+' ×'+blessingQty})
    ]):el('span',{class:'refinement-strategy-extra'},extra);
-   return el('div',{class:'refinement-stage-row refinement-route-readonly','data-route-method':method,'data-route-grade':from.grade,'data-route-refine':from.refine},[
+   return el('div',{class:'refinement-stage-row refinement-route-readonly','data-route-phase':phase,'data-route-method':method,'data-route-grade':from.grade,'data-route-refine':from.refine},[
     el('span',{class:'refinement-route-state',text:stepLabel}),readonly,linkCell,protection
    ]);
-  });
+  };
+  const order=(a,b)=>a.from.grade-b.from.grade||a.from.refine-b.from.refine;
+  const acquired=(data.acquisition?.strategyIndices??[]).map(i=>data.optimization.strategy[i]).filter(a=>a?.phase==='acquisition'&&a.method!=='purchase').sort(order).map(a=>rowFor(a,'acquisition'));
+  const rows=[...data.actions].sort(order).map(a=>rowFor(a,'refinement'));
   return el('details',{class:'refinement-strategy',open:true,hidden:!optimizationFresh()},[
-   el('summary',{text:t('refine.strategyTitle')}),
-   ...(rows.length?[el('p',{class:'muted',text:t('refine.strategyRecovery')}),el('div',{class:'refinement-matrix refinement-strategy-matrix'},rows)]:[el('p',{class:'muted',text:t('refine.strategyAtGoal')})])]);
+   el('summary',{text:t(data.optimization.constrained?'refine.strategyEditedTitle':data.optimization.objective==='attempts'?'refine.strategyStepsTitle':'refine.strategyTitle')}),
+   ...(overrides.size&&originalMetrics?.cost!=null?[el('p',{class:'muted',text:t(routeMode.value==='steps'?'refine.strategyOriginalAttempts':'refine.strategyOriginalCost',{cost:formatBudgetQuantity(originalMetrics.cost,true),attempts:formatBudgetQuantity(originalMetrics.attempts)})})]:[]),
+   ...(overrides.size?[button(t('refine.resetStrategy'),()=>{overrides.clear();persistSettings();results.delete('simulation');updateTotals();scheduleMath();})]:[]),
+   ...(acquired.length?[el('h4',{class:'muted',text:t('refine.phaseAcquisition')}),el('div',{class:'refinement-matrix refinement-acquisition-matrix'},acquired)]:[]),
+   ...(rows.length?[...(data.acquisition?[el('h4',{class:'muted',text:t('refine.phaseRefinement')})]:[]),el('p',{class:'muted',text:t('refine.strategyRecovery')}),el('div',{class:'refinement-matrix refinement-strategy-matrix'},rows)]:[el('p',{class:'muted',text:t('refine.strategyAtGoal')})])]);
  }
  function render(){
   resultNode.replaceChildren();policySlot.replaceChildren();policySlot.hidden=true;outputs=[];optimizationNotes=[];
@@ -427,6 +526,10 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     const luck=expected==null?null:budgetLuck(value,expected);
     return el('td',{},[el('span',{text:formatBudgetQuantity(value,zeny)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:t('q.budgetLuck.'+luck)+' · '+formatBudgetQuantity(expected,zeny),role:'img'})]:[])]);
    };
+   let reportNode;
+   if(data.acquisition&&data.optimization&&optimizedSnapshot){
+    reportNode=refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,mathResult,quote:optimizedSnapshot.quote,baseName:selectedEquipment()?.name??t('refine.baseEquipment'),stateLabel,onError:openError});
+   }else{
    const base=!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount)?{
     label:((legacyBase()?selectedEquipment():selectedShadow())?.name? (legacyBase()?selectedEquipment():selectedShadow()).name+' · ':'')+t('refine.baseCopies',{refine:baseRefine()}),quantity:data.baseEquipmentCount,price:currentBasePrice,
     quantityCell:()=>qtyCell(data.baseEquipmentCount,mathResult?.baseEquipmentCount)
@@ -436,7 +539,8 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     materialCell:m=>el('td',{},[itemReference({element:el,t,id:m.itemId,content:el('span',{text:formatDisplayName(m.name,m.itemId,{includeId:true})}),open:adapter.openItem,onError:openError})]),
     quantityCell:(m,expected)=>qtyCell(m.quantity,expected,m.itemId===null)
    });
-   outputs.push(report);
+   outputs.push(report);reportNode=report.node;
+   }
    const outcomeColumns=data.hammer?['stay','drop','replace','other']:['stay','drop','replace'];
    const outcomeFields={stay:'stayFailures',drop:'dropFailures',replace:'breakFailures',other:'otherFailures'};
    const outcome=(a,kind)=>a.method==='hammer'?(kind==='drop'?data.hammer?.downgrades:kind==='other'?data.hammer?.otherFailures:'0')??'0':a[outcomeFields[kind]]??(a.failure?.kind===kind?a.failures:'0');
@@ -463,7 +567,7 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     el('summary',{text:t('refine.hammerOutcomes')}),
     el('table',{class:'analysis-table enchant-budget-actions'},[el('thead',{},[el('tr',{},['refine.stage','q.budgetExpectedRateLabel','q.budgetAttempts'].map(key=>el('th',{text:t(key)})))]),el('tbody',{},data.hammer.outcomes.map((n,i)=>el('tr',{},[el('td',{text:'+'+i}),el('td',{text:hammerRate(activeHammer(),activeHammer().weights[i]??0)+'%'}),el('td',{text:formatBudgetQuantity(n)})])))])
    ]):null;
-   const optimizationNote=data.optimization?el('p',{class:'muted',text:data.optimization.unpricedCandidates||data.optimization.unpricedBase?t('refine.optimizationPartial',{count:data.optimization.unpricedCandidates+(data.optimization.unpricedBase?1:0)}):t('refine.optimizationExact')}):null;
+   const optimizationNote=data.optimization?el('p',{class:'muted',text:t(data.optimization.constrained?'refine.optimizationConstrained':data.optimization.objective==='attempts'?'refine.optimizationSteps':'refine.optimizationExact')+(data.optimization.unpricedCandidates||data.optimization.unpricedBase?' · '+t('refine.optimizationPartial',{count:data.optimization.unpricedCandidates+(data.optimization.unpricedBase?1:0)}):'')}):null;
    const stale=data.optimization?el('p',{class:'muted',text:t('refine.optimizationStale'),hidden:optimizationFresh()}):null;
    const policy=method==='mathematical'&&automatic()?strategyPanel(data):null;
    if(stale)optimizationNotes.push({note:stale,policy});
@@ -472,8 +576,8 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
     el('h4',{class:'budget-case-title',text:t(method==='mathematical'?'q.budgetMath':'q.budgetSimulation')}),
     el('p',{class:'muted',text:t('refine.attempts',{count:formatBudgetQuantity(data.attempts)})}),
     ...(data.hammer?.finalRefine!=null?[el('p',{text:t('refine.hammerFinal',{refine:data.hammer.finalRefine})})]:[]),
-    ...(optimizationNote?[optimizationNote,stale]:[]),...[...assumptions.values()].map(text=>el('p',{class:'muted',text})),report.node,
-    el('details',{open:true},[el('summary',{text:t('q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','refine.failureStay','refine.failureDrop','refine.failureBreak',...(data.hammer?['refine.failureOther']:[])],actionRows,'enchant-budget-actions')]),...(hammerDetails?[hammerDetails]:[])
+    ...(optimizationNote?[optimizationNote,stale]:[]),...[...assumptions.values()].map(text=>el('p',{class:'muted',text})),reportNode,
+    el('details',{open:true},[el('summary',{text:t(data.acquisition?'refine.refinementActions':'q.budgetActions')}),table(['refine.stage','q.budgetAction','q.budgetAttempts','q.budgetSuccesses','refine.failureStay','refine.failureDrop','refine.failureBreak',...(data.hammer?['refine.failureOther']:[])],actionRows,'enchant-budget-actions')]),...(hammerDetails?[hammerDetails]:[])
    ]));
   }
   renderPrices();updateTotals();
@@ -484,13 +588,26 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   if(!closed)status.textContent=t('q.budgetCancelling');
   if(run.id!==null)await adapter.budgetCancel(run.id).catch(error=>{if(!closed&&trial===run){run.cancelled=false;stop.disabled=false;status.textContent=String(error?.message??error);}});
  }
- async function calculate(method){
+ function mathKey(){
+  if(!options||!profile||!routeMode||!initial||!goal||!stageRows||math.disabled||preflight||restoring)return null;
+  const inputs=automatic()?optimizationInputs():null;
+  return JSON.stringify([requestFor('mathematical',inputs),automatic()?priceEditor.quoteKey(candidatePriceIds()):null]);
+ }
+ function scheduleMath(){
+  if(closed||busy||restoring||autoDelay===null)return;
+  const key=mathKey();if(!key||key===lastMathKey)return;
+  clearTimeout(mathTimer);mathTimer=setTimeout(()=>{mathTimer=null;if(mathKey()===key&&key!==lastMathKey)void calculate('mathematical');},autoDelay);
+ }
+ async function calculate(method,forced=false){
   if(busy||closed||automatic()&&method==='simulation'&&!optimizationFresh())return;
   const auto=automatic();
   if(auto&&preflight)await preflight;
   if(auto!==automatic())return;
   if(closed||busy||auto&&(!fullCandidates||preflightError))return;
+  const calculationKey=method==='mathematical'?mathKey():null;
+  if(method==='mathematical'){if(!forced&&(!calculationKey||calculationKey===lastMathKey))return;lastMathKey=calculationKey;clearTimeout(mathTimer);}
   const snapshot=auto?(method==='simulation'?optimizedSnapshot.inputs:optimizationInputs()):null;
+  const quote=auto?(method==='simulation'?optimizedSnapshot.quote:priceEditor.quoteSnapshot(candidatePriceIds())):null;
   if(auto&&method==='mathematical'){optimizedSnapshot=null;results.delete('simulation');}
   busy=true;form.inert=true;priceEditor.node.inert=true;sync();status.textContent=t('q.loading');
   const run=method==='simulation'?{id:null,cancelled:false,animation:createWaitAnimation({mount:()=>form,scoped:true,showAfter:300})}:null;
@@ -498,18 +615,31 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   try{
    if(run){run.id=await adapter.budgetBegin();if(run.cancelled||closed){await adapter.budgetCancel(run.id);if(!closed)status.textContent=t('q.budgetCancelled');return;}}
    const request=requestFor(method,snapshot?{...snapshot,...(method==='simulation'?{strategy:optimizedSnapshot.strategy}:{})}:null);
-   if(auto&&method==='mathematical')await adapter.candidates(request);
+   if(auto&&method==='mathematical'){
+    // Keep the complete legal alternatives visible even after a strategy
+    // override. Only the mathematical solve consumes the locked choices.
+    const inputs=supportsOverrides()?{...snapshot,overrides:[]}:snapshot;
+    eligibleCandidates=await adapter.candidates(requestFor('mathematical',inputs));
+    const key=JSON.stringify([requestFor('mathematical',inputs),quote.key]);
+    if(!snapshot.overrides?.length){originalKey=key;}
+    else if(forced||originalKey!==key||!originalStrategy){
+     const baseline=await adapter.budget(requestFor('mathematical',inputs));
+     originalStrategy=baseline.optimization.strategy;originalMetrics={cost:baseline.optimization.expectedCost?.roundedZeny,attempts:baseline.attempts};originalKey=key;
+    }
+   }
    if(closed||run?.cancelled)return;
    const data=await adapter.budget(request,run?.id);
    if(closed)return;
    if(run?.cancelled){status.textContent=t('q.budgetCancelled');return;}
    if(auto&&method==='mathematical'){
     if(!Array.isArray(data.optimization?.strategy))throw Error('invalidOptimizationStrategy');
-    optimizedSnapshot={inputs:snapshot,signature:JSON.stringify(snapshot),strategy:data.optimization.strategy};
+    if(JSON.stringify(optimizationInputs())!==JSON.stringify(snapshot)||priceEditor.quoteKey(candidatePriceIds())!==quote.key)return;
+    if(!snapshot.overrides?.length){originalStrategy=data.optimization.strategy;originalMetrics={cost:data.optimization.expectedCost?.roundedZeny,attempts:data.attempts};}
+    optimizedSnapshot={inputs:snapshot,signature:JSON.stringify(snapshot),quote,strategy:data.optimization.strategy};
    }
    results.set(method,data);status.textContent='';render();
   }catch(error){if(!closed){const message=error?.message??String(error);if(message==='excludedMaterialsNoPath'||message==='noBreakPath')resetResults();status.textContent=run?.cancelled||message==='simulationCancelled'?t('q.budgetCancelled'):message==='overflow'?t('q.budgetOverflow'):t('refine.error.'+message);}}
-  finally{run?.animation.finish();if(run?.id!=null)void adapter.budgetCancel(run.id).catch(()=>{});trial=null;busy=false;stop.hidden=true;if(!closed){form.inert=false;priceEditor.node.inert=false;sync();}}
+  finally{run?.animation.finish();if(run?.id!=null)void adapter.budgetCancel(run.id).catch(()=>{});trial=null;busy=false;stop.hidden=true;if(!closed){form.inert=false;priceEditor.node.inert=false;sync();scheduleMath();}}
  }
  try{
   options=await adapter.options();if(closed)return;
@@ -521,7 +651,10 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   }
   profile=el('select',{'aria-label':t('refine.profile'),onchange:chooseProfile},Object.entries(groups).filter(([,items])=>items.length).map(([group,items])=>el('optgroup',{label:t('refine.group.'+group)},items.map(p=>el('option',{value:p.id,text:t('refine.profile.'+p.id)})))));
   profile.value=Object.values(groups).find(items=>items.length)?.[0].id??'';
-  routeMode=select([{id:'custom',label:t('refine.routeCustom')},{id:'minimum',label:t('refine.routeMinimum')}],'refine.routeMode',()=>{stageKey='';changed();});routeMode.value='custom';
+  routeMode=select([{id:'custom',label:t('refine.routeCustom')},{id:'minimum',label:t('refine.routeMinimum')},{id:'steps',label:t('refine.routeSteps')+(supportsAttempts()?'':' · '+t('refine.pendingCore'))}],'refine.routeMode',()=>{stageKey='';changed();});routeMode.value='custom';
+  if(!supportsAttempts()){const stepOption=Array.from(routeMode.children).find(o=>String(o.value)==='steps');if(stepOption)stepOption.disabled=true;}
+  baseMode=select([{id:'automatic',label:t('refine.baseModeAuto')},{id:'manual',label:t('refine.baseModeManual')}],'refine.baseMode',()=>{clearBasePrice();baseGrade=null;return changed();});
+  baseMode.value='automatic';baseModeRow=field('refine.baseMode',baseMode);
   noBreakToggle=el('input',{type:'checkbox','aria-label':t('refine.noBreak'),checked:false,onchange:changed});
   noBreakRow=el('label',{class:'check refinement-no-break',hidden:true},[noBreakToggle,el('span',{text:t('refine.noBreak')})]);
   highRiskWarning=el('p',{class:'muted refinement-high-warning',hidden:true,'aria-live':'polite'});
@@ -567,7 +700,8 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   gearLabel=el('span',{text:t('refine.shadowEquipment')});shadowRow=el('div',{class:'refinement-shadow-row'},[el('label',{class:'field'},[gearLabel,el('div',{class:'refinement-shadow-picker'},[shadowSearch,shadowSelect])]),shadowInfo]);
   stageRows=el('div',{class:'refinement-matrix'});
   initialGradeRow=field('refine.initialGrade',initialGrade);goalGradeRow=field('refine.goalGrade',goalGrade);
-  form.append(el('div',{class:'refinement-selection'},[el('div',{class:'refinement-profile-mode'},[field('refine.profile',profile),field('refine.routeMode',routeMode),noBreakRow]),el('div',{class:'refinement-range'},[el('div',{class:'refinement-range-header'},[initialRangeLabel,rangeLabel('refine.goal',goalText)]),sliderTrack,el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow])])]),el('div',{class:'refinement-policy'},[gradeRows,shadowRow,hammerRow,baseRow,highRiskWarning]),stageRows,policySlot);
-  await chooseProfile();status.textContent='';
+  form.append(el('div',{class:'refinement-selection'},[el('div',{class:'refinement-profile-mode'},[field('refine.profile',profile),field('refine.routeMode',routeMode),noBreakRow]),el('div',{class:'refinement-range'},[el('div',{class:'refinement-range-header'},[initialRangeLabel,rangeLabel('refine.goal',goalText)]),sliderTrack,el('div',{class:'refinement-grade-selectors'},[initialGradeRow,goalGradeRow])])]),el('div',{class:'refinement-policy'},[gradeRows,shadowRow,hammerRow,baseModeRow,baseRow,highRiskWarning]),stageRows,policySlot);
+  if(restoreSettings())await changed();else await chooseProfile();
+  restoring=false;persistSettings();if(!preflightError)status.textContent='';scheduleMath();
  }catch(error){if(!closed)status.textContent=String(error?.message??error);}
 }

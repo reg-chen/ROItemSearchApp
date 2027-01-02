@@ -1,4 +1,4 @@
-use ro_core::core::tools::refinement_budget::{RefineRequest, RefinementCatalog};
+use ro_core::core::tools::refinement_budget::{RefineMethod, RefineRequest, RefinementCatalog};
 use serde_json::{json, Value};
 use std::io::{self, BufRead};
 fn main() {
@@ -9,7 +9,38 @@ fn main() {
         return;
     }
     for line in io::stdin().lock().lines() {
-        let request: RefineRequest = serde_json::from_str(&line.unwrap()).unwrap();
+        let mut request: RefineRequest = serde_json::from_str(&line.unwrap()).unwrap();
+        if std::env::args().nth(1).as_deref() == Some("--roundtrip") {
+            let resolve = |code: &str| code.strip_prefix("npc-id:")?.parse().ok();
+            let math = catalog
+                .calculate(
+                    &request,
+                    resolve,
+                    |id| id.to_string(),
+                    |_| panic!("RNG in math"),
+                    || false,
+                )
+                .unwrap();
+            request.method = RefineMethod::Simulation;
+            request.optimization.as_mut().unwrap().strategy =
+                Some(math.optimization.as_ref().unwrap().strategy.clone());
+            let mut draws = 0;
+            let simulation = catalog
+                .calculate(
+                    &request,
+                    resolve,
+                    |id| id.to_string(),
+                    |range| {
+                        let n = draws;
+                        draws += 1;
+                        Ok(if n == 1 { range - 1 } else { 0 })
+                    },
+                    || false,
+                )
+                .unwrap();
+            println!("{}", json!({"math": math, "simulation": simulation}));
+            continue;
+        }
         let rules = catalog.minimum_rules(&request);
         let candidates = catalog.minimum_candidates(&request);
         let result: Value = json!({

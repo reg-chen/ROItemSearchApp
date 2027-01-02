@@ -12,7 +12,7 @@ fn request(profile: &str, initial: u8, goal: u8) -> RefineRequest {
     serde_json::from_value(json!({
         "profileId": profile, "initialRefine": initial, "goalRefine": goal,
         "initialGrade": 0, "goalGrade": 0, "blessingFrom": 10,
-        "gradeAt": [9,10,11,11], "method": "mathematical", "optimization": {}
+        "gradeAt": [9,10,11,11], "method": "mathematical", "optimization": {"baseMode":"manual"}
     }))
     .unwrap()
 }
@@ -152,7 +152,13 @@ fn exact_minimum_and_selected_policy_match_exhaustive_real_armor() {
         .into();
         let rows = [6, 7, 8].map(|level| reference(level, p));
         let view = c.minimum_candidates(&r).unwrap();
-        assert_eq!(view.base.is_some(), !guard);
+        assert_eq!(view.base.unwrap().refine, 6);
+        assert_eq!(
+            view.actions
+                .iter()
+                .any(|a| a.outcomes.iter().any(|o| o.destroyed)),
+            !guard
+        );
         let result = math(&c, &r).optimization.unwrap();
         assert_eq!(result.unpriced_candidates, 0);
         assert_eq!(result.strategy.len(), 3);
@@ -177,7 +183,7 @@ fn exact_minimum_and_selected_policy_match_exhaustive_real_armor() {
                 .unwrap()
         });
         let mut best = None;
-        let paid = if guard { 0 } else { base };
+        let paid = base;
         for &a in &rows[0] {
             for &b in &rows[1] {
                 for &d in &rows[2] {
@@ -269,7 +275,7 @@ fn receipts_distinguish_rebuy_from_stay_and_reject_changed_inputs_before_rng() {
         let summary = result.optimization.unwrap();
         assert_eq!(
             summary.expected_cost.unwrap().rounded_zeny,
-            if guard { "405" } else { "10" }
+            if guard { "406" } else { "10" }
         );
         let wire = serde_json::to_vec(&summary.strategy).unwrap();
         r.method = RefineMethod::Simulation;
@@ -285,7 +291,7 @@ fn receipts_distinguish_rebuy_from_stay_and_reject_changed_inputs_before_rng() {
             )
             .unwrap();
         assert_eq!(trial.attempts, "2");
-        assert_eq!(trial.base_equipment_count, if guard { "0" } else { "2" });
+        assert_eq!(trial.base_equipment_count, if guard { "1" } else { "2" });
         assert_eq!(
             trial.actions[0].break_failures,
             if guard { "0" } else { "1" }

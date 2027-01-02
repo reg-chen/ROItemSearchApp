@@ -539,3 +539,7 @@ select:not([multiple]):not([size]),select[size="1"] {
 .refinement-shadow-picker input[type=search],.refinement-shadow-picker select{min-width:0;width:100%;}
 .refinement-shadow-info{min-width:0;}
 .refinement-shadow-row[hidden],.refinement-shadow-info[hidden]{display:none;}
+
+.refinement-route-value:has(select){padding:0;border:0;white-space:normal;overflow:visible}
+.refinement-route-value select{width:100%;min-width:0;text-overflow:ellipsis}
+.refinement-route-value small{display:block;overflow-wrap:anywhere;white-space:normal;padding-top:4px}

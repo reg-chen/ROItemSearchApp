@@ -24,9 +24,8 @@ impl Signer {
         choices: &mut [OptimizationChoice],
         replay: bool,
     ) -> Result<(), &'static str> {
-        // Same-state requests have no actions, purchases or random draws.
         if choices.is_empty() {
-            return Ok(());
+            return Err("invalidOptimizationStrategy");
         }
         let mut mac = self
             .0
@@ -39,7 +38,7 @@ impl Signer {
         // Bind the effective inputs, not the UI's ignored manual selections.
         // Prices and incomplete IDs are already ordered maps/sets.
         let body = serde_json::to_vec(&(
-            "refinement-strategy-v4",
+            "refinement-strategy-v6",
             &request.profile_id,
             &request.equipment_id,
             (request.initial_grade, request.initial_refine),
@@ -52,10 +51,12 @@ impl Signer {
             &prices.incomplete_items,
             &prices.excluded_items,
             prices.forbid_break,
+            prices.base_mode,
+            &prices.overrides,
             &prices.base_price,
             choices
                 .iter()
-                .map(|c| (c.from, &c.method, c.item_id))
+                .map(|c| (c.phase, c.from, &c.method, c.item_id))
                 .collect::<Vec<_>>(),
         ))
         .map_err(|_| "invalidOptimizationStrategy")?;

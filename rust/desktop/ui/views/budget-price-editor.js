@@ -318,5 +318,12 @@ export function budgetPriceEditor({element:el,t,onChange,openItem,onError,editab
  }
  globalThis.addEventListener?.('storage',storageChanged);
  function dispose(){disposed=true;globalThis.removeEventListener?.('storage',storageChanged);fields.clear();recipeFields.clear();materialCards.clear();}
- return {node,render,report,dispose,configureExchange,setExclusionCandidates,optimizationPrices,isExcluded:id=>excluded.has(String(id)),focusPrice:id=>fields.get(String(id))?.values().next().value?.focus(),priceStatus:(value,prefix='')=>{const output=el('span',{});renderPrice(output,value,prefix);return output;},purchasePrice:id=>prices.get(String(id))??'',effectivePrice:id=>budgetEffectivePrices(prices,costs,priorities).get(String(id))??''};
+ // A solved report is a receipt, not a live revaluation of past spending.
+ // Snapshot only the sparse price/priority maps; immutable catalog data is shared.
+ function quoteKey(ids){
+  const relevant=[...new Set(ids.map(String))].sort();
+  return JSON.stringify(relevant.map(id=>[id,(acquisitionRows(id)??[]).map(r=>[r.itemId,r.quantity,r.itemId===null?'1':prices.get(r.itemId)??null])]));
+ }
+ function quoteSnapshot(ids){return {prices:new Map(prices),priorities:new Map(priorities),costs,names,key:quoteKey(ids)};}
+ return {node,render,report,dispose,configureExchange,setExclusionCandidates,optimizationPrices,quoteKey,quoteSnapshot,exclusions:()=>[...excluded].sort(),restoreExclusions:ids=>{excluded.clear();if(Array.isArray(ids))for(const id of ids)if(typeof id==='string'&&/^\d{1,20}$/.test(id))excluded.add(id);renderKey=null;},isExcluded:id=>excluded.has(String(id)),focusPrice:id=>fields.get(String(id))?.values().next().value?.focus(),priceStatus:(value,prefix='')=>{const output=el('span',{});renderPrice(output,value,prefix);return output;},purchasePrice:id=>prices.get(String(id))??'',effectivePrice:id=>budgetEffectivePrices(prices,costs,priorities).get(String(id))??''};
 }

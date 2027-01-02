@@ -147,3 +147,48 @@ export function budgetPriceTotal(materials,prices,base=null){
  const report=budgetPriceBreakdown(materials,prices,base);
  return report?{amount:report.amount,missing:report.missing}:null;
 }
+
+// The refinement optimizer returns exact fractions. Never derive a subtotal
+// or an exchange ingredient count from a previously rounded display value.
+export const exactZero=()=>({numerator:'0',denominator:'1'});
+function exactParts(value){
+ const n=BigInt(value.numerator),d=BigInt(value.denominator);
+ if(n<0n||d<=0n)throw Error('invalidRefinementQuantity');
+ return [n,d];
+}
+function exactReduced(n,d){
+ let a=n,b=d;while(b){const r=a%b;a=b;b=r;}
+ const divisor=a||1n;return {numerator:String(n/divisor),denominator:String(d/divisor)};
+}
+export function addBudgetExact(a,b){
+ const [n,d]=exactParts(a),[m,e]=exactParts(b);
+ return exactReduced(n*e+m*d,d*e);
+}
+export function scaleBudgetExact(value,factor){
+ const [n,d]=exactParts(value);return exactReduced(n*BigInt(factor),d);
+}
+export function formatBudgetExact(value,integer=false){
+ const [n,d]=exactParts(value),scale=integer?1n:100n;
+ const rounded=(2n*n*scale+d)/(2n*d);
+ return grouped(rounded/scale)+(integer?'':'.'+String(rounded%scale).padStart(2,'0'));
+}
+// Use the exact same route decision as the price editor, with the prices
+// and priorities captured at solve time. Direct fees remain Zeny rows.
+export function budgetExactAcquisitionRows(materials,{prices,costs,priorities,names}){
+ const rows=new Map();
+ const add=(id,quantity)=>{
+  if(BigInt(quantity.numerator)===0n)return;
+  const old=rows.get(id);
+  if(old)old.quantity=addBudgetExact(old.quantity,quantity);
+  else rows.set(id,{itemId:id,name:id===null?'Zeny':names[id]??'#'+id,quantity});
+ };
+ for(const material of materials){
+  const id=material.itemId===null?null:String(material.itemId);
+  if(id!==null&&useExchange(id,prices,costs,priorities)){
+   const cost=costs[id];
+   for(const [leaf,count] of Object.entries(cost.materials??{}))add(leaf,scaleBudgetExact(material.quantity,count));
+   if(cost.zeny!=='0')add(null,scaleBudgetExact(material.quantity,cost.zeny));
+  }else add(id,material.quantity);
+ }
+ return [...rows.values()];
+}

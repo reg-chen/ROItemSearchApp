@@ -4,6 +4,8 @@ use super::budget_cost::{material_lines, BudgetMaterial, MaterialKey};
 use super::enchant::Cost;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+mod accounting;
+pub use accounting::{AcquisitionReport, ExactQuantity, StageMaterial, StageTotals};
 mod candidates;
 pub use candidates::{
     BlessingRange, MinimumRules, RefinementAction, RefinementCandidates, RefinementMaterial,
@@ -17,7 +19,10 @@ mod special;
 use exact::{integer, probability, quantity, solve, Amount};
 pub use hammer::{HammerRequest, HammerRule, HammerSummary};
 use num_traits::{One, Zero};
-pub use optimizer::{ExpectedCost, OptimizationChoice, OptimizationPrices, OptimizationSummary};
+pub use optimizer::{
+    BaseMode, ExpectedCost, OptimizationChoice, OptimizationPrices, OptimizationSummary,
+    RefinementPhase,
+};
 pub use special::{RefineEquipment, SpecialRule};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
@@ -102,6 +107,8 @@ pub struct RefinementResult {
     pub hammer: Option<HammerSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub optimization: Option<OptimizationSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acquisition: Option<AcquisitionReport>,
 }
 
 #[derive(Clone, Copy)]
@@ -121,6 +128,31 @@ struct Step {
     outcomes: Vec<Outcome>,
 }
 impl Step {
+    fn roll(
+        &self,
+        draw: &mut impl FnMut(u64) -> Result<u64, String>,
+    ) -> Result<&Outcome, &'static str> {
+        Ok(if self.method == "hammer" && self.outcomes.len() == 1 {
+            &self.outcomes[0]
+        } else {
+            let mut roll = draw(self.range).map_err(|_| "randomSource")?;
+            if roll >= self.range {
+                return Err("randomSource");
+            }
+            self.outcomes
+                .iter()
+                .find(|o| {
+                    if roll < o.weight {
+                        true
+                    } else {
+                        roll -= o.weight;
+                        false
+                    }
+                })
+                .ok_or("randomSource")?
+        })
+    }
+
     // A replacement chain has no intervening jumps, drops or grade changes.
     // Both the optimizer and the accounting pass must use the same test.
     fn advances_or_replaces(&self, from: EnhancementState, base: EnhancementState) -> bool {
@@ -332,7 +364,7 @@ pub fn mathematical(
     resolve: impl Fn(&str) -> Option<u64>,
     label: impl Fn(u64) -> String,
 ) -> Result<RefinementResult, &'static str> {
-    mathematical_with_hammer(policy, resolve, label, None)
+    mathematical_with_hammer(policy, resolve, label, None, None)
 }
 fn expected_visits(plan: &Plan) -> Result<Vec<Amount>, &'static str> {
     if plan.priced_base
@@ -384,6 +416,7 @@ fn mathematical_with_hammer(
     resolve: impl Fn(&str) -> Option<u64>,
     label: impl Fn(u64) -> String,
     hammer: Option<&hammer::HammerPlan>,
+    acquisition: Option<(&Plan, &mut accounting::Accounting)>,
 ) -> Result<RefinementResult, &'static str> {
     let plan = prepare(policy, &resolve, hammer)?;
     let visits = expected_visits(&plan)?;
@@ -487,6 +520,9 @@ fn mathematical_with_hammer(
             final_refine: None,
         }
     });
+    if let Some((plan, report)) = acquisition {
+        report.mathematical(plan, &copies, &attempts, &materials)?;
+    }
     Ok(RefinementResult {
         materials: materials
             .into_iter()
@@ -498,6 +534,7 @@ fn mathematical_with_hammer(
         base_equipment_count: quantity(&copies),
         hammer,
         optimization: None,
+        acquisition: None,
     })
 }
 pub fn trial(
@@ -507,7 +544,7 @@ pub fn trial(
     draw: impl FnMut(u64) -> Result<u64, String>,
     cancelled: impl Fn() -> bool,
 ) -> Result<RefinementResult, &'static str> {
-    trial_with_hammer(policy, resolve, label, draw, cancelled, None)
+    trial_with_hammer(policy, resolve, label, draw, cancelled, None, None)
 }
 fn trial_with_hammer(
     policy: &RefinementPolicy,
@@ -516,8 +553,13 @@ fn trial_with_hammer(
     mut draw: impl FnMut(u64) -> Result<u64, String>,
     cancelled: impl Fn() -> bool,
     hammer: Option<&hammer::HammerPlan>,
+    acquisition: Option<(&Plan, &mut accounting::Accounting)>,
 ) -> Result<RefinementResult, &'static str> {
     let plan = prepare(policy, &resolve, hammer)?;
+    let mut trial = acquisition.map(|(plan, account)| (accounting::Trial::new(plan), account));
+    if let Some((run, _)) = &mut trial {
+        run.acquire(&mut draw, &cancelled)?;
+    }
     let mut state = plan.initial;
     let mut materials = BTreeMap::<MaterialKey, u128>::new();
     let mut counts = BTreeMap::<EnhancementState, [u128; 5]>::new();
@@ -537,25 +579,7 @@ fn trial_with_hammer(
             let n = materials.entry(id).or_default();
             *n = n.checked_add(u128::from(qty)).ok_or("overflow")?;
         }
-        let outcome = if step.method == "hammer" && step.outcomes.len() == 1 {
-            &step.outcomes[0]
-        } else {
-            let mut roll = draw(step.range).map_err(|_| "randomSource")?;
-            if roll >= step.range {
-                return Err("randomSource");
-            }
-            step.outcomes
-                .iter()
-                .find(|o| {
-                    if roll < o.weight {
-                        true
-                    } else {
-                        roll -= o.weight;
-                        false
-                    }
-                })
-                .ok_or("randomSource")?
-        };
+        let outcome = step.roll(&mut draw)?;
         if let Some(rolled) = outcome.hammer_refine {
             hammer_attempts += 1;
             hammer_counts[rolled as usize] += 1;
@@ -585,8 +609,14 @@ fn trial_with_hammer(
         }
         if outcome.destroyed {
             copies = copies.checked_add(1).ok_or("overflow")?;
+            if let Some((run, _)) = &mut trial {
+                run.acquire(&mut draw, &cancelled)?;
+            }
         }
         state = outcome.next;
+    }
+    if let Some((run, account)) = trial {
+        *account = run.finish(copies, attempts, materials.clone());
     }
     let mut actions: Vec<_> = counts
         .into_iter()
@@ -655,6 +685,7 @@ fn trial_with_hammer(
         base_equipment_count: copies.to_string(),
         hammer,
         optimization: None,
+        acquisition: None,
     })
 }
 
@@ -887,6 +918,7 @@ pub struct ShadowRefineEquipment {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefineOptions {
+    pub strategy_overrides: bool,
     pub blessing_ranges: BTreeMap<String, BlessingRange>,
     pub source: String,
     pub profiles: Vec<RefineProfile>,
@@ -1180,6 +1212,7 @@ impl RefinementCatalog {
     }
     pub fn options(&self) -> RefineOptions {
         RefineOptions {
+            strategy_overrides: true,
             blessing_ranges: self
                 .profiles
                 .iter()
@@ -1229,23 +1262,40 @@ impl RefinementCatalog {
                 return Err("unknownMaterial");
             }
         }
-        let (policy, optimization) = if let Some(prices) = request.optimization.as_ref() {
-            let (policy, summary) =
-                optimizer::optimize(self, request, prices, &resolve, hammer.as_ref())?;
-            (policy, Some(summary))
+        let optimized = request
+            .optimization
+            .as_ref()
+            .map(|prices| optimizer::optimize(self, request, prices, &resolve, hammer.as_ref()))
+            .transpose()?;
+        let manual;
+        let mut accounting = accounting::Accounting::default();
+        let (policy, report) = if let Some(solution) = &optimized {
+            (
+                &solution.refinement,
+                Some((&solution.acquisition, &mut accounting)),
+            )
         } else {
-            (self.policy(request)?, None)
+            manual = self.policy(request)?;
+            (&manual, None)
         };
-        let mut result = match request.method {
+        let result = match request.method {
             RefineMethod::Mathematical => {
-                mathematical_with_hammer(&policy, resolve, label, hammer.as_ref())
+                mathematical_with_hammer(policy, &resolve, &label, hammer.as_ref(), report)
             }
-            RefineMethod::Simulation => {
-                trial_with_hammer(&policy, resolve, label, draw, cancelled, hammer.as_ref())
-            }
+            RefineMethod::Simulation => trial_with_hammer(
+                policy,
+                &resolve,
+                &label,
+                draw,
+                cancelled,
+                hammer.as_ref(),
+                report,
+            ),
         }?;
-        result.optimization = optimization;
-        Ok(result)
+        match optimized {
+            Some(solution) => accounting.finish(result, solution, label),
+            None => Ok(result),
+        }
     }
     fn hammer_plan(
         &self,
@@ -1560,6 +1610,8 @@ mod official_tests {
         for profile in ["weapon1", "weapon2", "weapon3", "weapon4", "armor1"] {
             let voucher = if profile == "armor1" { 6234 } else { 6230 };
             let prices = || OptimizationPrices {
+                base_mode: BaseMode::Manual,
+                overrides: vec![],
                 unit_prices: material_ids
                     .iter()
                     .map(|&id| (id, if id == voucher { "1" } else { "10000" }.into()))

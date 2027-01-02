@@ -6,6 +6,13 @@ use super::*;
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptimizationPrices {
+    /// basePrice prices a bare N+0 in automatic mode, or the selected
+    /// grade/refine checkpoint itself in manual mode.
+    #[serde(default)]
+    pub base_mode: BaseMode,
+    /// Explicit user locks; other viable states are still optimized.
+    #[serde(default)]
+    pub overrides: Vec<OptimizationChoice>,
     #[serde(default)]
     pub unit_prices: BTreeMap<u64, String>,
     #[serde(default)]
@@ -23,6 +30,10 @@ pub struct OptimizationPrices {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OptimizationSummary {
+    pub base_mode: BaseMode,
+    pub constrained: bool,
+    pub material_ids: BTreeSet<u64>,
+    pub unpriced_material_ids: BTreeSet<u64>,
     pub strategy: Vec<OptimizationChoice>,
     pub unpriced_candidates: usize,
     pub unpriced_base: bool,
@@ -56,6 +67,7 @@ impl From<&Amount> for ExpectedCost {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptimizationChoice {
+    pub phase: RefinementPhase,
     pub from: EnhancementState,
     pub method: String,
     pub item_id: Option<u64>,
@@ -85,12 +97,58 @@ fn parse_price(value: &str) -> Result<Amount, &'static str> {
         .map_err(|_| "invalidOptimizationPrice")
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum BaseMode {
+    #[default]
+    Automatic,
+    Manual,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd)]
+#[serde(rename_all = "camelCase")]
+pub enum RefinementPhase {
+    Acquisition,
+    Refinement,
+}
+
+use RefinementPhase::{Acquisition, Refinement};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+struct Node {
+    phase: RefinementPhase,
+    state: EnhancementState,
+}
+
 struct CandidateGraph {
+    start: Node,
     initial: EnhancementState,
     goal: EnhancementState,
     rules: MinimumRules,
-    priced_base: bool,
-    all: BTreeMap<EnhancementState, Vec<Candidate>>,
+    all: BTreeMap<Node, Vec<Candidate>>,
+}
+
+/// The checkpoint is mandatory exactly once per successful acquisition.
+/// A drop below it remains in the refinement phase, where recovery may
+/// jump past the checkpoint. Only destruction restarts at the purchase.
+fn destination(
+    start: Node,
+    checkpoint: EnhancementState,
+    phase: RefinementPhase,
+    outcome: &Outcome,
+) -> Node {
+    if outcome.destroyed {
+        start
+    } else {
+        Node {
+            phase: if outcome.next == checkpoint {
+                Refinement
+            } else {
+                phase
+            },
+            state: outcome.next,
+        }
+    }
 }
 
 fn build_graph(
@@ -99,13 +157,6 @@ fn build_graph(
     hammer: Option<&hammer::HammerPlan>,
 ) -> Result<CandidateGraph, &'static str> {
     let ruleset = catalog.minimum_rules(request)?;
-    let equipment_id = candidates::equipment_id(request)?;
-    let box_only = ruleset.box_only;
-    let profile = catalog
-        .profiles
-        .iter()
-        .find(|p| p.id == request.profile_id)
-        .ok_or("unknownProfile")?;
     let initial = EnhancementState {
         grade: request.initial_grade,
         refine: request.initial_refine,
@@ -126,12 +177,65 @@ fn build_graph(
     {
         return Err("invalidRefinementRange");
     }
+    let purchase = ruleset.purchase;
+    let start = Node {
+        phase: if purchase == initial {
+            Refinement
+        } else {
+            Acquisition
+        },
+        state: purchase,
+    };
+    let mut all = BTreeMap::new();
+    for (phase, from, to) in [
+        (Refinement, initial, goal),
+        (Acquisition, purchase, initial),
+    ] {
+        if from == to {
+            continue;
+        }
+        let local = phase_actions(catalog, request, &ruleset, phase, from, to, hammer)?;
+        all.extend(
+            local
+                .into_iter()
+                .map(|(state, a)| (Node { phase, state }, a)),
+        );
+    }
+    Ok(CandidateGraph {
+        start,
+        initial,
+        goal,
+        rules: ruleset,
+        all,
+    })
+}
+
+// Viability can be checked separately: the only exit of acquisition
+// reaches the checkpoint. Both phases have to admit a complete policy.
+// Policy evaluation and improvement below operate on their union.
+fn phase_actions(
+    catalog: &RefinementCatalog,
+    request: &RefineRequest,
+    ruleset: &MinimumRules,
+    phase: RefinementPhase,
+    initial: EnhancementState,
+    goal: EnhancementState,
+    hammer: Option<&hammer::HammerPlan>,
+) -> Result<BTreeMap<EnhancementState, Vec<Candidate>>, &'static str> {
+    let equipment_id = candidates::equipment_id(request)?;
+    let box_only = ruleset.box_only;
+    let profile = catalog
+        .profiles
+        .iter()
+        .find(|p| p.id == request.profile_id)
+        .ok_or("unknownProfile")?;
+    let waiver = phase == Refinement && ruleset.forbid_break_waived;
     let forbid = ruleset.forbid_break;
     let excluded = request.optimization.as_ref().map(|o| &o.excluded_items);
     // Protect the entire graph, including recovery stages. An upper-segment
     // waiver cannot authorize destruction below its configured base.
     let allowed = |from: EnhancementState, step: &Step| {
-        let waived = ruleset.forbid_break_waived
+        let waived = waiver
             && profile
                 .minimum_high
                 .is_some_and(|h| from.refine >= h.base_refine);
@@ -151,7 +255,9 @@ fn build_graph(
                 *qty > 0 && id.is_some_and(|id| excluded.is_some_and(|ids| ids.contains(&id)))
             })
     };
-    let no_path = if forbid && !ruleset.forbid_break_waived {
+    let no_path = if phase == Acquisition {
+        "baseAcquisitionNoPath"
+    } else if forbid && !waiver {
         "noBreakPath"
     } else if excluded.is_none_or(BTreeSet::is_empty) {
         "unreachableGoal"
@@ -192,8 +298,10 @@ fn build_graph(
             if refine < terminal {
                 // A special recipe may allow a lower start. Only that recipe
                 // grants entry there, even if recovery ores exist at this level.
-                let special_entry =
-                    state == initial && hammer.is_none() && refine < profile.min_initial;
+                let special_entry = phase == Refinement
+                    && state == initial
+                    && hammer.is_none()
+                    && refine < profile.min_initial;
                 if !box_only && !special_entry {
                     if let Some(stage) = profile.all_stages().find(|s| s.from == refine) {
                         for ore in stage.ores() {
@@ -268,18 +376,7 @@ fn build_graph(
         }
     }
     all.retain(|s, _| reachable.contains(s));
-    let priced_base = ruleset.required_initial.is_some()
-        || all
-            .values()
-            .flatten()
-            .any(|a| a.step.outcomes.iter().any(|o| o.destroyed));
-    Ok(CandidateGraph {
-        initial,
-        goal,
-        rules: ruleset,
-        priced_base,
-        all,
-    })
+    Ok(all)
 }
 
 pub(super) fn candidates(
@@ -290,12 +387,21 @@ pub(super) fn candidates(
     let graph = build_graph(catalog, request, hammer)?;
     let mut actions = Vec::new();
     let mut material_ids = BTreeSet::new();
-    for (from, choices) in graph.all {
+    let mut acquisition_material_ids = BTreeSet::new();
+    let mut refinement_material_ids = BTreeSet::new();
+    for (node, choices) in graph.all {
+        let Node { phase, state: from } = node;
         for a in choices {
             let item_id = a.item_id().ok_or("unknownMaterial")?;
             let step = a.step;
-            material_ids.extend(step.materials.iter().filter_map(|&(id, _)| id));
+            let ids = if phase == Acquisition {
+                &mut acquisition_material_ids
+            } else {
+                &mut refinement_material_ids
+            };
+            ids.extend(step.materials.iter().filter_map(|&(id, _)| id));
             actions.push(RefinementAction {
+                phase,
                 from,
                 method: step.method,
                 item_id,
@@ -308,23 +414,39 @@ pub(super) fn candidates(
                 outcomes: step
                     .outcomes
                     .into_iter()
-                    .map(|o| RefinementOutcome {
-                        next: o.next,
-                        weight: o.weight,
-                        success: o.success,
-                        destroyed: o.destroyed,
-                        hammer_refine: o.hammer_refine,
+                    .map(|o| {
+                        let next = destination(graph.start, graph.initial, phase, &o);
+                        RefinementOutcome {
+                            next_phase: next.phase,
+                            next: next.state,
+                            weight: o.weight,
+                            success: o.success,
+                            destroyed: o.destroyed,
+                            hammer_refine: o.hammer_refine,
+                        }
                     })
                     .collect(),
             });
         }
     }
+    material_ids.extend(&acquisition_material_ids);
+    material_ids.extend(&refinement_material_ids);
     Ok(RefinementCandidates {
         rules: graph.rules,
-        base: graph.priced_base.then_some(graph.initial),
+        base: Some(graph.initial),
+        acquisition_material_ids,
+        refinement_material_ids,
         material_ids,
         actions,
     })
+}
+
+pub(super) struct Solution {
+    pub acquisition: Plan,
+    pub refinement: RefinementPolicy,
+    pub summary: OptimizationSummary,
+    pub unit_prices: BTreeMap<u64, Amount>,
+    pub purchase_price: Amount,
 }
 
 pub(super) fn optimize(
@@ -333,12 +455,12 @@ pub(super) fn optimize(
     prices: &OptimizationPrices,
     resolve: &impl Fn(&str) -> Option<u64>,
     hammer: Option<&hammer::HammerPlan>,
-) -> Result<(RefinementPolicy, OptimizationSummary), &'static str> {
+) -> Result<Solution, &'static str> {
     let CandidateGraph {
         initial,
         goal,
         rules,
-        priced_base,
+        start,
         mut all,
     } = build_graph(catalog, request, hammer)?;
     let forbid_break_waived = rules.forbid_break_waived;
@@ -379,17 +501,36 @@ pub(super) fn optimize(
             .sum();
     }
     let missing: BTreeSet<_> = material_ids
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|id| !unit_prices.contains_key(id) || prices.incomplete_items.contains(id))
         .collect();
 
+    // Restrict only user-selected legal actions. The graph was already
+    // pruned so every surviving action admits continuation. The optimizer
+    // itself and the exact accounting remain unchanged.
+    let mut locked = BTreeSet::new();
+    for choice in &prices.overrides {
+        let node = Node {
+            phase: choice.phase,
+            state: choice.from,
+        };
+        if choice.receipt.is_some() || !locked.insert(node) {
+            return Err("invalidOptimizationOverride");
+        }
+        let candidates = all.get_mut(&node).ok_or("invalidOptimizationOverride")?;
+        candidates.retain(|a| a.step.method == choice.method && a.item_id() == choice.item_id);
+        if candidates.len() != 1 {
+            return Err("invalidOptimizationOverride");
+        }
+    }
     let states: Vec<_> = all.keys().copied().collect();
     let actions: Vec<_> = states.iter().map(|s| all[s].as_slice()).collect();
     let (policy, strategy, expected_cost) = match (request.method, &prices.strategy) {
         (RefineMethod::Simulation, None) => return Err("optimizationRequiresMath"),
         (RefineMethod::Mathematical, Some(_)) => return Err("invalidOptimizationStrategy"),
         (RefineMethod::Simulation, Some(provided)) => {
-            if provided.len() != states.len() {
+            if provided.len() != states.len().max(1) {
                 return Err("invalidOptimizationStrategy");
             }
             let mut strategy = provided.clone();
@@ -398,12 +539,14 @@ pub(super) fn optimize(
                 .authenticate(request, prices, &mut strategy, true)?;
             let policy = strategy
                 .iter()
+                .take(states.len())
                 .enumerate()
                 .map(|(i, c)| {
                     actions[i]
                         .iter()
                         .position(|a| {
-                            c.from == states[i]
+                            c.phase == states[i].phase
+                                && c.from == states[i].state
                                 && c.method == a.step.method
                                 && c.item_id == a.item_id()
                         })
@@ -414,33 +557,14 @@ pub(super) fn optimize(
         }
         (RefineMethod::Mathematical, None) => {
             let (policy, total) = if states.is_empty() {
-                (
-                    vec![],
-                    if priced_base {
-                        base_price
-                    } else {
-                        Amount::zero()
-                    },
-                )
-            } else if priced_base
+                (vec![], base_price.clone())
+            } else if start.phase == Refinement
                 && hammer.is_none()
                 && replacement_chain(&states, &actions, initial, goal)
             {
-                // Select the recurrence by verified transitions, independent of profile.
-                optimize_replacements(&actions, base_price)
+                optimize_replacements(&actions, base_price.clone())
             } else {
-                // Includes protected stages, grade resets, legacy downgrades,
-                // hammer distributions and any future multi-level jumps.
-                optimize_graph(
-                    &states,
-                    &actions,
-                    initial,
-                    if priced_base {
-                        base_price
-                    } else {
-                        Amount::zero()
-                    },
-                )?
+                optimize_graph(&states, &actions, start, initial, base_price.clone())?
             };
             let mut strategy = states
                 .iter()
@@ -448,13 +572,25 @@ pub(super) fn optimize(
                 .map(|(i, &from)| {
                     let a = &actions[i][policy[i]];
                     OptimizationChoice {
-                        from,
+                        phase: from.phase,
+                        from: from.state,
                         method: a.step.method.clone(),
                         item_id: a.item_id(),
                         receipt: None,
                     }
                 })
                 .collect::<Vec<_>>();
+            // A direct purchase at the goal still needs a signed price.
+            // It has no stochastic action or simulated RNG draw.
+            if strategy.is_empty() {
+                strategy.push(OptimizationChoice {
+                    phase: Acquisition,
+                    from: initial,
+                    method: "purchase".into(),
+                    item_id: candidates::equipment_id(request)?,
+                    receipt: None,
+                });
+            }
             catalog
                 .receipts
                 .authenticate(request, prices, &mut strategy, false)?;
@@ -463,32 +599,40 @@ pub(super) fn optimize(
     };
     let summary = OptimizationSummary {
         unpriced_candidates: missing.len(),
-        unpriced_base: priced_base && prices.base_price.is_none(),
+        unpriced_base: prices.base_price.is_none(),
+        base_mode: prices.base_mode,
+        constrained: !prices.overrides.is_empty(),
+        material_ids,
+        unpriced_material_ids: missing,
         forbid_break_waived,
         strategy,
         expected_cost,
     };
-    let rules = actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, choices)| choices[policy[i]].rule.clone())
-        .collect();
-    Ok((
-        RefinementPolicy {
-            initial,
-            goal,
-            priced_base,
-            rules,
-        },
+    let select = |phase, initial, goal| RefinementPolicy {
+        initial,
+        goal,
+        priced_base: true,
+        rules: actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| states[*i].phase == phase)
+            .filter_map(|(i, choices)| choices[policy[i]].rule.clone())
+            .collect(),
+    };
+    Ok(Solution {
+        acquisition: prepare(&select(Acquisition, start.state, initial), resolve, None)?,
+        refinement: select(Refinement, initial, goal),
         summary,
-    ))
+        unit_prices,
+        purchase_price: base_price,
+    })
 }
 
 // Only use the linear recurrence when every failure buys the same base
 // and every success advances exactly one level. A voucher or a drop must
 // keep its own transition, even above a profile's replacement threshold.
 fn replacement_chain(
-    states: &[EnhancementState],
+    states: &[Node],
     actions: &[&[Candidate]],
     initial: EnhancementState,
     goal: EnhancementState,
@@ -498,7 +642,7 @@ fn replacement_chain(
         && states.iter().zip(actions).all(|(state, choices)| {
             choices
                 .iter()
-                .all(|a| a.step.advances_or_replaces(*state, initial))
+                .all(|a| a.step.advances_or_replaces(state.state, initial))
         })
 }
 
@@ -548,8 +692,9 @@ impl Action {
 /// positive chance of forward progress on the finite graph. Strictly
 /// improving cost, or attempts at equal cost, cannot revisit a policy.
 fn optimize_graph(
-    states: &[EnhancementState],
+    states: &[Node],
     actions: &[&[Candidate]],
+    start: Node,
     initial: EnhancementState,
     base: Amount,
 ) -> Result<(Vec<usize>, Amount), &'static str> {
@@ -557,7 +702,8 @@ fn optimize_graph(
     let positions: BTreeMap<_, _> = states.iter().enumerate().map(|(i, &s)| (s, i)).collect();
     let graph: Vec<Vec<Action>> = actions
         .iter()
-        .map(|choices| {
+        .enumerate()
+        .map(|(i, choices)| {
             choices
                 .iter()
                 .map(|a| {
@@ -568,7 +714,9 @@ fn optimize_graph(
                         if outcome.destroyed {
                             immediate += &p * &base;
                         }
-                        if let Some(&j) = positions.get(&outcome.next) {
+                        if let Some(&j) =
+                            positions.get(&destination(start, initial, states[i].phase, outcome))
+                        {
                             transitions.push((j, p));
                         }
                     }
@@ -610,7 +758,7 @@ fn optimize_graph(
             }
         }
         if !changed {
-            return Ok((policy, &values[positions[&initial]][0] + base));
+            return Ok((policy, &values[positions[&start]][0] + base));
         }
     }
     Err("optimizationDidNotConverge")
@@ -638,6 +786,8 @@ mod tests {
     }
     fn prices(entries: &[(u64, u64)]) -> OptimizationPrices {
         OptimizationPrices {
+            base_mode: BaseMode::Manual,
+            overrides: vec![],
             unit_prices: entries.iter().map(|&(id, p)| (id, p.to_string())).collect(),
             incomplete_items: BTreeSet::new(),
             excluded_items: BTreeSet::new(),
@@ -719,7 +869,9 @@ mod tests {
         r.goal_refine = 9;
         r.optimization.as_mut().unwrap().forbid_break = true;
         let result = math(&c, &r);
-        assert_eq!(result.base_equipment_count, "0.00");
+        assert_eq!(result.base_equipment_count, "1.00");
+        let accounting = result.acquisition.as_ref().unwrap();
+        assert_eq!(accounting.rebuilds.numerator, "0");
         assert_eq!(
             result
                 .actions
@@ -728,6 +880,10 @@ mod tests {
                 .unwrap()
                 .method,
             "refineBlessed"
+        );
+        assert_eq!(
+            accounting.refinement.cost,
+            ExactQuantity::from(&integer(204))
         );
         let action = result.actions.iter().find(|a| a.from.refine == 8).unwrap();
         assert_eq!(action.failure, Failure::Drop { refine: 7 });
@@ -741,7 +897,7 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .rounded_zeny,
-            "204"
+            "304"
         );
 
         // With protection off a raw destruction can win even with blessing available.
@@ -848,7 +1004,11 @@ mod tests {
             Some("6456")
         );
         assert_eq!(protected.actions[0].failure, Failure::Stay);
-        assert_eq!(protected.base_equipment_count, "0.00");
+        assert_eq!(protected.base_equipment_count, "1.00");
+        assert_eq!(
+            protected.acquisition.as_ref().unwrap().rebuilds.numerator,
+            "0"
+        );
         let receipt = protected.optimization.unwrap().strategy;
 
         // Even changing only the checkbox must invalidate a signed receipt.
@@ -1888,11 +2048,15 @@ mod tests {
             p.base_price = Some("9999999999".into());
             r.optimization = Some(p);
             let result = math(&c, &r);
-            assert_eq!(result.base_equipment_count, "0.00");
+            assert_eq!(result.base_equipment_count, "1.00");
+            let accounting = result.acquisition.as_ref().unwrap();
+            assert_eq!(accounting.rebuilds.numerator, "0");
+            let refining = probability(440028125, 21);
+            assert_eq!(accounting.refinement.cost, ExactQuantity::from(&refining));
             let summary = result.optimization.unwrap();
             assert_eq!(
                 summary.expected_cost.unwrap(),
-                ExpectedCost::from(&probability(440028125, 21))
+                ExpectedCost::from(&(integer(9_999_999_999) + refining))
             );
             let methods: Vec<_> = summary
                 .strategy
