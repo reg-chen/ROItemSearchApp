@@ -2044,7 +2044,7 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000370,
@@ -2059,7 +2059,7 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000370,
@@ -2074,7 +2074,7 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000370,
@@ -2089,7 +2089,7 @@
           "item_id": 1000335,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000370,
@@ -2337,7 +2337,7 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000368,
@@ -2352,7 +2352,7 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 4,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000368,
@@ -2367,7 +2367,7 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 9,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000368,
@@ -2382,7 +2382,7 @@
           "item_id": 1000336,
           "drop": null,
           "blessing": 15,
-          "require_blessing": true,
+          "require_blessing": false,
           "alternatives": [
             {
               "item_id": 1000368,

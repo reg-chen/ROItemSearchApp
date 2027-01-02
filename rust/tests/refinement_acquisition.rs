@@ -318,6 +318,16 @@ fn grade_a_twenty_rebuilds_all_grades_and_matches_all_64_upper_policies() {
             .unwrap()
             .excluded_items
             .insert(6635);
+        // Excluding blessing is legal when the user permits destruction.
+        let unprotected = c.minimum_candidates(&excluded).unwrap();
+        assert!(unprotected
+            .actions
+            .iter()
+            .any(|a| a.phase == RefinementPhase::Acquisition
+                && a.from.refine == 10
+                && a.method == "refine"
+                && a.outcomes.iter().any(|o| o.destroyed)));
+        excluded.optimization.as_mut().unwrap().forbid_break = true;
         assert_eq!(
             c.minimum_candidates(&excluded).unwrap_err(),
             "baseAcquisitionNoPath"
@@ -899,5 +909,59 @@ fn without_blessings_tickets_or_hammers_shortest_prefers_recovery_to_rebuilding(
         let forced_break = math(&c, &r);
         assert_eq!(totals(&forced_break).1, (to_seven + z(1)) * z(5) / z(2));
         assert_eq!(item_at(&forced_break, 7).as_deref(), Some("7619"));
+    }
+}
+
+#[test]
+fn advanced_high_stage_blessings_follow_only_the_no_break_constraint() {
+    let c = RefinementCatalog::read(DATA).unwrap();
+    for (profile, ore, low) in [("armor2", 1000335, 1000370), ("weapon5", 1000336, 1000368)] {
+        for level in 10..14 {
+            let mut r = request(&c, profile, level, level + 1);
+            let p = r.optimization.as_mut().unwrap();
+            p.base_mode = BaseMode::Manual;
+            p.unit_prices.insert(ore, "10".into());
+            p.unit_prices.insert(low, "20".into());
+            p.unit_prices.insert(6635, "1000000".into());
+            let candidates = c.minimum_candidates(&r).unwrap();
+            let choices: Vec<_> = candidates
+                .actions
+                .iter()
+                .filter(|a| a.phase == RefinementPhase::Refinement && a.from.refine == level)
+                .collect();
+            for item in [ore, low] {
+                assert!(choices.iter().any(|a| a.item_id == item
+                    && a.method == "refine"
+                    && a.outcomes.iter().any(|o| o.destroyed)));
+                assert!(choices.iter().any(|a| a.item_id == item
+                    && a.method == "refineBlessed"
+                    && a.outcomes.iter().all(|o| !o.destroyed)));
+            }
+            r.optimization.as_mut().unwrap().overrides =
+                vec![lock(RefinementPhase::Refinement, level, "refine", ore)];
+            let q = math(&c, &r);
+            assert_eq!(q.actions[0].failure, Failure::Replace);
+            // Explicitly signed unprotected action: one failure destroys
+            // the base; then the newly purchased base succeeds.
+            sign(&mut r, q);
+            let trial = replay(&c, &r, &[99, 0]);
+            assert_eq!(amounts(&trial.acquisition.unwrap().rebuilds), z(1));
+            r.method = RefineMethod::Mathematical;
+            let p = r.optimization.as_mut().unwrap();
+            p.strategy = None;
+            p.forbid_break = true;
+            reject(&c, &r, "invalidOptimizationOverride");
+            r.optimization.as_mut().unwrap().overrides.clear();
+            let protected = c.minimum_candidates(&r).unwrap();
+            assert!(protected
+                .actions
+                .iter()
+                .all(|a| a.outcomes.iter().all(|o| !o.destroyed)));
+            assert!(protected.actions.iter().all(|a| a.method != "refine"));
+            r.optimization.as_mut().unwrap().excluded_items.insert(6635);
+            assert_eq!(c.minimum_candidates(&r).unwrap_err(), "noBreakPath");
+            r.optimization.as_mut().unwrap().forbid_break = false;
+            assert_eq!(math(&c, &r).actions[0].method, "refine");
+        }
     }
 }

@@ -1,4 +1,5 @@
 import {comparisonScalar,comparisonRange,numericDelta,signedScalar,exactEffect,hasExactDifference,pairedSkillDelta,unpairedSkill,UNKNOWN} from '../presentation/comparison-result.js';
+import {differenceParts} from '../presentation/signed-difference.js';
 import {comparisonDetails} from './comparison-details.js';
 import {openRotationTool} from './rotation-tool.js';
 import {toolSurface} from './tool-surface.js';
@@ -26,7 +27,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
     el('thead',{},[el('tr',{},headers.map(value=>el('th',{scope:'col'},[typeof value==='string'?document.createTextNode(value):value])))]),
     el('tbody',{},rows)
   ])]);
-  const textCell=(text,changed=false)=>el('td',{text,class:changed?'analysis-diff':''});
+  const textCell=(text,changed=false)=>typeof text==='string'?el('td',{text,class:changed?'analysis-diff':''}):el('td',{class:changed?'analysis-diff':''},[text]);
   const sourceSnapshot=async p=>{
     if(!p)throw Error('No project selected');
     if(adapter.refresh){const current=p===project,id=p.id;await adapter.refresh();p=current?project:workspace.projects.find(candidate=>candidate.id===id);if(!p)throw Error('Project no longer exists');}
@@ -52,8 +53,8 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
   });
   const calculateCompare=()=>run(computeComparison);
   const fmt=comparisonScalar;
-  const appendDelta=(value,delta)=>delta==null?value:value+' ('+signedScalar(delta)+')';
-  const fmtDelta=d=>d?(' ('+numericDelta(d,t)+')'):'';
+  const appendDeltaText=(value,delta)=>delta==null?value:el('span',{},[el('span',{text:value+' ('}),...differenceParts(el,delta),el('span',{text:')'})]);
+  const appendDelta=(value,delta)=>appendDeltaText(value,delta==null?null:signedScalar(delta));
   function issueText(issue){
     const loc=issue.location??{};
     const context=[loc.field,loc.slot==null?null:t('slot.'+loc.slot),loc.item_id?'#'+loc.item_id:null,loc.skill_id?'#'+loc.skill_id:null].filter(Boolean).join(' · ');
@@ -67,14 +68,14 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
     const diagnostics=cols.flatMap(c=>c.error||c.complete===false?[el('details',{class:'notice compare-diagnostic'},[el('summary',{text:'#'+c.entryId+': '+t('tool.incomplete')+' · '+t('log.details')}),el('pre',{text:c.blockingIssues?.length?c.blockingIssues.map(issueText).join('\n'):c.error??(c.blockingDiagnostics??[]).join('\n')})])]:[]);
     const usable=validate=>cols.map(c=>c.complete===true?validate(c):UNKNOWN);
     const rows=['STR','AGI','VIT','INT','DEX','LUK','POW','STA','WIS','SPL','CON','CRT'].map((k,i)=>row(k,usable(c=>appendDelta(fmt(c.stats?.[i]),c.delta?.stats?.[i]))));
-    for(const k of ['hp','sp','aspd'])rows.push(row(k.toUpperCase(),usable(c=>k==='aspd'?fmt(c[k])+fmtDelta(c.delta?.aspd):appendDelta(fmt(c[k]),c.delta?.[k]))));
+    for(const k of ['hp','sp','aspd'])rows.push(row(k.toUpperCase(),usable(c=>k==='aspd'?appendDeltaText(fmt(c[k]),c.delta?.aspd?numericDelta(c.delta.aspd,t):null):appendDelta(fmt(c[k]),c.delta?.[k]))));
     const skillCount=Math.max(0,...cols.map(c=>c.complete===true?c.skills?.length??0:0));
     for(let i=0;i<skillCount;i++)rows.push(row(t('tool.skill')+' '+(i+1),usable(c=>{
       const skill=c.skills?.[i],pair=pairedSkillDelta(c,i),unpaired=unpairedSkill(c,i);
       if(!skill)return unpaired?UNKNOWN+' · '+t('compare.unpaired'):UNKNOWN;
       const total='#'+skill.skillId+' Lv.'+skill.level+' · '+comparisonRange(skill);
       if(unpaired)return total+' · '+t('compare.unpaired');
-      return pair?total+' ('+t('compare.min')+': '+numericDelta(pair.minimum,t)+'; '+t('compare.max')+': '+numericDelta(pair.maximum,t)+')':total;
+      return pair?appendDeltaText(total,t('compare.min')+': '+numericDelta(pair.minimum,t)+'; '+t('compare.max')+': '+numericDelta(pair.maximum,t)):total;
     })));
     for(const effect of result.effects){
       const label=effect.label;
@@ -83,7 +84,7 @@ export function openAnalysisTool(kind,workspace,project,session,{element:el,t,bu
       rows.push(row(label,cols.map((c,i)=>{
         if(c.complete!==true)return UNKNOWN;
         const current=exactEffect(effect.values?.[i],effect.unit,t),difference=effect.exactDeltas?.[i];
-        return current+(difference?' ('+exactEffect(difference,effect.unit,t,true)+')':'');
+        return appendDeltaText(current,difference?exactEffect(difference,effect.unit,t,true):null);
       })));
     }
     const details=cols.flatMap((c,i)=>{

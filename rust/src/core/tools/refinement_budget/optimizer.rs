@@ -2164,6 +2164,7 @@ mod tests {
         let c = test_catalog();
         let mut r = request("weapon5", 10, 11);
         r.optimization = Some(prices(&[(1000336, 18349), (1000368, 9600), (6635, 100)]));
+        r.optimization.as_mut().unwrap().forbid_break = true;
         let result = math(&c, &r);
         assert_eq!(result.attempts, "6.67");
         assert_eq!(

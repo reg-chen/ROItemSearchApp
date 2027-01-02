@@ -112,7 +112,9 @@ test('UI rendering is stable and toggling restores the exact plain text',async()
  paintCalculationReport(node,compared,'ui');
  const comparisonCard=replaced[3].children.find(c=>c.className.includes('is-summary'));
  const value=comparisonCard.children[1].children[0].children[1];
- assert.deepEqual(value.children.map(c=>c.textContent),['100 ~ 150',' → ','200 ~ 300','(+100 / +100.00% ~\n+150 / +100.00%)']);
+ assert.deepEqual(value.children.slice(0,3).map(c=>c.textContent),['100 ~ 150',' → ','200 ~ 300']);
+ assert.equal(value.children[3].children.map(c=>c.textContent).join(''),'(+100 / +100.00% ~\n+150 / +100.00%)');
+ assert.equal(value.children[3].children.filter(c=>c.className==='signed-difference positive').length,4);
 });
 
 test('survival summary uses Core fields, distinguishes missing values and formats mitigation',async()=>{

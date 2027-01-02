@@ -14,6 +14,7 @@ export const THEME_COLOR_GROUPS=Object.freeze([
   field('tooltipText','tooltip-text'),field('tooltipMuted','tooltip-muted'),
   field('warning','warning','#925500','#ffc26a'),
   field('negative','negative','#c52b2b','#ff8080'),
+  field('positive','positive','#137c3c','#69d98b'),
   field('backdrop','backdrop','#000000'),
  ]},
  {id:'pools',fields:[

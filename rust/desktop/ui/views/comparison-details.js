@@ -1,3 +1,4 @@
+import {differenceParts} from '../presentation/signed-difference.js';
 import {UNKNOWN,comparisonScalar,numericDelta} from '../presentation/comparison-result.js';
 
 // Expanded details preserve both sides and keys from Core. Build only when
@@ -13,7 +14,7 @@ export function comparisonDetails(column,name,{el,t,table,textCell}){
     return node;
   };
   const headers=[t('compare.field'),t('compare.baseline'),t('compare.current'),t('compare.delta')];
-  const row=(label,base,current,difference)=>el('tr',{},[el('th',{scope:'row',text:label}),textCell(base),textCell(current),textCell(difference)]);
+  const row=(label,base,current,difference)=>el('tr',{},[el('th',{scope:'row',text:label}),textCell(base),textCell(current),textCell(el('span',{},differenceParts(el,difference)))]);
   const scalar=(label,base,current,difference)=>row(label,comparisonScalar(base),comparisonScalar(current),numericDelta(difference,t));
   const rangeRows=(label,base,current,difference)=>['minimum','maximum'].map(side=>scalar(label+' · '+t(side==='minimum'?'compare.min':'compare.max'),base?.[side],current?.[side],difference?.[side]));
   const segmentView=s=>{

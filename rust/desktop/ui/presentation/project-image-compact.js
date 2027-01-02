@@ -52,7 +52,7 @@ export function paintCompactReport(canvas,report,spec,locale,groups,{font,words,
     const xx=x+15+col*cw,yy=y+45+i*21;
     text(k,xx,yy,cw*.33,15,true,col?C.purple:C.blue);
     text(r?.base??'—',xx+cw*.34,yy,cw*.29,15,false,C.text,true);
-    text(delta,xx+cw*.64,yy,cw*.32,15,false,C.green,true);
+    text(delta,xx+cw*.64,yy,cw*.32,15,false,delta.startsWith('-')?C.negative:delta.startsWith('+')?C.green:C.muted,true);
    });
   }};
  }

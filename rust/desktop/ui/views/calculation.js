@@ -1,3 +1,4 @@
+import {differenceParts} from '../presentation/signed-difference.js';
 import {paintCharacterPools} from './character-pools.js';
 import {toolSurface} from './tool-surface.js';
 import {worksheetPresentation} from '../state/damage-comparison.js';
@@ -223,7 +224,7 @@ export function defenseReport(calculation,t,english=false,worksheet=null){
 }
 // Match the legacy worksheet's alternating foreground colors. Real text
 // nodes preserve exact line breaks and plain-text Ctrl+A / copy behavior.
-export function paintCalculationText(node,text,doc=node.ownerDocument){
+export function paintCalculationText(node,text,doc=node.ownerDocument,comparisonLines=null){
  if(node.textContent===text&&node.firstElementChild?.classList.contains('calculation-report-line'))return;
  const scroll=node.scrollTop,left=node.scrollLeft;
  const content=doc.createDocumentFragment();
@@ -231,7 +232,10 @@ export function paintCalculationText(node,text,doc=node.ownerDocument){
   if(i>0)content.append(doc.createTextNode('\n'));
   const span=doc.createElement('span');
   span.className='calculation-report-line'+(i%2?' dimmed':'');
-  span.textContent=line;
+  const start=comparisonLines?.get(i);
+  if(start!=null){
+   span.append(doc.createTextNode(line.slice(0,start)),...differenceParts((tag,attrs)=>{const n=doc.createElement(tag);n.className=attrs.class??'';n.textContent=attrs.text;return n;},line.slice(start)));
+  }else span.textContent=line;
   content.append(span);
  }
  node.replaceChildren(content);
@@ -240,7 +244,21 @@ export function paintCalculationText(node,text,doc=node.ownerDocument){
 export function paintCalculationReport(node,rows,mode,doc=node.ownerDocument){
  if(mode!=='ui'){
   node.classList.remove('calculation-visual');
-  paintCalculationText(node,reportText(rows),doc);
+  const comparisonLines=new Map();let lineIndex=0;
+  for(const row of rows){
+   const lines=row.text.split('\n');
+   if(row.comparison){
+    const offset=row.text.lastIndexOf('(');
+    if(offset>=0){
+     const before=row.text.slice(0,offset).split('\n');
+     const first=before.length-1;
+     comparisonLines.set(lineIndex+first,before.at(-1).length);
+     for(let i=first+1;i<lines.length;i++)comparisonLines.set(lineIndex+i,0);
+    }
+   }
+   lineIndex+=lines.length;
+  }
+  paintCalculationText(node,reportText(rows),doc,comparisonLines);
   return;
  }
  const key=JSON.stringify(rows);
@@ -266,7 +284,7 @@ export function paintCalculationReport(node,rows,mode,doc=node.ownerDocument){
        before.className='calculation-visual-before';before.textContent=row.comparison.before;
        arrow.className='calculation-visual-arrow';arrow.textContent=' → ';
        after.className='calculation-visual-after';after.textContent=row.comparison.after;
-       detail.className='calculation-visual-delta';detail.textContent=row.comparison.detail;
+       detail.className='calculation-visual-delta';detail.append(...differenceParts((tag,attrs)=>{const n=doc.createElement(tag);n.className=attrs.class??'';n.textContent=attrs.text;return n;},row.comparison.detail));
        value.append(before,arrow,after,detail);
      }else value.textContent=row.value;
      entry.append(label,value);list.append(entry);

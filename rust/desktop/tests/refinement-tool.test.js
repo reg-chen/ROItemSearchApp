@@ -38,7 +38,7 @@ function attachProjection(adapter){
    const projected=JSON.parse(result.stdout);
    // Tests exercise only selected strategy rows, retain the compact display
    // projection for actions and the complete material inventory and rules.
-   if(projected.candidates.actions&&!(profileId==='armor1'&&initialRefine===7&&goalRefine===8))projected.candidates.actions=projected.candidates.actions.filter(a=>strategyFixtureRows.has([a.from.grade,a.from.refine,a.method,a.itemId].join(':'))).map(a=>({phase:a.phase,from:a.from,method:a.method,itemId:a.itemId,range:a.range,materials:a.materials,outcomes:a.outcomes.filter(o=>o.success)}));
+   if(projected.candidates.actions&&!(profileId==='armor1'&&initialRefine===7&&goalRefine===8)&&!(['armor2','weapon5'].includes(profileId)&&initialRefine>=10&&goalRefine<=14))projected.candidates.actions=projected.candidates.actions.filter(a=>strategyFixtureRows.has([a.from.grade,a.from.refine,a.method,a.itemId].join(':'))).map(a=>({phase:a.phase,from:a.from,method:a.method,itemId:a.itemId,range:a.range,materials:a.materials,outcomes:a.outcomes.filter(o=>o.success)}));
    fixtures[key]=projected;
    writeFileSync(fixturePath,'{\n'+Object.entries(fixtures).map(([k,v])=>JSON.stringify(k)+':'+JSON.stringify(v)).join(',\n')+'\n}\n');
   }
@@ -643,10 +643,10 @@ for(const variant of ['legacy','cost','dual'])test(variant==='dual'?'actual dual
  const settingsKey='ro-refinement-last-settings-v1';
  storage.set(settingsKey,JSON.stringify({profileId:'armor1',routeMode:'minimum',baseMode:'automatic',initial:7,goal:8,initialGrade:0,goalGrade:0,basePrice:'0',excluded:[]}));
  const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{},...(canEdit?{strategyOverrides:true,optimizationObjectives:['cost','attempts']}:{})};
- let pair=null;
+ let pair=null;const solved=new Map();
  const adapter=attachProjection({options:async()=>options,openItem:async()=>{},budgetBegin:async()=> 'trial',budgetCancel:async()=>{},budget:async request=>{
   requests.push(request);
-  if(request.method==='simulation'){assert.deepEqual(request.optimization.strategy,pair.math.optimization.strategy);return pair.simulation;}
+  if(request.method==='simulation'){pair=solved.get(JSON.stringify(request.optimization.strategy));assert.ok(pair,'simulation must use a previously solved receipt');assert.deepEqual(request.optimization.strategy,pair.math.optimization.strategy);return pair.simulation;}
   const k='roundtrip:'+JSON.stringify(request);
   if(!fixtures[k]){
    assert.ok(generator,'missing real Core roundtrip '+k);
@@ -654,7 +654,7 @@ for(const variant of ['legacy','cost','dual'])test(variant==='dual'?'actual dual
    assert.equal(result.status,0,result.stderr);fixtures[k]=JSON.parse(result.stdout);
    writeFileSync(fixturePath,'{\n'+Object.entries(fixtures).map(([k,v])=>JSON.stringify(k)+':'+JSON.stringify(v)).join(',\n')+'\n}\n');
   }
-  pair=fixtures[k];if(pair.error)throw Error(pair.error);return pair.math;
+  pair=fixtures[k];if(pair.error)throw Error(pair.error);solved.set(JSON.stringify(pair.math.optimization.strategy),pair);return pair.math;
  }});
  const root=node('root'),fmt=(key,p)=>p?.amount!=null?key+':'+p.amount:p?.choice!=null?key+':'+p.choice:p?.cost!=null?key+':'+p.cost:key;
  const mount=async(root,autoDelay)=>openRefinementTool({element:node,t:fmt,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter,autoDelay});
@@ -737,10 +737,79 @@ for(const variant of ['legacy','cost','dual'])test(variant==='dual'?'actual dual
  assert.equal(btn('q.budgetSimulation',brokenRoot).disabled,true);assert.ok(btn('refine.removeLock',brokenRoot));
  btn('refine.removeLock',brokenRoot).onclick();btn('refine.forceMath',brokenRoot).onclick();await wait();
  assert.equal(requests.at(-1).optimization.overrides.length,0);assert.equal(btn('q.budgetSimulation',brokenRoot).disabled,false);
+ // Compare mode solves both objectives atomically using the same constraints
+ // and uses only its own receipt for each simulation, regardless of order.
+ mode.value='minimum';mode.onchange();await wait();
+ const start=requests.length;
+ mode.value='compare';mode.onchange();await wait();
+ assert.equal(requests.length,start+2);
+ const [cost,steps]=requests.slice(-2);
+ assert.equal(cost.optimization.objective,'cost');assert.equal(steps.optimization.objective,'attempts');
+ assert.deepEqual({...cost.optimization,objective:'attempts'},steps.optimization);
+ assert.deepEqual(cost.optimization.overrides,[]);
+ const panels=find(root,n=>n.class==='refinement-strategy');
+ assert.equal(panels.length,2);assert.ok(panels.every(p=>!p.hidden));
+ assert.ok(panels.every(p=>!find(p,n=>n.tag==='select'||n.tag==='input'||n.class==='refinement-strategy-lock').length));
+ assert.equal(find(root,n=>n['data-refinement-method']==='mathematical').length,2);
+ assert.ok(find(root,n=>n.class==='signed-difference positive').length);
+ assert.ok(find(root,n=>n.class==='signed-difference negative').length);
+ const simulationCost=find(root,n=>n.tag==='button'&&n.textContent==='refine.simulateCost')[0];
+ const simulationSteps=btn('refine.simulateSteps');
+ assert.equal(simulationCost.disabled,false);assert.equal(simulationSteps.disabled,false);
+ simulationSteps.onclick();await wait();
+ const stepsReceipt=requests.at(-1).optimization.strategy;
+ assert.equal(requests.at(-1).optimization.objective,'attempts');
+ simulationCost.onclick();await wait();
+ assert.equal(requests.at(-1).optimization.objective,'cost');
+ assert.notDeepEqual(requests.at(-1).optimization.strategy,stepsReceipt);
+ assert.equal(find(root,n=>n['data-refinement-method']==='simulation').length,2);
+ assert.equal(JSON.parse(storage.get(settingsKey)).routeMode,'compare');
+ const oldCount=requests.length;get('refine.goal').oninput();await wait();assert.equal(requests.length,oldCount);
+ storage.set('ro-budget-zeny-prices-v1',JSON.stringify({...prices,985:'20'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});
+ assert.equal(simulationCost.disabled,true);assert.equal(simulationSteps.disabled,true);
+ await wait();assert.equal(requests.length,oldCount+2);
+ assert.equal(find(root,n=>n['data-refinement-method']==='simulation').length,0);
+ assert.equal(simulationCost.disabled,false);assert.equal(simulationSteps.disabled,false);
 });
 
 test('exact phase material report never rounds before expanding exchange ingredient quantities',()=>{
  const rows=budgetExactAcquisitionRows([{itemId:123,quantity:{numerator:'1',denominator:'3'}},{itemId:123,quantity:{numerator:'2',denominator:'3'}}],{prices:new Map(),costs:{123:{materials:{456:'7'},zeny:'10'}},priorities:new Map(),names:{}});
  assert.equal(formatBudgetExact(rows.find(r=>r.itemId==='456').quantity),'7.00');
  assert.equal(formatBudgetExact(rows.find(r=>r.itemId===null).quantity,true),'10');
+});
+
+test('advanced +10 blessing is editable without protection and forced only by the no-break constraint',async()=>{
+ const data=JSON.parse(await readFile(new URL('../../data/json/refinement_budget.json',import.meta.url),'utf8'));
+ const node=(tag,props={},children=[])=>{const n={tag,...props,children:[...children],listeners:{},append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;if(this.tag==='select')this.value=String(v[0]?.value??'');},addEventListener(k,fn){this.listeners[k]=fn;},setAttribute(k,v){this[k]=String(v)},remove(){}};if(tag==='select'&&props.value==null)n.value=String(children[0]?.value??'');return n;};
+ const find=(n,p)=>[...(p(n)?[n]:[]),...(n.children??[]).flatMap(c=>find(c,p))];
+ const storage=new Map(),requests=[];
+ globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+ globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};
+ const prices={1000335:'10',1000370:'20',6635:'1000000'};
+ storage.set('ro-budget-zeny-prices-v1',JSON.stringify(prices));
+ storage.set('ro-refinement-last-settings-v1',JSON.stringify({profileId:'armor2',routeMode:'minimum',baseMode:'manual',initial:10,goal:11,initialGrade:0,goalGrade:0,basePrice:'0',excluded:[]}));
+ const options={profiles:data.profiles,gradeSteps:data.grade_steps,shadowHammers:data.shadow_hammers,specialRules:data.special_rules,blessingItemId:6635,equipment:[],materialNames:{},strategyOverrides:true,optimizationObjectives:['cost','attempts']};
+ const adapter=attachProjection({options:async()=>options,openItem:async()=>{},budget:async request=>{
+  requests.push(request);const k='roundtrip:'+JSON.stringify(request);
+  if(!fixtures[k]){
+   assert.ok(generator,'missing actual high-stage roundtrip '+k);
+   const result=spawnSync(generator,['--roundtrip'],{input:JSON.stringify(request)+'\n',encoding:'utf8',maxBuffer:10*1024*1024});assert.equal(result.status,0,result.stderr);fixtures[k]=JSON.parse(result.stdout);
+   writeFileSync(fixturePath,'{\n'+Object.entries(fixtures).map(([k,v])=>JSON.stringify(k)+':'+JSON.stringify(v)).join(',\n')+'\n}\n');
+  }
+  if(fixtures[k].error)throw Error(fixtures[k].error);return fixtures[k].math;
+ }});
+ const root=node('root'),get=key=>find(root,n=>n['aria-label']===key)[0];
+ const wait=()=>new Promise(r=>setTimeout(r,70));
+ await openRefinementTool({element:node,t:k=>k,button:(text,onclick,disabled)=>node('button',{text,onclick,disabled}),hostContainer:root,adapter,autoDelay:10});
+ await wait();
+ const bless=()=>find(find(root,n=>n['data-route-phase']==='refinement'&&n['data-route-refine']===10)[0],n=>n.type==='checkbox'&&n['aria-label']==='refine.blessing')[0];
+ assert.equal(bless().disabled,false);assert.equal(bless().checked,false);
+ const row=find(root,n=>n['data-route-phase']==='refinement'&&n['data-route-refine']===10)[0];
+ assert.equal(find(row,n=>n.tag==='option'&&n.value==='ore:1000335').length,1);
+ bless().checked=true;bless().onchange({target:bless()});await wait();
+ assert.equal(requests.at(-1).optimization.overrides[0].method,'refineBlessed');
+ assert.equal(bless().checked,true);assert.equal(bless().disabled,false);
+ bless().checked=false;bless().onchange({target:bless()});await wait();assert.equal(bless().checked,false);
+ const guard=get('refine.noBreak');guard.checked=true;guard.onchange();await wait();assert.equal(bless().checked,true);assert.equal(bless().disabled,true);
+ guard.checked=false;guard.onchange();await wait();assert.equal(bless().disabled,false);assert.equal(bless().checked,false);
 });

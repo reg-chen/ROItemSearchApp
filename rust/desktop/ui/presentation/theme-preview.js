@@ -21,7 +21,7 @@ export function interfaceThemePreview(group,element,t,button){
    break;
   case 'interaction':
    content=[block('skin-demo-controls',[control('choose'),control('color.hoverBackground','skin-demo-hover'),control('color.primaryText','button-primary'),element('input',{class:'skin-demo-focus',value:'STR 120',readOnly:true})]),
-    block('skin-demo-selection',[label('color.accentSoft'),element('span',{class:'skin-demo-warning',text:t('color.warning')}),element('span',{class:'skin-demo-negative',text:t('color.negative')})]),
+    block('skin-demo-selection',[label('color.accentSoft'),element('span',{class:'skin-demo-warning',text:t('color.warning')}),element('span',{class:'skin-demo-negative',text:t('color.negative')}),element('span',{class:'signed-difference positive',text:t('color.positive')})]),
     tooltip(),block('skin-demo-backdrop',[block('card',[label('color.backdrop')])])];
    break;
   case 'pools':

@@ -1,3 +1,4 @@
+import {decimalBudgetDifference,differenceNode} from '../presentation/signed-difference.js';
 import {toolSurface} from './tool-surface.js';
 import {formatDisplayName} from '../state/display-names.js';
 import {itemReference} from './item-reference.js';
@@ -277,7 +278,7 @@ export async function openEnchantBudget({element:el,t,button,adapter,targetId,ta
       quantityCell:(m,expected)=>{
        const luck=math?budgetLuck(m.quantity,expected):null;
        const luckLabel=luck?t('q.budgetLuck.'+luck)+' · '+t('q.budgetMath')+': '+formatBudgetQuantity(expected,m.itemId===null):'';
-       return el('td',{},[el('span',{text:formatBudgetQuantity(m.quantity,m.itemId===null)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:luckLabel,'aria-label':luckLabel,role:'img'})]:[])]);
+       return el('td',{},[el('span',{text:formatBudgetQuantity(m.quantity,m.itemId===null)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:luckLabel,'aria-label':luckLabel,role:'img'})]:[]),...(math&&expected!=null?[el('small',{class:'budget-quantity-difference'},[differenceNode(el,decimalBudgetDifference(m.quantity,expected,m.itemId===null))])]:[])]);
       },
       previousCell:prior?(m,quantity)=>el('td',{text:formatBudgetQuantity(quantity,m.itemId===null)}):null
      });
