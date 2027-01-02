@@ -588,9 +588,8 @@ select:not([multiple]):not([size]),select[size="1"] {
  .refinement-strategy-slot[data-comparison=true],.refinement-results[data-comparison=true]{max-width:min(100%,var(--refinement-row-width))}
 }
 
-/* Three reports fit only when each retains the existing readable card width.
-   Leave the two-strategy layout intact at smaller widths. */
-@container budget-workspace (min-width:1530px){
+/* Three 400px cards plus two 12px gaps; below that keep the two-column layout. */
+@container budget-workspace (min-width:1224px){
  .refinement-results[data-comparison=true]:has(>.enchant-budget-case:nth-child(3)){
   max-width:calc(var(--refinement-row-width)*3 + 24px);
   grid-template-columns:repeat(3,minmax(0,1fr))
