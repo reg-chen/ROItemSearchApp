@@ -778,6 +778,32 @@ for(const variant of ['legacy','cost','dual'])test(variant==='dual'?'actual dual
  assert.equal(requests.at(-1).optimization.objective,'cost');
  assert.notDeepEqual(requests.at(-1).optimization.strategy,stepsReceipt);
  checkInlineComparison('simulation',2);
+ // The costs and receipts from the native fixture differ by six orders of
+ // magnitude. A peer simulation must NEVER replace the chosen expectation.
+ const simulationCard=objective=>find(root,n=>n['data-refinement-method']==='simulation'&&n['data-refinement-objective']===objective)[0];
+ const delta=(card,cls)=>find(find(card,n=>n.class===cls)[0],n=>n.class?.startsWith('signed-difference '))[0];
+ const materialRows=card=>find(card,n=>n.class==='analysis-table budget-material-table')[0].children.find(n=>n.tag==='tbody').children;
+ const material=(card,id)=>materialRows(card).find(row=>find(row.children[0],n=>n['data-item-id']===id).length);
+ const verifyOwnExpectation=()=>{
+  const costCard=simulationCard('cost'),stepsCard=simulationCard('attempts');
+  assert.equal(delta(costCard,'refinement-attempts-delta').text,'-6.00');
+  assert.equal(delta(costCard,'refinement-cost-delta').text,'-45');
+  assert.equal(delta(stepsCard,'refinement-attempts-delta').text,'0.00');
+  assert.equal(delta(stepsCard,'refinement-cost-delta').text,'0');
+  const ore=material(costCard,'985').children[2];
+  assert.equal(find(ore,n=>n.class==='signed-difference negative')[0].text,'-3.00');
+  assert.equal(find(ore,n=>n.class==='enchant-budget-luck')[0].text,'👍');
+  assert.equal(material(costCard,'6233'),undefined,'do not introduce materials from the other strategy');
+  assert.equal(material(stepsCard,'985'),undefined);
+  const ticket=material(stepsCard,'6234').children[2];
+  assert.equal(find(ticket,n=>n.class==='signed-difference neutral')[0].text,'0.00');
+  assert.equal(find(ticket,n=>n.class==='enchant-budget-luck')[0].text,'😳');
+ };
+ verifyOwnExpectation();
+ // Replaying in the reverse order also preserves the result's reference.
+ simulationCost.onclick();await wait();
+ simulationSteps.onclick();await wait();
+ verifyOwnExpectation();
  assert.equal(JSON.parse(storage.get(settingsKey)).routeMode,'compare');
  const oldCount=requests.length;get('refine.goal').oninput();await wait();assert.equal(requests.length,oldCount);
  storage.set('ro-budget-zeny-prices-v1',JSON.stringify({...prices,985:'20'}));for(const f of listeners)f({key:'ro-budget-zeny-prices-v1'});

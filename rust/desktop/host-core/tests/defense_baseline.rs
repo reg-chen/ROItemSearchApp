@@ -113,6 +113,64 @@ fn defense_benchmark_is_independent_and_frozen_without_an_attack_skill() {
             .attack_level,
         session.draft.attack_level
     );
+    // Energy Coat belongs to the same evaluated profile in live and saved
+    // comparisons; lowering SP changes only the actual Core tier.
+    let mut coat_draft = session.draft.clone();
+    coat_draft.selected_buffs = vec![String::from(runtime.buffs.restore_status_ids(&[31])[0])];
+    coat_draft.sp_percent = 80;
+    let coat_saved = defense_baseline::save(
+        &host,
+        &runtime.skill_rules,
+        &defense_path,
+        source(coat_draft.clone()),
+    )
+    .unwrap();
+    assert_eq!(coat_saved["version"], 2);
+    assert_eq!(
+        coat_saved["calculation"]["energyCoat"]["reduction_percent"],
+        24
+    );
+    assert_eq!(
+        defense_baseline::restore(&defense_path).unwrap().unwrap(),
+        coat_saved
+    );
+    coat_draft.sp_percent = 60;
+    let coat_live = ro_host_core::status_projection::project_live(
+        &host,
+        Some(&session.id),
+        &coat_draft,
+        &runtime.skill_rules,
+    )
+    .unwrap();
+    let coat_pair = defense_baseline::compare(
+        &host,
+        &runtime.skill_rules,
+        &defense_path,
+        source(coat_draft.clone()),
+    )
+    .unwrap();
+    assert_eq!(
+        coat_pair["current"]["energyCoat"],
+        serde_json::to_value(coat_live.calculation.energy_coat).unwrap()
+    );
+    assert_eq!(coat_pair["current"]["energyCoat"]["reduction_percent"], 18);
+    assert_eq!(
+        coat_pair["worksheet"]["energy_coat_reduction_percent"]["delta"]["absolute"],
+        -6.0
+    );
+    coat_draft.sp_percent = 0;
+    let zero = defense_baseline::compare(
+        &host,
+        &runtime.skill_rules,
+        &defense_path,
+        source(coat_draft),
+    )
+    .unwrap();
+    assert!(zero["current"]["energyCoat"].is_null());
+    assert_eq!(
+        zero["worksheet"]["energy_coat_reduction_percent"]["delta"]["absolute"],
+        -24.0
+    );
     std::fs::remove_file(defense_path).unwrap();
     std::fs::remove_file(damage_path).unwrap();
 }

@@ -1,5 +1,5 @@
 //! Independent, immutable incoming-damage comparison snapshot. It contains
-//! only the evaluated Core defense profile, not a mutable build or skill.
+//! only evaluated Core defense and Energy Coat profiles, not a mutable build or skill.
 use crate::{
     analysis::Source,
     defense_projection::{worksheet, DefenseView},
@@ -7,8 +7,9 @@ use crate::{
     persistence::Persistence,
 };
 use ro_core::{
+    core::calculation::comparison::NumericDelta,
     core::io::{project_json::NativeProject, runtime_catalog::RuntimeCatalog},
-    defense::DefenseProfile,
+    defense::{DefenseProfile, EnergyCoatProfile},
     skill_rules::SkillRuleCatalog,
 };
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,8 @@ struct Baseline {
     version: u8,
     #[serde(with = "exact_profile")]
     defense: DefenseProfile,
+    #[serde(default)]
+    energy_coat: Option<EnergyCoatProfile>,
     target_source: String,
     complete: bool,
 }
@@ -81,8 +84,26 @@ impl Baseline {
     fn calculation(&self) -> Value {
         json!({
             "defense": DefenseView::from(self.defense),
+            "energyCoat": self.energy_coat,
             "targetSource": self.target_source
         })
+    }
+    fn worksheet(&self, current: &Self) -> Value {
+        let mut rows = worksheet(self.defense.into(), current.defense.into());
+        // V1 never recorded this factor. Do not invent an inactive baseline.
+        if self.version >= 2 && (self.energy_coat.is_some() || current.energy_coat.is_some()) {
+            let reduction = |coat: Option<EnergyCoatProfile>| {
+                f64::from(coat.map_or(0, |value| value.reduction_percent))
+            };
+            let a = reduction(self.energy_coat);
+            let b = reduction(current.energy_coat);
+            rows["energy_coat_reduction_percent"] = json!({
+                "baseline": a,
+                "current": b,
+                "delta": NumericDelta::between_decimal(a,b)
+            });
+        }
+        rows
     }
     fn view(&self) -> Value {
         json!({"version":self.version,"calculation":self.calculation(),"complete":self.complete})
@@ -93,7 +114,7 @@ fn load(path: &Path) -> Result<Option<Baseline>, String> {
     let Some(baseline) = read_optional_json::<Baseline>(path, LIMIT)? else {
         return Ok(None);
     };
-    if baseline.version != 1 {
+    if !matches!(baseline.version, 1 | 2) {
         return Err("unsupported defense comparison baseline version".into());
     }
     Ok(Some(baseline))
@@ -116,8 +137,9 @@ fn evaluate(
         .map_err(|e| e.to_string())?;
     let defense = result.defense.map_err(str::to_owned)?;
     Ok(Baseline {
-        version: 1,
+        version: 2,
         defense,
+        energy_coat: result.calculation.character.energy_coat_profile(),
         target_source: format!("{:?}", result.target_source),
         complete: result.complete(),
     })
@@ -171,7 +193,7 @@ pub fn compare_resolved(
     Ok(json!({
         "baseline":baseline.calculation(),
         "current":current.calculation(),
-        "worksheet":worksheet(baseline.defense.into(),current.defense.into()),
+        "worksheet":baseline.worksheet(&current),
         "complete":baseline.complete&&current.complete,
     }))
 }
@@ -206,6 +228,7 @@ mod tests {
         let baseline = Baseline {
             version: 1,
             defense,
+            energy_coat: None,
             target_source: "Manual".into(),
             complete: true,
         };
@@ -238,6 +261,27 @@ mod tests {
             assert_eq!(rows[key]["baseline"], *value);
             assert_eq!(rows[key]["current"], *value);
         }
+    }
+
+    #[test]
+    fn legacy_baseline_does_not_fabricate_energy_coat_tier() {
+        let current = Baseline {
+            version: 2,
+            defense: profile(),
+            energy_coat: EnergyCoatProfile::at_sp_percent(80),
+            target_source: "Manual".into(),
+            complete: true,
+        };
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["version"] = json!(1);
+        old.as_object_mut().unwrap().remove("energy_coat");
+        let restored: Baseline = serde_json::from_value(old).unwrap();
+        assert!(restored.energy_coat.is_none());
+        assert!(restored
+            .worksheet(&current)
+            .get("energy_coat_reduction_percent")
+            .is_none());
+        assert_eq!(current.calculation()["energyCoat"]["reduction_percent"], 24);
     }
 
     #[test]

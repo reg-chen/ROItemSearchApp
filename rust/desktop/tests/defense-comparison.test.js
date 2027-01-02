@@ -91,3 +91,17 @@ test('defense save button confirms and captures only the explicit project draft 
  assert.equal(state.defenseComparison.baseline,saved);
  assert.equal(state.defenseComparison.continuous,true);
 });
+
+
+test('Energy Coat appears exactly once in each full defense lane, including native comparisons',()=>{
+ const coat={...profile,energyCoat:{reduction_percent:24,sp_cost_tenths_percent:25},defense:{...profile.defense,back_physical_multiplier:1,full_melee_multiplier:.76,full_range_multiplier:.76,full_magic_multiplier:.76}};
+ const groups=rows=>{let title='';return rows.flatMap(r=>{if(r.kind==='heading'&&r.variant!=='subtotal')title=r.label;return r.label==='能量外套計算倍率'?[[title,r.value]]:[];});};
+ assert.deepEqual(groups(defenseReport(coat,t)),[['全段物理減傷','76.00%'],['全段魔法減傷','76.00%']]);
+ assert.deepEqual(groups(defenseReport(profile,t)),[]);
+ assert.match(defenseText(coat,t),/全段\(近\)減免後傷害: 76%/);
+ assert.match(defenseText(coat,t,true),/Energy Coat multiplier: 76\.00%/);
+ const change={energy_coat_reduction_percent:{baseline:30,current:24,delta:{absolute:-6}}};
+ assert.deepEqual(groups(defenseReport(coat,t,false,change)),[['全段物理減傷','70.00% → 76.00%  (+6 百分點)'],['全段魔法減傷','70.00% → 76.00%  (+6 百分點)']]);
+ const absent={energy_coat_reduction_percent:{baseline:24,current:0,delta:{absolute:-24}}};
+ assert.deepEqual(groups(defenseReport(profile,t,false,absent)),[['全段物理減傷','76.00% → 100.00%  (+24 百分點)'],['全段魔法減傷','76.00% → 100.00%  (+24 百分點)']]);
+});

@@ -566,19 +566,21 @@ export async function openRefinementTool({element:el,t,button,hostContainer,onCl
   for(const [method,objective,key] of entries){
    const data=results.get(key);if(!data)continue;
    const mathResult=method==='simulation'?results.get(objective==='attempts'?'mathematical-steps':'mathematical'):null;
-   const other=dual()?results.get(method+(objective==='cost'?'-steps':'')):null;
+   // Mathematical strategies may compare to one another. A sampled run
+   // always compares to the expectation of the exact strategy it replayed.
+   const other=dual()&&method==='mathematical'?results.get(method+(objective==='cost'?'-steps':'')):null;
    const snapshot=objective==='attempts'?dualSnapshot:optimizedSnapshot;
-   const differenceAgainst=other??mathResult;
+   const differenceAgainst=method==='simulation'?mathResult:other;
    const differenceLabel=t(other?'refine.deltaOther':'refine.deltaExpected');
    const attemptsDelta=differenceAgainst&&data.acquisition?.totalCost&&differenceAgainst.acquisition?.totalCost
-    ?signedBudgetDifference(data.optimization.expectedAttempts??{numerator:data.attempts,denominator:'1'},differenceAgainst.optimization.expectedAttempts??{numerator:differenceAgainst.attempts,denominator:'1'},method==='simulation'&&!!other):null;
+    ?signedBudgetDifference(data.optimization.expectedAttempts??{numerator:data.attempts,denominator:'1'},differenceAgainst.optimization.expectedAttempts??{numerator:differenceAgainst.attempts,denominator:'1'}):null;
    const qtyCell=(value,expected,zeny=false)=>{
     const luck=expected==null?null:budgetLuck(value,expected);
     return el('td',{},[el('span',{text:formatBudgetQuantity(value,zeny)}),...(luck?[el('span',{class:'enchant-budget-luck',text:luckIcons[luck],title:t('q.budgetLuck.'+luck)+' · '+formatBudgetQuantity(expected,zeny),role:'img'})]:[]),...(expected!=null?[el('small',{class:'budget-quantity-difference'},[differenceNode(el,decimalBudgetDifference(value,expected,zeny))])]:[])]);
    };
    let reportNode;
    if(data.acquisition&&data.optimization&&snapshot){
-    reportNode=refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,mathResult,quote:snapshot.quote,comparisonResult:dual()?differenceAgainst:null,differenceLabel,baseName:selectedEquipment()?.name??t('refine.baseEquipment'),stateLabel,onError:openError});
+    reportNode=refinementAcquisitionReport({element:el,t,adapter,priceEditor,data,comparisonResult:differenceAgainst,simulation:method==='simulation',quote:snapshot.quote,differenceLabel,baseName:selectedEquipment()?.name??t('refine.baseEquipment'),stateLabel,onError:openError});
    }else{
    const base=!/^0+(?:\.0+)?$/.test(data.baseEquipmentCount)?{
     label:((legacyBase()?selectedEquipment():selectedShadow())?.name? (legacyBase()?selectedEquipment():selectedShadow()).name+' · ':'')+t('refine.baseCopies',{refine:baseRefine()}),quantity:data.baseEquipmentCount,price:currentBasePrice,

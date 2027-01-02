@@ -200,6 +200,16 @@ export function defenseReport(calculation,t,english=false,worksheet=null){
    const precision=worksheet&&digits===0?2:digits;
    row(z,e,fmtPercent(Number.isFinite(v)?v*scale:undefined,precision),digits===0&&multiplier,[key],{format:value=>fmtPercent(value*scale,precision),scale,suffix:' '+t('compare.percentagePoints')});
  };
+ // Energy Coat is applied only to the total physical and magical lanes.
+ // Convert the Core's reduction to its remaining-damage percentage for
+ // consistency with the other multiplier rows; never apply it again.
+ const coat=()=>{
+   const reduction=calculation.energyCoat?.reduction_percent;
+   const key='energy_coat_reduction_percent';
+   if(!Number.isFinite(reduction)&&!worksheet?.[key])return;
+   const multiplier=v=>fmtPercent(100-v,2);
+   row('能量外套計算倍率','Energy Coat multiplier',multiplier(reduction??0),false,[key],{format:multiplier,scale:-1,suffix:' '+t('compare.percentagePoints')});
+ };
  const pairLabels=[L('前','Soft'),L('後','Hard')];
  lines.push(heading(L('角色防禦','Character defense')));
  row('DEF','DEF',decimal(d.front_def)+' + '+decimal(d.after_def),false,['front_def','after_def'],{format:decimal,pairLabels});
@@ -211,12 +221,12 @@ export function defenseReport(calculation,t,english=false,worksheet=null){
  lines.push(heading(L('總計：','Total:'),L('總計：','Total:'),'subtotal'));pct('　後段物理減免後傷害','  Back physical damage remaining','back_physical_multiplier',true,0);
  lines.push(heading(L('全段物理減傷','Full physical reduction')));
  pct('受到種族物理傷害','Incoming physical race','body_race_phys');pct('受到近距離物理傷害','Incoming melee','body_melee_phys');
- pct('受到遠距離物理傷害','Incoming ranged','body_range_phys');pct('RES計算倍率','RES multiplier','res_multiplier',true,2);pct('DEF計算倍率','DEF multiplier','def_multiplier',true,2);
+ pct('受到遠距離物理傷害','Incoming ranged','body_range_phys');pct('RES計算倍率','RES multiplier','res_multiplier',true,2);pct('DEF計算倍率','DEF multiplier','def_multiplier',true,2);coat();
  lines.push(heading(L('總計：','Total:'),L('總計：','Total:'),'subtotal'));pct('　全段(近)減免後傷害','  Melee damage remaining','full_melee_multiplier',true,0);pct('　全段(遠)減免後傷害','  Ranged damage remaining','full_range_multiplier',true,0);
  lines.push(heading(L('全段魔法減傷','Full magic reduction')));
  pct('受到種族魔法傷害','Incoming magic race','body_race_phys');pct('受到體型魔法傷害','Incoming magic size','body_size_magic');pct('受到屬性對象魔法傷害','Incoming magic target element','body_element_magic');
  pct('受到階級魔法傷害','Incoming magic class','body_class_magic');pct('屬性魔法攻擊傷害抗性','Magic element resistance','body_attr_resist');
- pct('MRES計算倍率','MRES multiplier','mres_multiplier',true,2);pct('MDEF計算倍率','MDEF multiplier','mdef_multiplier',true,2);
+ pct('MRES計算倍率','MRES multiplier','mres_multiplier',true,2);pct('MDEF計算倍率','MDEF multiplier','mdef_multiplier',true,2);coat();
  lines.push(heading(L('總計：','Total:'),L('總計：','Total:'),'subtotal'));pct('　魔法減免後傷害','  Magic damage remaining','full_magic_multiplier',true,0);
  lines.push(message(L('（減免後傷害百分比越低，承受傷害越少。）','(Lower remaining damage percentages mean less damage taken.)')));
  if(calculation.targetSource)row(t('calc.targetSource'),t('calc.targetSource'),calculation.targetSource);
